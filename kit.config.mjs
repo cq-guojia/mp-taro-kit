@@ -468,9 +468,9 @@ export default {
     "--mptk-c-demo-swatch-size": "48px",                            // 演示站色板大色块边长
     "--mptk-c-demo-swatch-sm-size": "20px",                         // 演示站色板小色块边长
     "--mptk-c-demo-swatch-bar-w": "62px",                           // 演示站色板条宽度
+    "--mptk-c-demo-hue-chip-h": "40px",                             // 演示站色相四态色片高度（原来 padding 12.5% 等效，定高避免端差异）
     "--mptk-c-demo-swatch-ink-black": "#000000",                    // 演示站色板黑样字色
     "--mptk-c-demo-swatch-ink-white": "#ffffff",                    // 演示站色板白样字色
-    "--mptk-c-demo-palette-cell-w": "60px",                         // 演示站调色板单元宽度
     "--mptk-c-demo-ruler-bar-w": "96px",                            // 演示站标尺条宽度
   },
 

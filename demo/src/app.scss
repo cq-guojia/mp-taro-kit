@@ -231,14 +231,19 @@ page {
   width: var(--mptk-c-demo-swatch-sm-size);
 }
 
-/* 主题配置页的色条就是一个 Tag：高度、圆角、字与内边距全由 Tag 的 xs 档给，
-   这里只留宽度（等宽才排得整齐）与左右留白。 */
+/* 主题配置页的色条就是一个 Tag：高度、圆角、字与内边距全由 Tag 的 xs 档给。
+   只给最小宽，让别名按内容撑开；固定宽会把长名字挤到贴边或被裁。
+   一排固定两条，不交给 demo-row 的 wrap 兜底，否则窄容器下第二条会掉行。 */
+.demo-swatch-row {
+  flex-wrap: nowrap;
+}
+
 .demo-swatch--bar {
+  flex-shrink: var(--mptk-s-zero);
   justify-content: center;
   margin-right: var(--mptk-space-1);
   margin-bottom: var(--mptk-s-zero);
-  overflow: hidden;
-  width: var(--mptk-c-demo-swatch-bar-w);
+  min-width: var(--mptk-c-demo-swatch-bar-w);
 }
 
 /* Tag 自带灰底，色条要的是 token 底色；两类选择器压过组件单类，别再各写一份颜色。 */
@@ -246,11 +251,10 @@ page {
   background-color: var(--mptk-swatch);
 }
 
-/* 名字写不下就裁掉，不换行。 */
+/* 名字整条平铺，不裁不折。 */
 .demo-swatch__ink {
   font-size: var(--mptk-font-xs);
   line-height: var(--mptk-line-xs);
-  overflow: hidden;
   white-space: var(--mptk-s-white-space-nowrap);
 }
 
@@ -393,36 +397,103 @@ page {
    类名在 kit-swatches.generated.scss，色相 / 档位 / 灰阶在 kit-config.generated.ts，
    tests/foundations.test.mjs 核对两份清单与配置不漂移。 */
 
-.demo-palette {
+/* 八阶灰：2 行 ×4 个百分比正方形。小程序没有 aspect-ratio，用 padding-bottom 撑方。 */
+.demo-ramp {
+  border-bottom-left-radius: var(--mptk-radius-sm);
+  border-bottom-right-radius: var(--mptk-radius-sm);
+  border-top-left-radius: var(--mptk-radius-sm);
+  border-top-right-radius: var(--mptk-radius-sm);
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
+  overflow: hidden;
 }
 
-.demo-palette__row {
-  margin-top: var(--mptk-space-3);
+.demo-ramp__cell {
+  box-sizing: border-box;
+  height: 0;
+  padding-bottom: 25%;
+  position: relative;
+  width: 25%;
 }
 
-.demo-palette__name {
-  color: var(--mptk-fg-2);
-  font-size: var(--mptk-font-sm);
-  line-height: var(--mptk-line-sm);
-}
-
-.demo-palette__cell {
+.demo-ramp__inner {
   align-items: center;
+  bottom: 0;
   display: flex;
   flex-direction: column;
-  margin-right: var(--mptk-space-2);
-  margin-bottom: var(--mptk-space-2);
-  width: var(--mptk-c-demo-palette-cell-w);
+  justify-content: center;
+  left: var(--mptk-space-1);
+  position: absolute;
+  right: var(--mptk-space-1);
+  top: 0;
 }
 
-.demo-palette__label {
-  color: var(--mptk-fg-3);
+.demo-ramp__ink--black {
+  color: var(--mptk-ink-1);
+}
+
+.demo-ramp__ink--white {
+  color: var(--mptk-white);
+}
+
+.demo-ramp__level {
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+.demo-ramp__use {
   font-size: var(--mptk-font-xs);
   line-height: var(--mptk-line-xs);
   margin-top: var(--mptk-space-1);
+  text-align: center;
+}
+
+/* 色相四态：一行一支色，四档做圆角色片；状态名在色片下方，浅底档单独描边。 */
+.demo-hue {
+  margin-bottom: var(--mptk-space-3);
+}
+
+.demo-hue__label {
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-sm);
+  line-height: var(--mptk-line-sm);
+  margin-bottom: var(--mptk-space-1);
+}
+
+/* 四档连成一条：外沿圆角只在整条两端，中间用竖线分隔。 */
+.demo-hue__tiers {
+  border-bottom-left-radius: var(--mptk-radius-sm);
+  border-bottom-right-radius: var(--mptk-radius-sm);
+  border-top-left-radius: var(--mptk-radius-sm);
+  border-top-right-radius: var(--mptk-radius-sm);
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.demo-hue__chip {
+  box-sizing: border-box;
+  height: var(--mptk-c-demo-hue-chip-h);
+  width: 25%;
+}
+
+.demo-hue__chip--divider {
+  border-left: var(--mptk-border-hairline) solid var(--mptk-border);
+}
+
+/* 档名居中：父级 flex 定高，不用 padding 撑高 + 绝对定位（开发者工具与真机解析不一致）。 */
+.demo-hue__chip-inner {
+  align-items: center;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  width: 100%;
+}
+
+.demo-hue__tier-label {
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
   text-align: center;
 }
 

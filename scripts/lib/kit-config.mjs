@@ -369,6 +369,7 @@ export function renderHostGenerated(config) {
         group,
         groupLabel: GROUP_LABELS[group],
         value,
+        alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '',
         unit: unitOf(value),
         note: key.replace(/^--mptk-/, ''),
       })
@@ -377,20 +378,20 @@ export function renderHostGenerated(config) {
   for (const [key, value] of Object.entries(config.runtime)) {
     if (isPlainObject(value)) {
       for (const [sub, item] of Object.entries(value)) {
-        rows.push({ key: `runtime.${key}.${sub}`, label: `${GROUP_LABELS.runtime} · ${sub}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: isPlainObject(item) ? JSON.stringify(item) : String(item), unit: '', note: `${key}.${sub}` })
-      }
-    } else {
-      rows.push({ key: `runtime.${key}`, label: `${GROUP_LABELS.runtime} · ${key}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: String(value), unit: /duration|timeout/i.test(key) ? 'ms' : '', note: key })
-    }
+        rows.push({ key: `runtime.${key}.${sub}`, label: `${GROUP_LABELS.runtime} · ${sub}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: isPlainObject(item) ? JSON.stringify(item) : String(item), alias: '', unit: '', note: `${key}.${sub}` })
+        }
+        } else {
+        rows.push({ key: `runtime.${key}`, label: `${GROUP_LABELS.runtime} · ${key}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: String(value), alias: '', unit: /duration|timeout/i.test(key) ? 'ms' : '', note: key })
+        }
   }
   for (const mode of ['light', 'dark']) {
     for (const [key, raw] of Object.entries(config.window[mode])) {
-      rows.push({ key: `window.${mode}.${key}`, label: `窗口主题 · ${mode} · ${key}`, group: 'window', groupLabel: GROUP_LABELS.window, value: resolveAlias(raw, config, mode), unit: /Color/i.test(key) ? 'color' : '', note: `${mode}.${key}` })
+      rows.push({ key: `window.${mode}.${key}`, label: `窗口主题 · ${mode} · ${key}`, group: 'window', groupLabel: GROUP_LABELS.window, value: resolveAlias(raw, config, mode), alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '', unit: /Color/i.test(key) ? 'color' : '', note: `${mode}.${key}` })
     }
   }
   const swatches = swatchGroups(config)
   return GENERATED_HEADER('当前生效配置与可配项清单') +
-    `\nexport interface KitConfigRow {\n  key: string\n  label: string\n  group: string\n  groupLabel: string\n  value: string\n  unit: string\n  note: string\n}\n` +
+    `\nexport interface KitConfigRow {\n  key: string\n  label: string\n  group: string\n  groupLabel: string\n  value: string\n  alias: string\n  unit: string\n  note: string\n}\n` +
     `\nexport const KIT_CONFIG_ROWS: KitConfigRow[] = ${tsLiteral(rows)}\n` +
     `\nexport const KIT_CONFIG_BY_KEY: Record<string, KitConfigRow> = Object.fromEntries(KIT_CONFIG_ROWS.map((row) => [row.key, row]))\n` +
     `\nexport const KIT_SWATCH_HUES: string[] = ${tsLiteral(swatches.hues)}\n` +

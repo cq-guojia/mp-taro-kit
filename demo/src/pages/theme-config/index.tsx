@@ -8,30 +8,36 @@ import 'mp-taro-kit/ui/card/style'
 import 'mp-taro-kit/ui/display/cell/style'
 import 'mp-taro-kit/ui/display/style'
 import { DemoPage } from '../../components/DemoBlock'
-import { KIT_CONFIG_ROWS } from '../../kit-config.generated'
+import { KIT_CONFIG_BY_KEY, KIT_CONFIG_ROWS } from '../../kit-config.generated'
 
-/** 只列名字与色板项名；色值一律从生成表读，页面不复制任何取值。 */
-const BASE_ROWS = [
-  { token: 'surface-base', name: '页面底色', lightName: 'gray-2', darkName: 'gray-1' },
-  { token: 'surface-1', name: '卡片面', lightName: 'white', darkName: 'gray-2' },
-  { token: 'surface-2', name: '次级面', lightName: 'gray-1', darkName: 'gray-3' },
-  { token: 'surface-3', name: '下沉面', lightName: 'gray-3', darkName: 'gray-4' },
-  { token: 'fg', name: '主要文字', lightName: 'ink-1', darkName: 'ink-1' },
-  { token: 'fg-2', name: '次要文字', lightName: 'ink-2', darkName: 'ink-2' },
-  { token: 'fg-3', name: '弱化文字', lightName: 'gray-7', darkName: 'gray-7' },
+/** 只读名字与键；色值与别名一律从生成表读，页面不复制任何取值。 */
+const BASE_TOKENS = [
+  { token: 'surface-base', name: '页面底色' },
+  { token: 'surface-1', name: '卡片面' },
+  { token: 'surface-2', name: '次级面' },
+  { token: 'surface-3', name: '下沉面' },
+  { token: 'fg', name: '主要文字' },
+  { token: 'fg-2', name: '次要文字' },
+  { token: 'fg-3', name: '弱化文字' },
 ]
 
-/** 语义色 + 它落在标准色板的哪一支。 */
-const COLOR_ROWS = [
-  { token: 'business', name: '业务色', note: 'business', lightName: 'blue', darkName: 'blue' },
-  { token: 'success', name: '成功色', note: 'success', lightName: 'green', darkName: 'green' },
-  { token: 'warning', name: '警告色', note: 'warning', lightName: 'orange', darkName: 'orange' },
-  { token: 'danger', name: '错误色', note: 'danger', lightName: 'red', darkName: 'red' },
+const COLOR_TOKENS = [
+  { token: 'business', name: '业务色' },
+  { token: 'success', name: '成功色' },
+  { token: 'warning', name: '警告色' },
+  { token: 'danger', name: '错误色' },
 ]
 
 /** 从生成表按「分组 + CSS 变量名」取当前生效值。 */
 function configValue(group: string, token: string) {
   return KIT_CONFIG_ROWS.find((row) => row.group === group && row.key === `--mptk-${token}`)?.value ?? ''
+}
+
+/** 别名来自生成表，没有别名的 token 回落到键名。 */
+function aliasOf(group: string, token: string) {
+  return KIT_CONFIG_BY_KEY[`--mptk-${token}`]?.group === group
+    ? KIT_CONFIG_BY_KEY[`--mptk-${token}`]?.alias || token
+    : token
 }
 
 /** 语义圆角键的值是 var(--mptk-radius-xx)：反查档位名，页面不写死默认档。 */
@@ -57,13 +63,13 @@ for (const row of KIT_CONFIG_ROWS) {
 }
 const GROUP_STATS = Object.values(groups)
 
-/** 差异文件示例也由生成表拼出，不写死任何键或值。 */
-const SAMPLE = KIT_CONFIG_ROWS.find((row) => row.group === 'light' && row.value.startsWith('#')) ?? KIT_CONFIG_ROWS[0]
+/** 差异文件示例只写别名，不写生效后的字面量。 */
+const SAMPLE = KIT_CONFIG_ROWS.find((row) => row.group === 'light' && row.alias.startsWith('@')) ?? KIT_CONFIG_ROWS[0]
 const CONFIG_LINES = [
   '// kit.config.mjs（项目根，只写与库默认不同的键）',
   'export default {',
   `  ${SAMPLE.group}: {`,
-  `    "${SAMPLE.key}": "${SAMPLE.value}",`,
+  `    "${SAMPLE.key}": "${SAMPLE.alias}",`,
   '  },',
   '}',
 ]
@@ -78,37 +84,32 @@ function inkOf(raw: string) {
   return luma > 150 ? 'black' : 'white'
 }
 
-/** 明暗两条：色块自身带主题标记，条上写的是设计基础里的名字。 */
-function Swatches({
-  token,
-  light,
-  dark,
-  lightName,
-  darkName,
-}: {
-  token: string
-  light: string
-  dark: string
-  lightName: string
-  darkName: string
-}) {
+/** 明暗两条：色块自身带主题标记，条上写的是生成表里的别名。 */
+function Swatches({ token }: { token: string }) {
   return (
-    <View className="demo-row">
-      {[
-        { mode: 'light', value: light, label: lightName },
-        { mode: 'dark', value: dark, label: darkName },
-      ].map((item) => (
-        <Tag
-          key={item.mode}
-          size="xs"
-          className={`mptk-${item.mode} demo-swatch--bar demo-swatch--${token}`}
-        >
-          <Text className={`demo-swatch__ink demo-swatch__ink--${inkOf(item.value)}`}>{item.label}</Text>
-        </Tag>
-      ))}
+    <View className="demo-row demo-swatch-row">
+      {(['light', 'dark'] as const).map((mode) => {
+        const value = configValue(mode, token)
+        return (
+          <Tag
+            key={mode}
+            size="xs"
+            className={`mptk-${mode} demo-swatch--bar demo-swatch--${token}`}
+          >
+            <Text className={`demo-swatch__ink demo-swatch__ink--${inkOf(value)}`}>{aliasOf(mode, token)}</Text>
+          </Tag>
+        )
+      })}
     </View>
   )
 }
+
+const EXPORT_ROWS = [
+  { name: '固定明色', label: 'styles/theme-light', value: '引入即锁明色' },
+  { name: '固定暗色', label: 'styles/theme-dark', value: '引入即锁暗色' },
+  { name: '跟随系统', label: 'styles/theme-auto', value: '按系统偏好切换' },
+  { name: '运行时切换', label: 'styles/theme-runtime', value: 'setThemeMode 三态' },
+]
 
 export default function ThemeConfigPage() {
   const render = (id: string) => {
@@ -118,65 +119,37 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead><View className="mptk-card__title">基础配置</View></CardHead>
             <CellGroup>
-              {BASE_ROWS.map((row) => (
-                <Cell
-                  key={row.token}
-                  title={row.name}
-                  value={
-                    <Swatches
-                      token={row.token}
-                      light={configValue('light', row.token)}
-                      dark={configValue('dark', row.token)}
-                      lightName={row.lightName}
-                      darkName={row.darkName}
-                    />
-                  }
-                />
+              {BASE_TOKENS.map((row) => (
+                <Cell key={row.token} title={row.name} value={<Swatches token={row.token} />} />
               ))}
-              <Cell
-                title="边框"
-                value={
-                  <View>
-                    <Text className="demo-cell-value">{configValue('light', 'border')}</Text>
-                    <Text className="demo-cell-value">{configValue('dark', 'border')}</Text>
-                  </View>
-                }
-              />
+              <Cell title="边框" value={<Swatches token="border" />} />
             </CellGroup>
           </Card>
 
           <Card className="demo-card">
             <CardHead><View className="mptk-card__title">颜色配置</View></CardHead>
             <CellGroup>
-              {COLOR_ROWS.map((row) => (
-                <Cell
-                  key={row.token}
-                  title={
-                    <Text>
-                      {row.name}
-                      <Text className="demo-cell-title-note"> {row.note}</Text>
-                    </Text>
-                  }
-                  value={
-                    <Swatches
-                      token={row.token}
-                      light={configValue('light', row.token)}
-                      dark={configValue('dark', row.token)}
-                      lightName={row.lightName}
-                      darkName={row.darkName}
-                    />
-                  }
-                />
+              {COLOR_TOKENS.map((row) => (
+                <Cell key={row.token} title={row.name} value={<Swatches token={row.token} />} />
               ))}
             </CellGroup>
           </Card>
 
           <Card className="demo-card">
-            <CardHead><View className="mptk-card__title">其他控件配置</View></CardHead>
+            <CardHead><View className="mptk-card__title">默认值</View></CardHead>
             <CellGroup>
               {DEFAULT_ROWS.map((row) => (
                 <Cell key={row.name} title={row.name} label={row.label} value={row.value} />
               ))}
+            </CellGroup>
+          </Card>
+
+          <Card className="demo-card">
+            <CardHead>
+              <View className="mptk-card__title">可配分组</View>
+              <View className="mptk-card__subtitle">全部键与当前生效值见 kit.config.mjs 与生成表</View>
+            </CardHead>
+            <CellGroup>
               {GROUP_STATS.map((group) => (
                 <Cell key={group.label} title={group.label} value={`${String(group.count)} 项可配`} />
               ))}
@@ -191,13 +164,30 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead>
               <View className="mptk-card__title">配置文件</View>
-              <View className="mptk-card__subtitle">覆盖只写要改的键，没写的继续吃默认值</View>
+              <View className="mptk-card__subtitle">覆盖只写要改的键，没写的继续吃默认值；值为真源别名</View>
             </CardHead>
             <View className="demo-code">
               {CONFIG_LINES.map((line, index) => (
                 <Text key={`${String(index)}-${line}`} className="demo-code__line">{line}</Text>
               ))}
             </View>
+          </Card>
+        </View>
+      )
+    }
+    if (id === 'theme-flow') {
+      return (
+        <View>
+          <Card className="demo-card">
+            <CardHead>
+              <View className="mptk-card__title">主题接入与生效链路</View>
+              <View className="mptk-card__subtitle">四种出口选一个引入；运行时切换再调 setThemeMode</View>
+            </CardHead>
+            <CellGroup>
+              {EXPORT_ROWS.map((row) => (
+                <Cell key={row.name} title={row.name} label={row.label} value={row.value} />
+              ))}
+            </CellGroup>
           </Card>
         </View>
       )

@@ -153,6 +153,18 @@ test('设计基础与尺寸各成一页，合并页已删干净', () => {
   const sizing = read('../demo/src/pages/sizing/index.tsx')
   assert.match(colors, /pageId="design-foundation"/)
   assert.doesNotMatch(colors, /demo-ruler|HEIGHT_TIERS/, '设计基础页不许混进尺寸内容')
+  for (const id of ['neutral-grays', 'hues', 'ink']) {
+    assert.match(colors, new RegExp(`id === '${id}'`), `设计基础页缺块：${id}`)
+  }
+  assert.doesNotMatch(colors, /id === 'layers'/, '层级与动效不许塞进设计基础页')
+  assert.doesNotMatch(colors, /from 'mp-taro-kit\/ui\/card'/, '页内不许自建 Card，DemoBlock 已给壳')
+  assert.doesNotMatch(colors, /<CellGroup inset>/, 'CellGroup 放 Card 里，不需要 inset 自带卡')
+  assert.match(colors, /KIT_SWATCH_HUES/, '色相名单必须从生成表派生，不许写死')
+  assert.match(colors, /tokenValue\(/, '色值必须从生成表读，不许写死')
+  const appScss = read('../demo/src/app.scss')
+  assert.match(appScss, /\.demo-ramp__cell[^}]*width: 25%/, '灰阶必须 2×4 百分比正方形')
+  assert.match(appScss, /\.demo-ramp__cell[^}]*padding-bottom: 25%/, '正方形用 padding-bottom 撑')
+  assert.doesNotMatch(appScss, /\.demo-palette__cell/, '旧独立方块样式必须删干净')
   assert.match(sizing, /pageId="sizing"/)
   assert.doesNotMatch(sizing, /demo-swatch|const HUES/, '尺寸页不许混进色板内容')
 })
@@ -168,7 +180,7 @@ test('站点主题配置：独立成文件、明暗两套、由 app.scss 引入'
 
 test('主题配置页：色值、默认值与标准色相名都和真源一致', () => {
   const page = read('../demo/src/pages/theme-config/index.tsx')
-  for (const title of ['基础配置', '颜色配置', '其他控件配置']) {
+  for (const title of ['基础配置', '颜色配置', '默认值', '可配分组', '配置文件', '主题接入与生效链路']) {
     assert.match(page, new RegExp(`<View className="mptk-card__title">${title}</View>`), `缺分类卡片：${title}`)
   }
   assert.match(page, /from 'mp-taro-kit\/ui\/card'/, '圆角块用 Card，不手搓')
@@ -176,9 +188,10 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
   assert.match(page, /mptk-\$\{[^}]*mode[^}]*\}/, '必须展示明暗两条色块')
   assert.match(page, /CONTROL_SIZE_DEFAULT/, '默认尺寸取常量，不硬编码')
   assert.match(page, /radiusTierOf\('control-radius'\)/, '默认圆角档从语义键反查，改配置时页面自己跟随')
-  for (const hue of ['blue', 'green', 'orange', 'red']) {
-    assert.match(page, new RegExp(`lightName: '${hue}'`), `语义色没标出标准色相名：${hue}`)
-  }
+  /* 别名从生成表读，不再写死在页面里；改真源时色条标签自动跟随。 */
+  assert.match(page, /KIT_CONFIG_BY_KEY/, '色条标签必须从生成表读别名，不许写死')
+  assert.doesNotMatch(page, /lightName:|darkName:/, '页面不许再手写明暗别名')
+  assert.match(page, /\$\{SAMPLE\.alias\}/, '配置文件示例必须写真源别名，不许用生效字面量')
 
   /* 页面只读生成表；生成表里的色值必须与编译产物同值，改配置时这里会先红。 */
   assert.match(page, /from '\.\.\/\.\.\/kit-config\.generated'/, '主题配置页必须读生成表，不许复制色值')
