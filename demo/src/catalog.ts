@@ -984,7 +984,7 @@ export const menu: MenuGroup[] = [
     id: 'foundations',
     title: '基础规范',
     entries: [
-      { id: 'theme-config', label: '主题配置', status: 'ready', pageId: 'theme-config' },
+      { id: 'theme-config', label: '主题配置与设计令牌', status: 'ready', pageId: 'theme-config' },
       { id: 'design-foundation', label: '设计基础', status: 'ready', pageId: 'design-foundation' },
       { id: 'sizing', label: '尺寸', status: 'ready', pageId: 'sizing' },
       { id: 'icons-spec', label: '图标规范', status: 'planned' },
@@ -1005,7 +1005,7 @@ export const menu: MenuGroup[] = [
       { id: 'overlay', label: 'Overlay 遮罩', status: 'ready', pageId: 'overlay' },
       { id: 'space', label: 'Space 间距', status: 'planned' },
       { id: 'style', label: 'Style 内置样式', status: 'ready', pageId: 'foundation' },
-      { id: 'safe-area', label: 'SafeArea 安全区', status: 'ready', pageId: 'infra' },
+      { id: 'safe-area', label: '安全区与全局状态', status: 'ready', pageId: 'infra' },
     ],
   },
   {
@@ -1124,16 +1124,13 @@ export const menu: MenuGroup[] = [
     id: 'capability',
     title: '基础能力',
     entries: [
-      { id: 'export-map', label: '汇总出口与按需 import', status: 'ready', pageId: 'foundation' },
-      { id: 'platform-inject', label: '平台能力注入', status: 'ready', pageId: 'foundation' },
+      { id: 'platform-inject', label: '初始化配置', status: 'ready', pageId: 'foundation' },
+      { id: 'runtime-base', label: '运行时底座', status: 'ready', pageId: 'foundation' },
       { id: 'http', label: '网络请求', status: 'ready', pageId: 'foundation' },
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'foundation' },
       { id: 'storage', label: '本地存储', status: 'ready', pageId: 'foundation' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'foundation' },
-      { id: 'runtime-tools', label: '运行时工具', status: 'ready', pageId: 'foundation' },
-      { id: 'utils', label: '通用工具', status: 'ready', pageId: 'foundation' },
-      { id: 'state-subscribe', label: '状态订阅', status: 'ready', pageId: 'infra' },
-      { id: 'design-tokens', label: '设计令牌', status: 'ready', pageId: 'foundation' },
+      { id: 'utils', label: '常用函数', status: 'ready', pageId: 'foundation' },
     ],
   },
   {
