@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261128-1412-37a2-重做设计基础页展示与排版": {"category": null, "created": "2026-11-28 14:12:52", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 14:12:52", "status": "doing", "tags": ["设计基础", "色板", "演示站", "排版"], "title": "重做设计基础页展示与排版", "updated": "2026-11-28 15:44:18", "worklog": "worklog/202611/28-1412-37a2-重做设计基础页展示与排版.md"}
+    "20261128-1412-37a2-重做设计基础页展示与排版": {"category": null, "created": "2026-11-28 14:12:52", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 14:12:52", "status": "doing", "tags": ["设计基础", "色板", "演示站", "排版"], "title": "重做设计基础页展示与排版", "updated": "2026-11-28 15:46:42", "worklog": "worklog/202611/28-1412-37a2-重做设计基础页展示与排版.md"}
   },
   "version": "20261022000000"
 }
