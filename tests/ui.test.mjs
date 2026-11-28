@@ -1366,3 +1366,32 @@ test('Dialog 独立展示页用 alert / confirm，并沿用 Popup 页的配置�
   assert.doesNotMatch(demo, /<Dialog\b/, 'Dialog 页不该再演声明式 Dialog')
   assert.equal(exists('../demo/src/pages/dialog/index.config.ts'), true, '缺新页的 disableScroll 配置')
 })
+
+test('演示站页面外壳：非 bare 页 render 不自建 Card；文档正例不回退', () => {
+  const catalog = read('../demo/src/catalog.ts')
+  const barePages = new Set()
+  const mark = '    id: '
+  let pos = catalog.indexOf(mark)
+  while (pos !== -1) {
+    const id = catalog.slice(pos + mark.length).split("'")[0]
+    const next = catalog.indexOf(mark, pos + mark.length)
+    const block = catalog.slice(pos, next === -1 ? catalog.length : next)
+    if (block.includes('bare: true')) barePages.add(id)
+    pos = next
+  }
+  assert.ok(barePages.size > 0, '必须存在 bare 页，否则本断言没有基线')
+  /* 所有非 bare 展示页：render 只返回内容，壳由 DemoBlock 给。 */
+  for (const id of ['design-foundation', 'sizing', 'dialog', 'popup']) {
+    assert.equal(barePages.has(id), false, `${id} 应为非 bare 页`)
+    const source = read(`../demo/src/pages/${id}/index.tsx`)
+    assert.doesNotMatch(source, /from 'mp-taro-kit\/ui\/card'/, `${id} 页内不许自建 Card`)
+    assert.doesNotMatch(source, /<CellGroup\s+inset/, `${id} 的 CellGroup 不许 inset`)
+  }
+  /* 两篇 API 文档的组合正例必须保留，防止文档回退成只讲契约不给写法。 */
+  const cardDoc = read('../docs/api/card.md')
+  const cellDoc = read('../docs/api/cell.md')
+  assert.match(cardDoc, /<Card>[\s\S]*<CellGroup>[\s\S]*<\/CellGroup>[\s\S]*<\/Card>/, 'card.md 缺 Card 套 CellGroup 正例')
+  assert.match(cardDoc, /<CellGroup inset>/, 'card.md 缺 CellGroup inset 反例')
+  assert.match(cellDoc, /<CellGroup inset>/, 'cell.md 缺独立成卡正例')
+  assert.match(cellDoc, /只写一处/, 'cell.md 缺 value/children 互斥说明')
+})

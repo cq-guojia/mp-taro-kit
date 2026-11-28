@@ -31,7 +31,7 @@
 | icon | ReactNode | 否 | — | 标题左侧图标位 |
 | rightIcon | ReactNode | 否 | — | 右侧图标位；给了就不再渲染 `isLink` 箭头 |
 | extra | ReactNode | 否 | — | 值右侧的额外内容位 |
-| children | ReactNode | 否 | `value` 为空时生效 | 自定义右侧内容 |
+| children | ReactNode | 否 | `value` 为空时生效 | 自定义右侧内容；与 `value` 同写时 `children` 被丢弃（`Cell.tsx:72`），只写一处 |
 | center | boolean | 否 | 默认 `true` | 整行垂直对齐：默认居中；`false` 改为顶部对齐 |
 | border | boolean | 否 | 默认 `true` | 是否画下分隔线；组内最后一格由 `CellGroup` 自动关掉 |
 | size | `'normal' \| 'large'` | 否 | 默认 `'normal'` | 单元格大小 |
@@ -91,13 +91,25 @@
 
 ## 与 Card 组合
 
-圆角、外框、底色属于「壳」，已抽成通用卡片容器 [Card 卡片](card.md)。由 `Card` 提供壳，`CellGroup` 只管行与组内线，**消费方不传任何形态参数**：
+圆角、外框、底色属于「壳」，已抽成通用卡片容器 [Card 卡片](card.md)。由 `Card` 提供壳，`CellGroup` 只管行与组内线，**消费方不传任何形态参数**。判据一句话：装在 Card 里就不给 CellGroup 传 `inset`，`inset` 只给独立成卡时用。
 
 ```tsx
+// 正例：Card 给壳
 <Card>
   <CellGroup>
     <Cell title="单元格" value="内容" />
-    <Cell title="单元格" value="内容" label="描述信息" />
+  </CellGroup>
+</Card>
+
+// 正例：独立成卡，没有外层 Card
+<CellGroup inset>
+  <Cell title="单元格" value="内容" />
+</CellGroup>
+
+// 反例：双层壳，圆角与边框各两层
+<Card>
+  <CellGroup inset>
+    <Cell title="单元格" value="内容" />
   </CellGroup>
 </Card>
 ```

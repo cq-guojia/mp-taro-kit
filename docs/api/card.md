@@ -106,7 +106,7 @@
 
 ## 与 Cell 组合：零参数契约
 
-圆角、外框、底色都由 `Card` 提供，`CellGroup` 只管行与组内线。消费方**不传任何形态参数**：
+圆角、外框、底色都由 `Card` 提供，`CellGroup` 只管行与组内线。消费方**不传任何形态参数**。判据一句话：`Card` 是壳、`CellGroup` 是行，壳里直接放行，不另给行套壳。
 
 ```tsx
 import { Card } from 'mp-taro-kit/ui/card'
@@ -114,15 +114,26 @@ import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import 'mp-taro-kit/ui/card/style'
 import 'mp-taro-kit/ui/display/cell/style'
 
+// 正例
 export const CellInCard = () => (
   <Card>
     <CellGroup>
       <Cell title="单元格" value="内容" />
-      <Cell title="单元格" value="内容" label="描述信息" />
+    </CellGroup>
+  </Card>
+)
+
+// 反例：行自带壳，会出现双层圆角与两道边框
+export const Wrong = () => (
+  <Card>
+    <CellGroup inset>
+      <Cell title="单元格" value="内容" />
     </CellGroup>
   </Card>
 )
 ```
+
+`Card` 内部 `mptk-card__body` 装着 `CardHead` 与 `CellGroup` 是组件固定 DOM（`Card.tsx:106`），不是「套娃」；真正要避免的是页面里再包一层 `Card`。
 
 组合由 `ui/infra` 的两处契约自己成立，都不需要消费方参与：
 
