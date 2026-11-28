@@ -497,6 +497,55 @@ page {
   text-align: center;
 }
 
+/* 尺寸块：高度/字号/间距/动效都是一排一个 Cell，样式只管 Cell 里的控件。 */
+.demo-size-control {
+  align-items: center;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  width: var(--mptk-c-demo-size-control-w);
+}
+
+.demo-size-tag {
+  background-color: var(--mptk-surface-3);
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+.demo-space-bar {
+  background-color: var(--mptk-control-active);
+  width: var(--mptk-c-demo-size-control-w);
+}
+
+/* 圆角：一行四个，方块本身吃 radius token，档名文字在方块正中。 */
+.demo-radius-grid {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.demo-radius-box {
+  box-sizing: border-box;
+  height: calc(var(--mptk-c-demo-radius-box-size) + var(--mptk-space-2));
+  padding-bottom: var(--mptk-space-2);
+  padding-right: var(--mptk-space-2);
+  width: 25%;
+}
+
+.demo-radius-box__shape {
+  align-items: center;
+  background-color: var(--mptk-surface-3);
+  border: var(--mptk-border-hairline) solid var(--mptk-border);
+  box-sizing: border-box;
+  display: flex;
+  font-size: var(--mptk-font-xs);
+  height: 100%;
+  justify-content: center;
+  line-height: var(--mptk-line-xs);
+  width: 100%;
+}
+
 .demo-rulers {
   display: flex;
   flex-direction: row;

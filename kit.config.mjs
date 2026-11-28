@@ -472,6 +472,8 @@ export default {
     "--mptk-c-demo-swatch-ink-black": "#000000",                    // 演示站色板黑样字色
     "--mptk-c-demo-swatch-ink-white": "#ffffff",                    // 演示站色板白样字色
     "--mptk-c-demo-ruler-bar-w": "96px",                            // 演示站标尺条宽度
+    "--mptk-c-demo-size-control-w": "120px",                        // 演示站尺寸对照行等宽控件列宽
+    "--mptk-c-demo-radius-box-size": "56px",                        // 演示站圆角方块边长
   },
 
   structure: {                                                      // 纯几何 / 算法结构常量：改了会影响布局，允许改但需回归渲染

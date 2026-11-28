@@ -1,4 +1,4 @@
-// @mptk-inputs:df3ccaa13537
+// @mptk-inputs:b7329f925457
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -3745,6 +3745,26 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "c-demo-ruler-bar-w",
     },
     {
+      "key": "--mptk-c-demo-size-control-w",
+      "label": "c-demo-size-control-w",
+      "group": "component",
+      "groupLabel": "组件视觉值",
+      "value": "120px",
+      "alias": "",
+      "unit": "px",
+      "note": "c-demo-size-control-w",
+    },
+    {
+      "key": "--mptk-c-demo-radius-box-size",
+      "label": "c-demo-radius-box-size",
+      "group": "component",
+      "groupLabel": "组件视觉值",
+      "value": "56px",
+      "alias": "",
+      "unit": "px",
+      "note": "c-demo-radius-box-size",
+    },
+    {
       "key": "--mptk-s-zero",
       "label": "s-zero",
       "group": "structure",
@@ -4497,4 +4517,43 @@ export const KIT_SWATCH_GRAYS: number[] = [
     6,
     7,
     8,
+  ]
+
+export const KIT_SIZE_TIERS: string[] = [
+    "3xs",
+    "xxs",
+    "xs",
+    "sm",
+    "md",
+    "lg",
+    "xl",
+  ]
+
+export const KIT_FONT_TIERS: string[] = [
+    "3xs",
+    "xs",
+    "sm",
+    "md",
+    "lg",
+    "xl",
+    "nav",
+    "display",
+  ]
+
+export const KIT_SPACE_TIERS: string[] = [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+  ]
+
+export const KIT_RADIUS_TIERS: string[] = [
+    "xs",
+    "sm",
+    "md",
+    "lg",
+    "xl",
+    "pill",
+    "none",
   ]

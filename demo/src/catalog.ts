@@ -1,9 +1,9 @@
-import { KIT_CONFIG_BY_KEY } from './kit-config.generated'
+import { KIT_CONFIG_BY_KEY, KIT_SIZE_TIERS } from './kit-config.generated'
 
 /** 说明文案里的尺寸取值同样来自生成表，改配置时不会与展示漂移。 */
 const configValue = (key: string) => KIT_CONFIG_BY_KEY[key]?.value ?? ''
-/** 高度刻度七档：`3xs` / `xxs` 只有展示类标签填，可点控件从 `xs` 起。 */
-const HEIGHT_TIERS = ['3xs', 'xxs', 'xs', 'sm', 'md', 'lg', 'xl']
+/** 高度刻度从生成表派生：`3xs` / `xxs` 只有展示类标签填，可点控件从 `xs` 起。 */
+const HEIGHT_TIERS = KIT_SIZE_TIERS
 const CLICKABLE_TIERS = HEIGHT_TIERS.filter((tier) => tier !== '3xs' && tier !== 'xxs')
 const heightsOf = (prefix: string) =>
   CLICKABLE_TIERS.map((tier) => `${configValue(`--mptk-${prefix}-w-${tier}`)}×${configValue(`--mptk-${prefix}-h-${tier}`)}`).join(' / ')
@@ -128,7 +128,7 @@ export const pages: CatalogPage[] = [
     id: 'sizing',
     title: '尺寸',
     path: 'pages/sizing/index',
-    summary: '控件高度五档与字号、间距、圆角、动效的档位体系',
+    summary: '控件高度、字号行高、间距、圆角与动效的档位体系',
     examples: [
       {
         id: 'control-height',
@@ -136,15 +136,39 @@ export const pages: CatalogPage[] = [
         hint: `${CONTROL_HEIGHTS} 七档，中三档对齐 WeUI 按钮高度，默认 ${DEFAULT_HEIGHT}`,
         usage: '',
         imports: ['mp-taro-kit/styles/theme-runtime'],
-        renderNotes: '标尺吃 --mptk-control-h-*；Switch / Segmented 逐档吃同名 token，效果见表单页',
+        renderNotes: '七档真实控件对照；3xs/xxs 用 Tag 表示仅展示类，可点档用 Button，默认档标出；档位从 KIT_SIZE_TIERS 派生',
       },
       {
-        id: 'scale',
-        title: '其余档位',
-        hint: '字号 / 行高、间距、圆角、动效都在样式基线里，不随明暗变化',
+        id: 'font-line',
+        title: '字号 / 行高',
+        hint: '同一句话逐档样张，字号与行高成对取值；一排一个 Cell',
         usage: '',
         imports: ['mp-taro-kit/styles/theme-runtime'],
-        renderNotes: '档位数值由文档与自检核对，本页不另立一套',
+        renderNotes: '档位从 KIT_FONT_TIERS 派生、不写死数值；display（96px 空态标题）不与正文档混排，已排除',
+      },
+      {
+        id: 'space',
+        title: '间距',
+        hint: 'space-0..4 用可见色块间隔展示 4/8 倍数节奏',
+        usage: '',
+        imports: ['mp-taro-kit/styles/theme-runtime'],
+        renderNotes: '档位从 KIT_SPACE_TIERS 派生，色块高度吃 --mptk-space-*',
+      },
+      {
+        id: 'radius',
+        title: '圆角',
+        hint: '同尺寸方块展示 none / xs..xl / pill',
+        usage: '',
+        imports: ['mp-taro-kit/styles/theme-runtime'],
+        renderNotes: '档位从 KIT_RADIUS_TIERS 派生，方块自身 borderRadius 吃 --mptk-radius-*',
+      },
+      {
+        id: 'motion',
+        title: '动效节奏',
+        hint: '四条全局时长：dur / dur-fast / dur-run / dur-breathe，一排一个 Cell',
+        usage: '',
+        imports: ['mp-taro-kit/styles/theme-runtime'],
+        renderNotes: 'CellGroup + Cell 一排一个；只读四条 base 组时长，不展开 ease 与浮层专属时长；层级/结构常量不在本页',
       },
     ],
   },

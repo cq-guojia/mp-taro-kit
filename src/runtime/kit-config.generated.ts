@@ -1,4 +1,4 @@
-// @mptk-inputs:7630659edf75
+// @mptk-inputs:27a287770c3a
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 

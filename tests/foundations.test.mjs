@@ -129,6 +129,11 @@ test('尺寸标尺逐档吃控件高度 token，档位数值与真源一致', ()
   const generated = read('../demo/src/kit-config.generated.ts')
   const tokens = tokensOf()
   assert.match(page, /from '\.\.\/\.\.\/kit-config\.generated'/, '尺寸页必须读生成表，不许写死档位数值')
+  for (const table of ['KIT_SIZE_TIERS', 'KIT_FONT_TIERS', 'KIT_SPACE_TIERS', 'KIT_RADIUS_TIERS']) {
+    assert.match(generated, new RegExp(`export const ${table}:`), `生成表缺档位清单：${table}`)
+    assert.match(page, new RegExp(table), `尺寸页未从生成表派生档位：${table}`)
+  }
+  assert.doesNotMatch(page, /const HEIGHT_TIERS|const FONT_TIERS|const SPACE_TIERS|const RADIUS_TIERS/, '页面不许再手写档位名单，3xs 就是这么漏掉的')
   for (const tier of ['3xs', 'xxs', 'xs', 'sm', 'md', 'lg', 'xl']) {
     const key = `--mptk-control-h-${tier}`
     const px = tokens[key]

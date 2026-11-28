@@ -577,7 +577,7 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   assert.ok(Array.isArray(menu) && menu.length === 10, '菜单必须是固定十组')
   assert.equal(menu[0].id, 'foundations', '首组必须是基础规范')
   assert.equal(menu[0].title, '基础规范')
-  const expectedExamples = { 'design-foundation': 3, sizing: 2 }
+  const expectedExamples = { 'design-foundation': 3, sizing: 5 }
   for (const [id, count] of Object.entries(expectedExamples)) {
     const entry = menu[0].entries.find((item) => item.id === id)
     assert.equal(entry?.status, 'ready', `基础规范缺可点条目：${id}`)

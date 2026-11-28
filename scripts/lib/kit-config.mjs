@@ -318,6 +318,21 @@ function unitOf(value) {
 
 const TIER_LABELS = { '': '本色', '-hover': '悬停', '-active': '按下', '-soft': '浅底' }
 
+/** 从生成行按 key 前缀取档名（去掉 --mptk-<轴>- 前缀），顺序即真源顺序。 */
+function sizeTiersOf(rows, prefix) {
+  const seen = new Set()
+  const tiers = []
+  for (const row of rows) {
+    if (!row.key.startsWith(prefix)) continue
+    const tier = row.key.slice(prefix.length)
+    if (tier !== '' && !seen.has(tier)) {
+      seen.add(tier)
+      tiers.push(tier)
+    }
+  }
+  return tiers
+}
+
 /**
  * 演示站色板的展示清单：色相取 primitive 里的基色名，档位取每支色相都齐的后缀，
  * 灰阶取 light 组的 gray-N。清单只由配置派生，页面与 Sass 都不再各写一份。
@@ -396,7 +411,11 @@ export function renderHostGenerated(config) {
     `\nexport const KIT_CONFIG_BY_KEY: Record<string, KitConfigRow> = Object.fromEntries(KIT_CONFIG_ROWS.map((row) => [row.key, row]))\n` +
     `\nexport const KIT_SWATCH_HUES: string[] = ${tsLiteral(swatches.hues)}\n` +
     `\nexport const KIT_SWATCH_TIERS: { suffix: string; label: string }[] = ${tsLiteral(swatches.tiers)}\n` +
-    `\nexport const KIT_SWATCH_GRAYS: number[] = ${tsLiteral(swatches.grays)}\n`
+    `\nexport const KIT_SWATCH_GRAYS: number[] = ${tsLiteral(swatches.grays)}\n` +
+    `\nexport const KIT_SIZE_TIERS: string[] = ${tsLiteral(CONTROL_SIZE_TIERS)}\n` +
+    `\nexport const KIT_FONT_TIERS: string[] = ${tsLiteral(sizeTiersOf(rows, '--mptk-font-'))}\n` +
+    `\nexport const KIT_SPACE_TIERS: string[] = ${tsLiteral(sizeTiersOf(rows, '--mptk-space-'))}\n` +
+    `\nexport const KIT_RADIUS_TIERS: string[] = ${tsLiteral(sizeTiersOf(rows, '--mptk-radius-'))}\n`
 }
 
 /** 宿主覆盖层：只写差异键；没有差异时给出可直接取消注释的全量清单。 */

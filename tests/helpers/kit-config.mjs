@@ -1,7 +1,7 @@
 // 测试辅助：把编译产物里的 var(--mptk-*) 递归解析回配置真源的字面量。
 // 组件样式改成只读变量后，断言仍应验证「最终生效的值」，而不是把 var() 当结论。
 import defaults from '../../kit.config.mjs'
-import { resolveAlias } from '../../scripts/lib/kit-config.mjs'
+import { CONTROL_SIZE_TIERS, resolveAlias } from '../../scripts/lib/kit-config.mjs'
 
 export function tokensOf(mode = 'light') {
   return {
@@ -33,8 +33,18 @@ export function catalogModuleStub(specifier) {
     throw new Error(`catalog.ts 不该依赖 ${specifier}`)
   }
   const rows = tokensOf()
+  const tiersOf = (prefix) => [...new Set(
+    Object.keys(rows)
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length))
+      .filter((tier) => tier !== ''),
+  )]
   return {
     KIT_CONFIG_BY_KEY: Object.fromEntries(Object.entries(rows).map(([key, value]) => [key, { value }])),
     KIT_CONFIG_ROWS: Object.entries(rows).map(([key, value]) => ({ key, value, group: '', groupLabel: '' })),
+    KIT_SIZE_TIERS: CONTROL_SIZE_TIERS,
+    KIT_FONT_TIERS: tiersOf('--mptk-font-'),
+    KIT_SPACE_TIERS: tiersOf('--mptk-space-'),
+    KIT_RADIUS_TIERS: tiersOf('--mptk-radius-'),
   }
 }
