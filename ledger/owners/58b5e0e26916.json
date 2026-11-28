@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261128-1605-c22a-优化尺寸页演示展示": {"category": null, "created": "2026-11-28 16:05:03", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 16:05:03", "status": "doing", "tags": ["尺寸", "演示站", "排版", "竞品调研"], "title": "优化尺寸页演示展示", "updated": "2026-11-28 16:39:16", "worklog": "worklog/202611/28-1605-c22a-优化尺寸页演示展示.md"}
+    "20261128-1605-c22a-优化尺寸页演示展示": {"category": null, "created": "2026-11-28 16:05:03", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 16:05:03", "status": "doing", "tags": ["尺寸", "演示站", "排版", "竞品调研"], "title": "优化尺寸页演示展示", "updated": "2026-11-28 16:43:37", "worklog": "worklog/202611/28-1605-c22a-优化尺寸页演示展示.md"}
   },
   "version": "20261022000000"
 }
