@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261128-1253-cd7f-梳理基础能力下面的所有菜单": {"category": null, "created": "2026-11-28 12:53:20", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 12:53:20", "status": "doing", "tags": ["基础能力", "菜单梳理", "演示站", "架构设计"], "title": "梳理基础能力下面的所有菜单", "updated": "2026-11-28 13:12:20", "worklog": "worklog/202611/28-1253-cd7f-梳理基础能力下面的所有菜单.md"}
+    "20261128-1253-cd7f-梳理基础能力下面的所有菜单": {"category": null, "created": "2026-11-28 12:53:20", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-11-28 12:53:20", "status": "doing", "tags": ["基础能力", "菜单梳理", "演示站", "架构设计"], "title": "梳理基础能力下面的所有菜单", "updated": "2026-11-28 13:21:15", "worklog": "worklog/202611/28-1253-cd7f-梳理基础能力下面的所有菜单.md"}
   },
   "version": "20261022000000"
 }
