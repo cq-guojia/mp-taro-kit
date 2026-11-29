@@ -1,6 +1,5 @@
 {
   "tasks": {
-    "20261129-0321-983a-card-与-cell-组合用法梳理": {"category": "设计调研", "created": "2026-11-29 03:21:13", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": null, "status": "open", "tags": ["Card", "Cell", "组件契约", "用法规范"], "title": "Card 与 Cell 组合用法梳理", "updated": "2026-11-29 03:21:13", "worklog": "worklog/202611/29-0321-983a-card-与-cell-组合用法梳理.md"}
   },
   "version": "20261022000000"
 }
