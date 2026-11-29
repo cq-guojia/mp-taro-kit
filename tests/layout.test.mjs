@@ -1305,7 +1305,7 @@ test('ContentPopup 源码与出口契约', () => {
   assert.match(source, /export type ContentPopupFooterSeparation = 'spaced' \| 'joined'/, 'footer 分隔两档')
   assert.match(source, /export interface ContentPopupFooterConfig/, 'footer 配置契约存在')
   assert.match(index, /type ContentPopupFooterConfig/, 'footer 配置类型没导出')
-  assert.match(source, /markCardEdgeOutOfFlow\(ContentPopup\)/, '浮层必须声明脱流，否则 Card 会误补边线')
+  assert.doesNotMatch(source, /markCardEdgeOutOfFlow|card-edge/, '浮层不再声明脱流，Card 不扫描元素树')
   assert.doesNotMatch(source, /badgeShape/, '形状已收进 badgeRadius，不许复活枚举')
   assert.match(source, /translateY\(-\$\{overlap\}\)/, '徽标外伸必须走 transform')
   assert.doesNotMatch(source, /badgeIcon\??:|badgeGlyph\??:|badgeBorderWidth\??:/, '旧 badge 平铺字段必须删净')

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { View } from '@tarojs/components'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Overlay, type OverlayOpacity, type OverlayTone } from 'mp-taro-kit/ui/layout'
 
@@ -22,27 +21,28 @@ export default function OverlayPage() {
   const render = (id: string) => {
     if (id !== 'overlay') return null
     return (
-      <View>
-        <CellGroup>
-          {OVERLAY_CASES.map((item) => (
-            <Cell
-              key={item.label}
-              title={item.label}
-              value={item.note}
-              isLink
-              onClick={() => setActive(item)}
-            />
-          ))}
-        </CellGroup>
-        <Overlay
-          visible={active !== null}
-          tone={active?.tone}
-          opacity={active?.opacity}
-          onClose={() => setActive(null)}
-        />
-      </View>
+      <CellGroup>
+        {OVERLAY_CASES.map((item) => (
+          <Cell
+            key={item.label}
+            title={item.label}
+            value={item.note}
+            isLink
+            onClick={() => setActive(item)}
+          />
+        ))}
+      </CellGroup>
     )
   }
 
-  return <DemoPage pageId="overlay" render={render} />
+  return (
+    <DemoPage pageId="overlay" render={render}>
+      <Overlay
+        visible={active !== null}
+        tone={active?.tone}
+        opacity={active?.opacity}
+        onClose={() => setActive(null)}
+      />
+    </DemoPage>
+  )
 }

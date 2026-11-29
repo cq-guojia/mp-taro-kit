@@ -21,8 +21,6 @@ export interface CellProps {
   children?: ReactNode
   /** 垂直对齐：默认居中；传 false 改为顶部对齐（多行 label 时右侧贴标题顶边）。 */
   center?: boolean
-  /** 是否画下分隔线；组内最后一格由 CellGroup 自动关掉。 */
-  border?: boolean
   size?: CellSize
   /** 右侧值字号：默认 `xs`，与 label 同档；`sm` 与标题同档。 */
   valueSize?: CellValueSize
@@ -37,7 +35,7 @@ export interface CellProps {
   className?: string
 }
 
-/** 单元格：一套 DOM 承载通栏 / 卡片、描述 / 值 / 图标 / 箭头 / 插槽全部形态。 */
+/** 单元格：一套 DOM 承载图标 / 标题 / 描述 / 值 / 图标 / 箭头全部内容位。线由 CellGroup 画。 */
 export function Cell({
   title,
   label,
@@ -47,7 +45,6 @@ export function Cell({
   extra,
   children,
   center,
-  border,
   size,
   valueSize,
   isLink = false,
@@ -60,7 +57,6 @@ export function Cell({
   const gate = useControlGate(lockKey)
   const state = resolveCellState({
     center,
-    border,
     size,
     valueSize,
     isLink,
@@ -91,7 +87,6 @@ export function Cell({
       ) : showArrow ? (
         <View className={state.arrowClassName} />
       ) : null}
-      {state.divider && <View className="mptk-cell__divider" />}
     </View>
   )
 }

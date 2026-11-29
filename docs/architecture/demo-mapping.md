@@ -69,7 +69,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 展示页与库侧路径仍一一对应：一页承载一个子域（`foundation` / `commands` 各承载一组能力域），路由由 `pages` 派生；新增能力域先在本树定位，再改 `demo/src/catalog.ts` 与 `demo/app.config.ts` 的 `pages`。
 - 同一子域里已实现的多个组件各占一页，不混排：`form` 只放 Switch，`segmented` 只放 Segmented，`display` 只放 Cell / CellGroup，Badge 与 Divider 各自成页；`card` 是独立子域、通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
 - 演示内容之间必须留空隙，组件不许一个个贴在一起：横排用 `.demo-row`、纵向多段用 `.demo-stack`，其中的组件一律带 `.demo-item`（只带右侧外边距，取值 `--mptk-space-3`）。不用 `gap` —— 老 WebView 内核不支持，Skyline 与 WebView 会呈现两种结果。
-- **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由 Card 壳自己的内边距给，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩 Card 自己的内边距，不叠第二份 —— demo 不覆盖 Card 的 `padding-bottom`。
+- **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由块自身（`CardHead` / `CardContent` / `mptk-card__footer`）的四向 `var(--mptk-card-spacing)` 给，Card 壳四向 padding 恒为 0，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩块自身的 `padding-bottom`，不叠第二份 —— demo 不覆盖这些块的 `padding-bottom`；演示外壳 `DemoBlock` 也不把 `CellGroup` 等块再包进 `CardContent`。
 - **页面级卡片的左右与纵向间距统一收口到 `.demo-card`**：首页 menu / 主题模式、主题配置页这类直接铺在页面底色上的 Card，一律挂 `.demo-card`，其左右与底部 `margin` 都取 `--mptk-space-4`（16），最后一张卡的尾距就是页尾留白，不再用额外的 `.demo-cards` 包裹层给左右 padding。好处是间距只有一处真源：换留白档只改 `.demo-card` 里的 token，全站页面级卡片一起变；宿主项目要自己的节奏就自己包一层、用同一批 `--mptk-space-*` token，库侧不为此新增 Space 抽象。裸块内部的 Card 组合（如 Cell 页「与 Card 组合」）不挂 `.demo-card`——块壳已给左右留白，多张之间用 `.demo-stack demo-stack--fill` 按上面的 12 串，避免双重缩进。
 
 五类写法禁用：**gap**（老 WebView 内核不支持，两端不一致）、**负外边距**（Skyline 丢弃，间距随浮层显隐反复跳）、**`:last-child` 收尾**（浮层挂载就失效）、**通配符选择器**（wxss 整条丢弃，`> * + *`、`+ *` 都实测过）、**calc 乘法**（WebView 支持不一致）。裸块没有卡片壳，不受影响。
@@ -83,17 +83,17 @@ demo/                                               # 仓库内的 Taro 小程�
 - 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 其他控件配置，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
 - 页面外壳归属只看 `page.bare`，判据一张表：
 
-| `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup inset` |
+| `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup` |
 |---|---|---|---|
-| `false`（默认） | `Card` + `CardHead`（`DemoBlock.tsx:42-50`） | 裸 `CellGroup` 或 `View`，不自建 `Card` | 不传，`Card` 已给壳 |
-| `true` | 无卡，只有标题区 | 页面自己建 `Card` 或直接铺内容 | 独立成卡时传 |
+| `false`（默认） | `Card` + `CardHead`（`DemoBlock.tsx:42-50`） | 裸 `CellGroup` 或 `View`，不自建 `Card` | 作为 Card 的顶层块，零形态参数 |
+| `true` | 无卡，只有标题区 | 页面自己建 `Card` 或直接铺内容 | 独立通栏列表 |
 
 - `dialog` / `popup` 是 `false` 的标准写法（`dialog/index.tsx:144-163,219-222`、`popup/index.tsx:360-392`）：`render()` 直接返回裸 `CellGroup`，自定义内容塞 `Cell` 的 `value`。`theme-config` 是 `true` 的标准写法：页面自己建 `Card`。
-- `Card` 内部 `mptk-card__body` 装着 `CardHead` 与 `CellGroup` 是组件固定 DOM（`Card.tsx:106`），不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Cell 与 Card 组合](../api/cell.md#与-card-组合)，本篇不复制。
+- `Card` 内部 `mptk-card__body` 装着顶层块与块间线是组件固定 DOM，不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Card 与 Cell 组合](../api/card.md#与-cell-组合)，本篇不复制。
 - 分组判据按「使用者找组件时的场景」，不按 `src/ui/` 的目录；库侧路径仍是 `ui/feedback` / `ui/layout`，目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 取消，侧滑由 `Popup` 的左右档吸收，菜单不再有独立抽屉条目（Vant / antd-mobile / NutUI 均无独立 Drawer）。命令式 `alert` / `confirm` / `showLoading` 仍在「命令式 API」组，与组件式按调用方式分开；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
 - **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉归导航页，Loading 归反馈页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），演示页暂留、由使用者逐个调整。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
-- 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，去上下外框线（`border={false}`）且分隔线不内缩（`dividerInset={false}`），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
+- 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
 - 菜单显隐只取 `demo/src/catalog.ts` 的 `status`：默认「仅已开发」只渲染 `ready` 条目并隐藏空分组，「显示全部」才把 `planned` 作为不可点占位放出来；不另建第二份状态文件。`demo/src/settings-core.ts` 负责缓存解析与枚举校验（非法值回默认），`demo/src/settings.ts` 用 Taro 同步存储读写 `mptk:demo-settings`，入口在 `createKitApp` 前读回主题、两处主题开关与菜单开关统一经该模块写入。持久化归消费端，库侧契约不变。
 - 控件的效果展示归演示站；props、组内行为与用法代码归 `docs/api/<组件>.md`（如 [Cell 单元格](../api/cell.md)、[Switch 开关](../api/switch.md)、[Segmented 分段选择](../api/segmented.md)），演示站不展示代码。演示站不反向引用 `docs/`，因为消费端看不到仓库内部文档。
 - 各 ui 子域各有自己的 style 出口，样式由各页装配时引入，不单独成页；icon 域没有组件，样式即字体声明与类名。子域清单以源码为准，文档不写死数量。
@@ -166,3 +166,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-11-25：菜单原文一律保留；页面标题由 pageTitleOf 按唯一 ready 入口取菜单 label，多入口显示 X；删掉全站多对一的旧口径
 - 2026-11-26：Toast 从反馈页拆出独立展示页（基础 / 折叠堆叠 / 操作按钮三例）；展示页 22、路由 23、菜单 10 组按 catalog 真值同步，目录树补齐 toast / tag / layout / dialog 节点
 - 2026-11-27 18:01:54：设置面板补菜单显隐项，明确 catalog 单真源与本地缓存持久化
+- 2026-11-29 12:10:00：演示站外壳约定改为零形态参数的 CellGroup 组合
+- 2026-11-29 12:56:00：留白归属改为块自身持有，Card 壳四向 padding 恒 0；DemoBlock 不再包 CellGroup

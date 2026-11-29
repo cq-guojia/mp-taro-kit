@@ -1,6 +1,7 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { View, Text } from '@tarojs/components'
-import { Card, CardHead, type CardRadius, type CardSize, type CardVariant } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead, type CardRadius, type CardSize, type CardVariant } from 'mp-taro-kit/ui/card'
 import { Icon } from 'mp-taro-kit/ui/display/icon'
 
 import 'mp-taro-kit/ui/card/style'
@@ -19,6 +20,7 @@ const Head = ({ text }: { text: string }) => (
     <View className="mptk-card__title">{text}</View>
   </CardHead>
 )
+const Body = ({ children }: { children: ReactNode }) => <CardContent>{children}</CardContent>
 
 export default function CardPage() {
   const [clicks, setClicks] = useState(0)
@@ -28,7 +30,7 @@ export default function CardPage() {
     if (id === 'card-basic') {
       return (
         <Card>
-          <Text>什么都不传就是一块纯壳：形态、圆角、底色、描边全取抽象出去的档位</Text>
+          <Body>什么都不传就是一块纯壳：形态、圆角、底色、描边全取抽象出去的档位</Body>
         </Card>
       )
     }
@@ -38,7 +40,7 @@ export default function CardPage() {
           {variants.map((item) => (
             <Card key={item.value} className="demo-item" variant={item.value}>
               <Head text={`variant="${item.value}"`} />
-              <Text>{item.note}</Text>
+              <Body>{item.note}</Body>
             </Card>
           ))}
         </View>
@@ -49,7 +51,7 @@ export default function CardPage() {
         <View className="demo-stack">
           {radii.map((radius) => (
             <Card key={radius} className="demo-item" radius={radius}>
-              <Text>{`radius="${radius}"`}</Text>
+              <Body>{`radius="${radius}"`}</Body>
             </Card>
           ))}
         </View>
@@ -61,7 +63,7 @@ export default function CardPage() {
           {sizes.map((size) => (
             <Card key={size} className="demo-item" size={size}>
               <Head text={`size="${size}"`} />
-              <Text>只换分区间距，字号与圆角不动</Text>
+              <Body>只换分区间距，字号与圆角不动</Body>
             </Card>
           ))}
         </View>
@@ -72,23 +74,23 @@ export default function CardPage() {
         <View className="demo-stack">
           <Card className="demo-item" color="blue">
             <Head text="内置色名：blue" />
-            <Text>有面的形态染底：走类名切 --mptk-blue-soft</Text>
+            <Body>有面的形态染底：走类名切 --mptk-blue-soft</Body>
           </Card>
           <Card className="demo-item" variant="filled" color="purple">
             <Head text="filled + 内置色名" />
-            <Text>整底卡片：有色块、不画边</Text>
+            <Body>整底卡片：有色块、不画边</Body>
           </Card>
           <Card className="demo-item" variant="outline" color="teal">
             <Head text="outline + 内置色名" />
-            <Text>没有面时色值落到边上，不是被吃掉</Text>
+            <Body>没有面时色值落到边上，不是被吃掉</Body>
           </Card>
           <Card className="demo-item" color="#f0e6ff">
             <Head text="自定义色值：#f0e6ff" />
-            <Text>走内联 backgroundColor，口子对业务敞开</Text>
+            <Body>走内联 backgroundColor，口子对业务敞开</Body>
           </Card>
           <Card className="demo-item" variant="filled" color="var(--mptk-surface-2)">
             <Head text="自定义色值：内嵌面" />
-            <Text>整底 + 次级面：内嵌区块、代码块一类用法</Text>
+            <Body>整底 + 次级面：内嵌区块、代码块一类用法</Body>
           </Card>
         </View>
       )
@@ -97,12 +99,12 @@ export default function CardPage() {
       return (
         <View className="demo-stack">
           <Card className="demo-item" footer={<Text>footer · 底部操作区</Text>}>
-            <Head text="标题 + 底部：段间线由 CardHead 画，底部线默认画" />
-            <Text>标题线交给 CardHead，底部线由 Card 按 footer 派生</Text>
+            <Head text="标题 + 正文 + 底部：块间线由 Card 画" />
+            <Body>相邻顶层块之间恰好一条线，底部线由 footer 派生</Body>
           </Card>
           <Card className="demo-item" footerDivider={false} footer={<Text>footer</Text>}>
             <Head text="显式关掉底部线" />
-            <Text>footerDivider={false}：靠留白分开</Text>
+            <Body>footerDivider={false}：块间线仍在，靠留白分开底部</Body>
           </Card>
         </View>
       )
@@ -117,7 +119,7 @@ export default function CardPage() {
             <View className="mptk-card__title">卡片标题</View>
             <View className="mptk-card__subtitle">subtitle · 副标题或描述</View>
           </CardHead>
-          <Text>body · 标题走 CardHead，封面与底部仍走 Card 槽位</Text>
+          <Body>封面与底部走 Card 槽位；正文走 CardContent 块</Body>
         </Card>
       )
     }
@@ -130,18 +132,18 @@ export default function CardPage() {
             </View>
             <View className="mptk-card__subtitle">解析即关，不返回用户选择</View>
           </CardHead>
-          <Text>第一段内容：标题由宿主写 View 挂类名，图标随便塞</Text>
+          <Body>第一段内容：标题由宿主写 View 挂类名，图标随便塞</Body>
 
           <CardHead>
             <View className="mptk-card__title">确认 confirm</View>
             <View className="mptk-card__subtitle">resolve true / false</View>
           </CardHead>
-          <Text>第二段内容：中间段只画下边线，与前一段接缝恰好一条</Text>
+          <Body>第二段内容：块间线由 Card 按顶层顺序插入，恰好一条</Body>
 
           <CardHead>
             <View className="mptk-card__title">异步闸门</View>
           </CardHead>
-          <Text>末段：下面不画线，但四向间距仍在</Text>
+          <Body>末段：后面没有块就不画线，但四向间距仍在</Body>
         </Card>
       )
     }
@@ -150,19 +152,19 @@ export default function CardPage() {
         <View className="demo-stack">
           <Card className="demo-item" onClick={count}>
             <Head text={`可点击：已点 ${clicks} 次`} />
-            <Text>onClick 派生按压态</Text>
+            <Body>onClick 派生按压态</Body>
           </Card>
           <Card className="demo-item" variant="filled" color="orange" onClick={count}>
             <Head text="整底 + 自定义按压" />
-            <Text>按压反馈叠在半透明层上，自带底色也在</Text>
+            <Body>按压反馈叠在半透明层上，自带底色也在</Body>
           </Card>
           <Card className="demo-item" disabled onClick={count}>
             <Head text="禁用" />
-            <Text>onClick 短路，计数不动</Text>
+            <Body>onClick 短路，计数不动</Body>
           </Card>
           <Card className="demo-item" loading loadingContent={<Text>加载中…（宿主注入）</Text>}>
             <Head text="等待态" />
-            <Text>有 loadingContent 时替换主体</Text>
+            <Body>有 loadingContent 时替换主体</Body>
           </Card>
         </View>
       )

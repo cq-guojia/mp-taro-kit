@@ -1,7 +1,6 @@
 import { View } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
 import { getSafeAreaSnapshot } from '../../../runtime/safe-area.js'
-import { markCardEdgeOutOfFlow } from '../../infra/card-edge.js'
 import { MOTION_DURATION, usePresence } from '../presence.js'
 import { resolveBottomInset } from '../safe-inset.js'
 import { Button, type ButtonProps } from '../../actions/Button.js'
@@ -54,8 +53,6 @@ export function FloatingAction({
   )
 }
 
-/* 浮层类：关闭时渲染 null，放在 Card 里不该被当成占内容流的可见内容。 */
-markCardEdgeOutOfFlow(FloatingAction)
 
 export interface FloatingActionGroupProps {
   /** 左右 × 贴底 / 居中四档，默认右下；安全区只对两个贴底档生效。 */

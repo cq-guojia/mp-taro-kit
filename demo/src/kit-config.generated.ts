@@ -1,4 +1,4 @@
-// @mptk-inputs:b7329f925457
+// @mptk-inputs:83dffc506857
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -163,6 +163,26 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "card-spacing",
+    },
+    {
+      "key": "--mptk-block-inset",
+      "label": "block-inset",
+      "group": "base",
+      "groupLabel": "基础尺寸",
+      "value": "var(--mptk-space-4)",
+      "alias": "",
+      "unit": "",
+      "note": "block-inset",
+    },
+    {
+      "key": "--mptk-block-edge-w",
+      "label": "block-edge-w",
+      "group": "base",
+      "groupLabel": "基础尺寸",
+      "value": "var(--mptk-c-border-w)",
+      "alias": "",
+      "unit": "",
+      "note": "block-edge-w",
     },
     {
       "key": "--mptk-tag-radius",

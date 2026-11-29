@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/ui/actions'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
@@ -342,6 +342,47 @@ export default function PopupPage() {
   }
 
   const maskValues = MASK_VALUES[mask]
+  const { dark } = useThemeSnapshot()
+  /* 头部底色是固定示例：浅底/深底各一套，字色交给 headerTone 按底色明暗反色，不随主题翻。 */
+  const headerBackground =
+    imageGeom === 'transparent' ? 'transparent' :
+    contentMode === 'head-light' ? { from: '#E8F2FF', to: '#BBD7FF' } :
+    contentMode === 'head-dark' ? { from: '#1E3A8A', to: '#0F2557' } :
+    contentMode === 'image-bg' ? '#F33' :
+    undefined
+  /* 整体渐变铺满整块面板（含头部）：渐隐自顶部即开始平缓淡出，到 45% 已完全回到底色。 */
+  const panelBackground =
+    contentMode === 'panel-fade'
+      ? dark
+        ? { from: 'rgba(107, 138, 253, .18)', fadeFrom: 0, fadeTo: 45 }
+        : { from: 'rgba(59, 91, 219, .10)', fadeFrom: 0, fadeTo: 45 }
+      : contentMode === 'panel-gradient'
+        ? dark
+          ? { from: '#1E3A8A', to: '#0F172A' }
+          : { from: '#E8F2FF', to: '#BBD7FF' }
+        : undefined
+  const headerTone: ContentPopupHeaderTone =
+    contentMode === 'head-light' ? 'on-light' :
+    contentMode === 'head-dark' ? 'on-dark' : 'normal'
+  const badge = contentVariant === 'badge'
+    ? {
+        size: 72,
+        radius: contentMode === 'square' ? 'md' as const : 'circle' as const,
+        tone: contentMode === 'square' ? 'green' as const : 'blue' as const,
+        overlap: '40%',
+        offset: contentMode === 'left' ? { anchor: 'left' as const, x: 20, y: -8 } : undefined,
+        content: contentMode === 'image'
+          ? { kind: 'image' as const, src: GALLERY_SLIDES[0].src, width: '100%', height: '100%' }
+          : contentMode === 'iconclass'
+            ? { kind: 'iconClass' as const, className: demoColorIcons['tool-kit'], size: 32 }
+            : { kind: 'icon' as const, name:
+                contentMode === 'circle' ? 'common.base:riqi' :
+                contentMode === 'square' ? 'common.base:shuju' :
+                contentMode === 'left' ? 'common.base:tuichu' :
+                'common.base:AIdamoxing' },
+      }
+    : undefined
+  const panelTitle = CLOSE_GROUPS.find((group) => group.panel === closePanel)?.cells[0]?.title ?? closePanel
   const shared = {
     round: roundSize !== 'none',
     roundSize,
@@ -355,10 +396,103 @@ export default function PopupPage() {
     closeBackground,
   }
 
+  /* 浮层不占 Card 的块序列：统一挂在 DemoPage 的卡片外。 */
+  const overlays = (
+    <Fragment>
+      <Popup
+        open={positionOpen}
+        position={position}
+        onClose={() => setPositionOpen(false)}
+        {...shared}
+      >
+        <Text>{`当前位置：${position} · 圆角 ${roundSize} · 遮罩 ${mask}`}</Text>
+        {SAMPLE_LINES.map((line) => (
+          <View key={line} className="demo-row">
+            <Text>{line}</Text>
+          </View>
+        ))}
+      </Popup>
+      <Popup
+        open={closeOpen}
+        position={closePanel}
+        closePosition={closePosition}
+        onClose={() => setCloseOpen(false)}
+        {...shared}
+      >
+        <View className="demo-stack demo-stack--fill">
+          <Text>{`${panelTitle}弹窗 / ${closePosition}；形状 ${closeShape} / 描边 ${closeBorder ? '有' : '无'} / 背景 ${closeBackground ? '有' : '半透明'}`}</Text>
+          {SAMPLE_LINES.map((line) => (
+            <Text key={line}>{line}</Text>
+          ))}
+        </View>
+      </Popup>
+      <ImagePopup
+        open={imageOpen}
+        slides={imageMulti ? GALLERY_SLIDES : GALLERY_SLIDES.slice(0, 1)}
+        closeable
+        closePosition="below-center"
+        overlayTone={maskValues.tone}
+        overlayOpacity={maskValues.opacity}
+        onClose={() => setImageOpen(false)}
+      />
+      <ImagePopup
+        open={actionOpen}
+        slides={[actionKind === 'button' ? ACTION_BUTTON_SLIDE : ACTION_IMAGE_SLIDE]}
+        closeable
+        closePosition="below-center"
+        overlayTone={maskValues.tone}
+        overlayOpacity={maskValues.opacity}
+        onClose={() => setActionOpen(false)}
+      />
+      <ImagePopup
+        open={sizeOpen}
+        slides={[sizeDemoSlide(sizeMode)]}
+        closeable
+        closePosition={SIZE_CLOSE_POSITION[sizeMode]}
+        overlayTone={maskValues.tone}
+        overlayOpacity={maskValues.opacity}
+        onClose={() => setSizeOpen(false)}
+      />
+      <ContentPopup
+        open={contentOpen}
+        variant={contentVariant}
+        position={contentPosition}
+        headerTone={headerTone}
+        panelBackground={panelBackground}
+        icon={contentVariant === 'title' ? 'common.base:AIdamoxing' : undefined}
+        title={contentVariant === 'image' ? undefined : '是否开启相册备份'}
+        subtitle={contentVariant === 'title' ? '开启后将自动备份新增的照片与视频' : undefined}
+        image={contentVariant === 'image'
+          ? imageGeom === 'transparent'
+            ? { src: HEADER_TRANSPARENT, ...NATURAL.transparent }
+            : imageGeom === 'wide'
+              ? { src: HEADER_IMAGE, width: 400, align: 'center', ...NATURAL.search }
+              : imageGeom === 'rise'
+                ? { src: HEADER_RISE_UP, offset: { top: -30 }, ...NATURAL.riseUp }
+                : imageGeom === 'both'
+                  ? { src: HEADER_RISE_BOTH, offset: { top: -30, bottom: -50 }, ...NATURAL.riseBoth }
+                  : contentMode === 'image-bg' ? HEADER_IMAGE_SLIDE : GALLERY_SLIDES[0]
+          : undefined}
+        headerBackground={headerBackground}
+        badge={badge}
+        actions={FOOTER_DEMOS[footerKind].actions}
+        footerConfig={FOOTER_DEMOS[footerKind].config}
+        overlayTone={maskValues.tone}
+        overlayOpacity={maskValues.opacity}
+        onClose={() => setContentOpen(false)}
+      >
+        <View className="demo-stack demo-stack--fill">
+          <Text>{`内容弹窗 / ${contentVariant} / ${contentPosition}`}</Text>
+          <Text>头部、内容与按钮由库组合；完全自绘传 children 与 surface=none</Text>
+        </View>
+      </ContentPopup>
+    </Fragment>
+  )
+
   const render = (id: string) => {
     if (id === 'config') {
       return (
-        <View>
+        <Fragment>
           <CellGroup title="关闭按钮">
             <Cell
               title="形状"
@@ -391,236 +525,131 @@ export default function PopupPage() {
               value={<Segmented<PopupInsetTop> items={INSETS} value={insetTop} onChange={setInsetTop} />}
             />
           </CellGroup>
-        </View>
+        </Fragment>
       )
     }
     if (id === 'positions') {
       return (
-        <View>
-          <CellGroup>
-            <Cell
-              title="垂直"
-              value={
-                <View className="demo-row">
-                  {VERTICAL_POSITIONS.map((item) => (
-                    <Button
-                      key={item.value}
-                      className="demo-item"
-                      size="xs"
-                      onClick={() => {
-                        setPosition(item.value)
-                        setPositionOpen(true)
-                      }}
-                    >
-                      {item.label}
-                    </Button>
-                  ))}
-                </View>
-              }
-            />
-            <Cell
-              title="侧面"
-              value={
-                <View className="demo-row">
-                  {SIDE_POSITIONS.map((item) => (
-                    <Button
-                      key={item.value}
-                      className="demo-item"
-                      size="xs"
-                      onClick={() => {
-                        setPosition(item.value)
-                        setPositionOpen(true)
-                      }}
-                    >
-                      {item.label}
-                    </Button>
-                  ))}
-                </View>
-              }
-            />
-          </CellGroup>
-          <Popup
-            open={positionOpen}
-            position={position}
-            onClose={() => setPositionOpen(false)}
-            {...shared}
-          >
-            <Text>{`当前位置：${position} · 圆角 ${roundSize} · 遮罩 ${mask}`}</Text>
-            {SAMPLE_LINES.map((line) => (
-              <View key={line} className="demo-row">
-                <Text>{line}</Text>
+        <CellGroup>
+          <Cell
+            title="垂直"
+            value={
+              <View className="demo-row">
+                {VERTICAL_POSITIONS.map((item) => (
+                  <Button
+                    key={item.value}
+                    className="demo-item"
+                    size="xs"
+                    onClick={() => {
+                      setPosition(item.value)
+                      setPositionOpen(true)
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
               </View>
-            ))}
-          </Popup>
-        </View>
+            }
+          />
+          <Cell
+            title="侧面"
+            value={
+              <View className="demo-row">
+                {SIDE_POSITIONS.map((item) => (
+                  <Button
+                    key={item.value}
+                    className="demo-item"
+                    size="xs"
+                    onClick={() => {
+                      setPosition(item.value)
+                      setPositionOpen(true)
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </View>
+            }
+          />
+        </CellGroup>
       )
     }
     if (id === 'close-position') {
-      const panelTitle = CLOSE_GROUPS.find((group) => group.panel === closePanel)?.cells[0]?.title ?? closePanel
       return (
-        <View>
-          <CellGroup>
-            {CLOSE_GROUPS.map((group) =>
-              group.cells.map((cell, index) => (
-                <Cell
-                  key={`${group.panel}-${index}`}
-                  title={cell.title}
-                  value={
-                    <View className="demo-row">
-                      {cell.items.map((item) => (
-                        <Button
-                          key={item.value}
-                          className="demo-item"
-                          size="xs"
-                          onClick={() => {
-                            setClosePanel(group.panel)
-                            setClosePosition(item.value)
-                            setCloseOpen(true)
-                          }}
-                        >
-                          {item.label}
-                        </Button>
-                      ))}
-                    </View>
-                  }
-                />
-              )),
-            )}
-          </CellGroup>
-          <Popup
-            open={closeOpen}
-            position={closePanel}
-            closePosition={closePosition}
-            onClose={() => setCloseOpen(false)}
-            {...shared}
-          >
-            <View className="demo-stack demo-stack--fill">
-              <Text>{`${panelTitle}弹窗 / ${closePosition}；形状 ${closeShape} / 描边 ${closeBorder ? '有' : '无'} / 背景 ${closeBackground ? '有' : '半透明'}`}</Text>
-              {SAMPLE_LINES.map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
-            </View>
-          </Popup>
-        </View>
+        <CellGroup>
+          {CLOSE_GROUPS.map((group) =>
+            group.cells.map((cell, index) => (
+              <Cell
+                key={`${group.panel}-${index}`}
+                title={cell.title}
+                value={
+                  <View className="demo-row">
+                    {cell.items.map((item) => (
+                      <Button
+                        key={item.value}
+                        className="demo-item"
+                        size="xs"
+                        onClick={() => {
+                          setClosePanel(group.panel)
+                          setClosePosition(item.value)
+                          setCloseOpen(true)
+                        }}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </View>
+                }
+              />
+            )),
+          )}
+        </CellGroup>
       )
     }
     if (id === 'image-popup') {
       return (
-        <View>
-          <CellGroup>
-            <Cell
-              title="图片"
-              value={
-                <View className="demo-row">
-                  <Button className="demo-item" size="xs" onClick={() => { setImageMulti(false); setImageOpen(true) }}>单图</Button>
-                  <Button className="demo-item" size="xs" onClick={() => { setImageMulti(true); setImageOpen(true) }}>多图翻页</Button>
-                </View>
-              }
-            />
-            <Cell
-              title="带按钮"
-              value={
-                <View className="demo-row">
-                  <Button className="demo-item" size="xs" onClick={() => { setActionKind('button'); setActionOpen(true) }}>库按钮</Button>
-                  <Button className="demo-item" size="xs" onClick={() => { setActionKind('image'); setActionOpen(true) }}>图片按钮</Button>
-                </View>
-              }
-            />
-            <Cell
-              title="图片尺寸"
-              value={
-                <View className="demo-row">
-                  {SIZE_DEMO.map((item) => (
-                    <Button
-                      key={item.value}
-                      className="demo-item"
-                      size="xs"
-                      onClick={() => { setSizeMode(item.value); setSizeOpen(true) }}
-                    >
-                      {item.label}
-                    </Button>
-                  ))}
-                </View>
-              }
-            />
-          </CellGroup>
-          <ImagePopup
-            open={imageOpen}
-            slides={imageMulti ? GALLERY_SLIDES : GALLERY_SLIDES.slice(0, 1)}
-            closeable
-            closePosition="below-center"
-            overlayTone={maskValues.tone}
-            overlayOpacity={maskValues.opacity}
-            onClose={() => setImageOpen(false)}
+        <CellGroup>
+          <Cell
+            title="图片"
+            value={
+              <View className="demo-row">
+                <Button className="demo-item" size="xs" onClick={() => { setImageMulti(false); setImageOpen(true) }}>单图</Button>
+                <Button className="demo-item" size="xs" onClick={() => { setImageMulti(true); setImageOpen(true) }}>多图翻页</Button>
+              </View>
+            }
           />
-          <ImagePopup
-            open={actionOpen}
-            slides={[actionKind === 'button' ? ACTION_BUTTON_SLIDE : ACTION_IMAGE_SLIDE]}
-            closeable
-            closePosition="below-center"
-            overlayTone={maskValues.tone}
-            overlayOpacity={maskValues.opacity}
-            onClose={() => setActionOpen(false)}
+          <Cell
+            title="带按钮"
+            value={
+              <View className="demo-row">
+                <Button className="demo-item" size="xs" onClick={() => { setActionKind('button'); setActionOpen(true) }}>库按钮</Button>
+                <Button className="demo-item" size="xs" onClick={() => { setActionKind('image'); setActionOpen(true) }}>图片按钮</Button>
+              </View>
+            }
           />
-          <ImagePopup
-            open={sizeOpen}
-            slides={[sizeDemoSlide(sizeMode)]}
-            closeable
-            closePosition={SIZE_CLOSE_POSITION[sizeMode]}
-            overlayTone={maskValues.tone}
-            overlayOpacity={maskValues.opacity}
-            onClose={() => setSizeOpen(false)}
+          <Cell
+            title="图片尺寸"
+            value={
+              <View className="demo-row">
+                {SIZE_DEMO.map((item) => (
+                  <Button
+                    key={item.value}
+                    className="demo-item"
+                    size="xs"
+                    onClick={() => { setSizeMode(item.value); setSizeOpen(true) }}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </View>
+            }
           />
-        </View>
+        </CellGroup>
       )
     }
     if (id === 'content-popup') {
-      const { dark } = useThemeSnapshot()
-      // 头部底色是固定示例：浅底/深底各一套，字色交给 headerTone 按底色明暗反色，不随主题翻。
-      const headerBackground =
-        imageGeom === 'transparent' ? 'transparent' :
-        contentMode === 'head-light' ? { from: '#E8F2FF', to: '#BBD7FF' } :
-        contentMode === 'head-dark' ? { from: '#1E3A8A', to: '#0F2557' } :
-        contentMode === 'image-bg' ? '#F33' :
-        undefined
-      // 整体渐变铺满整块面板（含头部）：渐隐自顶部即开始平缓淡出，到 45% 已完全回到底色（不再拖到中下部）。
-      const panelBackground =
-        contentMode === 'panel-fade'
-          ? dark
-            ? { from: 'rgba(107, 138, 253, .18)', fadeFrom: 0, fadeTo: 45 }
-            : { from: 'rgba(59, 91, 219, .10)', fadeFrom: 0, fadeTo: 45 }
-          : contentMode === 'panel-gradient'
-            ? dark
-              ? { from: '#1E3A8A', to: '#0F172A' }
-              : { from: '#E8F2FF', to: '#BBD7FF' }
-            : undefined
-      const headerTone: ContentPopupHeaderTone =
-        contentMode === 'head-light' ? 'on-light' :
-        contentMode === 'head-dark' ? 'on-dark' :
-        // 徽标标题落在透明的 header 区，跟随面板主题即可；容器自身的反色由 badge tone token 处理。
-        'normal'
-      const badge = contentVariant === 'badge'
-        ? {
-            size: 72,
-            radius: contentMode === 'square' ? 'md' as const : 'circle' as const,
-            // 正圆用蓝、圆角方用绿，两个形态各展示一档主题渐变，不必把四色都摆出来。
-            tone: contentMode === 'square' ? 'green' as const : 'blue' as const,
-            overlap: '40%',
-            offset: contentMode === 'left' ? { anchor: 'left' as const, x: 20, y: -8 } : undefined,
-            content: contentMode === 'image'
-              ? { kind: 'image' as const, src: GALLERY_SLIDES[0].src, width: '100%', height: '100%' }
-              : contentMode === 'iconclass'
-                ? { kind: 'iconClass' as const, className: demoColorIcons['tool-kit'], size: 32 }
-                : { kind: 'icon' as const, name:
-                    contentMode === 'circle' ? 'common.base:riqi' :
-                    contentMode === 'square' ? 'common.base:shuju' :
-                    contentMode === 'left' ? 'common.base:tuichu' :
-                    'common.base:AIdamoxing' },
-          }
-        : undefined
       return (
-        <View>
-          <CellGroup>
+        <CellGroup>
             <Cell
               title="底部按钮"
               value={<Segmented<FooterKind> items={FOOTER_SHAPES} value={footerKind} onChange={setFooterKind} />}
@@ -689,45 +718,11 @@ export default function PopupPage() {
                 </View>
               }
             />
-          </CellGroup>
-          <ContentPopup
-            open={contentOpen}
-            variant={contentVariant}
-            position={contentPosition}
-            headerTone={headerTone}
-            panelBackground={panelBackground}
-            icon={contentVariant === 'title' ? 'common.base:AIdamoxing' : undefined}
-            title={contentVariant === 'image' ? undefined : '是否开启相册备份'}
-            subtitle={contentVariant === 'title' ? '开启后将自动备份新增的照片与视频' : undefined}
-            image={contentVariant === 'image'
-              ? imageGeom === 'transparent'
-                ? { src: HEADER_TRANSPARENT, ...NATURAL.transparent }
-                : imageGeom === 'wide'
-                  ? { src: HEADER_IMAGE, width: 400, align: 'center', ...NATURAL.search }
-                  : imageGeom === 'rise'
-                    ? { src: HEADER_RISE_UP, offset: { top: -30 }, ...NATURAL.riseUp }
-                    : imageGeom === 'both'
-                      ? { src: HEADER_RISE_BOTH, offset: { top: -30, bottom: -50 }, ...NATURAL.riseBoth }
-                      : contentMode === 'image-bg' ? HEADER_IMAGE_SLIDE : GALLERY_SLIDES[0]
-              : undefined}
-            headerBackground={headerBackground}
-            badge={badge}
-            actions={FOOTER_DEMOS[footerKind].actions}
-            footerConfig={FOOTER_DEMOS[footerKind].config}
-            overlayTone={maskValues.tone}
-            overlayOpacity={maskValues.opacity}
-            onClose={() => setContentOpen(false)}
-          >
-            <View className="demo-stack demo-stack--fill">
-              <Text>{`内容弹窗 / ${contentVariant} / ${contentPosition}`}</Text>
-              <Text>头部、内容与按钮由库组合；完全自绘传 children 与 surface=none</Text>
-            </View>
-          </ContentPopup>
-        </View>
+        </CellGroup>
       )
     }
     return null
   }
 
-  return <DemoPage pageId="popup" render={render} />
+  return <DemoPage pageId="popup" render={render}>{overlays}</DemoPage>
 }

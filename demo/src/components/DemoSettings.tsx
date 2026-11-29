@@ -82,7 +82,7 @@ export function DemoSettings({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Popup open={open} position="bottom" onClose={onClose} round closeable>
       <View className="demo-settings">
-        <CellGroup border={false} dividerInset={false}>
+        <CellGroup dividerInset={false}>
           <Cell
             title="明暗模式"
             value={

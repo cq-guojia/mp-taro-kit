@@ -12,7 +12,6 @@ import {
   type PopupClosePosition,
   type PopupPosition,
 } from './close-position.js'
-import { markCardEdgeOutOfFlow } from '../infra/card-edge.js'
 import { PopupLockContext, isPopupLockExempt, usePopupLock, mergeNestedLock } from '../infra/popup-lock/index.js'
 import type { PopupLockState } from '../infra/popup-lock/index.js'
 import { Overlay, type OverlayOpacity, type OverlayTone } from './Overlay.js'
@@ -248,6 +247,3 @@ export function Popup({
   )
 }
 
-/* 向 Card 声明：关闭时渲染 null、不占内容流。没有这条声明，Card 静态遍历 children 会把
-   面板内容当成排在 CellGroup 后面的可见内容，前面那组因此多补一条底线。 */
-markCardEdgeOutOfFlow(Popup)

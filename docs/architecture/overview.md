@@ -30,7 +30,7 @@
 1. `pnpm run build` 清空并重建 `dist/`。
 2. 第一轮 TypeScript emit 产出 ESM `.js` 与 `.d.ts`；第二轮产出 CJS，并把相对 `require('*.js')` 重写为 `.cjs`。
 3. 先跑 `gen:config --lib`，把 `kit.config.mjs` 写成 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`；再复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/styles/theme-{light,dark,auto}.css`，固定明那份再复制为 `dist/styles/tokens.css` 作兼容出口。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
-4. `pnpm test` 跑包清单自检与四组 Node 断言；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
+4. `pnpm test` 跑包清单自检与 `tests/*.test.mjs` 全量 Node 断言（含 Card / Cell 组合契约专项自检）；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
 5. 推送 `v*` tag 触发 CI，按安装、构建、测试、guard、预览、发布顺序执行 `pnpm publish`。
 6. 任一轮 TypeScript 报错即中止构建；`dist/` 不入库，只在 CI 现场生成并随包分发。
 
@@ -89,3 +89,4 @@
 - 2026-11-13 15:13:41：ui 子域清单按源码列全并补 card，不再写死数量
 - 2026-11-15 00:20:59：架构表、构建步骤与样式约定改写真源反转
 - 2026-11-26：命令式反馈链路补 Toast 独立 lifecycle / 可序列化载荷 / scope 交接；装配口径改为按需宿主（三件 Host，OverlayHost 仅兼容组合）
+- 2026-11-29 12:56:00：测试说明改为 tests/*.test.mjs 全量断言，含 Card/Cell 组合契约专项自检

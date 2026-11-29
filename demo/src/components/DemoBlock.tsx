@@ -1,7 +1,8 @@
-import { Fragment } from 'react'
+import { Children, Fragment, isValidElement } from 'react'
 import { View, Text } from '@tarojs/components'
 import type { ReactNode } from 'react'
-import { Card, CardHead } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
+import { CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Divider } from 'mp-taro-kit/ui/display'
 import 'mp-taro-kit/ui/card/style'
 import 'mp-taro-kit/ui/display/style'
@@ -13,6 +14,43 @@ function pageOf(id: string) {
   const page = catalogPages.find((item) => item.id === id)
   if (page === undefined) throw new Error(`[demo] catalog 缺少页面 ${id}`)
   return page
+}
+
+const isBlock = (node: ReactNode) =>
+  isValidElement(node) && (node.type === CardHead || node.type === CardContent || node.type === CellGroup)
+
+const flatten = (nodes: ReactNode[]): ReactNode[] => {
+  const out: ReactNode[] = []
+  Children.toArray(nodes).forEach((node) => {
+    if (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment) {
+      out.push(...flatten([node.props.children]))
+    } else {
+      out.push(node)
+    }
+  })
+  return out
+}
+
+/** 块直挂 Card，只有普通内容才收进 CardContent：外壳不再制造第二档缩进。 */
+function blocksOf(children: ReactNode): ReactNode[] {
+  const nodes = flatten([children])
+  const blocks: ReactNode[] = []
+  let plain: ReactNode[] = []
+  const flush = (key: number) => {
+    if (plain.length === 0) return
+    blocks.push(<CardContent key={`plain-${key}`} className="demo-block__content">{plain}</CardContent>)
+    plain = []
+  }
+  nodes.forEach((node, index) => {
+    if (isBlock(node)) {
+      flush(index)
+      blocks.push(node)
+    } else {
+      plain.push(node)
+    }
+  })
+  flush(nodes.length)
+  return blocks
 }
 
 /** 单个示例外壳：卡片壳交给 Card，标题与说明走 CardHead；通栏页不套壳。 */
@@ -46,7 +84,7 @@ export function DemoBlock({
           {example.hint !== '' && <View className="mptk-card__subtitle">{example.hint}</View>}
         </CardHead>
       )}
-      <View className="demo-block__content">{children}</View>
+      {blocksOf(children)}
     </Card>
   )
 }

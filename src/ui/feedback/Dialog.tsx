@@ -1,6 +1,5 @@
 import { View, Text } from '@tarojs/components'
 import type { ReactNode } from 'react'
-import { markCardEdgeOutOfFlow } from '../infra/card-edge.js'
 import { ContentPopup } from '../layout/content-popup/ContentPopup.js'
 import type { ContentPopupAction, ContentPopupPosition } from '../layout/content-popup/ContentPopup.js'
 
@@ -97,5 +96,3 @@ export function Dialog({
   )
 }
 
-/* 向 Card 声明：对话框是浮层，关闭时渲染 null、不占内容流。 */
-markCardEdgeOutOfFlow(Dialog)

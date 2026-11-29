@@ -16,8 +16,8 @@ docs/                                               # 项目文档库入口
 │   ├── app.md                                      # 应用级一条接入：createKitApp、三件按需宿主、KitPage 页面壳、登录窗注册口
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
-│   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、与 Cell 的组合
-│   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与九种用法代码
+│   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
+│   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
 │   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项
 │   ├── content-popup.md                            # ContentPopup 内容弹窗：三档头部、背景三作用域、按钮两轴与外伸徽标
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
@@ -80,3 +80,4 @@ docs/                                               # 项目文档库入口
 - 2026-11-24 11:10:13：索引按字典序归位 api/content-popup.md
 - 2026-11-26：索引补 api/toast.md（命令式轻提示：可序列化载荷、独立 lifecycle、scope 交接、平铺与折叠堆叠）
 - 2026-11-28：toast.md 描述补多按钮按 key 回调，并校正按钮外观当前固定的口径
+- 2026-11-29 12:56:00：索引描述同步新契约；旧 frame/分隔线删开关/Card 头部带线等历史条目由 2026-11-29 条目覆盖

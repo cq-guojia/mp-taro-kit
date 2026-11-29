@@ -26,7 +26,7 @@
 
 边框三档 `--mptk-border-faint` / `--mptk-border` / `--mptk-border-strong` 之外，`--mptk-cell-divider` 是 Cell 组内分隔线的语义键，默认比外框的 `--mptk-border` 浅一档（明暗各 `.06`）。控件级切换由 `CellGroup` 的 `dividerTone` 等 props 派生修饰类完成，宿主也可在业务级主题定制时覆盖同名变量；组件只引用变量、不写兜底。新增颜色键仍须明暗同名同数。
 
-`--mptk-card-bg` / `--mptk-card-border` 是卡片面与描边的语义键，`--mptk-card-press` 是按压叠加层的半透明色（明色压暗、暗色提亮），三者 `light` / `dark` 同名同数；`--mptk-card-radius`（默认指向 `--mptk-radius-md`，与控件圆角同档）与 `--mptk-card-spacing` 是不随明暗变化的基线量，只写在 `base`。`--mptk-card-spacing` 只决定普通内容的留白：内容是贴边组件时由 `Card` 派生 `--edge-content` 直接归零，不再把这支变量交给子级抵消。容器不引用 `--mptk-control-radius`：那支是给 Button / Segmented 的控件圆角。`Card` 的 `variant` / `radius` / `size` 是枚举、`color` 接受色名或任意 CSS 色值，组件派生修饰类换档，宿主不查变量名单、不写样式，见 [Card 卡片](../api/card.md)。
+`--mptk-card-bg` / `--mptk-card-border` 是卡片面与描边的语义键，`--mptk-card-press` 是按压叠加层的半透明色（明色压暗、暗色提亮），三者 `light` / `dark` 同名同数；`--mptk-card-radius`（默认指向 `--mptk-radius-md`，与控件圆角同档）与 `--mptk-card-spacing` 是不随明暗变化的基线量，只写在 `base`。`--mptk-card-spacing` 是卡片内核的块留白档；组合时 `Card` 把通用变量 `--mptk-block-inset` 指向它、并把 `--mptk-block-edge-w` 归零，Cell 行与 CellGroup 组级线继承这两个变量，不需要按环境再写一套规则。另两支通用变量默认写在 `base`：`--mptk-block-inset` 指向 `--mptk-space-4`，`--mptk-block-edge-w` 指向 `--mptk-c-border-w`。容器不引用 `--mptk-control-radius`：那支是给 Button / Segmented 的控件圆角。`Card` 的 `variant` / `radius` / `size` 是枚举、`color` 接受色名或任意 CSS 色值，组件派生修饰类换档，宿主不查变量名单、不写样式，见 [Card 卡片](../api/card.md)。
 
 ### 3.2 色相
 
@@ -137,3 +137,5 @@
 - 2026-11-15 16:45:00：控件默认档 md → sm（32 / 14，对齐 WeUI mini）
 - 2026-11-15 17:05:00：实心语义块的字色统一走新增的 `--mptk-fg-on-accent`（明暗都是白），不再借用 `--mptk-surface-1`
 - 2026-11-21：新增 `--mptk-surface-elevated` 抬升面：弹窗面板专用，暗档比页面底与卡片面更亮，按 iOS base/elevated 分层
+- 2026-11-29 12:10:00：补通用块变量与卡片组合契约
+- 2026-11-29 12:56:00：旧 in-card 抵消口径作废：--mptk-card-spacing 归块自身，组合走 --mptk-block-inset/--mptk-block-edge-w

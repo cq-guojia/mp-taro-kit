@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/ui/actions'
-import { Card } from 'mp-taro-kit/ui/card'
+import { Card, CardContent } from 'mp-taro-kit/ui/card'
 import { Drawer, Dropdown, NavBar, type DrawerSide } from 'mp-taro-kit/ui/navigation'
 
 import 'mp-taro-kit/ui/actions/style'
@@ -41,7 +41,7 @@ export default function NavigationPage() {
           </View>
           <Drawer open={drawerOpen} side={side} onClose={() => setDrawerOpen(false)}>
             <Card variant="filled" size="lg">
-              <Text>抽屉内容由 children 注入</Text>
+              <CardContent><Text>抽屉内容由 children 注入</Text></CardContent>
             </Card>
           </Drawer>
         </View>
@@ -57,7 +57,7 @@ export default function NavigationPage() {
           </View>
           <Dropdown open={dropdownOpen} onClose={() => setDropdownOpen(false)}>
             <Card variant="filled" size="lg">
-              <Text>下拉面板内容由 children 注入</Text>
+              <CardContent><Text>下拉面板内容由 children 注入</Text></CardContent>
             </Card>
           </Dropdown>
         </View>

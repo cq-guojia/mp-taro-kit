@@ -1,5 +1,5 @@
 import { View, Text } from '@tarojs/components'
-import { Card } from 'mp-taro-kit/ui/card'
+import { Card, CardContent } from 'mp-taro-kit/ui/card'
 import { Badge } from 'mp-taro-kit/ui/display'
 
 import 'mp-taro-kit/ui/card/style'
@@ -13,12 +13,12 @@ export default function BadgePage() {
         <View className="demo-row">
           <Badge count={3}>
             <Card size="sm" radius="sm" variant="filled" color="var(--mptk-surface-2)">
-              <Text>消息</Text>
+              <CardContent><Text>消息</Text></CardContent>
             </Card>
           </Badge>
           <Badge dot>
             <Card size="sm" radius="sm" variant="filled" color="var(--mptk-surface-2)">
-              <Text>更新</Text>
+              <CardContent><Text>更新</Text></CardContent>
             </Card>
           </Badge>
         </View>

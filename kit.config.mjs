@@ -73,6 +73,8 @@ export default {
     "--mptk-control-radius": "var(--mptk-radius-xs)",               // 控件默认圆角：引用 radius-xs，改 xs 即全局跟随
     "--mptk-card-radius": "var(--mptk-radius-md)",                  // 卡片默认圆角：引用 radius-md
     "--mptk-card-spacing": "var(--mptk-space-3)",                   // 卡片内边距：引用 space-3
+    "--mptk-block-inset": "var(--mptk-space-4)",                    // 块内水平留白：Card 内改指 card-spacing
+    "--mptk-block-edge-w": "var(--mptk-c-border-w)",                // 组级外框宽度：Card 内归零，块间线由 Card 画
     "--mptk-tag-radius": "var(--mptk-radius-xs)",                   // 标签默认圆角：展示类语义变量，引用 radius-xs
     "--mptk-tag-px": "var(--mptk-space-2)",                         // 标签默认档（xs）左右内边距：引用 space-2
     "--mptk-tag-font": "var(--mptk-font-xs)",                       // 标签默认档（xs）字号：引用 font-xs

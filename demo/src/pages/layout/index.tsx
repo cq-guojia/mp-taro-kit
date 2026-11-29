@@ -122,7 +122,6 @@ export default function LayoutPage() {
   const render = (id: string) => {
     if (id !== 'floating-action') return null
     return (
-      <View>
         <CellGroup>
           <Cell
             title="位置"
@@ -156,8 +155,7 @@ export default function LayoutPage() {
             title="回顶动画"
             value={<Segmented<string> items={BACK_DURATIONS} value={backDuration} onChange={setBackDuration} />}
           />
-        </CellGroup>
-      </View>
+      </CellGroup>
     )
   }
 

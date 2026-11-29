@@ -4,7 +4,6 @@ import Taro from '@tarojs/taro'
 import type { CSSProperties, ReactNode } from 'react'
 import { Button } from '../../actions/Button.js'
 import { Icon, type IconSize } from '../../display/icon/Icon.js'
-import { markCardEdgeOutOfFlow } from '../../infra/card-edge.js'
 import {
   Popup,
   type PopupClosePosition,
@@ -931,4 +930,3 @@ export function ContentPopup({
   )
 }
 
-markCardEdgeOutOfFlow(ContentPopup)

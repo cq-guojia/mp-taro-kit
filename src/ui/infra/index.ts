@@ -24,17 +24,3 @@ export {
 } from './popup-lock/index.js'
 export { PageShell, type PageShellProps } from './PageShell.js'
 export { useThemeSnapshot, useThemeDark } from './use-theme.js'
-export {
-  CardSurfaceContext,
-  CARD_SURFACE_INSIDE,
-  useCardSurface,
-  type CardSurfaceState,
-} from './card-context.js'
-export {
-  CARD_EDGE_CONTENT,
-  markCardEdgeContent,
-  type CardEdgeContentComponent,
-  CARD_SECTION_HEAD,
-  markCardSectionHead,
-  type CardSectionHeadComponent,
-} from './card-edge.js'

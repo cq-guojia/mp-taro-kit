@@ -653,8 +653,9 @@ test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () =
   assert.doesNotMatch(css, /--mp-/)
   assert.doesNotMatch(css, /:last-child/, '分隔线不能依赖结构伪类')
   for (const name of [
-    'mptk-cell-group--inset',
-    'mptk-cell-group--flush',
+    'mptk-cell-group--divider-inset',
+    'mptk-cell-group--divider-flush',
+    'mptk-cell-group__border',
     'mptk-cell--center',
     'mptk-cell--top',
     'mptk-cell--clickable',
@@ -667,10 +668,11 @@ test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () =
   assert.match(css, /background-color:\s*var\(--mptk-border\)/)
   const cellSource = read('../dist/ui/display/cell/Cell.js')
   assert.match(cellSource, /state\.clickable/, '点击态必须真的接到 View 的 onClick')
-  assert.match(cellSource, /state\.divider/, '分隔线元素必须由状态机条件渲染')
+  assert.doesNotMatch(cellSource, /state\.divider/, 'Cell 不再自己画线')
+  assert.match(read('../dist/ui/display/cell/CellGroup.js'), /mptk-cell__divider/, '行间线由 CellGroup 插在相邻行之间')
   const groupSource = read('../dist/ui/display/cell/CellGroup.js')
-  assert.match(groupSource, /cellDividerVisible\(/, 'CellGroup 必须调用按位置关线逻辑')
-  assert.match(groupSource, /cloneElement\(/, 'CellGroup 必须把结果注入子格')
+  assert.match(groupSource, /Children\.toArray\(/, 'CellGroup 必须摊平顶层行序列')
+  assert.doesNotMatch(groupSource, /cloneElement\(/, 'CellGroup 不再 clone 子格，线由相邻行之间插入')
 })
 
 test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disabled 短路', () => {
@@ -688,10 +690,7 @@ test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disab
     cellState.resolveCellState({ arrowDirection: 'down' }).arrowClassName,
     'mptk-cell__arrow mptk-cell__arrow--down',
   )
-  assert.match(cellState.resolveCellState({}).className, /mptk-cell--divider/, '有分隔线时根类带修饰符供宿主定制')
-  const noBorder = cellState.resolveCellState({ border: false })
-  assert.equal(noBorder.divider, false)
-  assert.doesNotMatch(noBorder.className, /mptk-cell--divider/)
+  assert.doesNotMatch(cellState.resolveCellState({}).className, /mptk-cell--divider/, 'Cell 不再画线，也不带线类')
   const shaped = cellState.resolveCellState({ center: true, size: 'large' })
   assert.match(shaped.className, /mptk-cell--center/)
   assert.match(shaped.className, /mptk-cell--large/)
@@ -740,30 +739,22 @@ test('cell 垂直对齐两态：根容器统一驱动，装饰位不各自写 al
   }
 })
 
-test('cell 分组形态：inset 不画外框，最后一格由位置关掉分隔线', () => {
-  const inset = cellState.resolveCellGroupState({ inset: true })
-  assert.match(inset.className, /mptk-cell-group--inset/)
-  assert.match(inset.bodyClassName, /mptk-cell-group__body--inset/)
-  assert.equal(inset.outerBorder, false)
-  const flush = cellState.resolveCellGroupState({})
-  assert.match(flush.className, /mptk-cell-group--flush/)
-  assert.equal(flush.outerBorder, true)
-  assert.equal(cellState.resolveCellGroupState({ border: false }).outerBorder, false)
-  const inCard = cellState.resolveCellGroupState({ inCard: true })
-  assert.equal(inCard.outerBorder, false, '装在 Card 里不画上下外框')
-  assert.match(inCard.className, /mptk-cell-group--in-card/, '卡片内形态要派生修饰类')
-  assert.equal(cellState.resolveCellGroupState({ inCard: false }).outerBorder, true)
-  assert.equal(cellState.cellDividerVisible(true, 0, 2), true)
-  assert.equal(cellState.cellDividerVisible(true, 2, 2), false)
-  assert.equal(cellState.cellDividerVisible(false, 0, 2), false)
+test('cell 分组形态：容器画线，行间线内缩是唯一档位开关', () => {
+  const base = cellState.resolveCellGroupState({})
+  assert.match(base.className, /mptk-cell-group--divider-inset/, '行间线内缩默认开，要派生可见类名')
+  assert.equal(base.outerBorder, true)
+  assert.equal(base.borderTop, true)
+  assert.equal(base.borderBottom, true)
+  assert.equal(base.titleDivider, false)
   assert.match(cellState.resolveCellGroupState({ dividerTone: 'match' }).className, /mptk-cell-group--divider-match/)
   assert.doesNotMatch(cellState.resolveCellGroupState({ dividerTone: 'soft' }).className, /--divider-match/)
-  assert.match(cellState.resolveCellGroupState({}).className, /mptk-cell-group--divider-inset/, '行间线内缩默认开，要派生可见类名')
   assert.match(cellState.resolveCellGroupState({ dividerInset: true }).className, /mptk-cell-group--divider-inset/)
   assert.match(cellState.resolveCellGroupState({ dividerInset: false }).className, /mptk-cell-group--divider-flush/, '显式关内缩切通底类名')
   assert.doesNotMatch(cellState.resolveCellGroupState({ dividerInset: false }).className, /--divider-inset/)
-  assert.match(cellState.resolveCellGroupState({ inset: true, frame: false }).className, /mptk-cell-group--frameless/)
-  assert.doesNotMatch(cellState.resolveCellGroupState({ inset: true }).className, /--frameless/)
+  const titled = cellState.resolveCellGroupState({ hasTitle: true })
+  assert.equal(titled.titleDivider, true, '有标题时画标题线，与上下外框不互斥')
+  assert.equal(titled.borderTop, true)
+  assert.doesNotMatch(cellState.resolveCellState({}).className, /mptk-cell--divider/, 'Cell 不画线')
 })
 
 test('cell 契约在宿主真类型环境下可作为 JSX 组件使用', () => {
@@ -777,10 +768,10 @@ const size: CellSize = 'large';
 const direction: CellArrowDirection = 'down';
 const tone: CellDividerTone = 'match';
 const cellProps: CellProps = { title: '单元格' };
-const groupProps: CellGroupProps = { inset: true, dividerTone: tone, dividerInset: false, frame: false };
+const groupProps: CellGroupProps = { dividerTone: tone, dividerInset: false };
 export const element = (
-  <CellGroup {...groupProps} title="分组" border={false}>
-    <Cell {...cellProps} label="描述" value="内容" icon="图标" rightIcon="右图标" extra="额外" center border size={size} isLink arrowDirection={direction} disabled onClick={() => {}} className="x">自定义值</Cell>
+  <CellGroup {...groupProps} title="分组">
+    <Cell {...cellProps} label="描述" value="内容" icon="图标" rightIcon="右图标" extra="额外" center size={size} isLink arrowDirection={direction} disabled onClick={() => {}} className="x">自定义值</Cell>
     <CellGroup title="第二组"><Cell title="独立" center={false} /></CellGroup>
   </CellGroup>
 );
@@ -815,7 +806,7 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
   const display = catalogPages.find((page) => page.id === 'display')
   const expected = [
     'cell-basic',
-    'cell-inset',
+    'cell-standalone',
     'cell-with-card',
     'cell-size',
     'cell-value-size',
@@ -888,53 +879,35 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.match(titleDivider[1], /background-color:\s*var\(--mptk-border\)/, '标题线是列表上边界，取外框色而不是组内浅线')
   assert.doesNotMatch(titleDivider[1], /position:/, '组级线必须是流内元素，不许绝对定位')
   assert.doesNotMatch(titleDivider[1], /margin/, '组级线是结构线，默认形态不许自带左右内缩')
-  assert.doesNotMatch(
-    css,
-    /\.mptk-cell-group--in-card\s+\.mptk-cell-group__(title-divider|border)[^{]*\{[^}]*margin-left:\s*calc\(/,
-    'body 已无左右内距，组级线不许再靠负 margin 抵消——那是旧补丁写法',
-  )
-  assert.match(
-    css,
-    /\.mptk-cell-group--in-card\s+\.mptk-cell-group__title\s*\{[^}]*padding-left:\s*var\(--mptk-card-spacing\)/,
-    '卡片内组标题与列表文字同一左边界',
-  )
+  assert.doesNotMatch(css, /mptk-cell-group--inset|mptk-cell-group--frameless|--in-card|--edge-content/, '旧形态与上下文类名已删干净')
   assert.doesNotMatch(
     css,
     /\.mptk-cell-group__border\s*\{[^}]*position:/,
     '上下外框线不许绝对定位',
   )
-  const inset = css.match(/(?:^|\n)\.mptk-cell-group__body--inset\s*\{([^}]*)\}/m)
-  assert.ok(inset, '缺卡片形态样式')
-  assert.equal((inset[1].match(/border-(?:top|right|bottom|left)-color:\s*var\(--mptk-border\)/g) ?? []).length, 4, '卡片四边外框都要取 --mptk-border')
-  assert.equal((resolveCssVars(inset[1]).match(/border-(?:top|right|bottom|left)-width:\s*1px/g) ?? []).length, 4, '卡片四边外框都要是 1px')
+  const border = css.match(/(?:^|\n)\.mptk-cell-group__border\s*\{([^}]*)\}/m)
+  assert.ok(border, '缺组级外框样式')
+  assert.match(border[1], /height:\s*var\(--mptk-block-edge-w\)/, '组级外框宽度走通用变量，卡片内归零')
   const divider = css.match(/(?:^|\n)\.mptk-cell__divider\s*\{([^}]*)\}/m)
   assert.ok(divider, '缺分隔线样式')
   assert.match(resolveCssVars(divider[1]), /height:\s*1px/, '分隔线宽度要与外框一致')
   assert.match(divider[1], /background-color:\s*var\(--mptk-cell-divider\)/, '组内分隔线走语义变量')
-  assert.match(divider[1], /left:\s*var\(--mptk-space-4\)/, '分隔线默认左右内缩，不通到底')
-  assert.match(divider[1], /right:\s*var\(--mptk-space-4\)/)
+  const insetDivider = /\.mptk-cell-group--divider-inset \.mptk-cell__divider\s*\{([^}]*)\}/.exec(css)
+  assert.ok(insetDivider, '缺默认内缩档样式')
+  assert.match(insetDivider[1], /margin-left:\s*var\(--mptk-block-inset\)/, '默认内缩档左端点跟随通用变量')
+  assert.match(insetDivider[1], /margin-right:\s*var\(--mptk-block-inset\)/, '默认内缩档右端点跟随通用变量')
+  assert.doesNotMatch(divider[1], /position:/, '行间线是流内元素')
   assert.match(css, /\.mptk-cell-group--divider-match\s*\{[^}]*--mptk-cell-divider:\s*var\(--mptk-border\)/, 'match 档要把内线切回外框色')
   assert.match(
-    css,
-    /\.mptk-cell-group--divider-inset \.mptk-cell__divider\s*\{[^}]*left:\s*var\(--mptk-space-4\)[^}]*right:\s*var\(--mptk-space-4\)/,
-    '默认内缩：行线端点取内容区边距',
-  )
-  assert.match(
     resolveCssVars(css),
-    /\.mptk-cell-group--divider-flush \.mptk-cell__divider\s*\{[^}]*left:\s*0[^}]*right:\s*0/,
-    'dividerInset=false：通栏行线通到屏幕边',
+    /\.mptk-cell-group--divider-flush \.mptk-cell__divider\s*\{[^}]*margin-left:\s*0[^}]*margin-right:\s*0/,
+    'dividerInset=false：行线通到容器边',
   )
   assert.match(
     css,
-    /\.mptk-cell-group--in-card\.mptk-cell-group--divider-inset \.mptk-cell__divider\s*\{[^}]*left:\s*var\(--mptk-card-spacing\)[^}]*right:\s*var\(--mptk-card-spacing\)/,
-    '卡片内默认内缩：留白在行上，线缩一档才与文字对齐',
+    /\.mptk-cell\s*\{[^}]*padding-left:\s*var\(--mptk-block-inset\)/,
+    '行内缩走通用变量，卡片内自动切档',
   )
-  assert.match(
-    resolveCssVars(css),
-    /\.mptk-cell-group--in-card\.mptk-cell-group--divider-flush \.mptk-cell__divider\s*\{[^}]*left:\s*0[^}]*right:\s*0/,
-    '卡片内通底：body 无内距后归零即到卡片边，不许负 margin',
-  )
-  assert.match(resolveCssVars(css), /\.mptk-cell-group--frameless\s+\.mptk-cell-group__body--inset\s*\{[^}]*border-top-width:\s*0/, '无边框档要去掉四边描边')
 
   /* 背景归环境，不归 Cell：组体与行默认透明，环境（页面 / 卡片 / 弹窗面板 / 调用方 className）透上来。
      这样 Cell 才能放进任何底色的容器而不顶出一块异色面。 */
@@ -967,8 +940,8 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.doesNotMatch(demoStyle, /demo-cell-divider-match/, '宿主侧覆盖类已删除，设置统一走 prop')
   assert.match(displayPage, /dividerTone="match"/, '演示站要用枚举 prop')
   assert.match(displayPage, /dividerInset=\{false\}/, '演示站要展示行线通底开关')
-  assert.match(displayPage, /frame=\{false\}/, '演示站要展示无边框开关')
-  for (const id of ['cell-divider-tone', 'cell-divider-inset', 'cell-card-frame']) {
+  assert.doesNotMatch(displayPage, /(?:\sinset\b|\sframe=|\sborder=)/, '旧形态参数不能出现在演示站')
+  for (const id of ['cell-divider-tone', 'cell-divider-inset', 'cell-card-compare']) {
     assert.ok(display.examples.some((example) => example.id === id), `演示站缺 ${id} 示例`)
   }
 })
@@ -982,8 +955,8 @@ test('Cell 展示页按五组顺序铺开，分组标题只在组首出现', () 
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
   const display = mod.exports.catalogPages.find((page) => page.id === 'display')
   const expected = [
-    ['一 · 容器形态', ['cell-basic', 'cell-inset', 'cell-group-title']],
-    ['二 · 组级外观设置', ['cell-divider-tone', 'cell-divider-inset', 'cell-card-frame']],
+    ['一 · 容器形态', ['cell-basic', 'cell-standalone', 'cell-group-title']],
+    ['二 · 组级外观设置', ['cell-divider-tone', 'cell-divider-inset', 'cell-card-compare']],
     ['三 · 单格内容与排布', ['cell-size', 'cell-value-size', 'cell-icon', 'cell-slot', 'cell-center', 'cell-link']],
     ['四 · 交互与状态', ['cell-navigate', 'cell-state']],
     ['五 · 与 Card 组合', ['cell-with-card']],
@@ -1128,7 +1101,7 @@ test('常驻浮动按钮：两层契约、组件级与子域出口、层级不�
   const action = read('../src/ui/layout/floating-action/FloatingAction.tsx')
   assert.match(action, /usePresence/, '本体缺进出场显隐')
   assert.match(action, /<Button\b/, '本体没复用核心 Button')
-  assert.match(action, /markCardEdgeOutOfFlow/, '本体缺浮层声明')
+  assert.doesNotMatch(action, /markCardEdgeOutOfFlow|card-edge/, '本体不再声明浮层脱流')
   assert.doesNotMatch(action, /position:\s*fixed/, '本体不许自己 fixed，定位归 Group')
   assert.match(action, /export function FloatingActionGroup/, '缺列容器')
   assert.match(action, /size = 'sm'/, '默认尺寸没回归 Button 的 sm')
@@ -1391,7 +1364,22 @@ test('演示站页面外壳：非 bare 页 render 不自建 Card；文档正例�
   const cardDoc = read('../docs/api/card.md')
   const cellDoc = read('../docs/api/cell.md')
   assert.match(cardDoc, /<Card>[\s\S]*<CellGroup>[\s\S]*<\/CellGroup>[\s\S]*<\/Card>/, 'card.md 缺 Card 套 CellGroup 正例')
-  assert.match(cardDoc, /<CellGroup inset>/, 'card.md 缺 CellGroup inset 反例')
-  assert.match(cellDoc, /<CellGroup inset>/, 'cell.md 缺独立成卡正例')
-  assert.match(cellDoc, /只写一处/, 'cell.md 缺 value/children 互斥说明')
+  assert.doesNotMatch(cardDoc, /<CellGroup inset>/, 'card.md 不留旧 inset 反例')
+  assert.match(cardDoc, /没有 `inset` \/ `frame` \/ `border`/, 'card.md 要写清新契约')
+  assert.match(cellDoc, /<CellGroup>/, 'cell.md 要给独立列表示例')
+  assert.match(cellDoc, /value.*children|children.*value/, 'cell.md 要写 value/children 互斥说明')
+})
+
+test('演示外壳不制造第二档缩进：块直挂 Card，浮层在 Card 外', () => {
+  const shell = read('../demo/src/components/DemoBlock.tsx')
+  assert.match(shell, /node\.type === CellGroup/, '块识别必须包含 CellGroup')
+  assert.match(shell, /blocks\.push\(node\)/, '识别出的块直挂 Card')
+  assert.doesNotMatch(shell, /<CardContent className="demo-block__content">\{children\}/, '不再无条件包一层 CardContent')
+
+  for (const id of ['dialog', 'layout', 'overlay', 'popup', 'sizing', 'design-foundation']) {
+    const source = read(`../demo/src/pages/${id}/index.tsx`)
+    assert.doesNotMatch(source, /<View>\s*<CellGroup/, `${id} 页的 CellGroup 不许被 View 包住`)
+  }
+  const popup = read('../demo/src/pages/popup/index.tsx')
+  assert.match(popup, /<DemoPage pageId="popup" render=\{render\}>\{overlays\}<\/DemoPage>/, '浮层必须挂在卡片外')
 })

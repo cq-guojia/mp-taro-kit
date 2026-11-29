@@ -3,7 +3,7 @@ import Taro from '@tarojs/taro'
 import { type ThemeMode } from 'mp-taro-kit/runtime'
 import { useThemeSnapshot } from 'mp-taro-kit/ui/infra'
 import { setDemoThemeMode, useMenuScope } from '../../settings'
-import { Card, CardHead } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
 import { Tag } from 'mp-taro-kit/ui/display'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Segmented } from 'mp-taro-kit/ui/form/segmented'
@@ -52,11 +52,13 @@ export default function IndexPage() {
           <View className="mptk-card__title">主题模式</View>
           <View className="mptk-card__subtitle">{`当前 ${mode} · ${dark ? '暗色生效' : '明色生效'}；切换后全站样式、弹层与窗口背景立即生效`}</View>
         </CardHead>
-        <Segmented
-          items={THEME_ITEMS}
-          value={mode}
-          onChange={(next) => { setDemoThemeMode(next) }}
-        />
+        <CardContent>
+          <Segmented
+            items={THEME_ITEMS}
+            value={mode}
+            onChange={(next) => { setDemoThemeMode(next) }}
+          />
+        </CardContent>
       </Card>
       {menu.map((group) => {
         const entries = menuScope === 'all'

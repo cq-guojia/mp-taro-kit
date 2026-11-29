@@ -1,13 +1,7 @@
 import { View } from '@tarojs/components'
-import { Children } from 'react'
+import { Children, Fragment, isValidElement } from 'react'
 import type { ReactNode } from 'react'
-import { CardSurfaceContext, CARD_SURFACE_INSIDE } from '../infra/card-context.js'
 import { PRESS_STAY_TIME } from '../infra/press.js'
-import {
-  decorateCardEdgeChildren,
-  hasCardEdgeContent,
-  hasCardSectionHead,
-} from './edge.js'
 import {
   resolveCardState,
   type CardColor,
@@ -48,7 +42,7 @@ function filled(node: ReactNode): boolean {
 
 /** 卡片族第一种样式：带圆角的通用内容壳。分区按需渲染，不给的槽位不产生节点。
     形态由 variant 一轴决定（面 / 边的四种组合），色值由 color 落到该形态真正可见的通道。
-    同时向后代声明「你在卡片里」，CellGroup 收到后自己收敛外框与留白，消费方零参数。 */
+    body 只按顶层块顺序插分隔线；与 CellGroup 的组合只靠继承的通用 CSS 变量。 */
 export function Card({
   cover,
   footer,
@@ -67,45 +61,44 @@ export function Card({
   const hasCover = filled(cover)
   const hasFooter = filled(footer)
   const body = loading === true && filled(loadingContent) ? loadingContent : children
-  const bodyChildren = Children.toArray(body)
   const state = resolveCardState({
     variant, radius, size, footerDivider, color,
     hasFooter, onClick, disabled, loading, className,
   })
 
-  // 渲染期给内容里的列表注入边界提示：穿透包装层找到真正的 CellGroup，Card 不 import cell 子域，消费方零参数。
-  const decoratedBody = decorateCardEdgeChildren(bodyChildren)
-  /* 标题与列表走满宽层，普通内容才包一层带左右留白的层；横线宽度不再随卡里装什么变。 */
-  const bodyNodes: ReactNode[] = []
-  let plain: ReactNode[] = []
-  const emitPlain = (key: number) => {
-    if (plain.length === 0) return
-    bodyNodes.push(<View key={`plain-${key}`} className="mptk-card__content">{plain}</View>)
-    plain = []
+  /* 数组与 Fragment 摊平成块序列；不下钻组件内部，一个顶层节点就是一块。 */
+  const flatten = (nodes: ReactNode[]): ReactNode[] => {
+    const out: ReactNode[] = []
+    Children.toArray(nodes).forEach((node) => {
+      if (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment) {
+        out.push(...flatten([node.props.children]))
+      } else {
+        out.push(node)
+      }
+    })
+    return out
   }
-  decoratedBody.forEach((node, index) => {
-    if (hasCardEdgeContent(node) || hasCardSectionHead(node)) {
-      emitPlain(index)
-      bodyNodes.push(node)
+  const bodyNodes: ReactNode[] = []
+  flatten([body]).forEach((node, index) => {
+    if (index > 0) bodyNodes.push(<View key={`divider-${index}`} className="mptk-card__divider" />)
+    if (typeof node === 'string' || typeof node === 'number') {
+      bodyNodes.push(<View key={`content-${index}`} className="mptk-card__content">{node}</View>)
     } else {
-      plain.push(node)
+      bodyNodes.push(node)
     }
   })
-  emitPlain(decoratedBody.length)
 
   return (
-    <CardSurfaceContext.Provider value={CARD_SURFACE_INSIDE}>
-      <View
-        className={state.className}
-        hoverClass={state.hoverClassName}
-        hoverStayTime={PRESS_STAY_TIME}
-        style={state.inlineStyle}
-        onClick={state.clickable ? onClick : undefined}
-      >
-        {hasCover ? <View className="mptk-card__cover">{cover}</View> : null}
-        <View className="mptk-card__body">{bodyNodes}</View>
-        {hasFooter ? <View className="mptk-card__footer">{footer}</View> : null}
-      </View>
-    </CardSurfaceContext.Provider>
+    <View
+      className={state.className}
+      hoverClass={state.hoverClassName}
+      hoverStayTime={PRESS_STAY_TIME}
+      style={state.inlineStyle}
+      onClick={state.clickable ? onClick : undefined}
+    >
+      {hasCover ? <View className="mptk-card__cover">{cover}</View> : null}
+      <View className="mptk-card__body">{bodyNodes}</View>
+      {hasFooter ? <View className="mptk-card__footer">{footer}</View> : null}
+    </View>
   )
 }

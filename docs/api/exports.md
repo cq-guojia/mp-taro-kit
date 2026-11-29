@@ -35,7 +35,7 @@
 
 第一个按此落地的组件单元是 `mp-taro-kit/ui/display/cell`（`Cell` + `CellGroup`）与 `mp-taro-kit/ui/display/cell/style`；`mp-taro-kit/ui/display` 只转发它们，不再作为推荐引用口。
 
-`mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-card-*` 变量；`ui` 顶层仍不 re-export 组件。
+`mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-card-*` 变量；`ui` 顶层仍不 re-export 组件。
 
 `Switch` 与 `Segmented` 同为组件级单元：`mp-taro-kit/ui/form/switch` + `/style`、`mp-taro-kit/ui/form/segmented` + `/style`；`mp-taro-kit/ui/form` 只作兼容 barrel。两个组件互不 import，共用 `src/ui/form/useAsyncChange.ts`；引其中一个不会把另一个组件的代码与样式打进产物。
 
@@ -77,8 +77,8 @@
 
 props 表、九种用法与代码示例见 [Cell 单元格](cell.md)。`.d.ts` 只表达 props 类型，以下几条由运行时保证：
 
-- `CellGroup` 默认通栏（`flush`），`inset` 为圆角内收卡片；卡片形态的四边归 `frame`，`border` 只作用于通栏与卡内列表。装在 `Card` 里时由 `ui/infra/card-context` 自动派生 `--in-card`，`Card` 渲染期再按文档顺序注入「上 / 下边界要不要画」的提示，段与段之间恒好一条线；同时由 `ui/infra/card-edge` 声明自己是贴边内容，`Card` 据此派生 `--edge-content` 关掉壳的上下留白，不用子级负 margin 抵消，消费方无需传参（完整线规则见 [Cell 单元格](cell.md)）。
-- 组内最后一格的下分隔线由 `CellGroup` 按位置关掉，不用结构伪类；独立使用的 `Cell` 由自身 `border` 决定。
+- `CellGroup` 没有 `inset` / `frame` / `border`：独立列表就是通栏，要卡片外观就把它作为 `Card` 的顶层块。卡片的块间线由 `Card` 按顶层顺序插入，组级上下线宽度由继承的 `--mptk-block-edge-w` 在卡片内归零，行内缩由 `--mptk-block-inset` 从 16px 切到 12px；Card 与 Cell 无 React context、无 symbol、无 cloneElement（完整线规则见 [Cell 单元格](cell.md)）。
+- 行间线由 `CellGroup` 在相邻顶层行之间插入，数组与 Fragment 摊平后计数；独立使用的 `Cell` 不画线，也没有 `border` prop。
 - 点击态由 `onClick` 派生（不暴露 `clickable`），`isLink` 只渲染箭头，`disabled` 短路回调与按压反馈。
 - `value` 优先于 `children`，`rightIcon` 优先于 `isLink` 箭头；内容位均为 `ReactNode`。
 - 本库不接路由：Vant 的 `url` / `link-type` 不做，跳转由宿主经 `onClick` 注入。
@@ -314,3 +314,5 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-11-26 17:06:57：补浮层闸门单一判定：decideGate/mergeNestedLock 嵌套例外取交集、useControlGate 统一接入，屏蔽与转圈解耦（只有活跃动作转圈、其余置灰），例外并发按 key 集合结算
 - 2026-11-26 17:36:12：修正嵌套合并：只有锁住的层施加例外约束；并发改为按弹窗+key 计数表；onAction 对 alert 与自定义 confirm 均生效，成功动作统一 resolve(true)
 - 2026-11-26：Toast 重建，命令宿主恢复三件；出口清单与运行时约定补 `ui/commands/toast` 子入口及 Toast 命令口径
+- 2026-11-29 12:10:00：更新 Card/Cell 细路径出口与运行时约定
+- 2026-11-29 12:56:00：旧 card-context/--in-card/--edge-content/CardHead 段线口径作废：改为通用块变量与 Card 插块间线

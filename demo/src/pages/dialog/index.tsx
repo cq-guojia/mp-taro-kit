@@ -166,14 +166,12 @@ export default function DialogPage() {
   const render = (id: string) => {
     if (id === 'config') {
       return (
-        <View>
-          <CellGroup>
-            <Cell
-              title="宽度"
-              value={<Segmented<WidthMode> items={[...WIDTHS]} value={widthMode} onChange={setWidthMode} />}
-            />
-          </CellGroup>
-        </View>
+        <CellGroup>
+          <Cell
+            title="宽度"
+            value={<Segmented<WidthMode> items={[...WIDTHS]} value={widthMode} onChange={setWidthMode} />}
+          />
+        </CellGroup>
       )
     }
     if (id === 'alert') {

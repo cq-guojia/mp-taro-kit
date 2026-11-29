@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/ui/actions'
-import { Card } from 'mp-taro-kit/ui/card'
+import { Card, CardContent } from 'mp-taro-kit/ui/card'
 import {
   SafeArea,
   useLoadingState,
@@ -32,7 +32,7 @@ export default function InfraPage() {
           </View>
           <SafeArea position={position}>
             <Card size="sm" radius="sm" variant="filled" color="var(--mptk-surface-2)">
-              <Text>安全区内的内容</Text>
+              <CardContent><Text>安全区内的内容</Text></CardContent>
             </Card>
           </SafeArea>
         </View>

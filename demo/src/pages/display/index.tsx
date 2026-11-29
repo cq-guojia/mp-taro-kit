@@ -21,13 +21,13 @@ export default function DisplayPage() {
       return (
         <CellGroup>
           <Cell title="单元格" value="内容" />
-          <Cell title="单元格" value="内容" label="描述信息" border={false} />
+          <Cell title="单元格" value="内容" label="描述信息" />
         </CellGroup>
       )
     }
-    if (id === 'cell-inset') {
+    if (id === 'cell-standalone') {
       return (
-        <CellGroup inset>
+        <CellGroup>
           <Cell title="单元格" value="内容" />
           <Cell title="单元格" value="内容" label="描述信息" />
         </CellGroup>
@@ -36,11 +36,11 @@ export default function DisplayPage() {
     if (id === 'cell-divider-tone') {
       return (
         <View className="demo-stack">
-          <CellGroup className="demo-item" inset title="默认 soft：内线比外框浅一档">
+          <CellGroup className="demo-item" title="默认 soft：行间线比组级线浅一档">
             <Cell title="单元格" value="内容" />
             <Cell title="单元格" value="内容" label="描述信息" />
           </CellGroup>
-          <CellGroup className="demo-item" inset dividerTone="match" title="match：与外框同色">
+          <CellGroup className="demo-item" dividerTone="match" title="match：与组级线同色">
             <Cell title="单元格" value="内容" />
             <Cell title="单元格" value="内容" label="描述信息" />
           </CellGroup>
@@ -50,28 +50,30 @@ export default function DisplayPage() {
     if (id === 'cell-divider-inset') {
       return (
         <View className="demo-stack">
-          <CellGroup className="demo-item" inset title="默认 dividerInset：行线内缩">
+          <CellGroup className="demo-item" title="默认 dividerInset：行线内缩">
             <Cell title="单元格" value="内容" />
             <Cell title="单元格" value="内容" label="描述信息" />
           </CellGroup>
-          <CellGroup className="demo-item" inset dividerInset={false} title="dividerInset=false：行线通到底">
+          <CellGroup className="demo-item" dividerInset={false} title="dividerInset=false：行线通到底">
             <Cell title="单元格" value="内容" />
             <Cell title="单元格" value="内容" label="描述信息" />
           </CellGroup>
         </View>
       )
     }
-    if (id === 'cell-card-frame') {
+    if (id === 'cell-card-compare') {
       return (
-        <View className="demo-stack">
-          <CellGroup className="demo-item" inset title="默认：带四边描边">
+        <View className="demo-stack demo-stack--fill">
+          <CellGroup className="demo-item" title="独立列表：通栏，左右 16px">
             <Cell title="单元格" value="内容" />
             <Cell title="单元格" value="内容" label="描述信息" />
           </CellGroup>
-          <CellGroup className="demo-item" inset frame={false} title="frame=false：无边框卡片">
-            <Cell title="单元格" value="内容" />
-            <Cell title="单元格" value="内容" label="描述信息" />
-          </CellGroup>
+          <Card className="demo-item">
+            <CellGroup>
+              <Cell title="卡片内列表：左右 12px，组级外框归零" value="内容" />
+              <Cell title="同一组 CellGroup" value="内容" label="描述信息" />
+            </CellGroup>
+          </Card>
         </View>
       )
     }
@@ -136,30 +138,23 @@ export default function DisplayPage() {
       return (
         <View className="demo-stack demo-stack--fill">
           <Card>
-            <CardHead><View className="mptk-card__title">单组：两头收口</View></CardHead>
+            <CardHead><View className="mptk-card__title">单组：卡片壳就是边界</View></CardHead>
             <CellGroup>
               <Cell title="单元格" value="内容" />
               <Cell title="单元格" value="内容" label="描述信息" />
             </CellGroup>
           </Card>
           <Card>
-            <CardHead><View className="mptk-card__title">三组：首组不画上边线，末组不画下边线</View></CardHead>
-            <CellGroup>
+            <CardHead><View className="mptk-card__title">多组：块间线由 Card 画</View></CardHead>
+            <CellGroup title="第一组">
               <Cell title="首组 · 第 1 行" value="内容" />
               <Cell title="首组 · 第 2 行" value="内容" />
             </CellGroup>
-            <CellGroup>
+            <CellGroup title="第二组">
               <Cell title="中间组" value="内容" />
             </CellGroup>
-            <CellGroup>
+            <CellGroup title="第三组">
               <Cell title="末组 · 第 1 行" value="内容" />
-            </CellGroup>
-          </Card>
-          <Card>
-            <CardHead><View className="mptk-card__title">手动 border=both：上下都画</View></CardHead>
-            <CellGroup border="both">
-              <Cell title="单元格" value="内容" />
-              <Cell title="单元格" value="内容" label="显式传值盖过位置推导" />
             </CellGroup>
           </Card>
         </View>

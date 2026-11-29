@@ -1,5 +1,5 @@
 import { View, Text } from '@tarojs/components'
-import { Card, CardHead } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
 import { CONTROL_SIZE_DEFAULT } from 'mp-taro-kit/design'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Tag } from 'mp-taro-kit/ui/display'
@@ -166,11 +166,13 @@ export default function ThemeConfigPage() {
               <View className="mptk-card__title">配置文件</View>
               <View className="mptk-card__subtitle">覆盖只写要改的键，没写的继续吃默认值；值为真源别名</View>
             </CardHead>
-            <View className="demo-code">
-              {CONFIG_LINES.map((line, index) => (
-                <Text key={`${String(index)}-${line}`} className="demo-code__line">{line}</Text>
-              ))}
-            </View>
+            <CardContent>
+              <View className="demo-code">
+                {CONFIG_LINES.map((line, index) => (
+                  <Text key={`${String(index)}-${line}`} className="demo-code__line">{line}</Text>
+                ))}
+              </View>
+            </CardContent>
           </Card>
         </View>
       )

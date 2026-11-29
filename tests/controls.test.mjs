@@ -92,7 +92,7 @@ test('控件圆角统一走语义变量，容器统一降一号', () => {
   assert.match(segSrc, /<View className="mptk-seg__scroll">\{track\}<\/View>/, 'fit 必须用普通 View 承载 track，不用 scroll-view')
   assert.match(segSrc, /<ScrollView\s+className="mptk-seg__scroll"/, 'ratio / equal 确有横滚需求，仍用 ScrollView')
   const cell = read('../dist/ui/display/cell/style/index.css')
-  assert.match(cell, /border-top-left-radius:\s*var\(--mptk-radius-sm\)/, 'Cell 四角降到 sm')
+  assert.doesNotMatch(cell, /mptk-cell-group__body--inset/, 'CellGroup 不再自带圆角卡片形态')
   assert.doesNotMatch(cell, /border-(top|bottom)-(left|right)-radius:\s*var\(--mptk-radius-md\)/, 'Cell 不许留在 md')
 })
 
