@@ -11,7 +11,6 @@ export {
   configure,
   getFaces,
   getConfig,
-  resetForTests,
   type CoreConfig,
 } from './configure.js'
 export {

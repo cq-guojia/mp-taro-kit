@@ -8,7 +8,7 @@
 //   配置层别名        '@blue' / '@light:gray-2' —— 生成时解析到字面量
 // component / structure 两组也全是可配项；structure 改了会影响布局，慎改但允许改。
 export default {
-  schemaVersion: 1,                                                 // 配置结构版本：生成器据此校验，结构变更需同步 bump
+  schemaVersion: 2,                                                 // 配置结构版本：生成器据此校验，结构变更需同步 bump（v2 增 runtime.buttonColor）
 
   primitives: {                                                     // 基础色板：明暗各一套，语义色用 @name 引用，值只写一次
     light: {                                                        // 明色色板：浅底深字场景使用的 20 个基色
@@ -536,6 +536,22 @@ export default {
 
   runtime: {                                                        // 运行时行为默认值：默认档位 / core
     "controlSizeDefault": "sm",                                     // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
+    "buttonColor": {                                                // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果
+      "strategy": "tonal",                                          // 派生策略：tonal = 按色阶角色派生（当前唯一实现）
+      "minTextContrast": 4.5,                                       // 文字/底色最低对比度：WCAG AA 正文 4.5:1
+      "minNonTextContrast": 3,                                      // 边框/块面最低对比度：WCAG 1.4.11 非文本 3:1
+      "light": {                                                    // 明色角色：tone 为 HCT 明度档（0 暗 ~ 100 亮）
+        "softContainerTone": 94,                                    // soft 底：接近白的浅档，压住品牌色相
+        "onSoftContainerTone": 10,                                  // soft 底上的字：深档，保证对比度
+        "borderTone": 55,                                           // 描边：中深档
+      },
+      "dark": {                                                     // 暗色角色：深底上要另起一套，不能叠原色
+        "softContainerTone": 30,                                    // soft 底：中深档容器，比页面底亮一截
+        "onSoftContainerTone": 90,                                  // soft 底上的字：浅档亮色
+        "borderTone": 70,                                           // 描边：亮档
+      },
+      "inkOnBrightAccent": "#1f2328",                               // 亮色实心底上的固定深字：主题无关，不随 --mptk-fg 翻色
+    },
     "dialog": {                                                     // 命令式对话框默认按钮：改这一个文件即可统一换文案与外观
       "confirmText": "确定",                                        // alert 与 confirm 的确定按钮默认文案
       "cancelText": "取消",                                         // confirm 的取消按钮默认文案

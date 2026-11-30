@@ -4,7 +4,6 @@ import {
   configure,
   getConfig,
   getFaces,
-  resetForTests,
   request,
   get,
   post,
@@ -20,6 +19,7 @@ import {
   scanCode,
   requestPayment,
 } from '../dist/core/index.js'
+import { resetKitForTests } from '../dist/testing/reset.js'
 
 function makeFaces(overrides = {}) {
   const store = new Map()
@@ -69,7 +69,7 @@ function makeFaces(overrides = {}) {
 }
 
 test('未 configure() 时每个 core 能力都抛错，消息带修复指引', async () => {
-  resetForTests()
+  resetKitForTests()
   assert.throws(() => getConfig(), /configure/)
   assert.throws(() => getFaces(), /configure/)
   await assert.rejects(request({ url: '/x' }), /configure/)
@@ -80,7 +80,7 @@ test('未 configure() 时每个 core 能力都抛错，消息带修复指引', a
 })
 
 test('configure() 缺字段当场抛，消息点名字段；非对象也抛', () => {
-  resetForTests()
+  resetKitForTests()
   const { faces } = makeFaces()
   assert.throws(() => configure({ ...faces, scanCode: undefined }), /scanCode/)
   assert.throws(() => configure(null), /faces 对象/)
@@ -88,7 +88,7 @@ test('configure() 缺字段当场抛，消息点名字段；非对象也抛', ()
 })
 
 test('configure() 合并默认值与覆盖值，重复调用整体覆盖', () => {
-  resetForTests()
+  resetKitForTests()
   const { faces } = makeFaces()
   configure(faces, { baseURL: 'https://api.example.com', timeout: 500 })
   assert.equal(getConfig().baseURL, 'https://api.example.com')
@@ -102,7 +102,7 @@ test('configure() 合并默认值与覆盖值，重复调用整体覆盖', () =>
 })
 
 test('request：拼 baseURL、合并 header、方法别名、绝对 URL 不拼', async () => {
-  resetForTests()
+  resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces, { baseURL: 'https://api.example.com/', headers: { 'X-Base': '1' } })
   const res = await get('/user', { header: { 'X-One': '2' } })
@@ -120,7 +120,7 @@ test('request：拼 baseURL、合并 header、方法别名、绝对 URL 不拼',
 })
 
 test('request：非 2xx 与平台异常都返回结果对象、不抛', async () => {
-  resetForTests()
+  resetKitForTests()
   const failingStatus = makeFaces({
     request: async () => ({ statusCode: 500, data: 'server error' }),
   })
@@ -142,7 +142,7 @@ test('request：非 2xx 与平台异常都返回结果对象、不抛', async ()
 })
 
 test('router：参数序列化、在途锁防连点、finally 释放、平台异常返回 false', async () => {
-  resetForTests()
+  resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces)
   assert.equal(buildUrl('/pages/a', { id: 7, q: 'a b', skip: undefined }), '/pages/a?id=7&q=a%20b')
@@ -163,7 +163,7 @@ test('router：参数序列化、在途锁防连点、finally 释放、平台异
 })
 
 test('storage：键前缀、JSON 序列化、过期、脏数据兜底、平台失败返回 false', () => {
-  resetForTests()
+  resetKitForTests()
   const { faces, calls, store } = makeFaces()
   configure(faces, { storagePrefix: 'app:' })
   assert.equal(storageSet('token', { a: 1 }), true)
@@ -188,7 +188,7 @@ test('storage：键前缀、JSON 序列化、过期、脏数据兜底、平台�
 })
 
 test('weapp：成功返回业务值，平台异常或脏返回按兜底处理', async () => {
-  resetForTests()
+  resetKitForTests()
   const { faces } = makeFaces()
   configure(faces)
   assert.deepEqual(await login(), { code: 'mock-code' })

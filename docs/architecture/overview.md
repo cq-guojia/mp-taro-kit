@@ -16,12 +16,13 @@
 |---|---|---|---|
 | `src/design` | `--mptk-*` 样式变量的编译期落点（`_tokens.scss` 由配置生成）；`index.ts` 导出配置常量 | 取值真源在项目根 `kit.config.mjs` | React、Taro、其他能力域 |
 | `src/utils` | 零依赖纯函数：日期、字符串、数值、路径、i18n 注册表 | 无 | 其他能力域、DOM、宿主模块 |
-| `src/runtime` | Promise 判定、跨副本单例、覆盖层栈、loading 句柄 | 无（与 `utils`、`design` 同层） | `core`、`ui`、宿主模块 |
+| `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件），`createSingleton` 真源 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖） | `runtime`、`core`、`ui`、宿主模块、React、Taro |
+| `src/runtime` | Promise 判定、跨副本单例转发、覆盖层栈、loading 句柄、主题与安全区状态 | `store`（状态槽）、`store/singleton`（兼容转发） | `core`、`ui`、宿主模块 |
 | `src/core` | 路由、请求、存储、小程序能力的注入式封装 | `utils`、`runtime` | `ui`、宿主 router / store / constants、`@tarojs/taro` 类型 |
 | `src/ui` | 控件与命令式 API；按控件语义分子域，当前含 `infra`、`actions`、`feedback`、`display`、`navigation`、`layout`、`form`、`icon`、`card` | `runtime`、`design` 的 CSS 变量契约 | `core`、宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils / runtime / design → { core, ui } → 宿主`，禁止反向；`core` 与 `ui` 平级互不 import，两者靠 `runtime` 的单例与 `<OverlayHost />` 连接。`src/index.ts` 只做具名 re-export，组件一律走 `./ui/*` 子路径按需引入，主出口不静态 import React 或 Taro。
+依赖方向固定为 `utils / store / runtime / design → { core, ui } → 宿主`，禁止反向；`store` 是最底层的有状态底座，`runtime` 消费它（主题 / loading / 浮层栈的快照存在 store，faces 与回调留闭包单例），`src/runtime/singleton.ts` 只是 `store/singleton.ts` 的兼容转发。`core` 与 `ui` 平级互不 import，两者靠 `runtime` 的单例与 `<OverlayHost />` 连接。runtime 仍零平台依赖（不 import Taro / React / DOM），zustand 是纯 JS 状态库、不算平台依赖。`src/index.ts` 只做具名 re-export，组件一律走 `./ui/*` 子路径按需引入，主出口不静态 import React 或 Taro。
 
 ## 3. 关键链路
 
@@ -75,7 +76,7 @@
 |---|---|---|
 | kit | UI 容器能力 + 通用操作功能封装，能力域开放 | 基础库；不写成 UI 基础库 |
 | 宿主 | import 本库的 Taro 小程序 | 接入方、消费端 |
-| 能力域 | `src/` 下的五个顶层目录 | 层 |
+| 能力域 | `src/` 下参与分层的顶层目录（design / utils / store / runtime / core / ui；另有 app 装配与 testing 复位入口） | 层 |
 | token | `--mptk-*` 样式变量 | 样式变量 |
 | 命令式 API | `alert` / `confirm` 等无需 JSX 的调用 | 无 |
 
@@ -90,3 +91,4 @@
 - 2026-11-15 00:20:59：架构表、构建步骤与样式约定改写真源反转
 - 2026-11-26：命令式反馈链路补 Toast 独立 lifecycle / 可序列化载荷 / scope 交接；装配口径改为按需宿主（三件 Host，OverlayHost 仅兼容组合）
 - 2026-11-29 12:56:00：测试说明改为 tests/*.test.mjs 全量断言，含 Card/Cell 组合契约专项自检
+- 2026-11-29：新增 store 一级能力域（zustand/vanilla 底座 + createKitStore 工厂），runtime 的覆盖层栈 / loading / 主题状态迁至 store；singleton 真源搬入 store、runtime 兼容转发；依赖链改为 utils/store/runtime/design → {core,ui} → 宿主

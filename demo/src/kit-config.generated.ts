@@ -1,4 +1,4 @@
-// @mptk-inputs:83dffc506857
+// @mptk-inputs:112069eb2aed
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4323,6 +4323,66 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "controlSizeDefault",
+    },
+    {
+      "key": "runtime.buttonColor.strategy",
+      "label": "运行时默认 · strategy",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "tonal",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.strategy",
+    },
+    {
+      "key": "runtime.buttonColor.minTextContrast",
+      "label": "运行时默认 · minTextContrast",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "4.5",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.minTextContrast",
+    },
+    {
+      "key": "runtime.buttonColor.minNonTextContrast",
+      "label": "运行时默认 · minNonTextContrast",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "3",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.minNonTextContrast",
+    },
+    {
+      "key": "runtime.buttonColor.light",
+      "label": "运行时默认 · light",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "{\"softContainerTone\":94,\"onSoftContainerTone\":10,\"borderTone\":55}",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.light",
+    },
+    {
+      "key": "runtime.buttonColor.dark",
+      "label": "运行时默认 · dark",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "{\"softContainerTone\":30,\"onSoftContainerTone\":90,\"borderTone\":70}",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.dark",
+    },
+    {
+      "key": "runtime.buttonColor.inkOnBrightAccent",
+      "label": "运行时默认 · inkOnBrightAccent",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "#1f2328",
+      "alias": "",
+      "unit": "",
+      "note": "buttonColor.inkOnBrightAccent",
     },
     {
       "key": "runtime.dialog.confirmText",

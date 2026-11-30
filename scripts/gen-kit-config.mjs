@@ -181,6 +181,20 @@ function verifyIndependently(config, rootDir) {
   const prefix = outDir.replace(/^\/+|\/+$/g, '')
   const theme = JSON.parse(readFileSync(path.join(rootDir, `${prefix}/theme.json`), 'utf8'))
   assert.deepEqual(theme, expectedThemeJson(config), 'theme.json 与配置独立期望不一致')
+  const runtimePatch = readFileSync(path.join(rootDir, `${prefix}/kit-config.runtime.generated.ts`), 'utf8')
+  assert.match(runtimePatch, /export const HOST_KIT_CONFIG/, '运行时补丁缺 HOST_KIT_CONFIG 出口')
+  for (const modeName of ['light', 'dark']) {
+    for (const [key, value] of Object.entries(theme[modeName])) {
+      assert.ok(
+        runtimePatch.includes(`${JSON.stringify(key)}: ${JSON.stringify(value)}`),
+        `运行时补丁的 window.${modeName}.${key} 没有用解析后的字面量`,
+      )
+    }
+  }
+  assert.ok(
+    runtimePatch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`),
+    '运行时补丁缺按钮对比度策略',
+  )
   const generated = readFileSync(path.join(rootDir, `${prefix}/kit-config.generated.ts`), 'utf8')
   const listed = [...generated.matchAll(/"key":\s*"([^"]+)"/g)].map((hit) => hit[1]).sort()
   assert.deepEqual(listed, hostRowKeys(config), '配置页生成表的可配项集合不全')
@@ -234,9 +248,12 @@ function verifyMutation(defaults, files) {
     assert.deepEqual(diff, ['--mptk-radius-md'], '改一个配置键却 diff 了别的声明')
     assert.equal(after['--mptk-radius-md'], '13px')
   } else {
-    const name = `${outDir.replace(/^\/+|\/+$/g, '')}/theme.json`
+    const prefix = outDir.replace(/^\/+|\/+$/g, '')
+    const name = `${prefix}/theme.json`
     assert.deepEqual(JSON.parse(variant.files[name]), expectedThemeJson(mergeConfig(defaults, mutated)))
     assert.notDeepEqual(variant.files[name], files[name], '改了窗口底色，theme.json 却没变')
+    const patchName = `${prefix}/kit-config.runtime.generated.ts`
+    assert.notDeepEqual(variant.files[patchName], files[patchName], '改了窗口底色，运行时补丁却没变')
   }
   return Object.entries(files).filter(([name, content]) => variant.files[name] !== content).length
 }

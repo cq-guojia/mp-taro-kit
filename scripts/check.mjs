@@ -12,7 +12,7 @@ const release = process.argv.includes('--release')
 const errors = []
 
 const requiredExports = [
-  '.', './design', './runtime', './config', './plugin', './utils', './core', './ui', './app',
+  '.', './design', './runtime', './store', './config', './testing', './plugin', './utils', './core', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
   './ui/*', './ui/*/style', './styles/tokens', './package.json',
 ]
 
@@ -27,6 +27,10 @@ for (const key of requiredExports) {
   if (!(key in exportsMap)) errors.push(`exports 缺少 ${key}`)
 }
 if ('./skyline' in exportsMap) errors.push('不应存在 ./skyline 出口')
+// store/registry.ts 与 testing 的内部模块只能通过相对路径被内部引用，不能成为公开子路径。
+for (const internal of ['./store/registry', './testing/reset']) {
+  if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块）`)
+}
 
 const sideEffects = pkg.sideEffects
 if (!Array.isArray(sideEffects) || !sideEffects.some((pattern) => pattern.includes('.css'))) {
@@ -35,6 +39,13 @@ if (!Array.isArray(sideEffects) || !sideEffects.some((pattern) => pattern.includ
 
 for (const dep of ['@tarojs/taro', '@tarojs/components', 'react']) {
   if (!pkg.peerDependencies?.[dep]) errors.push(`peerDependencies 缺少 ${dep}`)
+}
+// store 底座的状态库必须是本库自带的精确版本：放 peer 会让消费端装出第二个实例，破坏跨副本唯一。
+for (const dep of ['zustand', 'immer']) {
+  const version = pkg.dependencies?.[dep]
+  if (!version) errors.push(`dependencies 缺少 ${dep}`)
+  else if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) errors.push(`dependencies.${dep} 必须是精确版本，当前 ${version}`)
+  if (pkg.peerDependencies?.[dep]) errors.push(`${dep} 不应放在 peerDependencies（会导致多版本并存）`)
 }
 
 for (const [key, value] of Object.entries(exportsMap)) {
@@ -200,6 +211,6 @@ if (errors.length > 0) {
   process.exit(1)
 }
 if (artifacts === 0) {
-  console.warn('[warn] dist/ 暂无产物（骨架阶段，源码未落）；pnpm run guard 会拒绝发版')
+  console.warn('[warn] dist/ 暂无产物；请先 pnpm run build，pnpm run guard 会拒绝发版')
 }
 console.log(`[check] 包清单自洽性通过，dist 产物 ${artifacts} 个`)

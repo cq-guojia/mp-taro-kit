@@ -1,4 +1,6 @@
 import { createSingleton } from '../runtime/singleton.js'
+import { createKitStore } from '../store/index.js'
+import type { KitStore } from '../store/index.js'
 import { createOverlayStack } from '../runtime/overlay-stack.js'
 import type { OverlayStack } from '../runtime/overlay-stack.js'
 import { createOverlayLifecycle } from './infra/overlay-lifecycle.js'
@@ -131,17 +133,19 @@ export interface UIState {
   readonly toastCallbacks: Map<number, (key: string) => void>
   /**
    * 折叠堆叠的全局态：expanded 是交互态，stacking/visibleToasts 是 Toaster 级配置（sonner-native）。
-   * 全局一份，所有页宿主同步；任一字段变化都通知订阅者。
+   * 走 store 底座：会变且 ToastHost 订阅，同值短路 + 快照引用稳定。
    */
-  readonly toastExpansion: {
-    expanded: boolean
-    stacking: boolean
-    visibleToasts: number
-    configSnapshot: { enableStacking: boolean; visibleToasts: number }
-    listeners: Set<() => void>
-    collapseAt: number
-  }
+  readonly toastExpansion: KitStore<ToastExpansionSnapshot>
+  /** 收起冷却时间戳：只被命令层读写、不通知 UI，不进 store 快照。 */
+  toastCollapseAt: number
   /** 每条弹窗只归一个 Host 渲染；Taro 每页都渲染 App 时避免多份宿主重复出框。 */
+}
+
+export interface ToastExpansionSnapshot {
+  readonly expanded: boolean
+  readonly stacking: boolean
+  readonly visibleToasts: number
+  readonly configSnapshot: { enableStacking: boolean; visibleToasts: number }
 }
 
 /** 全局唯一状态：跨副本单例保证主包 / 分包各副本看到同一份栈、队列与挂载计数。 */
@@ -161,14 +165,16 @@ export function uiState(): UIState {
       toastTimers: new Map<number, readonly ReturnType<typeof setTimeout>[]>(),
       toastFinishTimers: new Map<number, ReturnType<typeof setTimeout>>(),
       toastCallbacks: new Map<number, (key: string) => void>(),
-      toastExpansion: {
-        expanded: false,
-        stacking: false,
-        visibleToasts: 3,
-        configSnapshot: { enableStacking: false, visibleToasts: 3 },
-        listeners: new Set<() => void>(),
-        collapseAt: 0,
-      },
+      toastExpansion: createKitStore<ToastExpansionSnapshot>(
+        () => ({
+          expanded: false,
+          stacking: false,
+          visibleToasts: 3,
+          configSnapshot: { enableStacking: false, visibleToasts: 3 },
+        }),
+        { id: 'toast.expansion' },
+      ),
+      toastCollapseAt: 0,
     }
   })
 }

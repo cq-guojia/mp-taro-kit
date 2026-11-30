@@ -37,13 +37,17 @@ export interface SafeAreaSnapshot {
 export interface SafeAreaStore {
   readonly getSnapshot: () => SafeAreaSnapshot
   readonly configure: (faces: SafeAreaFaces) => void
+}
+
+/** 内部类型：测试复位口不对外暴露，只由 resetKitForTests 使用。 */
+interface SafeAreaStoreInternal extends SafeAreaStore {
   readonly resetForTests: () => void
 }
 
 /** 无胶囊几何时的导航栏内容区兜底高度（微信原生内容区 44px）。 */
 const NAVBAR_FALLBACK_H = 44
 
-function createSafeAreaStore(): SafeAreaStore {
+function createSafeAreaStore(): SafeAreaStoreInternal {
   let snapshot: SafeAreaSnapshot = { statusBar: 0, navbar: 0, top: 0, bottom: 0, configured: false }
 
   return {
@@ -69,7 +73,7 @@ function createSafeAreaStore(): SafeAreaStore {
 
 /** 跨副本唯一的安全区状态：主包 / 分包各打一份库时也看到同一份注入值。 */
 export function safeAreaState(): SafeAreaStore {
-  return createSingleton<SafeAreaStore>('safe-area', createSafeAreaStore)
+  return createSingleton<SafeAreaStoreInternal>('safe-area', createSafeAreaStore)
 }
 
 /** 宿主在 app 入口注入一次平台真值。 */
@@ -82,7 +86,10 @@ export function getSafeAreaSnapshot(): SafeAreaSnapshot {
   return safeAreaState().getSnapshot()
 }
 
-/** 仅测试用：重置注入状态。 */
+/**
+ * 仅测试用：重置注入状态。
+ * @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。
+ */
 export function resetSafeAreaForTests(): void {
-  safeAreaState().resetForTests()
+  ;(safeAreaState() as SafeAreaStoreInternal).resetForTests()
 }

@@ -17,7 +17,6 @@ export {
   setThemeMode,
   setSystemDark,
   getThemeSnapshot,
-  resetThemeForTests,
   type ThemeMode,
   type ThemeSnapshot,
   type ThemeFaces,
@@ -27,8 +26,17 @@ export {
   safeAreaState,
   configureSafeArea,
   getSafeAreaSnapshot,
-  resetSafeAreaForTests,
   type SafeAreaFaces,
   type SafeAreaSnapshot,
   type SafeAreaStore,
 } from './safe-area.js'
+export {
+  defineKitConfig,
+  setKitConfig,
+  getKitConfig,
+  DEFAULT_KIT_CONFIG,
+  type DeepPartial,
+  type KitConfig,
+  type KitConfigDefaults,
+} from './kit-config.js'
+export { setPageKeyProvider, currentPageKey } from './page-route.js'

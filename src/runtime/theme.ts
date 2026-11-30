@@ -1,3 +1,4 @@
+import { createKitStore } from '../store/index.js'
 import { createSingleton } from './singleton.js'
 
 /** 明 / 暗 / 跟随系统；跟随系统时最终 dark 由 systemDark 决定。 */
@@ -28,6 +29,10 @@ export interface ThemeStore {
   readonly subscribe: (listener: () => void) => () => void
   readonly setMode: (mode: ThemeMode, faces?: ThemeFaces) => void
   readonly setSystemDark: (dark: boolean) => void
+}
+
+/** 内部类型：测试复位口不对外暴露，只由 resetKitForTests 使用。 */
+interface ThemeStoreInternal extends ThemeStore {
   readonly resetForTests: () => void
 }
 
@@ -36,19 +41,20 @@ function assertMode(mode: ThemeMode): void {
   throw new Error(`[mp-taro-kit/runtime] 非法主题模式 ${String(mode)}；只能是 'light' | 'dark' | 'auto'`)
 }
 
-function createThemeStore(): ThemeStore {
-  let mode: ThemeMode = 'auto'
-  let systemDark = false
-  let snapshot: ThemeSnapshot = { mode, systemDark, dark: false }
+function createThemeStore(): ThemeStoreInternal {
   let faces: ThemeFaces = {}
   let unsubscribe: (() => void) | undefined
   let lastNotifiedDark: boolean | undefined
-  const listeners = new Set<() => void>()
+  let mode: ThemeMode = 'auto'
+  let systemDark = false
+  const store = createKitStore<ThemeSnapshot>(
+    () => ({ mode, systemDark, dark: mode === 'auto' ? systemDark : mode === 'dark' }),
+    { id: 'theme' },
+  )
 
   function recompute(): void {
     const dark = mode === 'auto' ? systemDark : mode === 'dark'
-    snapshot = { mode, systemDark, dark }
-    for (const listener of listeners) listener()
+    store.setState({ mode, systemDark, dark })
     if (dark !== lastNotifiedDark) {
       lastNotifiedDark = dark
       faces.onDarkChange?.(dark)
@@ -84,18 +90,16 @@ function createThemeStore(): ThemeStore {
     if (typeof unsubscribe === 'function') unsubscribe()
     unsubscribe = undefined
     faces = {}
-    listeners.clear()
     mode = 'auto'
     systemDark = false
     lastNotifiedDark = undefined
-    snapshot = { mode, systemDark, dark: false }
+    store.setState({ mode, systemDark, dark: false })
   }
 
   return {
-    getSnapshot: () => snapshot,
+    getSnapshot: () => store.getState(),
     subscribe(listener: () => void): () => void {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+      return store.subscribe(listener)
     },
     setMode,
     setSystemDark,
@@ -103,9 +107,9 @@ function createThemeStore(): ThemeStore {
   }
 }
 
-/** 跨副本唯一的主题状态：主包 / 分包各打一份库时也看到同一个 mode。 */
+/** 跨副本唯一的主题状态：store 底座存快照，单例包住 faces/订阅等闭包副作用。 */
 export function themeState(): ThemeStore {
-  return createSingleton<ThemeStore>('theme', createThemeStore)
+  return createSingleton<ThemeStoreInternal>('theme', createThemeStore)
 }
 
 /**
@@ -125,6 +129,7 @@ export function getThemeSnapshot(): ThemeSnapshot {
   return themeState().getSnapshot()
 }
 
+/** @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。 */
 export function resetThemeForTests(): void {
-  themeState().resetForTests()
+  ;(themeState() as ThemeStoreInternal).resetForTests()
 }

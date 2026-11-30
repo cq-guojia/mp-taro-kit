@@ -55,13 +55,18 @@ export function createOverlayLifecycle<T>(stack: OverlayStack<T>): OverlayLifecy
   // 否则 React 认为每次 render 快照都变，重复更新直到 #185。
   let cachedRaw: readonly OverlayEntry<T>[] | undefined
   let cachedSnapshot: readonly OverlayLifecycleEntry<T>[] = []
+  // scope 交接不改栈数组，但宿主的过滤结果会变——必须让快照引用也跟着变，
+  // 否则 useSyncExternalStore 比较引用后跳过重渲染，旧页继续持有条目。
+  let scopeVersion = 0
+  let cachedScopeVersion = -1
 
   return {
     getSnapshot(): readonly OverlayLifecycleEntry<T>[] {
       const raw = stack.getSnapshot()
-      if (raw !== cachedRaw) {
+      if (raw !== cachedRaw || scopeVersion !== cachedScopeVersion) {
         cachedRaw = raw
-        cachedSnapshot = raw
+        cachedScopeVersion = scopeVersion
+        cachedSnapshot = raw.slice()
       }
       return cachedSnapshot
     },
@@ -129,6 +134,7 @@ export function createOverlayLifecycle<T>(stack: OverlayStack<T>): OverlayLifecy
       if (entry === undefined || entry.phase !== 'open' || !scopes.has(id)) return false
       if (scopes.get(id) === scope) return false
       scopes.set(id, scope)
+      scopeVersion++
       for (const listener of scopeListeners) listener()
       return true
     },

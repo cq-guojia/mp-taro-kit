@@ -12,7 +12,7 @@
 | 参数 | 类型 | 必填 | 约束 | 说明 |
 |---|---|---|---|---|
 | `items` | `readonly SegmentedItem<T>[]` | 是 | `value` 唯一 | 段清单；空数组时只渲染空容器 |
-| `value` | `T extends string` | 是 | 应命中某个 `item.value` | 宿主真值；等待期间的临时显示值不会写回它 |
+| `value` | `T extends string` | 是 | 应命中某个 `item.value` | 宿主唯一真值；等待期间位置不动、无临时显示值，成功后由宿主回传新值才切换 |
 | `onChange` | `(next: T) => unknown` | 否 | 返回 thenable 时进入等待态 | 点某段调用，`next` 是该段的 `value` |
 | `onFailed` | `() => void` | 否 | 无 | 等待失败时通知宿主；组件不做回弹，位置从未变过 |
 | `size` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | 否 | 默认 `sm` | 取 `--mptk-control-h-*`；刻度七档中的可点五档 24 / 32 / 40 / 48 / 56（`3xs` / `xxs` 只对 Tag 开放） |
@@ -22,6 +22,7 @@
 | `color` | `ControlColor` | 否 | 默认蓝 | 内置色名 `blue` / `green` / `orange` / `red`，或任意 CSS 色值 |
 | `disabled` | boolean | 否 | 默认 `false` | 整组禁用，所有段点击短路 |
 | `loading` | boolean | 否 | 默认 `false` | 外部驱动的等待态，与内部等待取或；等待时指示器底色呼吸 |
+| `lockKey` | string | 否 | 无 | 浮层整框锁里的身份；登记在 `Popup` / `ContentPopup` 的 `lockExceptions` 里即可在锁期间仍可点 |
 | `className` | string | 否 | 无 | 挂到根 `View` |
 
 `SegmentedItem` 的内容位均为 `ReactNode`，由宿主注入，库内不写死业务字段：
@@ -35,7 +36,7 @@
 | `description` | ReactNode | 标题下更小的副文本 |
 | `disabled` | boolean | 段级禁用，只短路这一段 |
 
-尺寸真源与 Switch 相同：根 `View` 固定高度等于 `--mptk-control-h-*` 档值（24 / 32 / 40 / 48 / 56，默认 40；中三档取自 WeUI 的按钮高度三档，两端按 8px 步进各延一档），容器内不叠加上下内边距；滑动块与下划线两种指示器共用同一档高度。`xs` 档同时把段内留白收到 `--mptk-space-2`、段文字收到 `--mptk-font-xs`，14px 的字在 24px 轨道里会顶满。要改大小覆盖同名变量，不要传任意高度。
+尺寸真源与 Switch 相同：根 `View` 固定高度等于 `--mptk-control-h-*` 档值（24 / 32 / 40 / 48 / 56，默认 `sm` 即 32；中三档取自 WeUI 的按钮高度三档，两端按 8px 步进各延一档），容器内不叠加上下内边距；滑动块与下划线两种指示器共用同一档高度。`xs` 档同时把段内留白收到 `--mptk-space-2`、段文字收到 `--mptk-font-xs`，14px 的字在 24px 轨道里会顶满。要改大小覆盖同名变量，不要传任意高度。
 
 选中态主色默认**蓝**（`--mptk-control-active` 指向 `--mptk-control-blue`），与宿主会定制的业务色解耦。滑轨取 `--mptk-control-track`、滑动块取 `--mptk-control-active`、滑动块上的选中文字取 `--mptk-control-on`，明色下不会双双为白；下划线形态则用主色画线与文字。`color` 传内置色名时由组件加类名切换变量，传任意 CSS 色值时由组件把色值显式写到滑动块、下划线与选中文字上，不依赖 WXML 行内自定义属性。
 
@@ -156,3 +157,4 @@ function FilterBar() {
 - 2026-11-17：`width:auto` + `flex-basis:auto` 在 Cell 值位开发者工具下仍不显示，定位到根因是 Skyline 要求 `scroll-view` 显式宽高（官方文档与社区一致：横向滚动也需固定尺寸，`scroll-view` 子节点百分比不支持）。fit 改用普通 `View` 承载 track（底片宽 = 各段之和，本无可滚溢出量），移除 `scrollIntoView`；ratio / equal 保留 ScrollView，父级仍需确定宽
 - 2026-11-23：指示器收敛为单一入口 `resolveIndicatorMode`，输出 `sliding` / `static` 两模式，`thumb` / `line` 两形态共用同一判别、几何与类名派生。双端实测确认浮层内 item 几何取不到（Skyline / WebView 皆然），`static` 轨作为确定性降级写进对外契约：选中态与按内容宽不变，只牺牲位移动画；诊断 log 全部撤除
 - 2026-11-23：`static` 轨每段常驻自绘指示器，选中态用 opacity 交叉淡入淡出（旧段渐隐、新段渐显），只过渡透明度、不做位移动画；等待态呼吸收窄到选中段，未选中段的透明指示器不跟着闪
+- 2026-11-30：`value` 口径改为「宿主唯一真值、无临时显示值」；参数表补 `lockKey` 浮层闸门身份

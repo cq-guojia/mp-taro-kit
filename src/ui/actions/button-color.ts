@@ -1,10 +1,15 @@
 /**
- * Button 的任意品牌色派生：把 `color` 翻成三段行内样式（底 / 字 / 边）。
+ * Button 的任意品牌色派生：把 `color` 翻成一组行内 CSS 自定义属性（明 / 暗各一套）。
  *
- * 只保证 `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 能解析出分量 —— `soft` 的浅底要靠分量算透明度，
- * 小程序没有 `color-mix`，Web 那套「按色混出浅底」在这里只能预计算。
- * 解析不了（`var(--x)`、色名、渐变）时浅底退回灰面，边与字仍用原色。
+ * 不再由 JS 直接写 backgroundColor / color / borderColor —— 那样 .mptk-dark 容器盖不掉行内优先级，
+ * 同一屏明暗并排时按钮会糊。现在只提供候选值，由 style/index.scss 的 .mptk-dark / .mptk-light
+ * 选择器决定当前按钮吃哪一套；导出的都是不透明 #rrggbb，绕开 WXSS 对 rgba(var()) 的不确定性。
+ *
+ * 解析不了的颜色（`var(--x)`、色名、渐变）直接返回 undefined，调用方不挂自定义色类，
+ * 由 `type` 的语义色档位接管——不能写 `var(--mptk-btn-bg)` 兜底，那会和本文件的
+ * `--mptk-btn-bg: var(--mptk-btn-custom-bg-*)` 构成 CSS 变量自引用环，整条声明失效。
  */
+import { deriveButtonRoles, DEFAULT_BUTTON_COLOR_POLICY, type ButtonColorPolicy } from './color-roles.js'
 
 /** 语义色档；`color` 传了任意色值时优先于它。 */
 export type ButtonType = 'default' | 'primary' | 'success' | 'warning' | 'danger'
@@ -12,80 +17,61 @@ export type ButtonType = 'default' | 'primary' | 'success' | 'warning' | 'danger
 /** 底色形态：实心 / 浅底描边 / 白底描边 / 无底无边。 */
 export type ButtonVariant = 'solid' | 'soft' | 'outline' | 'ghost'
 
-/** 三段可覆盖的口子，直接铺进行内样式，优先级高于档位类里的变量。 */
+/** 行内 CSS 自定义属性：明暗两组候选，由主题容器选择器二选一。 */
 export interface ButtonColorStyle {
-  backgroundColor?: string
-  borderColor?: string
-  color?: string
+  '--mptk-btn-custom-bg-light': string
+  '--mptk-btn-custom-fg-light': string
+  '--mptk-btn-custom-border-light': string
+  '--mptk-btn-custom-bg-dark': string
+  '--mptk-btn-custom-fg-dark': string
+  '--mptk-btn-custom-border-dark': string
 }
 
-const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
-const RGB = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/i
+/** 把一组形态值填成 CSS 变量对；解析不了就返回 undefined，语义色档位接管。 */
+function fill(
+  variant: ButtonVariant,
+  color: string,
+  policy: ButtonColorPolicy,
+): ButtonColorStyle | undefined {
+  const roles = deriveButtonRoles(color, policy)
+  if (roles === undefined) return undefined
+
+  const pick = (mode: 'light' | 'dark'): { bg: string; fg: string; border: string } => {
+    if (variant === 'solid') {
+      const solid = roles.solid[mode]
+      return { bg: solid.bg, fg: solid.fg, border: solid.bg }
+    }
+    if (variant === 'soft') {
+      const soft = roles.soft[mode]
+      return { bg: soft.bg, fg: soft.fg, border: soft.border }
+    }
+    // 底必须写成对比度校准时的同一个页面底色字面量。写 var(--mptk-surface-base)
+    // 会被宿主覆盖，JS 渲染时看不到，字色 / 边框的对比度就不再成立。
+    const surface = mode === 'light' ? policy.surfaceLight : policy.surfaceDark
+    if (variant === 'outline') return { bg: surface, ...roles.outline[mode] }
+    return { bg: surface, fg: roles.ghost[mode].fg, border: 'transparent' }
+  }
+  const light = pick('light')
+  const dark = pick('dark')
+  return {
+    '--mptk-btn-custom-bg-light': light.bg,
+    '--mptk-btn-custom-fg-light': light.fg,
+    '--mptk-btn-custom-border-light': light.border,
+    '--mptk-btn-custom-bg-dark': dark.bg,
+    '--mptk-btn-custom-fg-dark': dark.fg,
+    '--mptk-btn-custom-border-dark': dark.border,
+  }
+}
 
 /**
- * `soft` 的浅底透明度。明色下 16% 品牌色叠白、暗色下叠深底都还看得出块面，一个值吃两套主题；
- * shortcut: 14~18% 之外（例如极深的品牌色）暗色会糊，那时再拆 light / dark 两支变量。
+ * 把自定义色翻成明暗两组 CSS 变量；不传 `color` 或解析不了都返回 undefined，交给档位类。
+ * policy 由调用方从配置槽注入；未注入时用与 kit.config.mjs 一致的默认策略。
  */
-const TINT_ALPHA = 0.16
-
-/** 实心底上「该用深字还是白字」的分界（相对亮度）。绿 / 橙 / 黄在它之上，蓝 / 红 / 深紫在它之下。 */
-const LIGHT_SURFACE = 0.4
-
-/** 取出 r/g/b 分量；不是这几种写法就返回 undefined。 */
-function channelsOf(color: string): [number, number, number] | undefined {
-  const text = color.trim()
-  const hex = HEX.exec(text)
-  if (hex !== null) {
-    const body = text.slice(1)
-    const full = body.length === 3 ? body.split('').map((char) => char + char).join('') : body
-    return [
-      Number.parseInt(full.slice(0, 2), 16),
-      Number.parseInt(full.slice(2, 4), 16),
-      Number.parseInt(full.slice(4, 6), 16),
-    ]
-  }
-  const rgb = RGB.exec(text)
-  if (rgb === null) return undefined
-  const channels: [number, number, number] = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
-  return channels.some((value) => value > 255) ? undefined : channels
-}
-
-/** WCAG 相对亮度：决定实心底上压白字还是压深字。 */
-function relativeLuminance(channels: [number, number, number]): number {
-  const linear = (value: number): number => {
-    const unit = value / 255
-    return unit <= 0.03928 ? unit / 12.92 : Math.pow((unit + 0.055) / 1.055, 2.4)
-  }
-  return 0.2126 * linear(channels[0]) + 0.7152 * linear(channels[1]) + 0.0722 * linear(channels[2])
-}
-
-/** 把自定义色值翻成当前形态需要的三段样式；不传 `color` 就返回 undefined，交给档位类。 */
 export function resolveButtonColor(
   variant: ButtonVariant,
   color: string | undefined,
+  policy: ButtonColorPolicy = DEFAULT_BUTTON_COLOR_POLICY,
 ): ButtonColorStyle | undefined {
   if (color === undefined || color === '') return undefined
-  const channels = channelsOf(color)
-  if (variant === 'solid') {
-    const light = channels !== undefined && relativeLuminance(channels) > LIGHT_SURFACE
-    return {
-      backgroundColor: color,
-      borderColor: color,
-      color: light ? 'var(--mptk-fg)' : 'var(--mptk-fg-on-accent)',
-    }
-  }
-  if (variant === 'soft') {
-    return {
-      backgroundColor:
-        channels === undefined
-          ? 'var(--mptk-surface-2)'
-          : `rgba(${channels[0]}, ${channels[1]}, ${channels[2]}, ${TINT_ALPHA})`,
-      borderColor: color,
-      color,
-    }
-  }
-  if (variant === 'outline') {
-    return { backgroundColor: 'var(--mptk-surface-1)', borderColor: color, color }
-  }
-  return { color }
+  return fill(variant, color, policy)
 }

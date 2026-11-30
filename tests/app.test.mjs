@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { resetKitForTests } from '../dist/testing/reset.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => readFileSync(join(root, file), 'utf8')
@@ -80,7 +81,7 @@ test('命令式 API 按能力校验宿主，互不牵连', async () => {
   let error = ''
   try { ui.showLoading() } catch (caught) { error = String(caught.message) }
   assert.match(error, /LoadingHost/, 'loading 错误信息没点名 LoadingHost')
-  ui.resetUIForTests()
+  resetKitForTests()
 })
 
 /** createKitApp 配置指纹 guard：相同配置不重放，配置变了整体重配（兼容 HMR / 多实例）。 */

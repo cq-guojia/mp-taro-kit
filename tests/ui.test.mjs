@@ -8,6 +8,7 @@ import ts from 'typescript'
 import { SOURCES } from '../scripts/icons.sources.mjs'
 import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
 import * as ui from '../dist/ui/index.js'
+import { resetKitForTests } from '../dist/testing/reset.js'
 import * as cellState from '../dist/ui/display/cell/state.js'
 import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
 
@@ -112,7 +113,7 @@ function allMounted() {
 }
 
 test('未挂载 <OverlayHost /> 时命令式 API 每次都抛错，不静默降级', () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   assert.equal(allMounted(), false)
   for (const call of [
     () => ui.showLoading(),
@@ -125,7 +126,7 @@ test('未挂载 <OverlayHost /> 时命令式 API 每次都抛错，不静默降�
 })
 
 test('挂载标记与跨副本状态：ESM / CJS 共享同一份单例', () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   const esmNames = Object.keys(ui).sort()
   const cjsNames = Object.keys(cjs).sort()
   assert.deepEqual(cjsNames, esmNames)
@@ -141,7 +142,7 @@ test('挂载标记与跨副本状态：ESM / CJS 共享同一份单例', () => {
 })
 
 test('showLoading / hideLoading 句柄配对，重复 hide 不误关别人的', () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const a = ui.showLoading()
   const b = ui.showLoading()
@@ -154,7 +155,7 @@ test('showLoading / hideLoading 句柄配对，重复 hide 不误关别人的', 
 })
 
 test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效期', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const id = ui.showToast({
     title: '标题',
@@ -203,7 +204,7 @@ test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效�
 })
 
 test('Toast 关掉上面一条后，下面一条必须补位（退场条目不占位）', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const lifecycle = ui.uiState().toastLifecycle
   const first = ui.showToast({ description: '第一条', duration: 0 })
@@ -215,7 +216,7 @@ test('Toast 关掉上面一条后，下面一条必须补位（退场条目不�
 })
 
 test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 条自动收起', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const state = ui.uiState()
   assert.equal(ui.getToastExpansion(), false, '默认折叠')
@@ -231,7 +232,7 @@ test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 �
   ui.setToastExpansion(false)
   await new Promise((resolve) => setTimeout(resolve, 80))
   assert.equal(ui.getToastExpansion(), false)
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const first = ui.showToast({ description: 'x', duration: 0, enableStacking: true })
   ui.showToast({ description: 'y', duration: 0, enableStacking: true })
@@ -239,6 +240,30 @@ test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 �
   ui.closeToast(first)
   await new Promise((resolve) => setTimeout(resolve, 360))
   assert.equal(ui.getToastExpansion(), false, '关闭到剩 1 条必须自动收起')
+})
+
+test('resetUIForTests 复位展开态与冷却时间戳，用例之间不串状态', () => {
+  resetKitForTests()
+  assert.equal(ui.getToastExpansion(), false)
+  assert.equal(ui.setToastExpansion(true), true)
+  assert.equal(ui.getToastExpansion(), true)
+  resetKitForTests()
+  assert.equal(ui.getToastExpansion(), false, 'reset 必须把展开态落回 false')
+  assert.equal(ui.setToastExpansion(true), true, 'reset 后冷却清零，应能立刻重新展开')
+})
+
+test('Toast 展开态走 store：同值写入不通知、快照引用稳定', () => {
+  resetKitForTests()
+  let hits = 0
+  const off = ui.subscribeToastExpansion(() => hits++)
+  const before = ui.getToastConfig()
+  ui.setToastConfig({ enableStacking: false, visibleToasts: 3 })
+  assert.equal(hits, 0, '同值配置写入不应通知')
+  assert.equal(ui.getToastConfig(), before, '同值配置快照引用应稳定')
+  ui.setToastConfig({ visibleToasts: 5 })
+  assert.equal(hits, 1)
+  assert.notEqual(ui.getToastConfig(), before)
+  off()
 })
 
 test('Toast 位置补间：绝对定位 + transform transition，移除后 y 改变有过渡', () => {
@@ -352,7 +377,7 @@ test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色�
 })
 
 test('Toast 折叠配置全局统一（Toaster 级），不是每条 toast 各自决定', () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   assert.deepEqual(ui.getToastConfig(), { enableStacking: false, visibleToasts: 3 })
   ui.setToastConfig({ enableStacking: true })
@@ -370,7 +395,7 @@ test('Toast 顶部在安全区外再留 16px，与左右卡片间距一致', () 
 })
 
 test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const pending = ui.confirm('确定删除？', { title: '提示', cancelText: '再想想' })
   const entries = ui.uiState().overlays.getSnapshot()
@@ -406,7 +431,7 @@ test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
 })
 
 test('alert() 解析即关，不携带选择', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const pending = ui.alert('已完成')
   const entries = ui.uiState().overlays.getSnapshot()
@@ -418,7 +443,7 @@ test('alert() 解析即关，不携带选择', async () => {
 })
 
 test('固定 type 换图标；普通 icon 上语义色并保留副标题，带 badge 时换外伸图标与底色', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const expected = {
     success: { icon: 'common.base:gou', tone: 'green', fg: 'var(--mptk-c-dialog-type-fg-success)' },
@@ -459,7 +484,7 @@ test('固定 type 换图标；普通 icon 上语义色并保留副标题，带 b
 })
 
 test('对话框载荷带齐三形态、位置、宽度与头部配置', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const badge = { content: { kind: 'icon', name: 'common.base:home' } }
   const headerImage = { src: 'https://example.com/banner.png', width: 200 }
@@ -485,16 +510,16 @@ test('对话框载荷带齐三形态、位置、宽度与头部配置', async ()
   assert.deepEqual(payload.headerImage, headerImage)
   assert.deepEqual(payload.offsets, offsets)
   assert.deepEqual(payload.lockExceptions, ['cancel'])
-  ui.resetUIForTests()
+  resetKitForTests()
   assert.equal(await pending, false)
 })
 
 test('resetUIForTests settle 挂起的对话框：confirm 解析 false、alert 解析 undefined', async () => {
-  ui.resetUIForTests()
+  resetKitForTests()
   mountAll()
   const yes = ui.confirm('等确认')
   const notice = ui.alert('等提示')
-  ui.resetUIForTests()
+  resetKitForTests()
   assert.equal(await yes, false)
   assert.equal(await notice, undefined)
 })
@@ -512,7 +537,7 @@ test('resetUIForTests 清空栈、loading 与挂载标记', () => {
   mountAll()
   ui.showLoading()
   ui.confirm('y').catch(() => {})
-  ui.resetUIForTests()
+  resetKitForTests()
   assert.equal(allMounted(), false)
   assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
   assert.equal(ui.uiState().loading.getSnapshot().active, false)

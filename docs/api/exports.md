@@ -6,10 +6,12 @@
 
 | 子路径 | 类型条件 | ESM | CJS | 说明 |
 |---|---|---|---|---|
-| `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | 五个能力域的具名汇总出口 |
-| `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：控件默认尺寸档 `CONTROL_SIZE_DEFAULT` |
-| `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 句柄 |
-| `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
+| `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | design / runtime / utils / core / ui 五个能力域的具名汇总出口；`store` 与 `testing` 是独立一级出口，不在此汇总 |
+| `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier` / `KIT_RUNTIME_DEFAULTS` |
+| `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例（转发自 store）、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 句柄、主题与安全区状态、配置契约与页面身份 provider 的单点转发（独立 `./config` 出口保留） |
+| `mp-taro-kit/store` | `dist/store/index.d.ts` | `dist/store/index.js` | `dist/store/index.cjs` | 状态底座：`createKitStore(initializer, { id, persist?, subscribeWithSelector?, immer? })` 工厂 + `KitInitializer` / `KitStateStorage` / `KitStore` / `KitStoreWithSelector` / `KitStorePersist` / `KitStoreOptions` / `KitPersistOptions` 类型；同 id 跨副本唯一，**同 id 但配置不一致直接抛错**；不导出 zustand 的 `StoreApi` / `StateCreator`；`id` 必填，persist 必须自带 storage adapter；升 `version` 必须配 `migrate`（否则旧数据丢弃）或显式 `allowVersionReset: true` |
+| `mp-taro-kit/testing` | `dist/testing/reset.d.ts` | `dist/testing/reset.js` | `dist/testing/reset.cjs` | 测试复位唯一入口 `resetKitForTests()`；单独调各域旧 reset 会留下持有旧 store 的单例（split-brain），不要直接用 |
+| `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `KitConfigDefaults` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作 |
@@ -17,7 +19,11 @@
 | `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口 |
 | `mp-taro-kit/ui/*` | `dist/ui/*/index.d.ts` | `dist/ui/*/index.js` | `dist/ui/*/index.cjs` | 子域出口；`*` 可穿透多段，组件级与图标包级细路径同走这条 |
 | `mp-taro-kit/ui/infra/popup-lock` | 有 | 有 | 有 | 浮层闸门：`decideGate` 唯一判定、`mergeNestedLock` 嵌套例外合并、`useControlGate` 控件接入协议、`PopupLockContext` / `usePopupLock` 状态广播与兼容别名；`decide.ts` 为零平台依赖的纯判定，Node 自检可直接加载 |
-| `mp-taro-kit/app/kit-page` | `dist/app/kit-page.d.ts` | `dist/app/kit-page.js` | `dist/app/kit-page.cjs` | KitPage 精确出口，浮动列样式随它自带；只引 `createKitApp` 不带这份样式 |
+| `mp-taro-kit/app` | `dist/app/index.d.ts` | `dist/app/index.js` | `dist/app/index.cjs` | `createKitApp` 装配入口，宿主唯一 Taro-aware 装配点；见 [createKitApp](app.md) |
+| `mp-taro-kit/app/create-kit-app` | `dist/app/create-kit-app.d.ts` | `dist/app/create-kit-app.js` | `dist/app/create-kit-app.cjs` | `createKitApp` 精确出口，不连带 KitPage 与浮动列样式；CJS / 不摇树场景用它替代 `./app` barrel |
+| `mp-taro-kit/app/kit-page` | `dist/app/kit-page.d.ts` | `dist/app/kit-page.js` | `dist/app/kit-page.cjs` | KitPage 精确出口，浮动列样式随它自带；ESM 摇树后只从 `./app` 引 `createKitApp` 不带这份样式，CJS 不会摇树须走 `./app/create-kit-app` |
+| `mp-taro-kit/ui/actions/color-roles` | `dist/ui/actions/color-roles.d.ts` | `dist/ui/actions/color-roles.js` | `dist/ui/actions/color-roles.cjs` | 品牌色明暗角色纯函数：`deriveButtonRoles` / `channelsOf` / `relativeLuminance` / `contrastRatio` / `DEFAULT_BUTTON_COLOR_POLICY` 与 `ButtonColorPolicy` / `ButtonColorRoles` 类型 |
+| `mp-taro-kit/ui/actions/button-color` | `dist/ui/actions/button-color.d.ts` | `dist/ui/actions/button-color.js` | `dist/ui/actions/button-color.cjs` | 按钮色到行内 CSS 变量的派生：`resolveButtonColor` / `ButtonColorStyle` / `ButtonType` / `ButtonVariant` |
 | `mp-taro-kit/ui/*/style` | 无 | 无 | 无 | 字符串出口，`*` 可穿透多段，指向对应单元的 `style/index.css` |
 | `mp-taro-kit/ui/display/icon` | 有 | 有 | 有 | `Icon` 组件；出口同时带全量图标样式（`@font-face` 只声明不下载，字体按使用懒加载） |
 | `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 无 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；组件出口用的就是它 |
@@ -33,7 +39,7 @@
 
 **引用单元是组件或图标包，不是子域**：小程序包体积受限，消费端用哪个就引哪个的 JS 与 `style` 出口。子域聚合出口仍在，但只作兼容过渡；`scripts/check.mjs` 会逐个对照 `src/ui` 下的 `index.ts` 与 `style/index.scss`，确保通配展开后的产物真实存在，避免解析成功却文件缺失的坏包。
 
-第一个按此落地的组件单元是 `mp-taro-kit/ui/display/cell`（`Cell` + `CellGroup`）与 `mp-taro-kit/ui/display/cell/style`；`mp-taro-kit/ui/display` 只转发它们，不再作为推荐引用口。
+`mp-taro-kit/ui/display` 是兼容 barrel，转发 `Cell` / `CellGroup` 与 `Divider` / `Badge` / `Tag`，不再作为推荐引用口。组件级 JS 出口分别是 `mp-taro-kit/ui/display/cell`、`.../divider`、`.../badge`、`.../tag`；`Cell` 另有自己的 `.../cell/style`，Divider / Badge / Tag 三者共用 `mp-taro-kit/ui/display/style`。
 
 `mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-card-*` 变量；`ui` 顶层仍不 re-export 组件。
 
@@ -71,7 +77,7 @@
 
 `mp-taro-kit/ui/infra` 另导出通用浮层生命周期 `createOverlayLifecycle` / `useOverlayLifecycle` 及 `OverlayLifecycle` 等类型；`mp-taro-kit/runtime` 导出 `OverlayPhase` 类型。外部状态源驱动的浮层（命令弹窗等）统一走 `open → close（逻辑关闭，标 exiting 并结算一次）→ onExited → finish（物理清理）`；`dismiss` 做宿主卸载时的强制单项兜底，`clear` 做全局 reset 兜底，`isCurrent(id, seq)` 让异步回调在关闭或重开后作废。细则见[遮罩与浮层底座](overlay.md)。
 
-对话框命令的载荷是判别联合：`title` / 说明默认都进 `ContentPopup` 的 body，不碰 header 框；给了 `icon` 时，`title` / `note` / `icon` 改走 `ContentPopup` 的文字头，与 Popup 页共用同一套图标与字号渲染，body 只留说明。`actions` 的按钮文案、颜色与尺寸复用 Button 轴，尺寸默认 `md`（与 Popup 底栏按钮同型号），确定蓝 / 取消灰，`layout` 三档为 `spaced`（横排等分铺满）/ `stack`（竖排）/ `joined`（竖线等分）。`position` / `width` / `closeable`（默认 `false`）/ `maskClosable`（默认 `false`，开启时映射为取消）/ `badge` / `headerImage` / `offsets` 都是数据化配置，不接 ReactNode。`onConfirm` / `onAction` 是可选的异步闸门：只有动作**返回 Promise（thenable）**才算在飞行动作并整框锁住、只有该动作按钮自己转圈，其余非例外按钮置灰可见（不是一起转圈），例外按钮保持常态；同步返回（`undefined` / `true` / `false` / 同步抛错）不登记活跃动作、不锁框、不转圈，按成功与否直接结算。例外允许并发，只有最后一个活跃动作结束才解锁。reject 或返回 `false` 保持打开可重试，其中 `false` 即「完成但留在原地」，不自动关闭；成功才走“逻辑关闭 → 退场完成 → 物理出栈”，Promise 在逻辑关闭时即结算，不延迟一个动画周期，退场期间保持 busy/lock 且忽略 `lockExceptions`，按钮转圈与文案不在动画里回退。`lockExceptions` 默认放行 `cancel`。动作分派：默认按钮集合的 `confirm` 走 `onConfirm`，自定义集合（含键为 `confirm` 的自定义按钮，`alert` 同样适用）走 `onAction`，不会被静默丢掉；任何成功动作都 `resolve(true)`，只有 `cancel` / 关闭叉 / 遮罩 `resolve(false)`。`resetUIForTests` 清栈时会把挂起的 Promise settle 掉。产物级断言在 `tests/tree-shaking.test.mjs`，只引对话框能力不会带进 Loading / FloatingAction。
+对话框命令的载荷是判别联合：`title` / 说明默认都进 `ContentPopup` 的 body，不碰 header 框；给了 `icon` 时，`title` / `note` / `icon` 改走 `ContentPopup` 的文字头，与 Popup 页共用同一套图标与字号渲染，body 只留说明。`actions` 的按钮文案、颜色与尺寸复用 Button 轴，尺寸默认 `md`（与 Popup 底栏按钮同型号），确定蓝 / 取消灰，`layout` 三档为 `spaced`（横排等分铺满）/ `stack`（竖排）/ `joined`（竖线等分）。`position` / `width` / `closeable`（默认 `false`）/ `maskClosable`（默认 `false`，开启时映射为取消）/ `badge` / `headerImage` / `offsets` 都是数据化配置，不接 ReactNode。`onConfirm` / `onAction` 是可选的异步闸门：只有动作**返回 Promise（thenable）**才算在飞行动作并整框锁住、只有该动作按钮自己转圈，其余非例外按钮置灰可见（不是一起转圈），例外按钮保持常态；同步返回（`undefined` / `true` / `false` / 同步抛错）不登记活跃动作、不锁框、不转圈，按成功与否直接结算。例外允许并发，只有最后一个活跃动作结束才解锁。reject 或返回 `false` 保持打开可重试，其中 `false` 即「完成但留在原地」，不自动关闭；成功才走“逻辑关闭 → 退场完成 → 物理出栈”，Promise 在逻辑关闭时即结算，不延迟一个动画周期，退场期间保持 busy/lock 且忽略 `lockExceptions`，按钮转圈与文案不在动画里回退。`lockExceptions` 默认放行 `cancel`。动作分派：默认按钮集合的 `confirm` 走 `onConfirm`，自定义集合（含键为 `confirm` 的自定义按钮，`alert` 同样适用）走 `onAction`，不会被静默丢掉；任何成功动作都 `resolve(true)`，只有 `cancel` / 关闭叉 / 遮罩 `resolve(false)`。`resetKitForTests()`（测试专用出口 `mp-taro-kit/testing`）清栈时会把挂起的 Promise settle 掉。产物级断言在 `tests/tree-shaking.test.mjs`，只引对话框能力不会带进 Loading / FloatingAction。
 
 ### Cell / CellGroup 的组内行为
 
@@ -218,7 +224,7 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 
 页面**不用写主题代码**，但根容器要用库的 `<PageShell />` 替换原来的根 `<View />`（层级不增加，`PageShell` 不设 `height`，高度链仍由宿主自己的外壳类控制）：`<PageShell className="order-page">{children}</PageShell>`。`<OverlayHost />` 与页面内容是兄弟节点，它自己读同一份主题状态挂标记，Dialog / Loading 一起换色。
 
-`.mptk-dark` 只覆盖 `dark` mixin 的颜色键，`.mptk-light` 只覆盖 `light` mixin 的颜色键（套在容器上就是局部反色），其余基线变量继续从 `page` 继承。`page` 自身不能被后代 class 反向改色，所以本出口**不在 `page` 上声明底色**：首帧底色由上述官方窗口主题配置在页面创建前决定；`PageShell` 铺 `--mptk-surface-base` 是 Skyline 安全区要求的内容区底色，不承担首帧；回弹区与 Android 手势条由 `onDarkChange` 里的 `setBackgroundColor` 同步。主题状态走 `runtime` 层的跨副本单例，不新建 React Context；状态是否持久化（storage / store）由消费端决定，库不接管。
+`.mptk-dark` 只覆盖 `dark` mixin 的颜色键，`.mptk-light` 只覆盖 `light` mixin 的颜色键（套在容器上就是局部反色），其余基线变量继续从 `page` 继承。`page` 自身不能被后代 class 反向改色，所以本出口**不在 `page` 上声明底色**：首帧底色由上述官方窗口主题配置在页面创建前决定；`PageShell` 铺 `--mptk-surface-base` 是 Skyline 安全区要求的内容区底色，不承担首帧；回弹区与 Android 手势条由 `onDarkChange` 里的 `setBackgroundColor` 同步。主题状态走 `runtime` 层持有、`store` 底座存快照的跨副本单例，不新建 React Context；库自带的主题 / loading / 浮层状态冷启动重建、不做持久化，消费端要用 `mp-taro-kit/store` 的 `createKitStore(..., { persist })` 管自己的业务状态时才由自己决定 storage。
 
 ##### 边界与验证状态
 
@@ -316,3 +322,9 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-11-26：Toast 重建，命令宿主恢复三件；出口清单与运行时约定补 `ui/commands/toast` 子入口及 Toast 命令口径
 - 2026-11-29 12:10:00：更新 Card/Cell 细路径出口与运行时约定
 - 2026-11-29 12:56:00：旧 card-context/--in-card/--edge-content/CardHead 段线口径作废：改为通用块变量与 Card 插块间线
+- 2026-11-29：新增 `mp-taro-kit/store` 出口（createKitStore 工厂 + 自有类型，不导出 zustand 上游类型）；runtime 出口说明补 singleton 转发与主题/安全区状态
+- 2026-11-30：`mp-taro-kit/runtime` 单点出口补齐配置契约（`defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG` 及类型）与页面身份 provider（`setPageKeyProvider` / `currentPageKey`），独立 `./config` 出口保留
+- 2026-11-30：新增 `ui/actions/color-roles` 与 `ui/actions/button-color` 细粒度出口；`app/kit-page` 登记；`ui/display/{divider,badge,tag}` 细路径补齐
+- 2026-11-30：`mp-taro-kit/testing` 收敛为唯一复位入口，UI / core / runtime 不再导出旧 reset；负向 guard 禁止 `store/registry`、`testing/reset` 成为公开子路径
+- 2026-11-30：store 同 id 但 options 签名不一致时直接抛错，避免跨副本静默串店
+- 2026-11-30：新增 `./app/create-kit-app` 精确出口；`./app/kit-page` 口径区分 ESM 摇树与 CJS（barrel 在 CJS 下仍会带浮动列样式）；config 出口补 `KitConfigDefaults`

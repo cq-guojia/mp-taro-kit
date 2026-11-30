@@ -1,4 +1,4 @@
-// @mptk-inputs:56f152fc6a87
+// @mptk-inputs:991201dc2c34
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -6,6 +6,14 @@ export interface KitConfigDefaults {
   schemaVersion: number
   runtime: {
     controlSizeDefault: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+    buttonColor: {
+      strategy: string
+      minTextContrast: number
+      minNonTextContrast: number
+      light: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }
+      dark: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }
+      inkOnBrightAccent: string
+    }
     dialog: {
       confirmText: string
       cancelText: string
@@ -24,9 +32,25 @@ export interface KitConfigDefaults {
 }
 
 export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
-    "schemaVersion": 1,
+    "schemaVersion": 2,
     "runtime": {
       "controlSizeDefault": "sm",
+      "buttonColor": {
+        "strategy": "tonal",
+        "minTextContrast": 4.5,
+        "minNonTextContrast": 3,
+        "light": {
+          "softContainerTone": 94,
+          "onSoftContainerTone": 10,
+          "borderTone": 55,
+        },
+        "dark": {
+          "softContainerTone": 30,
+          "onSoftContainerTone": 90,
+          "borderTone": 70,
+        },
+        "inkOnBrightAccent": "#1f2328",
+      },
       "dialog": {
         "confirmText": "确定",
         "cancelText": "取消",

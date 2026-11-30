@@ -1,0 +1,60 @@
+// @mptk-inputs:112069eb2aed
+// 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（宿主运行时配置补丁）。
+// 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
+
+export const HOST_KIT_CONFIG = {
+  "runtime": {
+    "controlSizeDefault": "sm",
+    "buttonColor": {
+      "strategy": "tonal",
+      "minTextContrast": 4.5,
+      "minNonTextContrast": 3,
+      "light": {
+        "softContainerTone": 94,
+        "onSoftContainerTone": 10,
+        "borderTone": 55,
+      },
+      "dark": {
+        "softContainerTone": 30,
+        "onSoftContainerTone": 90,
+        "borderTone": 70,
+      },
+      "inkOnBrightAccent": "#1f2328",
+    },
+    "dialog": {
+      "confirmText": "确定",
+      "cancelText": "取消",
+      "confirm": {
+        "type": "primary",
+        "variant": "solid",
+      },
+      "cancel": {
+        "type": "default",
+        "variant": "soft",
+      },
+    },
+    "core": {
+      "baseURL": "",
+      "timeout": 10000,
+      "storagePrefix": "mptk:",
+      "debug": false,
+      "headers": {
+
+      },
+    },
+  },
+  "window": {
+    "light": {
+      "bgColor": "#f2f3f5",
+      "bgTxtStyle": "light",
+      "navBgColor": "#fff",
+      "navTxtStyle": "black",
+    },
+    "dark": {
+      "bgColor": "#15181c",
+      "bgTxtStyle": "dark",
+      "navBgColor": "#15181c",
+      "navTxtStyle": "white",
+    },
+  },
+} as const

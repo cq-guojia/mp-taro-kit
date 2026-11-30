@@ -1,7 +1,7 @@
 {
   "name": "mp-taro-kit",
   "version": "0.0.5",
-  "description": "基于 Taro + React 的小程序基础库（kit）：UI 容器能力与通用操作功能封装（占位发布，API 未定）",
+  "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
   "files": [
@@ -34,10 +34,20 @@
       "import": "./dist/runtime/index.js",
       "require": "./dist/runtime/index.cjs"
     },
+    "./store": {
+      "types": "./dist/store/index.d.ts",
+      "import": "./dist/store/index.js",
+      "require": "./dist/store/index.cjs"
+    },
     "./config": {
       "types": "./dist/runtime/kit-config.d.ts",
       "import": "./dist/runtime/kit-config.js",
       "require": "./dist/runtime/kit-config.cjs"
+    },
+    "./testing": {
+      "types": "./dist/testing/reset.d.ts",
+      "import": "./dist/testing/reset.js",
+      "require": "./dist/testing/reset.cjs"
     },
     "./plugin": {
       "types": "./dist/plugin/index.d.ts",
@@ -59,6 +69,16 @@
       "import": "./dist/ui/index.js",
       "require": "./dist/ui/index.cjs"
     },
+    "./ui/actions/color-roles": {
+      "types": "./dist/ui/actions/color-roles.d.ts",
+      "import": "./dist/ui/actions/color-roles.js",
+      "require": "./dist/ui/actions/color-roles.cjs"
+    },
+    "./ui/actions/button-color": {
+      "types": "./dist/ui/actions/button-color.d.ts",
+      "import": "./dist/ui/actions/button-color.js",
+      "require": "./dist/ui/actions/button-color.cjs"
+    },
     "./ui/*": {
       "types": "./dist/ui/*/index.d.ts",
       "import": "./dist/ui/*/index.js",
@@ -68,6 +88,11 @@
       "types": "./dist/app/index.d.ts",
       "import": "./dist/app/index.js",
       "require": "./dist/app/index.cjs"
+    },
+    "./app/create-kit-app": {
+      "types": "./dist/app/create-kit-app.d.ts",
+      "import": "./dist/app/create-kit-app.js",
+      "require": "./dist/app/create-kit-app.cjs"
     },
     "./app/kit-page": {
       "types": "./dist/app/kit-page.d.ts",
@@ -109,5 +134,9 @@
     "@types/react": "^18.3.31",
     "sass": "^1.107.1",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "immer": "11.2.13",
+    "zustand": "5.1.0"
   }
 }

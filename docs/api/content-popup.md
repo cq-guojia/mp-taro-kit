@@ -31,7 +31,7 @@ import 'mp-taro-kit/ui/layout/content-popup/style'
 | `initialOpen` | `boolean` | 等于 `open` | 首帧展开状态；`false` = 先挂载关闭态、下一帧展开（`animateOnMount` 旧别名仍可用） |
 | `closeable` | `boolean` | `true` | 显示关闭叉（与底层 Popup 默认不同）；**底部弹出的徽标头默认 `false`**——关闭叉落在徽标上方会和 icon 打架，显式传 `true` 可覆盖 |
 | `closePosition` / `closeShape` / `closeBorder` / `closeBackground` | 同 Popup | 同 Popup | 关闭按钮四轴，完全沿用 |
-| `closeOffset` | `EdgeOffset` | `{}` | 关闭按钮四向微调，叠加在 `closePosition` 档位之上；正=向内收、负=向外伸，与 `image.offset` 同一类型。实现走 WXSS 档位基线变量 + 内联标准定位属性，口径详见 [Popup](popup.md#参数) |
+| `closeOffset` | `EdgeOffset` | `{}` | 关闭按钮四向微调，叠加在 `closePosition` 档位之上；正=向内收、负=向外伸，与 `image.offset` 同一类型。实现走 WXSS 档位基线变量 + 内联标准定位属性，口径详见 [Popup](popup.md) |
 | `overlay` / `overlayTone` / `overlayOpacity` / `closable` / `lockScroll` / `duration` | 同 Popup | 同 Popup | 遮罩、点遮罩关闭与进出场 |
 | `surface` | `'panel' \| 'none'` | `'panel'` | `'none'` 是完全自绘的裸壳 |
 | `width` | `number \| string` | 走 Popup 档位 | 面板宽度，数字按 px、字符串按 CSS 长度；显式 `panelStyle.width` 优先 |

@@ -3,7 +3,8 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/actions`：`Button`、`ButtonProps`、`ButtonType`、`ButtonVariant`、`ButtonSize`、`ButtonRadius`、`ButtonLoadingMode`
-`mp-taro-kit/ui/actions`（纯函数）：`resolveButtonColor`、`ButtonColorStyle`
+`mp-taro-kit/ui/actions/button-color`（纯函数）：`resolveButtonColor`、`ButtonColorStyle`
+`mp-taro-kit/ui/actions/color-roles`（纯函数）：`deriveButtonRoles`、`channelsOf`、`relativeLuminance`、`contrastRatio`、`DEFAULT_BUTTON_COLOR_POLICY`
 `mp-taro-kit/ui/actions/style`：组件级样式出口，宿主显式引一次（转圈几何已内联，不用另引 feedback）
 
 触发一次操作。只负责外观与「点下去会发生什么」，文案与图标由调用方给。
@@ -55,18 +56,24 @@
 
 ## 品牌色 `color`
 
-传了 `color` 就覆盖 `type` 的语义色，四种形态各自派生：
+传了 `color` 就覆盖 `type` 的语义色。派生走**明暗两套语义角色**，不是「一个 alpha 打天下」：
+
+- JS 从品牌色取色相，按 `runtime.buttonColor` 策略的 tone 档派生明、暗两组不透明 `#rrggbb`，写进行内 CSS 变量（`--mptk-btn-custom-*-light` / `-dark`）；`rgba()` 的 alpha 先合成到该档页面底再派生，所以两组各自正确。
+- 样式层用 `.mptk-dark` / `.mptk-light` 容器选择器决定当前按钮吃哪组，双向嵌套时最内层生效；JS 不猜主题，同一屏明暗并排也各自正确。
+- 字色与边框按 WCAG 对比度自适应挑 tone：字色目标 4.5:1，边框目标 3:1；色相本身达不到时退回中性色（对比度优先于色相纯度）。
 
 | variant | 派生方式 |
 |---|---|
-| `solid` | 底 = `color`；字按相对亮度自动选 —— 亮度 > 0.4 压 `--mptk-fg`（深字），否则压白色 |
-| `soft` | 底 = `rgba(r, g, b, 0.16)`；边与字 = `color` |
-| `outline` | 底 = `--mptk-surface-1`；边与字 = `color` |
-| `ghost` | 只把字设成 `color` |
+| `solid` | 底 = `color` 合成到页面底后的不透明 hex（不透明色两档同值）；字在深字 / 白字间按对比度选 |
+| `soft` | 底 = tone 派生的容器色；字 = 容器上文字；边 = 对比度达标的色阶 |
+| `outline` | 底 = 配置里的页面底色字面量；字与边相对它校准 |
+| `ghost` | 底 = 配置里的页面底色字面量、边透明；只覆盖字色，相对它校准 |
 
-能完整派生的是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`。其它写法（`var(--brand)`、色名、渐变）只覆盖边与字，`soft` 的浅底退回 `--mptk-surface-2` 灰面 —— 小程序没有 `color-mix`，拿不到分量就混不出浅底，宁可给一块确定的中性面，也不猜。
+`outline` / `ghost` 的底写配置里的页面底色而不是 `var(--mptk-surface-base)`：宿主可能覆盖那个变量，JS 看不到覆盖后的值，对比度就不成立了。
 
-浅品牌色（黄、浅绿、橙）必须压深字，否则白字看不见，所以判据取 WCAG 相对亮度而不是「有没有传颜色」。
+能完整派生的是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`（alpha 合成到页面底）。其它写法（`var(--brand)`、色名、渐变）解析不了，回退 `type` 的语义色，由 CSS 档位自己翻主题——不猜分量，也不写死颜色。
+
+策略参数（tone 档位、对比度阈值）在 `kit.config.mjs` 的 `runtime.buttonColor`（schemaVersion 2），宿主可覆盖；派生纯函数 `deriveButtonRoles` / `contrastRatio` 从 `mp-taro-kit/ui/actions/color-roles` 单独引用。
 
 ## 图标与纯图标
 
@@ -86,19 +93,19 @@
 
 两条触发路径取或：外部传 `loading`，或 `onClick` 返回 Promise（自动 loading + 防连点 + 期间不触发点击）。
 
-圈放在哪由 `loadingMode` 决定，判据只有一条 —— **按钮的宽度是不是被钉死的**：
+圈放在哪由 `loadingMode` 决定，判据只有一条 —— **有没有前置图标**：
 
 | 场景 | 落法 |
 |---|---|
-| 有 `icon`（含纯图标钮） | 圈顶替图标位，按钮宽度本来就不动 |
-| 没 `icon`、`loadingMode="auto"`（默认）且不定宽 | `circle`：文字 `visibility: hidden` 占位，圈绝对居中，按钮尺寸一点都不动 |
-| 没 `icon`、`auto` 且 `block` 或传了 `width` / `style.width` | `inline`：圈插在文字前，宽度不变 |
-| 没 `icon`、显式 `loadingMode="inline"` | `inline`：允许把按钮撑宽（宽度有富余时用） |
+| 有 `icon` / `glyph`（含纯图标钮），`loadingMode="auto"`（默认） | 圈顶替图标位，文字保留，按钮宽度不动 |
+| 没前置图标、`auto`（默认） | `circle`：文字 `visibility: hidden` 占位，圈进铺满定位层居中，按钮尺寸一点都不动 |
+| 没前置图标、显式 `loadingMode="circle"` | 强制 `circle`，忽略有无图标 |
+| 显式 `loadingMode="inline"` | 圈插在文字前，文字保留；无前置图标时可能撑宽按钮 |
 | 传了 `loadingText` | 文字替换成该文案并保留，走 `inline` |
 
-`auto` 只能靠「消费方有没有把宽度钉死」判断：小程序在 CSS 层问不出「我是不是被文字撑开的」，所以不定宽一律按 `circle` 处理，绝不会因为加圈把按钮撑变形。
+`auto` 不读 `width` / `block` / `style.width`：小程序在 CSS 层问不出「我是不是被文字撑开的」，所以无图标一律按 `circle` 处理，绝不会因为加圈把按钮撑变形；定宽按钮同样走 `circle`，只是宽度仍然生效。
 
-圈径固定 `1em` —— 字体图标就是一个 em，圈与图标必然同尺寸，换尺寸档或宿主改字号配置时自动跟上，组件里不维护第二份 px 表。颜色取按钮字色（`--mptk-btn-fg`；传了 `color` 时由组件把算出的字色内联给圈）。
+圈径固定 `1em` —— 字体图标就是一个 em，圈与图标必然同尺寸，换尺寸档或宿主改字号配置时自动跟上，组件里不维护第二份 px 表。颜色取按钮字色（`--mptk-btn-fg`；传了 `color` 时同样由这个变量按主题切换，不往圈上内联颜色）。
 
 圈居中**不能**用 `transform: translate(-50%, -50%)`：Spinner 自己带旋转动画，动画帧的 `transform` 会盖掉静态位移，圈会跑到按钮右下角、看着还在漂。实现是铺满按钮的定位层（`.mptk-btn__spin-layer`）+ `flex` 居中。
 
@@ -113,7 +120,8 @@
 | `size` | `ButtonSize` | 否 | `'sm'`（`CONTROL_SIZE_DEFAULT`） | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` |
 | `radius` | `ButtonRadius` | 否 | 取 `--mptk-control-radius` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'pill'` |
 | `color` | string | 否 | — | 任意品牌色，覆盖 `type` |
-| `icon` | string | 否 | — | 前置图标，`库名:图标名` |
+| `icon` | string | 否 | — | 前置图标，`库名:图标名`；与 `glyph` 互斥 |
+| `glyph` | ReactNode | 否 | — | 前置自绘图标节点，与 `icon` 互斥且优先；加载期顶替图标位 |
 | `iconAfter` | string | 否 | — | 后置图标，`库名:图标名` |
 | `block` | boolean | 否 | `false` | 撑满父宽 |
 | `width` | number \| string | 否 | — | 固定宽，数字按 px；等同定宽按钮 |
@@ -123,7 +131,7 @@
 | `loadingMode` | `ButtonLoadingMode` | 否 | `'auto'` | `'auto' \| 'inline' \| 'circle'` |
 | `children` | ReactNode | 否 | — | 按钮文字；不传且带图标即纯图标钮 |
 | `className` | string | 否 | — | 追加根类名（只补布局） |
-| `style` | CSSProperties | 否 | — | 追加样式（只补布局）；`style.width` 参与定宽判断 |
+| `style` | CSSProperties | 否 | — | 追加样式（只补布局）；传了可解析的 `color` 时内部 `--mptk-btn-*` 颜色变量不可覆盖；`style.width` 只定宽，不改圈的落点 |
 | `onClick` | `() => unknown` | 否 | — | 返回 Promise 自动 loading；禁用 / 加载中不触发 |
 | `onFailed` | `() => void` | 否 | — | `onClick` 返回 `false` 或 `Promise<false>` 时回调 |
 | `onBusyChange` | `(busy: boolean) => void` | 否 | — | 内部 loading 起止各上报一次，成功 / 失败路径都成对 |
@@ -154,3 +162,5 @@
 - 2026-11-15 17:05:00：实心语义块的字色统一走新增的 `--mptk-fg-on-accent`（明暗都是白），不再借用 `--mptk-surface-1`
 - 2026-11-16 13:48:23：按压反馈抬手后 70ms 恢复（PRESS_STAY_TIME），不吃 Taro View 的 400ms 默认
 - 2026-11-25 11:56:20：登记 onBusyChange 与 lockKey
+- 2026-11-30：品牌色改明暗 WCAG 角色派生（schemaVersion 2），outline / ghost 底用配置里的页面底色字面量；新增 `color-roles` / `button-color` 细出口，宿主入口用 `HOST_KIT_CONFIG` 注入策略
+- 2026-11-30：参数表补 `glyph`（自绘前置图标，与 `icon` 互斥且优先）

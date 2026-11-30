@@ -83,6 +83,12 @@ export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
   onWindowResize: noop,
   offWindowResize: noop,
+  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
+  getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
+  getSystemInfoSync: () => ({ theme: 'light' }),
+  onThemeChange: noop,
+  offThemeChange: noop,
+  setBackgroundColor: noop,
 }
 `
 
@@ -122,7 +128,11 @@ const { DialogHost } = await import('../dist/ui/infra/DialogHost.js')
 const { PopupLockContext, decideGate } = await import('../dist/ui/infra/popup-lock/index.js')
 const { KitPageKeyContext } = await import('../dist/ui/infra/page-key-context.js')
 const { setPageKeyProvider } = await import('../dist/runtime/page-route.js')
-const { setThemeMode, resetThemeForTests } = await import('../dist/runtime/index.js')
+const { setThemeMode } = await import('../dist/runtime/index.js')
+const { resetKitForTests } = await import('../dist/testing/reset.js')
+const { createKitApp } = await import('../dist/app/create-kit-app.js')
+const { getFaces } = await import('../dist/core/configure.js')
+const { themeState } = await import('../dist/runtime/theme.js')
 const commands = await import('../dist/ui/index.js')
 
 /** 渲染成一行 HTML，方便按 class 切片。 */
@@ -1022,6 +1032,49 @@ test('Button loading 语义正交：有 icon 顶替图标位，无 icon 整枚�
   assert.match(inline, />确定</)
 })
 
+test('Button 自定义色：无效色回退语义色，宿主 style 不能盖内部颜色变量', () => {
+  const invalid = render(h(Button, { color: 'var(--brand)' }, '确定'))
+  assert.doesNotMatch(invalid, /mptk-btn--custom/, '解析不了就不挂自定义色类，避免 CSS 变量自引用环')
+  assert.doesNotMatch(invalid, /--mptk-btn-custom-bg-light/, '不应写出兜底自定义变量')
+
+  const valid = render(h(Button, {
+    color: '#3b5bdb',
+    style: { '--mptk-btn-bg': 'red', '--mptk-btn-custom-bg-light': 'green', width: 120 },
+  }, '确定'))
+  assert.match(valid, /mptk-btn--custom/, '可解析的品牌色走自定义色档')
+  assert.match(valid, /--mptk-btn-custom-bg-light:\s*#3b5bdb/, '内部派生值必须写进去')
+  assert.doesNotMatch(valid, /--mptk-btn-bg:\s*red/, '宿主不能盖内部底变量，否则主题切换与对比度都失效')
+  assert.match(valid, /width:\s*120px/, '布局样式照常生效')
+})
+
+test('createKitApp 指纹识别 faces 实现变化：换函数必须整体重配', () => {
+  resetKitForTests()
+  createKitApp(() => null, { faces: { login: () => ({ code: 'first' }) } })
+  assert.equal(getFaces().login().code, 'first')
+
+  const second = () => ({ code: 'second' })
+  createKitApp(() => null, { faces: { login: second } })
+  assert.equal(getFaces().login().code, 'second', 'faces 实现变了不能沿用第一次注入')
+  resetKitForTests()
+})
+
+test('createKitApp 指纹识别 onDarkChange 实现变化：主题副作用重绑', () => {
+  resetKitForTests()
+  let firstCalls = 0
+  createKitApp(() => null, { theme: { mode: 'auto', onDarkChange: () => { firstCalls += 1 } } })
+  const baseline = firstCalls
+  themeState().setSystemDark(true)
+  assert.equal(firstCalls, baseline + 1, '首次绑定已按当前明档回调一次，切暗还要再回调一次')
+
+  let secondCalls = 0
+  createKitApp(() => null, { theme: { mode: 'auto', onDarkChange: () => { secondCalls += 1 } } })
+  themeState().setSystemDark(false)
+  themeState().setSystemDark(true)
+  assert.ok(secondCalls > 0, '换实现后主题副作用必须重绑')
+  assert.equal(firstCalls, baseline + 1, '旧实现不能再被调用')
+  resetKitForTests()
+})
+
 test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，转圈的按钮不灰', () => {
   const locked = { blocked: true, exceptions: ['exempt'] }
   const inside = (node) => h(PopupLockContext.Provider, { value: locked }, node)
@@ -1046,7 +1099,7 @@ test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，�
 })
 
 test('命令式对话框三形态共用 ContentPopup 视觉，默认无叉且宽度可配', async () => {
-  commands.resetUIForTests()
+  resetKitForTests()
   commands.markHostMounted('dialog')
   const pending = [
     commands.confirm('横排', { layout: 'spaced' }),
@@ -1060,12 +1113,12 @@ test('命令式对话框三形态共用 ContentPopup 视觉，默认无叉且宽
   assert.match(html, /mptk-popup__panel--bottom/)
   assert.match(html, /width:\s*260px/)
   assert.doesNotMatch(html, /mptk-popup__close/, '命令式对话框默认不该有关闭叉')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled(pending)
 })
 
 test('固定类型的 inline 图标按语义色渲染，note 在标题下做副标题', async () => {
-  commands.resetUIForTests()
+  resetKitForTests()
   commands.markHostMounted('dialog')
   const pending = [
     commands.alert('提示', { type: 'success', title: '标题', note: '标题下的小字' }),
@@ -1078,7 +1131,7 @@ test('固定类型的 inline 图标按语义色渲染，note 在标题下做副�
   assert.match(html, /mptk-content-popup__lead-slot--framed[^>]*style="[^"]*color:\s*var\(--mptk-c-dialog-type-fg-success\)/, '圆环取图标色')
   assert.match(html, /mptk-content-popup__subtitle[^>]*>[^<]*标题下的小字/, '备注小字走副标题节点')
   assert.match(html, /mptk-content-popup__subtitle[^>]*>[^<]*无图标也有小字/, '纯文字档的小字不能丢')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled(pending)
 })
 
@@ -1091,7 +1144,7 @@ test('声明式 Dialog 与命令式共用 ContentPopup 面板与底栏', () => {
 })
 
 test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', async () => {
-  commands.resetUIForTests()
+  resetKitForTests()
   commands.markHostMounted('dialog')
   commands.markHostMounted('dialog')
   setPageKeyProvider(() => 'key-current')
@@ -1100,7 +1153,7 @@ test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', 
   assert.doesNotMatch(renderHost('key-stale'), /mptk-dialog__description/, '上一页宿主抢到了弹窗')
   assert.doesNotMatch(renderHost(null), /mptk-dialog__description/, '拿不到页面身份的宿主不该认领')
   assert.match(renderHost('key-current'), /mptk-dialog__description/, '当前页宿主没拿到弹窗')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled([pending])
 
   // 手动挂载的全局宿主（context 未给值）只认领没有发起页身份的载荷。
@@ -1108,14 +1161,13 @@ test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', 
   setPageKeyProvider(() => '')
   const manual = commands.alert('全局弹窗')
   assert.match(render(h(DialogHost)), /mptk-dialog__description/, '手动宿主没认领无页面身份的弹窗')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled([manual])
   setPageKeyProvider(() => '')
 })
 
 test('全局主题更新后命令仍归属栈顶页，宿主不会串页', async () => {
-  commands.resetUIForTests()
-  resetThemeForTests()
+  resetKitForTests()
   setThemeMode('dark')
   setPageKeyProvider(() => 'key-b')
   commands.markHostMounted('dialog')
@@ -1124,14 +1176,13 @@ test('全局主题更新后命令仍归属栈顶页，宿主不会串页', async
   const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
   assert.doesNotMatch(renderHost('key-a'), /mptk-dialog__description/, '旧页宿主抢到了主题后弹窗')
   assert.match(renderHost('key-b'), /mptk-dialog__description/, '栈顶页宿主没拿到弹窗')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled([pending])
   setPageKeyProvider(() => '')
-  resetThemeForTests()
 })
 
 test('命令在发起时捕获页面身份，页面切换后不改写归属', async () => {
-  commands.resetUIForTests()
+  resetKitForTests()
   let current = 'key-a'
   setPageKeyProvider(() => current)
   commands.markHostMounted('dialog')
@@ -1143,7 +1194,7 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   assert.match(renderHost('key-a'), /A 页发起/, 'A 页弹窗没留在 A 页')
   assert.doesNotMatch(renderHost('key-a'), /B 页发起/, '页面切换改写了 A 页弹窗归属')
   assert.match(renderHost('key-b'), /B 页发起/, 'B 页弹窗没落在 B 页')
-  commands.resetUIForTests()
+  resetKitForTests()
   await Promise.allSettled([first, second])
   setPageKeyProvider(() => '')
 })

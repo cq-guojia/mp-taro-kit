@@ -132,13 +132,20 @@ export default function ActionsPage() {
     if (id === 'button-color') {
       return (
         <View>
-          {['#7c3aed', '#f5c518'].map((tint) => (
+          {['#0a1f5c', '#7c3aed', '#f5c518'].map((tint) => (
             <View key={tint}>
-              <Text className="demo-note">{`${tint}：实心自动选白字或深字，浅底与描边跟着品牌色`}</Text>
+              <Text className="demo-note">{`${tint}：明暗各派生一套容器/字/边，对比度自适应`}</Text>
               <View className="demo-row">
                 {VARIANTS.map(([variant, label]) => (
                   <Button key={variant} className="demo-item" color={tint} variant={variant}>
                     {label}
+                  </Button>
+                ))}
+              </View>
+              <View className="mptk-dark demo-row demo-dark-surface">
+                {VARIANTS.map(([variant, label]) => (
+                  <Button key={variant} className="demo-item" color={tint} variant={variant}>
+                    {label}·暗
                   </Button>
                 ))}
               </View>

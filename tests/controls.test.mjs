@@ -5,6 +5,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveControlColor, CONTROL_COLORS } from '../dist/ui/form/control-color.js'
 import { resolveButtonColor } from '../dist/ui/actions/button-color.js'
+import { DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.generated.js'
+import {
+  deriveButtonRoles,
+  channelsOf,
+  contrastRatio,
+  DEFAULT_BUTTON_COLOR_POLICY,
+} from '../dist/ui/actions/color-roles.js'
 import { resolveCssVars } from './helpers/kit-config.mjs'
 
 function read(relative) {
@@ -731,26 +738,127 @@ test('Button 四轴：形态档只填局部变量，纯图标锁成正方形，�
   assert.match(read('../dist/ui/actions/Button.d.ts'), /ButtonLoadingMode/, 'd.ts 缺 ButtonLoadingMode')
 })
 
-test('Button 品牌色派生：深底压白字、浅底压深字，soft 用分量算浅底', () => {
-  assert.deepEqual(resolveButtonColor('solid', '#3b5bdb'), {
-    backgroundColor: '#3b5bdb',
-    borderColor: '#3b5bdb',
-    color: 'var(--mptk-fg-on-accent)',
-  })
-  assert.equal(resolveButtonColor('solid', '#f5c518').color, 'var(--mptk-fg)', '浅品牌色必须压深字')
-  assert.equal(resolveButtonColor('soft', 'rgb(124, 58, 237)').backgroundColor, 'rgba(124, 58, 237, 0.16)')
-  assert.equal(
-    resolveButtonColor('soft', 'var(--brand)').backgroundColor,
-    'var(--mptk-surface-2)',
-    '解析不了的色值，浅底退回灰面',
-  )
-  assert.deepEqual(resolveButtonColor('outline', '#7c3aed'), {
-    backgroundColor: 'var(--mptk-surface-1)',
-    borderColor: '#7c3aed',
-    color: '#7c3aed',
-  })
-  assert.deepEqual(resolveButtonColor('ghost', '#7c3aed'), { color: '#7c3aed' })
+test('Button 品牌色派生：返回明暗两组 CSS 变量，不再写死行内颜色', () => {
+  const solid = resolveButtonColor('solid', '#3b5bdb')
+  assert.equal(solid['--mptk-btn-custom-bg-light'], '#3b5bdb')
+  assert.equal(solid['--mptk-btn-custom-bg-dark'], '#3b5bdb')
+  assert.equal(solid['--mptk-btn-custom-fg-light'], solid['--mptk-btn-custom-fg-dark'], '实心底字色主题无关')
+  assert.equal('backgroundColor' in solid, false, '不能再写 backgroundColor，否则 .mptk-dark 盖不掉')
+  assert.equal('color' in solid, false)
+  assert.equal('borderColor' in solid, false)
+
+  const soft = resolveButtonColor('soft', 'rgb(124, 58, 237)')
+  assert.notEqual(soft['--mptk-btn-custom-bg-light'], soft['--mptk-btn-custom-bg-dark'], 'soft 明暗两套底色必须不同')
+  assert.match(soft['--mptk-btn-custom-bg-light'], /^#[0-9a-f]{6}$/, '输出必须是不透明 hex，绕开 WXSS 的 rgba(var())')
+  assert.match(soft['--mptk-btn-custom-bg-dark'], /^#[0-9a-f]{6}$/)
+
+  assert.equal(resolveButtonColor('soft', 'var(--brand)'), undefined,
+    '解析不了的色值不能写 var(--mptk-btn-bg) 兜底——会和样式层的自定义变量形成自引用环')
   assert.equal(resolveButtonColor('solid', undefined), undefined, '不传色值就该交给档位类')
+})
+
+test('品牌色派生：极深蓝 / 极亮黄在明暗下文字对比度都达 WCAG AA', () => {
+  const surfaceLight = channelsOf('#ffffff')
+  const surfaceDark = channelsOf('#262b32')
+  for (const color of ['#0a1f5c', '#f5c518', '#3b5bdb', '#9333ea', 'rgb(10, 31, 92)']) {
+    const roles = deriveButtonRoles(color, DEFAULT_BUTTON_COLOR_POLICY)
+    assert.ok(roles, `${color} 应能派生`)
+    for (const mode of ['light', 'dark']) {
+      const soft = roles.soft[mode]
+      const fg = channelsOf(soft.fg)
+      const bg = channelsOf(soft.bg)
+      assert.ok(fg && bg)
+      const ratio = contrastRatio(fg, bg)
+      assert.ok(
+        ratio >= DEFAULT_BUTTON_COLOR_POLICY.minTextContrast,
+        `${color} 的 soft ${mode} 字/底对比度 ${ratio.toFixed(2)}:1 低于 4.5:1`,
+      )
+      const surface = mode === 'light' ? surfaceLight : surfaceDark
+      const border = channelsOf(soft.border)
+      assert.ok(border && surface)
+      assert.ok(
+        contrastRatio(border, surface) >= DEFAULT_BUTTON_COLOR_POLICY.minNonTextContrast,
+        `${color} 的 soft ${mode} 边框/页面底对比度不足 3:1`,
+      )
+      const solid = roles.solid[mode]
+      const solidFg = channelsOf(solid.fg)
+      const solidBg = channelsOf(solid.bg)
+      assert.ok(solidFg && solidBg)
+      assert.ok(
+        contrastRatio(solidFg, solidBg) >= DEFAULT_BUTTON_COLOR_POLICY.minTextContrast,
+        `${color} 的 solid ${mode} 字/底对比度不足 4.5:1`,
+      )
+    }
+  }
+})
+
+test('channelsOf 接受配置校验放行的 rgb(x y z / a) 斜杠 alpha 写法', () => {
+  assert.deepEqual(channelsOf('rgb(10 31 92 / 0.5)'), [10, 31, 92])
+  assert.deepEqual(channelsOf('rgb(10, 31, 92, 0.5)'), [10, 31, 92])
+})
+
+test('rgba 带 alpha 先合成到页面底，再按合成色选字色，明暗分档', () => {
+  const roles = deriveButtonRoles('rgba(0, 0, 0, 0.2)')
+  assert.ok(roles, 'rgba 应能完整派生')
+  assert.notEqual(roles.solid.light.bg, roles.solid.dark.bg, '半透明色合成后随页面底分档')
+  for (const mode of ['light', 'dark']) {
+    const bg = channelsOf(roles.solid[mode].bg)
+    const fg = channelsOf(roles.solid[mode].fg)
+    assert.ok(bg && fg)
+    assert.ok(contrastRatio(bg, fg) >= DEFAULT_BUTTON_COLOR_POLICY.minTextContrast,
+      `rgba 合成到 ${mode} 页面底后字/底对比度不足 4.5:1`)
+  }
+  const style = resolveButtonColor('solid', 'rgba(0, 0, 0, 0.2)')
+  assert.equal(style['--mptk-btn-custom-bg-light'], roles.solid.light.bg)
+  assert.equal(style['--mptk-btn-custom-bg-dark'], roles.solid.dark.bg)
+  assert.equal(resolveButtonColor('solid', 'rgba(0, 0, 0, 120%)'), undefined, 'alpha 越界视为无法解析')
+})
+
+test('品牌色对比度用配置真源页面底，不是硬编码常量', () => {
+  assert.equal(DEFAULT_BUTTON_COLOR_POLICY.surfaceLight, DEFAULT_KIT_CONFIG.window.light.bgColor)
+  assert.equal(DEFAULT_BUTTON_COLOR_POLICY.surfaceDark, DEFAULT_KIT_CONFIG.window.dark.bgColor)
+  const a = deriveButtonRoles('#7c3aed', DEFAULT_BUTTON_COLOR_POLICY).outline.dark
+  const b = deriveButtonRoles('#7c3aed', { ...DEFAULT_BUTTON_COLOR_POLICY, surfaceDark: '#ffffff' }).outline.dark
+  assert.notEqual(a.fg, b.fg, '把暗色页面底换成纯白，outline 字色必须翻转')
+})
+
+test('自定义品牌色：WXSS 层叠必须真的压过档位规则，双向嵌套都切到最内层', () => {
+  const css = read('../dist/ui/actions/style/index.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...css.matchAll(/([^{}]*\.mptk-btn--custom[^{}]*)\{([^}]*)\}/g)]
+  const selectors = rules.map((match) => match[1].replace(/\s+/g, ' ').trim())
+  const classesOf = (selector) => (selector.match(/\.[A-Za-z_][\w-]*/g) ?? []).length
+
+  // 四块规则：默认明档、暗档、dark 包 light 的明档、light 包 dark 的暗档。
+  assert.ok(rules.length >= 4, '自定义色档位规则数量不足')
+  for (const selector of selectors) {
+    assert.match(selector, /\.mptk-btn\.mptk-btn--custom/, `自定义色选择器特异性不足：${selector}`)
+    assert.ok(classesOf(selector) >= 2, `自定义色选择器至少需要两个类：${selector}`)
+  }
+  const darkSelector = selectors.find((selector) =>
+    selector.startsWith('.mptk-dark .mptk-btn.mptk-btn--custom') && !selector.includes('.mptk-light'))
+  const lightOverride = selectors.find((selector) => selector.includes('.mptk-light .mptk-btn.mptk-btn--custom'))
+  const darkOverride = selectors.find((selector) => selector.includes('.mptk-light .mptk-dark .mptk-btn.mptk-btn--custom'))
+  assert.ok(darkSelector, '缺暗色容器切换')
+  assert.ok(lightOverride, '缺 dark 包 light 的明档覆盖')
+  assert.ok(darkOverride, '缺 light 包 dark 的暗档覆盖')
+  const darkToLight = lightOverride.split(',')[0].trim()
+  const plainLight = lightOverride.split(',')[1].trim()
+  assert.ok(classesOf(darkToLight) > classesOf(darkSelector), 'dark 包 light 的覆盖规则特异性必须更高')
+  assert.ok(classesOf(darkOverride) > classesOf(plainLight), 'light 包 dark 必须比普通明档规则高一级')
+  assert.match(rules.find((match) => match[1].includes(darkSelector))[2],
+    /--mptk-btn-bg:\s*var\(--mptk-btn-custom-bg-dark\)/, '暗色要吃 dark 变量')
+  assert.match(rules.find((match) => match[1].includes(darkOverride))[2],
+    /--mptk-btn-bg:\s*var\(--mptk-btn-custom-bg-dark\)/, '明色里的暗色容器仍要吃 dark 变量')
+  assert.ok(rules.some((match) => match[2].includes('--mptk-btn-bg: var(--mptk-btn-custom-bg-light)')),
+    '明色要吃 light 变量')
+
+  const variantIndex = css.indexOf('.mptk-btn--primary.mptk-btn--outline')
+  const customIndex = css.indexOf('.mptk-btn.mptk-btn--custom')
+  assert.ok(variantIndex >= 0 && customIndex > variantIndex, '同特异性时自定义色规则必须排在档位规则之后')
+
+  const buttonJs = read('../dist/ui/actions/Button.js')
+  assert.match(buttonJs, /mptk-btn--custom/, '传 color 时要加开关类')
+  assert.doesNotMatch(buttonJs, /tintStyle\?\.color/, 'Spinner 不该再吃行内字色')
 })
 
 test('关键帧里不许出现 var()：WXSS 编译期固化成静态表，带 var() 的声明会整条丢失', () => {

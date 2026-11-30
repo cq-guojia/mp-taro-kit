@@ -21,7 +21,6 @@ export {
   hideLoading,
   alert,
   confirm,
-  resetUIForTests,
   type DialogOptions,
   type ToastOptions,
 } from './commands.js'

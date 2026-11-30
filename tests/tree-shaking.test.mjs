@@ -13,13 +13,18 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const entry = join(root, 'dist/ui/commands/dialog/index.js')
 
+// esbuild 由 Taro 构建链传递安装。按当前平台解析二进制；缺失即抛错，绝不静默 skip。
 const esbuild = (() => {
   const pnpm = join(root, 'node_modules/.pnpm')
-  if (!existsSync(pnpm)) return null
-  const hit = readdirSync(pnpm).find((name) => name.startsWith('@esbuild+linux-x64@'))
-  if (hit === undefined) return null
-  const binary = join(pnpm, hit, 'node_modules/@esbuild/linux-x64/bin/esbuild')
-  return existsSync(binary) ? binary : null
+  if (!existsSync(pnpm)) throw new Error('[tree-shaking] 找不到 node_modules/.pnpm，请先 pnpm install')
+  // esbuild 的平台包用 Node 的 process.platform 原值（win32，不是 windows）。
+  const platform = process.platform
+  const pkg = `@esbuild/${platform}-${process.arch}`
+  const hit = readdirSync(pnpm).find((name) => name.startsWith(`@esbuild+${platform}-${process.arch}@`))
+  if (hit === undefined) throw new Error(`[tree-shaking] 找不到 ${pkg} 二进制，请先 pnpm install（本测试不允许跳过）`)
+  const binary = join(pnpm, hit, 'node_modules', pkg, 'bin', process.platform === 'win32' ? 'esbuild.exe' : 'esbuild')
+  if (!existsSync(binary)) throw new Error(`[tree-shaking] ${pkg} 二进制缺失：${binary}`)
+  return binary
 })()
 
 function bundle(names, dir, from = entry) {
@@ -34,13 +39,16 @@ function bundle(names, dir, from = entry) {
     '--external:react/jsx-runtime',
     '--external:@tarojs/components',
     '--external:@tarojs/taro',
+    '--external:zustand',
+    '--external:zustand/*',
+    '--external:immer',
     source,
     `--outfile=${out}`,
   ], { stdio: 'pipe' })
   return readFileSync(out, 'utf8')
 }
 
-test('对话框子入口只带自己的宿主，不连带 Loading / FloatingAction', { skip: esbuild === null && '本机没有 esbuild 二进制' }, () => {
+test('对话框子入口只带自己的宿主，不连带 Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['confirm'], dir)
@@ -53,7 +61,7 @@ test('对话框子入口只带自己的宿主，不连带 Loading / FloatingActi
   }
 })
 
-test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAction', { skip: esbuild === null && '本机没有 esbuild 二进制' }, () => {
+test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['confirm', 'DialogHost'], dir)
@@ -68,7 +76,7 @@ test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAc
   }
 })
 
-test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / FloatingAction', { skip: esbuild === null && '本机没有 esbuild 二进制' }, () => {
+test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['showToast'], dir, join(root, 'dist/ui/commands/toast/index.js'))
@@ -81,7 +89,21 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
   }
 })
 
-test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任何控件', { skip: esbuild === null && '本机没有 esbuild 二进制' }, () => {
+test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 external）', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['createKitStore'], dir, join(root, 'dist/store/index.js'))
+    assert.match(output, /\bcreateKitStore\b/)
+    for (const gone of ['react', 'useSyncExternalStore', '@tarojs']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `store 产物混进了 ${gone}`)
+    }
+    assert.doesNotMatch(output, /window\.localStorage|require\(['"]window['"]\)/, 'store 产物不应真调用 window')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任何控件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const gateEntry = join(root, 'dist/ui/infra/popup-lock/decide.js')
@@ -99,5 +121,67 @@ test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任�
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('品牌色角色派生可单独打包：零平台依赖，不带 React / Taro / Button', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['deriveButtonRoles', 'contrastRatio'], dir, join(root, 'dist/ui/actions/color-roles.js'))
+    for (const kept of ['deriveButtonRoles', 'contrastRatio']) {
+      assert.match(output, new RegExp(`\\b${kept}\\b`), `品牌色产物缺 ${kept}`)
+    }
+    for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--', 'resolveButtonColor']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `纯派生产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('按钮色派生只连带 color-roles，不带 React / Taro / Button 组件', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['resolveButtonColor'], dir, join(root, 'dist/ui/actions/button-color.js'))
+    assert.match(output, /\bresolveButtonColor\b/)
+    assert.match(output, /\bderiveButtonRoles\b/, '应连带纯派生函数 color-roles')
+    for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `按钮色产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['createKitApp'], dir, join(root, 'dist/app/create-kit-app.js'))
+    assert.match(output, /\bcreateKitApp\b/)
+    for (const gone of ['KitPage', 'mptk-fab', 'floating-action']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `createKitApp 产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('display 组件级细路径各引各的，不串入兄弟组件', () => {
+  const cases = [
+    ['Divider', 'divider', ['Badge', 'Tag', 'Cell']],
+    ['Badge', 'badge', ['Divider', 'Tag', 'Cell']],
+    ['Tag', 'tag', ['Divider', 'Badge', 'Cell']],
+  ]
+  for (const [name, unit, others] of cases) {
+    const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+    try {
+      const output = bundle([name], dir, join(root, `dist/ui/display/${unit}/index.js`))
+      assert.match(output, new RegExp(`\\b${name}\\b`), `${unit} 产物缺 ${name}`)
+      for (const other of others) {
+        assert.doesNotMatch(output, new RegExp(`\\b${other}\\b`), `${unit} 产物混进了 ${other}`)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
 })

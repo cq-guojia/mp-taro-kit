@@ -6,6 +6,12 @@ import {
   createSingleton,
   createOverlayStack,
   createLoadingSlot,
+  defineKitConfig,
+  setKitConfig,
+  getKitConfig,
+  DEFAULT_KIT_CONFIG,
+  setPageKeyProvider,
+  currentPageKey,
 } from '../dist/runtime/index.js'
 
 test('thenable：只判定，不 await、不吞错、不改原值', () => {
@@ -43,12 +49,42 @@ test('singleton：同 key 懒建一次，不同 key 互不干扰', () => {
   assert.notEqual(first, other)
 })
 
+test('runtime 单点出口：配置契约与页面身份 provider 可直接用', () => {
+  const patch = defineKitConfig({ runtime: { core: { confirmText: '确定' } } })
+  assert.deepEqual(patch, { runtime: { core: { confirmText: '确定' } } })
+  assert.ok(getKitConfig().runtime && getKitConfig().window)
+  assert.ok(DEFAULT_KIT_CONFIG.runtime && DEFAULT_KIT_CONFIG.window)
+  assert.equal(typeof setKitConfig, 'function')
+  assert.equal(currentPageKey(), '')
+  setPageKeyProvider(() => 'pages/index/index')
+  assert.equal(currentPageKey(), 'pages/index/index')
+  setPageKeyProvider(() => '')
+  assert.equal(currentPageKey(), '')
+})
+
 test('singleton + stack：两个副本拿到同一份栈', () => {
   const first = createSingleton('test-runtime/overlay-stack', () => createOverlayStack())
   first.push('共享条目')
   const second = createSingleton('test-runtime/overlay-stack', () => createOverlayStack())
   assert.equal(first, second)
   assert.equal(second.getSnapshot().length, 1)
+})
+
+test('跨副本工厂各建独立实例：自增 id 不被各自模块计数器撞掉', async () => {
+  const first = await import('../dist/runtime/index.js')
+  const second = await import('../dist/runtime/index.js?copy=factory')
+  const a = first.createLoadingSlot()
+  const b = second.createLoadingSlot()
+  assert.notEqual(a, b, '两次工厂调用应是不同实例')
+  assert.notEqual(a.getSnapshot(), b.getSnapshot(), '两个实例不该共享同一 store 快照')
+  const idA = a.show()
+  const idB = b.show()
+  assert.equal(a.getSnapshot().count, 1)
+  assert.equal(b.getSnapshot().count, 1)
+  b.hide(idB)
+  assert.equal(a.getSnapshot().count, 1, 'b 关闭句柄不能影响 a')
+  a.hide(idA)
+  assert.equal(a.getSnapshot().count, 0)
 })
 
 test('overlay-stack：push / dismiss 交还 payload，快照引用稳定', () => {

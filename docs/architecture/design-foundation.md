@@ -41,6 +41,8 @@
 
 明色下按压往深走、暗色下往亮走；浅底浓度明色 8%、暗色 12%。派生值一律落成具体色值：小程序 WXSS 不保证支持运行时混色，算不出来会让整条声明作废。
 
+任意品牌色（`ButtonProps.color`）另走一套明暗角色策略：内置语义色的 `-soft` 是固定 alpha，但任意色必须按 `runtime.buttonColor` 的 tone 档派生明暗两套容器/字/边色，字与边按 WCAG 对比度自适应。原因是同一个深品牌色叠在深底上只会更糊——原色同时当底、字、边三个角色，明暗下需要的值本来就不同。详见 [Button 品牌色](../api/button.md#品牌色-color)。
+
 ### 3.3 语义色与控件主色轴
 
 `--mptk-business` / `success` / `warning` / `danger` 是给宿主用的语义别名，`--mptk-control-*` 是控件内部用的主色轴，两者引用同一组色板值。分开的原因是宿主定制业务色不该把开关染成自己的品牌色；主色轴默认指向蓝，内置蓝绿橙红四色、也接受任意 CSS 色值；其中 Switch 把默认值覆盖成绿，对齐微信原生开关，见 [Switch 开关](../api/switch.md) 与 [Segmented 分段选择](../api/segmented.md)。
@@ -71,7 +73,7 @@
 
 上游（Vant / TDesign）的 Button 与 Tag 各一套尺寸枚举，同名不同值；本库把刻度显式共享、只按「可点 / 不可点」取子集——因为本库只有一份配置真源与一个生成器，这类耦合本来就在，摊开写比藏在两处枚举里更可查。
 
-不传 `size` 时取 `CONTROL_SIZE_DEFAULT`（`mp-taro-kit/design` 导出，当前为 `md`）。Button / Switch / Segmented 共用这一个默认值，输入类控件落地后同样引用，不各写一次；宿主逐实例改默认值就传 `size`。
+不传 `size` 时取 `CONTROL_SIZE_DEFAULT`（`mp-taro-kit/design` 导出，当前为 `sm`）。Button / Switch / Segmented 共用这一个默认值，输入类控件落地后同样引用，不各写一次；宿主逐实例改默认值就传 `size`。
 
 ### 4.2 其余档位
 

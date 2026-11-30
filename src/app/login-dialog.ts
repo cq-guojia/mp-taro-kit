@@ -67,6 +67,23 @@ export function requireLogin(): Promise<boolean> {
   })
 }
 
+/**
+ * 仅供单测清空状态；产品代码不要调用。
+ * 挂起的 Promise 必须按「取消」兑现，否则 `await requireLogin()` 在复位后永久挂起；
+ * 订阅者也要退订，避免仍挂在旧宿主上的组件收不到后续注册。
+ * @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。
+ */
+export function resetLoginDialogForTests(): void {
+  const state = slot()
+  if (state.pending !== null) {
+    const pending = state.pending
+    state.pending = null
+    pending(false)
+  }
+  state.Component = null
+  state.listeners.clear()
+}
+
 /** 登录窗 UI 调它兑现结果；重复调用无副作用。 */
 export function resolveLogin(ok: boolean): void {
   const state = slot()

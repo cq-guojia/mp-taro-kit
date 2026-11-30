@@ -1,8 +1,8 @@
 # 统一配置
 
-本库把「名字对应一个值」的项全部收进一份配置：颜色、字号、行高、圆角、间距、控件高度档、透明度、动效时长与缓动、层级、组件视觉值、纯几何与算法结构常量、运行时默认（默认尺寸档 / core 五项）、微信窗口主题字段。**没有「不可配」清单，没有第二期**；`component` 与 `structure` 两组改了会影响控件几何与布局，允许改但需回归双端渲染。
+本库把「名字对应一个值」的项全部收进一份配置：颜色、字号、行高、圆角、间距、控件高度档、透明度、动效时长与缓动、层级、组件视觉值、纯几何与算法结构常量、运行时默认（默认尺寸档 / 按钮品牌色明暗角色策略 / 对话框按钮默认 / core 五项）、微信窗口主题字段。**没有「不可配」清单，没有第二期**；`component` 与 `structure` 两组改了会影响控件几何与布局，允许改但需回归双端渲染。
 
-唯一真源是项目根 `kit.config.mjs`（库侧完整默认表）与消费方项目根同名的差异文件。库默认表里**每一项都在同一列写了行尾注释**，说明这一项定义的是什么；唯一超过对齐列的 SVG 遮罩值拆成两行字符串拼接，首行照样带注释。`src/design/_tokens.scss`、`src/design/_keyframes.scss`、`src/*/kit-config.generated.ts`、`src/<宿主>/kit-swatches.generated.scss`、`src/<宿主>/theme.json` 等全部是**生成物**，头上有「请勿手改」与输入指纹，手改会在自检里报漂移。
+唯一真源是项目根 `kit.config.mjs`（库侧完整默认表）与消费方项目根同名的差异文件。库默认表里**每一项都在同一列写了行尾注释**，说明这一项定义的是什么；唯一超过对齐列的 SVG 遮罩值拆成两行字符串拼接，首行照样带注释。`src/design/_tokens.scss`、`src/design/_keyframes.scss`、`src/*/kit-config.generated.ts`、`src/<宿主>/kit-config.runtime.generated.ts`、`src/<宿主>/kit-swatches.generated.scss`、`src/<宿主>/theme.json` 等全部是**生成物**，头上有「请勿手改」与输入指纹，手改会在自检里报漂移。
 
 原因是微信小程序 WXSS 不能在运行时读 JS 配置：值必须在 Sass / TS 编译前变成 CSS 字面量与 TS 字面量。因此生成挂在**编译链第一步**，由库自己写好，消费方不需要敲任何命令。
 
@@ -10,10 +10,10 @@
 
 | 出口 | 形态 | 说明 |
 |---|---|---|
-| `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/runtime/kit-config.*`，不新建第六个能力域。 |
+| `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/runtime/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
 | `mp-taro-kit/plugin` | ESM / CJS / `.d.ts` | Taro 4 构建插件。`@tarojs/service` 用 `resolve.sync()` 加载插件，不认 `package.json#exports` 子路径，因此包根另有物理入口 `plugin/index.js` 转发到 `dist/plugin/index.cjs`；两条路是同一份实现。 |
 | `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。`--lib` 只从库默认表生成库产物、绝不读宿主差异；`--host` 用默认表 ⊕ 差异生成宿主产物；`--check` 只比对不写盘。CLI、纯函数依赖 `dist/config/lib/kit-config.mjs` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
-| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT` 与 `KIT_RUNTIME_DEFAULTS`，由生成器写成 design 层字面量；design 层不运行时 import runtime，保持五层依赖方向。 |
+| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT` 与 `KIT_RUNTIME_DEFAULTS`，由生成器写成 design 层字面量；design 层不运行时 import runtime，保持 `utils/store/runtime/design → {core,ui} → 宿主` 的依赖方向。 |
 
 `--mptk-*` 变量名、四个 `styles/theme-*` 出口、exports 子路径、props 名与命令式 API 名是对外契约，本次反转一个都没改。
 
@@ -29,7 +29,7 @@
 | `light` / `dark` | object | 两套键同名同数 | 语义色与颜色 token。 |
 | `component` | object | 值必须是字符串 | 组件原本写死的视觉取值：遮罩与层级、描边宽、滑块投影、Switch 五档几何、Spinner / Loader 时长与幅度。 |
 | `structure` | object | 值必须是字符串 | 纯几何 / 算法结构常量：`0`、`100%`、`50%`、`flex-grow`、旋转、缩放、渐变角度、关键帧百分比、缓动关键字。 |
-| `runtime` | object | `core.timeout` 必须 > 0；`controlSizeDefault` ∈ `sm\|md\|lg` | 默认尺寸档、core 五项默认。 |
+| `runtime` | object | `core.timeout` > 0；`controlSizeDefault` ∈ `xs\|sm\|md\|lg\|xl`；`buttonColor` 的 strategy=`tonal`、tone 0~100、对比度 0~21、ink 与窗口底色须为可解析色；`dialog.confirm/cancel.type` ∈ `default\|primary\|success\|warning\|danger`、`variant` ∈ `solid\|soft\|outline\|ghost` | 默认尺寸档、core 五项默认、任意品牌色明暗角色策略（`schemaVersion: 2`）、对话框按钮默认。 |
 | `window` | object | 明暗各四个字段 | 微信官方窗口主题；`theme.json` 由它生成，与 `--mptk-surface-base` 同源。 |
 
 值有三种形态，生成器区别对待：
@@ -51,6 +51,7 @@
 | `src/<宿主>/app-theme.scss` | `--host` | 站点覆盖层，只写差异键；不给 `page` 加 `background-color`。 |
 | `src/<宿主>/theme.json` | `--host` | 微信官方窗口主题四字段。 |
 | `src/<宿主>/kit-config.generated.ts` | `--host` | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。 |
+| `src/<宿主>/kit-config.runtime.generated.ts` | `--host` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口传给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--host` | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。 |
 
 `--check` 不是「重跑生成器再字符串自比」：它按哨兵从落盘文件独立抽声明、与配置独立算出的期望结构化比对，核对配置页键集合与 `theme.json`，输出输入指纹（默认表 / 宿主差异 / 生成器核心 / CLI 的 sha256），并做变异测试 —— 改一个键必须且只能 diff 目标声明。指纹写进可注释生成物的头，生成器逻辑一变而产物没刷新就会报漂移。`scripts/check.mjs` 对两种模式各跑一次，纳入 `pnpm test` 与 `pnpm run guard`。
@@ -72,6 +73,16 @@ export default {
 // src/app.scss
 @use './app-theme';
 ```
+
+```ts
+// src/app.tsx：必须在任何组件读取配置之前
+import { setKitConfig } from 'mp-taro-kit/config'
+import { HOST_KIT_CONFIG } from './kit-config.runtime.generated'
+
+setKitConfig(HOST_KIT_CONFIG)
+```
+
+少了这一步，`runtime.buttonColor` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度。
 
 之后日常只改项目根的差异文件，保存即自动重算并重编译：
 
@@ -109,10 +120,10 @@ export default {
 | 环节 | 谁做 | 消费方要做什么 |
 |---|---|---|
 | 库默认表 → `_tokens.scss` → `dist/styles/theme-*.css` | 库发布前 `pnpm run build` 自动跑 `--lib` | 无感 |
-| 宿主差异 → `app-theme.scss` / `theme.json` / `kit-config.generated.ts` | Taro 插件在 `onBuildStart` 首次生成；Vite `buildStart` / `addWatchFile` / `watchChange` 在 watch 期监听 `kit.config.mjs` | 保存配置文件即可 |
+| 宿主差异 → `app-theme.scss` / `theme.json` / `kit-config.generated.ts` / `kit-config.runtime.generated.ts` | Taro 插件在 `onBuildStart` 首次生成；Vite `buildStart` / `addWatchFile` / `watchChange` 在 watch 期监听 `kit.config.mjs` | 保存配置文件即可 |
 | CI 一次性构建 | 同一次 `taro build` 内完成 | 无需额外步骤 |
 
-消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置。唯一一次性动作是 `config/index.js` 里那一行 `plugins`，以及宿主 app 入口对生成物的引用（演示站的 `app.scss` 与 `app.tsx` 已具备）。
+消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置。唯一一次性动作是 `config/index.js` 里那一行 `plugins`，以及宿主 app 入口对生成物的引用：样式 `@use './app-theme'`，运行时 `setKitConfig(HOST_KIT_CONFIG)`（演示站的 `app.scss` 与 `app.tsx` 已具备）。
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 12 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
@@ -133,3 +144,5 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-11-14 23:43:34：新建：配置真源、全量可配项、生成链与 Taro 插件一次性接入
 - 2026-11-15 00:20:58：补逐项注释、关键帧生成物与组件/演示站变量化现状
 - 2026-11-15 00:40:41：色板清单收进生成链：补 kit-swatches.generated.scss 与三个 KIT_SWATCH_* 常量
+- 2026-11-30：schemaVersion 升 2，新增 runtime.buttonColor 明暗角色策略与可解析窗口底色校验
+- 2026-11-30：宿主产物新增 kit-config.runtime.generated.ts（HOST_KIT_CONFIG），app 入口须 setKitConfig 注入；此前 runtime/window 差异只影响编译期产物

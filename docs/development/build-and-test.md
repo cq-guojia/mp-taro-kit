@@ -23,22 +23,38 @@ pnpm run guard
 pnpm pack --dry-run
 ```
 
-`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建也会刷新 `demo/src` 的宿主生成物（`app-theme.scss` / `theme.json` / `kit-config.generated.ts` / `kit-swatches.generated.scss`），保证全仓产物与配置一致。契约见[统一配置](../api/config.md)。
+`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建也会刷新 `demo/src` 的宿主生成物（`app-theme.scss` / `theme.json` / `kit-config.generated.ts` / `kit-config.runtime.generated.ts` / `kit-swatches.generated.scss`），保证全仓产物与配置一致。契约见[统一配置](../api/config.md)。
 
-`pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试），再由 Node test runner 跑 `tests/*.test.mjs`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发生成，不需要额外命令。
+`pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发生成，不需要额外命令。
 
 ## 测试
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/utils.test.mjs` | 日期、字符串、数值、路径、i18n 回落 |
-| `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄 |
-| `tests/core.test.mjs` | 注入校验、请求、路由、存储、小程序能力兜底 |
-| `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
+| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
-| `tests/kit-config-chain.test.mjs` | 配置真源全量锚点、别名与合并、库 / 宿主两模式产物、变异敏感性、发布链三个出口、运行时契约 |
+| `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
+| `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
+| `tests/core.test.mjs` | 注入校验、请求、路由、存储、小程序能力兜底 |
+| `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
-| `tests/demo-settings-storage.test.mjs` | 设置缓存脏值/缺失/字符串解析、入口与开关的持久化接线 |
+| `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性 |
+| `tests/gate.test.mjs` | 浮层闸门 `decide` 唯一判定、嵌套例外合并 |
+| `tests/icons-aggregate.test.mjs` | 聚合图标入口覆盖全部对外库、不含演示站自有库 |
+| `tests/icons-registry.test.mjs` | 图标注册表记录自洽、public / demo 边界与产物 |
+| `tests/icons.test.mjs` | 图标名解析、基础类前缀与生成物 |
+| `tests/kit-config-chain.test.mjs` | 配置真源全量锚点、别名与合并、库 / 宿主两模式产物、变异敏感性、运行时补丁与宿主入口注入 |
+| `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
+| `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
+| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
+| `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider 单点出口 |
+| `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
+| `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter、React / Taro 零依赖 |
+| `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
+| `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
+| `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入、无静默 skip |
+| `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
+| `tests/utils.test.mjs` | 日期、字符串、数值、路径、i18n 回落 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
 
@@ -47,7 +63,7 @@ pnpm pack --dry-run
 ## 约定
 
 - 禁止使用 npm、npx、yarn；锁文件只保留 `pnpm-lock.yaml`，CI 安装必须带 `--frozen-lockfile`。
-- 禁止把 `dist/` 提交进仓库；发布包的 `files` 只包含 `dist` 与 README。
+- 禁止把 `dist/` 提交进仓库；发布包的 `files` 包含 `dist`、`plugin` 与 README——包根 `plugin/index.js` 是 Taro `resolve.sync` 的物理入口，不能删。
 - 新增能力域出口时，必须同步 `package.json#exports`、`scripts/check.mjs` 的必需出口清单与 `dist/` 产物，并保证 CSS 以外出口具备 `types` / `import` / `require` 三条件。
 - 构建遇到任一 TypeScript 错误即中止，不得绕过 `noEmitOnError`。
 - 发版只由 `v*` tag 触发 CI；普通 push 不发版。
@@ -64,3 +80,5 @@ pnpm pack --dry-run
 - 2026-11-15 00:40:41：构建说明补 _keyframes.scss 与 kit-swatches.generated.scss
 - 2026-11-27 18:01:57：门禁顺序修正：演示站构建前移到 test 之前，补设置与持久化测试覆盖
 - 2026-11-29 12:56:00：测试表补 card-cell-composition 与演示外壳防回归断言
+- 2026-11-30：测试表补齐全部 24 个测试文件，新增运行时补丁与双向主题嵌套覆盖说明
+- 2026-11-30：构建产物清单补 `kit-config.runtime.generated.ts`，测试流程补 demo `tsc --noEmit`

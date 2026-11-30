@@ -7,6 +7,7 @@ import { useControlGate } from '../infra/popup-lock/index.js'
 import { Icon } from '../display/icon/Icon.js'
 import { PRESS_STAY_TIME } from '../infra/press.js'
 import { Spinner } from '../feedback/spinner/Spinner.js'
+import { getKitConfig } from '../../runtime/kit-config.js'
 import { resolveButtonColor, type ButtonType, type ButtonVariant } from './button-color.js'
 
 export type { ButtonType, ButtonVariant }
@@ -29,6 +30,9 @@ export type ButtonRadius = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'pill'
  */
 export type ButtonLoadingMode = 'auto' | 'inline' | 'circle'
 
+/** 自定义色派生时宿主 style 不许覆盖的内部颜色变量；行内样式优先级高于任何类选择器。 */
+const INTERNAL_COLOR_VARS = ['--mptk-btn-bg', '--mptk-btn-fg', '--mptk-btn-border'] as const
+
 export interface ButtonProps {
   children?: ReactNode
   /** 语义色档，默认 `primary`（品牌色实心，与旧版默认外观一致）；`default` 是中性灰。 */
@@ -39,7 +43,8 @@ export interface ButtonProps {
   radius?: ButtonRadius
   /**
    * 任意品牌色，覆盖 `type` 的语义色。
-   * `#rgb` / `#rrggbb` / `rgb()` 能完整派生四形态；其它写法（`var(--x)`、色名）的 `soft` 浅底退回灰面。
+   * `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 能完整派生四形态（带 alpha 先合成到页面底）；
+   * 其它写法（`var(--x)`、色名、渐变）解析不了，回退 `type` 的语义色。
    */
   color?: string
   /**
@@ -157,6 +162,13 @@ export function Button({
     (loadingMode === 'circle' || (loadingMode === 'auto' && !hasIcon))
   const spinnerClass = spinCircle ? 'mptk-btn__spinner' : 'mptk-btn__spinner mptk-btn__icon'
 
+  // 自定义色只铺明暗两组 CSS 变量，由 .mptk-btn--custom 选择器按主题取值；行内不再写死颜色。
+  const config = getKitConfig()
+  const tintStyle = resolveButtonColor(variant, color, {
+    ...config.runtime.buttonColor,
+    surfaceLight: config.window.light.bgColor,
+    surfaceDark: config.window.dark.bgColor,
+  })
   const names = [
     'mptk-btn',
     `mptk-btn--${type}`,
@@ -167,6 +179,7 @@ export function Button({
     iconOnly ? 'mptk-btn--icon-only' : '',
     spinCircle ? 'mptk-btn--spin-circle' : '',
     loading ? 'mptk-btn--loading' : '',
+    tintStyle === undefined ? '' : 'mptk-btn--custom',
     gate.exempt ? 'mptk-btn--lock-exempt' : '',
     // 闸门锁住的按钮要显出不可点状态，不能只在 handleClick 里静默拦掉；
     // 正在转圈的那个不灰（loading 是它的可感知反馈），其余被锁的一律置灰。
@@ -175,9 +188,14 @@ export function Button({
   ]
   const widthStyle: CSSProperties | undefined =
     width === undefined ? undefined : { width: typeof width === 'number' ? `${String(width)}px` : width }
-  // 自定义色的字色要同时喂给圈：档位类里的 --mptk-btn-fg 这时已经被行内 color 盖掉了。
-  const tintStyle = resolveButtonColor(variant, color)
-  const rootStyle: CSSProperties = { ...tintStyle, ...widthStyle, ...style }
+  // 自定义色变量由内部派生，不能被宿主 style 盖掉——否则 .mptk-dark 切不动主题，
+  // 对比度也会按错误的底失效。宿主其余布局样式照常生效。
+  const safeStyle: Record<string, unknown> = { ...style }
+  if (tintStyle !== undefined) {
+    for (const key of Object.keys(tintStyle)) delete safeStyle[key]
+    for (const key of INTERNAL_COLOR_VARS) delete safeStyle[key]
+  }
+  const rootStyle = { ...tintStyle, ...widthStyle, ...safeStyle } as CSSProperties
 
   return (
     <View
@@ -192,10 +210,10 @@ export function Button({
         // 静态 transform 会被动画帧覆盖，直接 translate(-50%,-50%) 会让圈跑到右下角。
         spinCircle ? (
           <View className="mptk-btn__spin-layer">
-            <Spinner size={SPINNER_SIZE} color={tintStyle?.color} className={spinnerClass} />
+            <Spinner size={SPINNER_SIZE} className={spinnerClass} />
           </View>
         ) : (
-          <Spinner size={SPINNER_SIZE} color={tintStyle?.color} className={spinnerClass} />
+          <Spinner size={SPINNER_SIZE} className={spinnerClass} />
         )
       ) : glyph !== undefined ? (
         <View className="mptk-btn__glyph">{glyph}</View>

@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/display`：`Tag`、`TagProps`、`TagType`、`TagSize`、`TagRadius`、`TagVariant`
-`mp-taro-kit/ui/display/style`：组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/display/tag`：`Tag`、`TagProps`、`TagType`、`TagSize`、`TagRadius`、`TagVariant`
+`mp-taro-kit/ui/display/style`：Divider / Badge / Tag 共用的组件级样式出口，宿主显式引一次
 
 标签：关键词与短文标记。只负责一块文字底衬（底色、字色、圆角、高度、图标），内容由 `children` 注入，不带业务语义。高度吃全库刻度 token，圆角吃全库圆角档，颜色直接引既有语义色与语义浅色档，不新增色值。
 

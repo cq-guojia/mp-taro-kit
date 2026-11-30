@@ -8,8 +8,9 @@
    根规则只有结构与默认档；每档只覆盖局部变量：
      --mptk-btn-bg / -fg / -border   形态档填
      --mptk-btn-h / -px / -font / -line  尺寸档填
-   自定义品牌色由组件以行内样式直接覆盖 bg / fg / border（见 button-color.ts），
-   档位类不感知颜色来源，也不新增皮肤。
+   自定义品牌色由组件以行内样式给出明 / 暗两组候选变量（见 button-color.ts），
+   本文件用 .mptk-dark / .mptk-light 容器选择器决定吃哪组 —— JS 不猜主题，
+   同一屏明暗并排也各自正确。档位类不感知颜色来源，也不新增皮肤。
 
    loading 的圈复用全库自绘 Spinner：这里只把 --mptk-spinner-active 指向 currentColor，
    深底白字与浅底彩字都不用另配颜色。 */
@@ -142,6 +143,39 @@ $button-tones: (
   }
 }
 
+/* 自定义品牌色：组件在行内给出 -light / -dark 两组候选，这里按主题容器二选一。
+   必须写成 .mptk-btn.mptk-btn--custom（0,2,0）才能压过 type × variant 的双类档位规则
+   （如 .mptk-btn--primary.mptk-btn--outline）；只写单类会被档位规则盖掉，明档下改动根本不生效。
+   默认（无 .mptk-dark 祖先）走明档；.mptk-light 显式包住时也是明档，明暗并排容器不串色。 */
+.mptk-btn.mptk-btn--custom {
+  --mptk-btn-bg: var(--mptk-btn-custom-bg-light);
+  --mptk-btn-fg: var(--mptk-btn-custom-fg-light);
+  --mptk-btn-border: var(--mptk-btn-custom-border-light);
+}
+
+.mptk-dark .mptk-btn.mptk-btn--custom {
+  --mptk-btn-bg: var(--mptk-btn-custom-bg-dark);
+  --mptk-btn-fg: var(--mptk-btn-custom-fg-dark);
+  --mptk-btn-border: var(--mptk-btn-custom-border-dark);
+}
+
+/* 显式明档容器要能在暗色祖先内翻转回来：特异性必须高于上面的 .mptk-dark 规则，
+   否则 dark 包 light 时内层按钮仍吃暗档变量（同屏嵌套明暗容器常见）。 */
+.mptk-dark .mptk-light .mptk-btn.mptk-btn--custom,
+.mptk-light .mptk-btn.mptk-btn--custom {
+  --mptk-btn-bg: var(--mptk-btn-custom-bg-light);
+  --mptk-btn-fg: var(--mptk-btn-custom-fg-light);
+  --mptk-btn-border: var(--mptk-btn-custom-border-light);
+}
+
+/* 反向嵌套：明色页里局部盖一层暗色容器时，最内层是暗档。
+   特异性必须高于上面的明档覆盖（0,3,0），否则同特异性的明档规则会按源码顺序后发制人。 */
+.mptk-light .mptk-dark .mptk-btn.mptk-btn--custom {
+  --mptk-btn-bg: var(--mptk-btn-custom-bg-dark);
+  --mptk-btn-fg: var(--mptk-btn-custom-fg-dark);
+  --mptk-btn-border: var(--mptk-btn-custom-border-dark);
+}
+
 /* 图标与文字：间距取 space-1，图标自身不写字号 —— 字体图标继承按钮字号，1em 与文字等大。
    纯图标钮里图标是唯一子元素，:not(:last-child) 让它不带右侧间距。 */
 
@@ -183,8 +217,8 @@ $button-tones: (
 
 /* loading：圈色取按钮字色。
    ⚠️ 不能写成 `--mptk-spinner-active: currentColor` —— 变量里存的是关键字而不是真色，
-   Skyline 下 conic-gradient 拿到它画不出弧，圈直接消失；而 --mptk-btn-fg 是档位类写好的真色。
-   自定义 color 时组件会把算出来的字色内联给 Spinner，覆盖这一支。 */
+   Skyline 下 conic-gradient 拿到它画不出弧，圈直接消失；而 --mptk-btn-fg 是真色。
+   自定义 color 时字色也走 --mptk-btn-fg（由 .mptk-btn--custom 按主题切换），圈自动跟随。 */
 
 .mptk-btn__spinner {
   --mptk-spinner-active: var(--mptk-btn-fg);

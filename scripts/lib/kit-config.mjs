@@ -100,7 +100,7 @@ export function validateConfig(config) {
   for (const group of MERGEABLE_GROUPS) {
     if (!isPlainObject(config[group])) errors.push(`缺分组 ${group}`)
   }
-  if (config.schemaVersion !== 1) errors.push(`schemaVersion 只支持 1，收到 ${config.schemaVersion}`)
+  if (config.schemaVersion !== 2) errors.push(`schemaVersion 只支持 2，收到 ${config.schemaVersion}`)
 
   const keys = (group) => Object.keys(config[group] ?? {}).sort()
   const lightKeys = keys('light')
@@ -151,8 +151,39 @@ export function validateConfig(config) {
     }
   }
   if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
-  if (!CONTROL_SIZE_TIERS.includes(config.runtime?.controlSizeDefault)) {
-    errors.push(`runtime.controlSizeDefault 必须是 ${CONTROL_SIZE_TIERS.join('/')}`)
+
+  // buttonColor：任意品牌色派生明暗角色的策略校验。
+  const bc = config.runtime?.buttonColor
+  if (bc?.strategy !== 'tonal') errors.push('runtime.buttonColor.strategy 只能是 tonal')
+  for (const key of ['minTextContrast', 'minNonTextContrast']) {
+    const value = Number(bc?.[key])
+    if (!(value > 0) || value > 21) errors.push(`runtime.buttonColor.${key} 必须在 0~21（WCAG 上限 21:1）`)
+  }
+  for (const mode of ['light', 'dark']) {
+    for (const key of ['softContainerTone', 'onSoftContainerTone', 'borderTone']) {
+      const tone = bc?.[mode]?.[key]
+      if (!Number.isFinite(tone) || tone < 0 || tone > 100) {
+        errors.push(`runtime.buttonColor.${mode}.${key} 必须是 0~100 的数`)
+      }
+    }
+  }
+  // 这里必须是可解析的 hex/rgb：派生端 channelsOf 解析失败会静默改用硬编码深字，
+  // 但输出仍写原字符串，导致 CSS 拿到非法值——门禁必须提前拦下。
+  const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$|^rgba?\(\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*[, ]\s*\d{1,3}(?:\s*[,/]\s*[\d.]+)?\s*\)$/i
+  if (typeof bc?.inkOnBrightAccent !== 'string' || !COLOR_RE.test(bc.inkOnBrightAccent)) {
+    errors.push('runtime.buttonColor.inkOnBrightAccent 必须是可解析的 hex / rgb() 颜色')
+  }
+  for (const mode of ['light', 'dark']) {
+    const rawBg = config.window?.[mode]?.bgColor
+    let bg = rawBg
+    try { bg = resolveAlias(rawBg, config, mode) } catch { /* 别名错误由已有校验报告 */ }
+    if (typeof bg !== 'string' || !COLOR_RE.test(bg)) {
+      errors.push(`window.${mode}.bgColor 解析后必须是可解析的 hex / rgb() 颜色（按钮对比度校准依赖它）`)
+    }
+  }
+  // 默认值要写进可点控件的类型联合；3xs / xxs 只给展示类标签，填进来会生成编译不过的 TS。
+  if (!CLICKABLE_SIZE_TIERS.includes(config.runtime?.controlSizeDefault)) {
+    errors.push(`runtime.controlSizeDefault 必须是 ${CLICKABLE_SIZE_TIERS.join('/')}`)
   }
   for (const role of ['confirm', 'cancel']) {
     const button = config.runtime?.dialog?.[role]
@@ -248,6 +279,14 @@ export function renderRuntimeGenerated(config) {
     `  schemaVersion: number\n` +
     `  runtime: {\n` +
     `    controlSizeDefault: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')}\n` +
+    `    buttonColor: {\n` +
+    `      strategy: string\n` +
+    `      minTextContrast: number\n` +
+    `      minNonTextContrast: number\n` +
+    `      light: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }\n` +
+    `      dark: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }\n` +
+    `      inkOnBrightAccent: string\n` +
+    `    }\n` +
     `    dialog: {\n` +
     `      confirmText: string\n` +
     `      cancelText: string\n` +
@@ -449,6 +488,21 @@ export function renderThemeJson(config) {
 }
 
 /**
+ * 宿主差异里只有 runtime / window 会影响 JS 运行时（按钮对比度、core 默认值等）。
+ * CSS / theme.json 是编译期产物，运行时读不到；这里单独出一份可注入的补丁，
+ * 由宿主 app 入口 `setKitConfig(HOST_KIT_CONFIG)` 接上，避免配置页显示新值而代码仍用库默认。
+ */
+export function renderRuntimePatchGenerated(config) {
+  const window = Object.fromEntries(['light', 'dark'].map((mode) => [
+    mode,
+    Object.fromEntries(Object.entries(config.window[mode]).map(([key, raw]) => [key, resolveAlias(raw, config, mode)])),
+  ]))
+  return GENERATED_HEADER('宿主运行时配置补丁') +
+    // as const 保留档位字面量，否则 controlSizeDefault 会被放宽成 string，宿主入口类型检查不过。
+    `\nexport const HOST_KIT_CONFIG = ${tsLiteral({ runtime: config.runtime, window }, '')} as const\n`
+}
+
+/**
  * 纯函数：给默认表与差异，算出全部产物文本。
  * mode='lib' 只产库侧；mode='host' 只产宿主侧；两者都不读对方的配置。
  * outDir 是宿主生成物相对项目根的目录：本仓库 demo 传 'demo/src'，
@@ -467,6 +521,7 @@ export function generate(defaults, overrides, { mode, tokensTemplate, outDir = '
     files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, overrides)
     files[`${prefix}/theme.json`] = renderThemeJson(config)
     files[`${prefix}/kit-config.generated.ts`] = renderHostGenerated(config)
+    files[`${prefix}/kit-config.runtime.generated.ts`] = renderRuntimePatchGenerated(config)
     files[`${prefix}/kit-swatches.generated.scss`] = renderHostSwatchesScss(config)
   } else {
     throw new Error(`未知生成模式 ${mode}`)

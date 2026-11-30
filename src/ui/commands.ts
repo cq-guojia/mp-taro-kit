@@ -129,8 +129,8 @@ export function closeToast(id: number): boolean {
   if (closed) {
     scheduleToastFinish(id)
     const remaining = state.toastLifecycle.getSnapshot().filter((entry) => entry.phase === 'open').length
-    if (state.toastExpansion.expanded && remaining <= 1) {
-      state.toastExpansion.collapseAt = 0
+    if (state.toastExpansion.getState().expanded && remaining <= 1) {
+      state.toastCollapseAt = 0
       setToastExpansion(false)
     }
   }
@@ -154,37 +154,36 @@ export function clearToasts(): void {
   for (const id of [...state.toastFinishTimers.keys()]) clearToastFinishTimer(id)
   state.toastCallbacks.clear()
   state.toastLifecycle.clear()
-  state.toastExpansion.expanded = false
-  for (const listener of state.toastExpansion.listeners) listener()
+  state.toastExpansion.setState({ expanded: false })
 }
 
 /** 订阅全局展开态；ToastHost 用它驱动 useSyncExternalStore。 */
 export function subscribeToastExpansion(listener: () => void): () => void {
-  const expansion = uiState().toastExpansion
-  expansion.listeners.add(listener)
-  return () => expansion.listeners.delete(listener)
+  return uiState().toastExpansion.subscribe(listener)
 }
 
 /** 当前是否展开（sonner-native 按 channel 存，本库无 channel 概念故全局一份）。 */
 export function getToastExpansion(): boolean {
-  return uiState().toastExpansion.expanded
+  return uiState().toastExpansion.getState().expanded
 }
 
 /** 全局配置折叠堆叠与最大可见条数（sonner-native 的 Toaster 级 props，不是每条 toast 字段）。 */
 export function setToastConfig(config: { enableStacking?: boolean; visibleToasts?: number }): void {
   const expansion = uiState().toastExpansion
-  const nextStacking = config.enableStacking ?? expansion.stacking
-  const nextLimit = config.visibleToasts ?? expansion.visibleToasts
-  if (nextStacking === expansion.stacking && nextLimit === expansion.visibleToasts) return
-  expansion.stacking = nextStacking
-  expansion.visibleToasts = nextLimit
-  expansion.configSnapshot = { enableStacking: nextStacking, visibleToasts: nextLimit }
-  for (const listener of expansion.listeners) listener()
+  const prev = expansion.getState()
+  const nextStacking = config.enableStacking ?? prev.stacking
+  const nextLimit = config.visibleToasts ?? prev.visibleToasts
+  if (nextStacking === prev.stacking && nextLimit === prev.visibleToasts) return
+  expansion.setState({
+    stacking: nextStacking,
+    visibleToasts: nextLimit,
+    configSnapshot: { enableStacking: nextStacking, visibleToasts: nextLimit },
+  })
 }
 
 /** 当前全局折叠堆叠配置（返回稳定引用，供 useSyncExternalStore）。 */
 export function getToastConfig(): { enableStacking: boolean; visibleToasts: number } {
-  return uiState().toastExpansion.configSnapshot
+  return uiState().toastExpansion.getState().configSnapshot
 }
 
 /**
@@ -194,14 +193,14 @@ export function getToastConfig(): { enableStacking: boolean; visibleToasts: numb
 export function setToastExpansion(next: boolean): boolean {
   const state = uiState()
   const expansion = state.toastExpansion
-  if (expansion.expanded === next) return false
+  if (expansion.getState().expanded === next) return false
   const now = Date.now()
-  if (!next && now - expansion.collapseAt < 100) return false
-  expansion.expanded = next
+  if (!next && now - state.toastCollapseAt < 100) return false
+  expansion.setState({ expanded: next })
   if (next) {
     for (const id of [...state.toastTimers.keys()]) clearToastTimers(id)
   } else {
-    expansion.collapseAt = now
+    state.toastCollapseAt = now
     for (const entry of state.toastLifecycle.getSnapshot()) {
       if (entry.phase !== 'open' || !Number.isFinite(entry.payload.expiresAt)) continue
       const remaining = entry.payload.expiresAt - now
@@ -214,7 +213,6 @@ export function setToastExpansion(next: boolean): boolean {
       state.toastTimers.set(entry.id, [timer])
     }
   }
-  for (const listener of expansion.listeners) listener()
   return true
 }
 
@@ -229,7 +227,7 @@ export function retargetToasts(scope: string): void {
 
 /** 绝对到期兜底；timer 只负责及时触发，切页 / 前台恢复也调它。 */
 export function sweepExpiredToasts(now = Date.now()): void {
-  if (uiState().toastExpansion.expanded) return
+  if (uiState().toastExpansion.getState().expanded) return
   const lifecycle = uiState().toastLifecycle
   for (const entry of lifecycle.getSnapshot()) {
     if (entry.phase === 'open' && now >= entry.payload.expiresAt) closeToast(entry.id)
@@ -421,16 +419,23 @@ export function confirm(message: string, options: DialogOptions = {}): Promise<b
   })
 }
 
-/** 仅供单测清空全局状态；产品代码不要调用。 */
+/**
+ * 仅供单测清空全局状态；产品代码不要调用。
+ * @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。
+ */
 export function resetUIForTests(): void {
   const state = uiState()
   for (const id of state.loadingHandles) state.loading.hide(id)
   state.loadingHandles.clear()
   state.dialogLifecycle.clear((payload) => payload.resolve(false))
   clearToasts()
-  state.toastExpansion.stacking = false
-  state.toastExpansion.visibleToasts = 3
-  state.toastExpansion.configSnapshot = { enableStacking: false, visibleToasts: 3 }
+  state.toastExpansion.setState({
+    expanded: false,
+    stacking: false,
+    visibleToasts: 3,
+    configSnapshot: { enableStacking: false, visibleToasts: 3 },
+  })
+  state.toastCollapseAt = 0
   state.hosts.dialog = 0
   state.hosts.toast = 0
   state.hosts.loading = 0

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import * as runtime from '../dist/runtime/index.js'
+import { resetKitForTests } from '../dist/testing/reset.js'
 
 function read(relative) {
   return readFileSync(new URL(relative, import.meta.url), 'utf8')
@@ -110,7 +111,7 @@ test('主题构建链自动发现 theme-*.scss，不维护模式清单', () => {
 })
 
 test('主题状态：三种模式、热切换、跟随系统与窗口副作用', () => {
-  runtime.resetThemeForTests()
+  resetKitForTests()
   assert.deepEqual(runtime.getThemeSnapshot(), { mode: 'auto', systemDark: false, dark: false })
 
   const listeners = []
@@ -142,11 +143,11 @@ test('主题状态：三种模式、热切换、跟随系统与窗口副作用',
   assert.equal(changes.at(-1), false)
 
   assert.throws(() => runtime.setThemeMode('night'), /非法主题模式/, '非法模式必须抛错')
-  runtime.resetThemeForTests()
+  resetKitForTests()
 })
 
 test('主题状态订阅：变更通知、退订后不再通知', () => {
-  runtime.resetThemeForTests()
+  resetKitForTests()
   const store = runtime.themeState()
   let calls = 0
   const off = store.subscribe(() => { calls += 1 })
@@ -155,5 +156,5 @@ test('主题状态订阅：变更通知、退订后不再通知', () => {
   off()
   store.setMode('light')
   assert.equal(calls, 1, '退订后不得继续通知')
-  runtime.resetThemeForTests()
+  resetKitForTests()
 })

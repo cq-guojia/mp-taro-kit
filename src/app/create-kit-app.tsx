@@ -42,6 +42,32 @@ interface KitAppSlot {
   fingerprint: string | null
 }
 
+/**
+ * 函数按引用分配稳定 id。JSON.stringify 会直接丢掉函数值，曾经只记 `hasFaces` 布尔，
+ * 于是 HMR 换了 faces / onDarkChange 实现也认不出，仍沿用第一次注入的旧函数。
+ */
+type AnyFunction = (...args: never[]) => unknown
+
+const functionIds = new WeakMap<AnyFunction, number>()
+let nextFunctionId = 1
+
+function fingerprintValue(value: unknown): unknown {
+  if (typeof value === 'function') {
+    const fn = value as AnyFunction
+    let id = functionIds.get(fn)
+    if (id === undefined) {
+      id = nextFunctionId++
+      functionIds.set(fn, id)
+    }
+    return `fn:${String(id)}`
+  }
+  if (Array.isArray(value)) return value.map(fingerprintValue)
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fingerprintValue(item)]))
+  }
+  return value
+}
+
 function slot(): KitAppSlot {
   return createSingleton<KitAppSlot>('kit-app', () => ({ fingerprint: null }))
 }
@@ -66,12 +92,13 @@ export function createKitApp<P extends { children?: ReactNode }>(
   options: CreateKitAppOptions = {},
 ): ComponentType<P> {
   const themeConfig = options.theme?.themeConfig
-  const fingerprint = JSON.stringify({
+  const fingerprint = JSON.stringify(fingerprintValue({
     core: options.core ?? null,
     mode: options.theme?.mode ?? 'auto',
     colors: themeConfig === undefined ? null : [themeConfig.light.bgColor, themeConfig.dark.bgColor],
-    hasFaces: options.faces !== undefined,
-  })
+    faces: options.faces ?? null,
+    onDarkChange: options.theme?.onDarkChange ?? null,
+  }))
 
   const state = slot()
   if (state.fingerprint !== fingerprint) {

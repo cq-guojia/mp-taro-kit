@@ -78,7 +78,10 @@ export function getConfig(): CoreConfig {
   return state.config
 }
 
-/** 仅供单测清空注入状态；产品代码不要调用。 */
+/**
+ * 仅供单测清空注入状态；产品代码不要调用。
+ * @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。
+ */
 export function resetForTests(): void {
   slot().state = null
 }

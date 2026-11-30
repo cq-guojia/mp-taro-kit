@@ -1,0 +1,40 @@
+/**
+ * 本模块位于依赖图叶子位置：只有它 import 各层，任何层都不 import 它，因此无循环。
+ */
+import { clearRegistryForTesting } from '../store/registry.js'
+import { deleteSingleton } from '../store/singleton.js'
+import { resetThemeForTests } from '../runtime/theme.js'
+import { resetSafeAreaForTests } from '../runtime/safe-area.js'
+import { resetUIForTests } from '../ui/commands.js'
+import { resetForTests as resetCoreForTests } from '../core/configure.js'
+import { resetLoginDialogForTests } from '../app/login-dialog.js'
+
+/**
+ * 全局测试复位唯一入口。顺序不可换：
+ * 1) 各域原地复位——需要 registry 与单例仍可达，才能退订 faces、清 timer、
+ *    并 resolve 掉挂起的 dialog / login-dialog Promise；
+ * 2) 丢弃持有旧 store 引用的单例，避免 split-brain；
+ * 3) 最后清 store registry。
+ * 注意：nextGlobalSeq 的计数器故意不清空，复位后继续递增，避免 id 复用撞上存活闭包。
+ */
+export function resetKitForTests(): void {
+  resetUIForTests()
+  resetThemeForTests()
+  resetSafeAreaForTests()
+  resetCoreForTests()
+  resetLoginDialogForTests()
+
+  deleteSingleton('ui')
+  deleteSingleton('theme')
+  deleteSingleton('safe-area')
+  deleteSingleton('kit-config')
+  deleteSingleton('page-key')
+  // 以下五个持有闭包可变状态（路由锁 / app 指纹 / 登录窗注册 / 宿主数组 / 窗口同步回调），
+  // 不持有 store 引用；挂起 Promise 已在上一步按取消兑现，可以直接丢弃单例对象。
+  deleteSingleton('core/route-lock')
+  deleteSingleton('kit-app')
+  deleteSingleton('login-dialog')
+  deleteSingleton('kit-hosts')
+  deleteSingleton('kit-window-background')
+  clearRegistryForTesting()
+}

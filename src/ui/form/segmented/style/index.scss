@@ -110,7 +110,7 @@
   flex-direction: row;
   flex-grow: var(--mptk-s-flex-none);
   flex-shrink: var(--mptk-s-flex-shrink);
-  /* 字面量 auto：不为一个值往全局 structure 加 token（schemaVersion 锁 1），
+  /* 字面量 auto：不为一个值往全局 structure 加 token（schemaVersion 2 结构未变），
      也不用 margin-auto 那个 token——语义是外边距，挪用会给宿主留坑。 */
   flex-basis: auto;
 }

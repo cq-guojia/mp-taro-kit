@@ -165,6 +165,11 @@ page {
    多按钮组在页面里显式拆成多个 row，再用 stack 串成多行；wrap 只作兜底，避免窄屏溢出。
    内容项自己不带垂直外边距，于是块底只剩卡片壳的内边距，行距与块尾距不会叠成两份。
    不用 gap —— 老 WebView 内核不支持，Skyline 与 WebView 会出现两种结果。 */
+/* 品牌色暗档回归面板：让 .mptk-dark 行真的是暗底，否则 ghost 的浅字透在明底上不可见。 */
+.demo-dark-surface {
+  background-color: var(--mptk-surface-base);
+}
+
 .demo-row {
   display: flex;
   flex-direction: row;
