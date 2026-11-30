@@ -1,14 +1,11 @@
 import { View, Text } from '@tarojs/components'
 import { getConfig } from 'mp-taro-kit/core'
-import { createSingleton } from 'mp-taro-kit/runtime'
 import { clamp, formatBytes, formatYmd, joinPath } from 'mp-taro-kit/utils'
 
 import { DemoPage } from '../../components/DemoBlock'
 
 export default function FoundationPage() {
   const config = getConfig()
-  const first = createSingleton('demo/probe', () => ({ hit: 0 }))
-  const second = createSingleton('demo/probe', () => ({ hit: 0 }))
 
   const render = (id: string) => {
     if (id === 'tokens') {
@@ -41,14 +38,6 @@ export default function FoundationPage() {
           <Text className="demo-note">{`formatBytes(2048) = ${formatBytes(2048)}`}</Text>
           <Text className="demo-note">{`clamp(12, 0, 10) = ${clamp(12, 0, 10)}`}</Text>
           <Text className="demo-note">{`joinPath('a/b', 'c') = ${joinPath('a/b', 'c')}`}</Text>
-        </View>
-      )
-    }
-    if (id === 'runtime') {
-      return (
-        <View>
-          <Text className="demo-note">{`createSingleton 两次同 key 同一对象：${first === second ? 'true' : 'false'}`}</Text>
-          <Text className="demo-note">单例挂在 globalThis，冷启动即清零；覆盖层栈 / 通知队列 / loading 槽都基于它。</Text>
         </View>
       )
     }
