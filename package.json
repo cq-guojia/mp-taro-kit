@@ -39,6 +39,11 @@
       "import": "./dist/store/index.js",
       "require": "./dist/store/index.cjs"
     },
+    "./store/react": {
+      "types": "./dist/store/react.d.ts",
+      "import": "./dist/store/react.js",
+      "require": "./dist/store/react.cjs"
+    },
     "./config": {
       "types": "./dist/runtime/kit-config.d.ts",
       "import": "./dist/runtime/kit-config.js",

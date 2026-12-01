@@ -18,14 +18,14 @@ export default function RuntimePage() {
         <>
           <CellGroup>
             <Cell title="底层实现" value="Zustand" />
-            <Cell title="对外出口" value="createKitStore" />
+            <Cell title="对外出口" value="defineKitStore / useKitStore" />
           </CellGroup>
-          <View className="mptk-card__title">初始化与使用</View>
+          <View className="mptk-card__title">建店与使用</View>
           <CellGroup>
-            <Cell title="初始化" value="createKitStore({ 初始状态, { id: '业务id' } })" />
-            <Cell title="读状态" value="store.getState()" />
-            <Cell title="改状态" value="store.setState()" />
-            <Cell title="订阅" value="store.subscribe()" />
+            <Cell title="" value="const useX = defineKitStore(initializer, { id })" valueSize="sm" />
+            <Cell title="使用" value="useX(s => s.field)" />
+            <Cell title="读取" value="useX.getState()" />
+            <Cell title="写入" value="useX.setState(partial)" />
             <Cell title="持久化" value="选项里传 persist" />
           </CellGroup>
         </>

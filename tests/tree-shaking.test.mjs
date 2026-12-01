@@ -124,6 +124,21 @@ test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任�
   }
 })
 
+test('store 根出口零 React 依赖；store/react 是独立 React 绑定出口', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const pure = bundle(['createKitStore'], dir, join(root, 'dist/store/index.js'))
+    for (const gone of ['react', 'useSyncExternalStore', 'useKitStore', 'defineKitStore']) {
+      assert.doesNotMatch(pure, new RegExp(`\\b${gone}\\b`), `store 根出口混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  const bound = readFileSync(join(root, 'dist/store/react.js'), 'utf8')
+  assert.match(bound, /useSyncExternalStore/, 'store/react 出口带 React 桥接')
+  assert.match(bound, /createKitStore/, 'store/react 复用根出口工厂')
+})
+
 test('品牌色角色派生可单独打包：零平台依赖，不带 React / Taro / Button', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
