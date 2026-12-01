@@ -16,7 +16,7 @@
 |---|---|---|---|
 | `src/design` | `--mptk-*` 样式变量的编译期落点（`_tokens.scss` 由配置生成）；`index.ts` 导出配置常量 | 取值真源在项目根 `kit.config.mjs` | React、Taro、其他能力域 |
 | `src/utils` | 零依赖纯函数：日期、字符串、数值、路径、i18n 注册表 | 无 | 其他能力域、DOM、宿主模块 |
-| `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件），`createSingleton` 真源 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖） | `runtime`、`core`、`ui`、宿主模块、Taro（`store/react` 子路径单独依赖 React peer） |
+| `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件），`createSingleton` 真源 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖） | `runtime`、`core`、`ui`、宿主模块、Taro；`store` 根出口零 React 依赖，仅 `store/react` 子路径依赖 React peer |
 | `src/runtime` | Promise 判定、跨副本单例转发、覆盖层栈、loading 句柄、主题与安全区状态 | `store`（状态槽）、`store/singleton`（兼容转发） | `core`、`ui`、宿主模块 |
 | `src/core` | 路由、请求、存储、小程序能力的注入式封装 | `utils`、`runtime` | `ui`、宿主 router / store / constants、`@tarojs/taro` 类型 |
 | `src/ui` | 控件与命令式 API；按控件语义分子域，当前含 `infra`、`actions`、`feedback`、`display`、`navigation`、`layout`、`form`、`icon`、`card` | `runtime`、`design` 的 CSS 变量契约 | `core`、宿主业务模块 |
@@ -92,3 +92,4 @@
 - 2026-11-26：命令式反馈链路补 Toast 独立 lifecycle / 可序列化载荷 / scope 交接；装配口径改为按需宿主（三件 Host，OverlayHost 仅兼容组合）
 - 2026-11-29 12:56:00：测试说明改为 tests/*.test.mjs 全量断言，含 Card/Cell 组合契约专项自检
 - 2026-11-29：新增 store 一级能力域（zustand/vanilla 底座 + createKitStore 工厂），runtime 的覆盖层栈 / loading / 主题状态迁至 store；singleton 真源搬入 store、runtime 兼容转发；依赖链改为 utils/store/runtime/design → {core,ui} → 宿主
+- 2026-12-01：新增 `store/react` 子路径依赖 React peer，store 根出口零 React 依赖的边界写明

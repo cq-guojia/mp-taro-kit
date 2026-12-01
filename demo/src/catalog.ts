@@ -886,10 +886,10 @@ export const pages: CatalogPage[] = [
       {
         id: 'state-base',
         title: '状态底座',
-        hint: '建店与使用',
+        hint: '定义与使用',
         usage: "defineKitStore(initializer, { id: '业务id' }) / useKitStore(store, selector?)",
         imports: ['mp-taro-kit/store/react'],
-        renderNotes: '一张卡里接两段标题：包介绍与建店/使用，CellGroup 键值行',
+        renderNotes: '一张卡里接两段标题：包介绍与定义/使用，CellGroup 键值行',
       },
       {
         id: 'cap-loading',
