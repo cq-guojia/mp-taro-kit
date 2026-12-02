@@ -1,33 +1,5 @@
 /**
- * 跨副本单例：Symbol.for 挂在当前 JS 运行时的 globalThis 上，懒建、已存在直接返回。
- * 解决的是「同一进程里库被打进两份」，不是持久化——冷启动后重新建一遍。
- * key 统一带 mptk/ 前缀，避免与其他库撞符号。
- *
- * 真源在 store 层；runtime/singleton.ts 只是一行兼容转发。
+ * 兼容转发：跨副本单例的真源已下沉到 `utils/singleton.ts`（storage 等更底层模块也要用，
+ * 放在 store 会逼它们反向依赖）。此文件保留原有路径，避免已有 import 断链。
  */
-export function createSingleton<T>(key: string, create: () => T): T {
-  const symbol = Symbol.for(`mptk/${key}`)
-  const registry = globalThis as unknown as Record<symbol, T | undefined>
-  if (Reflect.has(registry, symbol)) return registry[symbol] as T
-  const created = create()
-  registry[symbol] = created
-  return created
-}
-
-/**
- * 跨副本共享的自增序列。模块级 let 在主包 / 分包各打一份时会从 0 重来，
- * 序列必须挂 globalThis 才不会让两个副本拿到同一个 id。
- */
-/** 仅供 resetKitForTests 使用：丢弃单例引用，避免 registry 清空后仍有旧 store 存活。 */
-export function deleteSingleton(key: string): void {
-  // 只删实例槽位；mptk/seq/* 绝不归零，否则复位后 id 复用会撞上存活闭包。
-  delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for(`mptk/${key}`)]
-}
-
-export function nextGlobalSeq(key: string): number {
-  const symbol = Symbol.for(`mptk/seq/${key}`)
-  const registry = globalThis as unknown as Record<symbol, number | undefined>
-  const next = (registry[symbol] ?? 0) + 1
-  registry[symbol] = next
-  return next
-}
+export { createSingleton, deleteSingleton, nextGlobalSeq } from '../utils/singleton.js'

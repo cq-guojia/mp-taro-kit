@@ -1,5 +1,5 @@
 import '../ui/layout/floating-action/style/index.css'
-import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { ScrollView } from '@tarojs/components'
 import { getThemeSnapshot } from '../runtime/index.js'
@@ -13,6 +13,7 @@ import {
 } from '../ui/layout/floating-action/index.js'
 import { KitPageKeyContext } from '../ui/infra/page-key-context.js'
 import { pageKeyOf } from './current-page.js'
+import { createSingleton, nextGlobalSeq } from '../store/singleton.js'
 import { kitHosts } from './kit-hosts.js'
 import { syncWindowBackground } from './kit-window-background.js'
 import { injectFirstScrollView } from './scroll-inject.js'
@@ -23,10 +24,12 @@ interface ScrollNode {
 
 type ScrollReceiver = (top: number) => void
 
-let scrollIdSeq = 0
-
-/** null = 不在 KitPage 内；消费方 scroll-view 的 onScroll 调它喂回顶显隐，不触发 setState 回灌。 */
-const KitPageScrollContext = createContext<ScrollReceiver | null>(null)
+/**
+ * null = 不在 KitPage 内；消费方 scroll-view 的 onScroll 调它喂回顶显隐，不触发 setState 回灌。
+ * Context 对象跨副本共享：主包的 KitPage 与分包里的消费组件各持一个 context 时，
+ * useContext 只能读到默认 null，回顶能力会直接失效。
+ */
+const KitPageScrollContext = createSingleton('kit-page-scroll-context', () => createContext<ScrollReceiver | null>(null))
 
 /** 在消费方 scroll-view 所在组件调用，绑到 onScroll={(e) => onScroll(e.detail.scrollTop)}。 */
 export function useKitPageScroll(): ScrollReceiver {
@@ -83,7 +86,7 @@ export function KitPage({
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
   if (internalIdRef.current === undefined) {
-    internalIdRef.current = `mptk-kit-scroll-${++scrollIdSeq}`
+    internalIdRef.current = `mptk-kit-scroll-${String(nextGlobalSeq('scroll-view'))}`
   }
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
 
@@ -143,22 +146,39 @@ export function KitPage({
   }
 
   const hosts = kitHosts()
-  /* 身份只在页面首次渲染时取一次：全局 store 重渲染保留页时，当前实例会指向活跃页。 */
-  const pageKeyRef = useRef<string | null | undefined>(undefined)
-  if (pageKeyRef.current === undefined) {
-    pageKeyRef.current = pageKeyOf(Taro.getCurrentInstance().page) ?? null
-  }
-  const pageKey = pageKeyRef.current
+  /*
+   * 身份只在页面首次渲染时取一次：全局 store 重渲染保留页时，当前实例会指向活跃页。
+   * 首帧 page 实例可能还没就绪（H5 / 非页面子树），此时拿 null 会让这一页永远没有身份，
+   * 所以补几次下一帧重试，仍拿不到就放弃——不能无限重试。
+   */
+  const [pageKey, setPageKey] = useState<string | null>(() => pageKeyOf(Taro.getCurrentInstance().page) ?? null)
+  // 重试计数必须是 state：拿不到身份时写回同一个 null 会被 React 跳过（同值不重渲染），
+  // effect 的依赖也没变，重试实际只会发生一次，而注释承诺的是「补几次」。
+  const [resolveAttempt, setResolveAttempt] = useState(0)
+  useEffect(() => {
+    if (pageKey !== null || resolveAttempt >= 3) return
+    const timer = setTimeout(() => {
+      const resolved = pageKeyOf(Taro.getCurrentInstance().page) ?? null
+      if (resolved !== null) setPageKey(resolved)
+      else setResolveAttempt((attempt) => attempt + 1)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [pageKey, resolveAttempt])
 
   return (
     <KitPageScrollContext.Provider value={onScroll}>
+      {/*
+       * 宿主渲染在 children 之前：React 的 effect 按子组件顺序执行，
+       * 宿主放在后面会让页面首帧的 useEffect 里调 showToast 直接抛「未挂载」。
+       * 宿主都是 fixed 覆盖层，绘制顺序由 z-index 决定，不依赖 DOM 次序。
+       */}
+      <KitPageKeyContext.Provider value={pageKey}>
+        {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
+      </KitPageKeyContext.Provider>
       {renderedChildren}
       {items.length === 0 ? null : (
         <FloatingActionGroup position={position}>{items}</FloatingActionGroup>
       )}
-      <KitPageKeyContext.Provider value={pageKey ?? null}>
-        {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
-      </KitPageKeyContext.Provider>
     </KitPageScrollContext.Provider>
   )
 }

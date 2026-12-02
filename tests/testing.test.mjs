@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { resetKitForTests } from '../dist/testing/reset.js'
+import { resetKitForTests } from '../dist/testing/index.js'
 import { uiState } from '../dist/ui/index.js'
 import { createKitStore } from '../dist/store/index.js'
 import { setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.js'
@@ -72,10 +72,25 @@ test('resetKitForTests 兑现挂起的登录 Promise，并退订旧监听', asyn
   unsubscribe()
 })
 
-test('resetKitForTests：全局序列不归零，复位后 id 继续递增', async () => {
-  const first = await import('../dist/runtime/index.js')
-  const slotA = first.createLoadingSlot()
+test('复位后新建的 loading 槽是干净的，且与旧实例互不影响', async () => {
+  const runtime = await import('../dist/runtime/index.js')
+  const slotA = runtime.createLoadingSlot()
+  slotA.show()
   resetKitForTests()
-  const slotB = first.createLoadingSlot()
-  assert.notEqual(slotA.getSnapshot(), slotB.getSnapshot(), '复位后新建实例不能撞到旧实例')
+  const slotB = runtime.createLoadingSlot()
+  assert.equal(slotB.getSnapshot().active, false, '新槽不能继承旧槽的句柄')
+  slotB.show()
+  assert.equal(slotB.getSnapshot().count, 1)
+  assert.equal(slotA.getSnapshot().count, 1, '旧实例不该被新实例的句柄影响')
+})
+
+test('testing 出口只暴露整包复位，storage 出口不带任何复位钩子', async () => {
+  const testing = await import('../dist/testing/index.js')
+  assert.deepEqual(Object.keys(testing).sort(), ['resetKitForTests'], '测试出口不该再拆出各域碎片')
+  const storage = await import('../dist/storage/index.js')
+  for (const name of ['clearDefaultStorageDriver', 'setDriverForTesting', 'resetKitForTests']) {
+    assert.equal(name in storage, false, `storage 公开出口不该出现 ${name}`)
+  }
+  const instance = storage.createStorage({ namespace: 'shape-probe' })
+  assert.equal('setDriverForTesting' in instance, false, '实例上不该有测试方法')
 })

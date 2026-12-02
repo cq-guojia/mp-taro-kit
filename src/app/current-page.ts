@@ -1,17 +1,22 @@
 import Taro from '@tarojs/taro'
-
-const pageKeys = new WeakMap<object, string>()
-let seq = 0
+import { createSingleton, nextGlobalSeq } from '../store/singleton.js'
 
 type TaroWithStack = typeof Taro & {
   getCurrentPages?: () => unknown[]
 }
 
+/**
+ * 页面身份表必须跨副本：主包与分包各打一份库时，若各自持有 WeakMap，
+ * 同一个页面实例会在两侧各算出一个 id，命令侧与宿主侧对不上，直接误报「未挂载」。
+ */
+const pageKeys = createSingleton('page-keys', () => new WeakMap<object, string>())
+
 function keyOf(page: unknown): string | null {
   if (typeof page !== 'object' || page === null) return null
   const existing = pageKeys.get(page)
   if (existing !== undefined) return existing
-  const key = `mptk-page-${String(++seq)}`
+  // 序列也挂 globalThis：两个副本各自从 1 计数会让不相干的页面撞同一个 id。
+  const key = `mptk-page-${String(nextGlobalSeq('page-key'))}`
   pageKeys.set(page, key)
   return key
 }

@@ -1,22 +1,24 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
-import { markHostMounted, markHostUnmounted } from '../commands.js'
+import { isHostMounted, markHostMounted, markHostUnmounted } from '../commands.js'
 import { uiState } from '../state.js'
 import type { DialogPayload } from '../state.js'
 import { ContentPopup } from '../layout/content-popup/ContentPopup.js'
 import type { ContentPopupAction } from '../layout/content-popup/ContentPopup.js'
 import { KitPageKeyContext } from './page-key-context.js'
+import { hostMountScope } from './host-scope.js'
 import { useOverlayLifecycle } from './use-overlay-lifecycle.js'
 import type { OverlayLifecycleEntry } from './overlay-lifecycle.js'
 import { useThemeDark } from './use-theme.js'
 import { decideGate, type PopupLockState } from './popup-lock/index.js'
+import { nextGlobalSeq } from '../../store/singleton.js'
 import { isThenable, isSuccess } from '../../runtime/thenable.js'
 
 export interface DialogHostProps {
   className?: string
 }
 
-let hostSeq = 0
+/* 宿主 token 走跨副本序列：主包 / 分包各自从 0 计数会撞号，两个宿主同时认为一条载荷归自己。 */
 
 /**
  * alert / confirm 命令的渲染宿主：一条载荷只归一个 Host，
@@ -25,11 +27,10 @@ let hostSeq = 0
 export function DialogHost({ className }: DialogHostProps) {
   const dark = useThemeDark()
   const pageKey = useContext(KitPageKeyContext)
+  /** null = 拿不到页面身份；'' = 手动挂载的兜底宿主；其余是本页 id。 */
+  const scope = hostMountScope(pageKey)
   const state = uiState()
-  const [token] = useState(() => {
-    hostSeq += 1
-    return `mptk-dialog-host-${String(hostSeq)}`
-  })
+  const [token] = useState(() => `mptk-dialog-host-${String(nextGlobalSeq('dialog-host'))}`)
   const { entries, mountedRef } = useOverlayLifecycle(state.dialogLifecycle, {
     token,
     scope: pageKey,
@@ -45,9 +46,13 @@ export function DialogHost({ className }: DialogHostProps) {
   const visible = entries.filter((entry) => state.dialogLifecycle.owns(entry.id, token))
 
   useEffect(() => {
-    markHostMounted('dialog')
+    // 挂载登记必须带页面身份：命令侧按 `${kind}:${pageKey}` 找宿主，只记全局槽会让它误以为
+    // 本页没有宿主，把弹窗降级到空 scope，结果没有任何宿主认领、Promise 永久悬挂。
+    // 拿不到身份（scope 为 null）时不登记：这一页本来就不认领，登记反而误导命令侧。
+    if (scope === null) return undefined
+    markHostMounted('dialog', scope || undefined)
     return () => {
-      markHostUnmounted('dialog')
+      markHostUnmounted('dialog', scope || undefined)
       // 宿主卸载时它认领的弹窗就地收尾，不能把 Promise 留在半空。
       // 退场中的条目已在 close 结算过，只解仍 open 的，避免二次结算覆盖用户选择。
       const snapshot = state.dialogLifecycle.getSnapshot()
@@ -58,11 +63,11 @@ export function DialogHost({ className }: DialogHostProps) {
           payload.resolve(false)
         }
       }
-      if (uiState().hosts.dialog <= 0) {
+      if (!isHostMounted('dialog')) {
         state.dialogLifecycle.clear((payload) => payload.resolve(false))
       }
     }
-  }, [token])
+  }, [token, scope])
 
   /** 开始一个动作：登记为活跃 + 转圈。同 key 重入也各记一笔，避免先结束者提前解锁。 */
   const startAction = (id: number, key: string): void => {

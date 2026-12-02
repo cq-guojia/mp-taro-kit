@@ -79,6 +79,8 @@ export const SwiperItem = make('swiper-item')
 /** Taro 运行时桩：SSR 里 useEffect 不执行，这里只需让静态 import 通过；量宽/事件 API 不会被调用。 */
 const taroStub = `
 const noop = () => {}
+export const useDidShow = noop
+export const useDidHide = noop
 export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
   onWindowResize: noop,
@@ -125,11 +127,15 @@ const { resolveImageSize } = await import('../dist/ui/layout/image-size.js')
 const { closeOffsetVars } = await import('../dist/ui/layout/edge-offset.js')
 const { Dialog } = await import('../dist/ui/feedback/index.js')
 const { DialogHost } = await import('../dist/ui/infra/DialogHost.js')
+const { LoadingHost } = await import('../dist/ui/infra/LoadingHost.js')
+const { ToastHost } = await import('../dist/ui/infra/ToastHost.js')
+const { hostMountScope } = await import('../dist/ui/infra/host-scope.js')
 const { PopupLockContext, decideGate } = await import('../dist/ui/infra/popup-lock/index.js')
 const { KitPageKeyContext } = await import('../dist/ui/infra/page-key-context.js')
 const { setPageKeyProvider } = await import('../dist/runtime/page-route.js')
 const { setThemeMode } = await import('../dist/runtime/index.js')
-const { resetKitForTests } = await import('../dist/testing/reset.js')
+const { resetKitForTests } = await import('../dist/testing/index.js')
+const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
 const { getFaces } = await import('../dist/core/configure.js')
 const { themeState } = await import('../dist/runtime/theme.js')
@@ -1145,8 +1151,9 @@ test('声明式 Dialog 与命令式共用 ContentPopup 面板与底栏', () => {
 
 test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', async () => {
   resetKitForTests()
-  commands.markHostMounted('dialog')
-  commands.markHostMounted('dialog')
+  // 两个宿主分别挂在上一页与当前页，与 KitPage 传各自 pageKey 的真实调用一致。
+  commands.markHostMounted('dialog', 'key-stale')
+  commands.markHostMounted('dialog', 'key-current')
   setPageKeyProvider(() => 'key-current')
   const pending = commands.confirm('归属于当前页')
   const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
@@ -1170,8 +1177,8 @@ test('全局主题更新后命令仍归属栈顶页，宿主不会串页', async
   resetKitForTests()
   setThemeMode('dark')
   setPageKeyProvider(() => 'key-b')
-  commands.markHostMounted('dialog')
-  commands.markHostMounted('dialog')
+  commands.markHostMounted('dialog', 'key-a')
+  commands.markHostMounted('dialog', 'key-b')
   const pending = commands.confirm('主题后确认')
   const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
   assert.doesNotMatch(renderHost('key-a'), /mptk-dialog__description/, '旧页宿主抢到了主题后弹窗')
@@ -1185,8 +1192,8 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   resetKitForTests()
   let current = 'key-a'
   setPageKeyProvider(() => current)
-  commands.markHostMounted('dialog')
-  commands.markHostMounted('dialog')
+  commands.markHostMounted('dialog', 'key-a')
+  commands.markHostMounted('dialog', 'key-b')
   const first = commands.confirm('A 页发起')
   current = 'key-b'
   const second = commands.confirm('B 页发起')
@@ -1197,4 +1204,91 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   resetKitForTests()
   await Promise.allSettled([first, second])
   setPageKeyProvider(() => '')
+})
+
+test('LoadingHost 只画本页句柄：别的页发起的等待不会画到这页', () => {
+  resetKitForTests()
+  const slot = commands.uiState().loading
+  slot.show('page-a')
+  const asA = render(h(KitPageKeyContext.Provider, { value: 'page-a' }, h(LoadingHost)))
+  const asB = render(h(KitPageKeyContext.Provider, { value: 'page-b' }, h(LoadingHost)))
+  const asNull = render(h(KitPageKeyContext.Provider, { value: null }, h(LoadingHost)))
+  const asLoose = render(h(LoadingHost))
+  assert.match(asA, /mptk-loading-host/, 'A 页自己的等待没画出来')
+  assert.doesNotMatch(asB, /mptk-loading-host/, 'A 页的等待画到了 B 页')
+  assert.doesNotMatch(asNull, /mptk-loading-host/, '拿不到页面身份的宿主不该认领分页句柄')
+  assert.doesNotMatch(asLoose, /mptk-loading-host/, '无页归属的兜底宿主不该认领分页句柄')
+  assert.equal(slot.getSnapshot().count, 1, '渲染不该改变句柄数量')
+  resetKitForTests()
+})
+
+test('无 Provider 的兜底 LoadingHost 认领无页归属的句柄，文案可由宿主覆盖', () => {
+  resetKitForTests()
+  const slot = commands.uiState().loading
+  slot.show('')
+  const loose = render(h(LoadingHost, { text: '提交中' }))
+  assert.match(loose, /mptk-loading-host/, '兜底宿主没画无页归属的句柄')
+  assert.match(loose, /提交中/, '宿主传的文案没生效')
+  const scoped = render(h(KitPageKeyContext.Provider, { value: 'page-a' }, h(LoadingHost)))
+  assert.doesNotMatch(scoped, /mptk-loading-host/, '分页宿主不该认领兜底句柄')
+  resetKitForTests()
+})
+
+test('宿主页面身份口径统一：null 不登记，undefined 兜底，string 分页', () => {
+  assert.equal(hostMountScope(null), null, '拿不到页面身份时不能冒充兜底宿主')
+  assert.equal(hostMountScope(undefined), '', '手动挂载的宿主登记空 scope')
+  assert.equal(hostMountScope('page-a'), 'page-a')
+  for (const file of ['ToastHost.tsx', 'DialogHost.tsx', 'LoadingHost.tsx']) {
+    const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')
+    assert.match(source, /hostMountScope\(pageKey\)/, `${file} 没走统一的页面身份口径`)
+  }
+})
+
+test('闸门 Context 跨副本共享：主包 Popup 与分包控件读同一份 Context', () => {
+  const marker = Symbol('marker')
+  assert.equal(
+    createSingleton('popup-lock-context', () => marker),
+    PopupLockContext,
+    'Context 没登记到跨副本单例：分包控件会读到未锁默认值，忙碌期锁不住',
+  )
+})
+
+test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provider 的宿主认领', () => {
+  resetKitForTests()
+  const now = Date.now()
+  commands.uiState().toastLifecycle.open({
+    description: '只属于兜底域',
+    tone: 'info',
+    closeButton: false,
+    actionSize: 'xs',
+    position: 'bottom',
+    enableStacking: false,
+    visibleToasts: 3,
+    duration: 4000,
+    createdAt: now,
+    expiresAt: now + 4000,
+  }, '')
+  const asNull = render(h(KitPageKeyContext.Provider, { value: null }, h(ToastHost)))
+  const asOther = render(h(KitPageKeyContext.Provider, { value: 'page-b' }, h(ToastHost)))
+  const asLoose = render(h(ToastHost))
+  assert.doesNotMatch(asNull, /只属于兜底域/, '拿不到身份的宿主不该认领兜底 toast')
+  assert.doesNotMatch(asOther, /只属于兜底域/, '分页宿主不该认领兜底 toast')
+  assert.match(asLoose, /只属于兜底域/, '无 Provider 的宿主才认领兜底 toast')
+  resetKitForTests()
+})
+
+test('三个命令宿主都按页面身份登记挂载，命令侧才不会降级到空 scope', () => {
+  const hosts = [
+    ['ToastHost.tsx', 'toast'],
+    ['DialogHost.tsx', 'dialog'],
+    ['LoadingHost.tsx', 'loading'],
+  ]
+  for (const [file, kind] of hosts) {
+    const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')
+    assert.match(
+      source,
+      new RegExp(`markHostMounted\\('${kind}',\\s*(pageKey|scope)`),
+      `${file} 的挂载登记没带页面身份：命令侧会误判本页没有宿主`,
+    )
+  }
 })

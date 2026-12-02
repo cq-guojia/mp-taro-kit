@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const mod = await import(pathToFileURL(join(root, 'dist/store/index.js')).href)
 const { createKitStore } = mod
-const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/reset.js')).href)
+const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/index.js')).href)
 
 function makeStorage(seed = {}) {
   const data = new Map(Object.entries(seed))
@@ -221,13 +221,15 @@ test('同 id 配置一致静默复用；配置不一致直接报错（不区分�
   )
 })
 
-test('第二次声明漏传 storage 仍抛错，不被 id 去重短路', () => {
+test('显式 storage 与默认落点是两种声明，同 id 混用报配置冲突', () => {
   resetKitForTests()
   const storage = makeStorage()
   createKitStore(() => ({ n: 0 }), { id: 'twice', persist: { name: 'x', storage } })
+  mod.setDefaultPersistStorage(storage)
   assert.throws(
-    () => createKitStore(() => ({ n: 0 }), { id: 'twice', persist: { name: 'y' } }),
-    /storage adapter/,
+    () => createKitStore(() => ({ n: 0 }), { id: 'twice', persist: { name: 'x' } }),
+    /配置不一致/,
+    '一处显式、一处走默认，落点不同不能复用同一实例',
   )
 })
 
@@ -252,22 +254,33 @@ test('setState(fn, true) 显式报错，不静默丢字段', () => {
   assert.throws(() => store.setState((s) => ({ n: s.n + 1 }), true), /replace/)
 })
 
-test('persist：必须给 storage；adapter 经 createJSONStorage 包装落盘', async () => {
+test('persist：默认落点可直接用，未注册默认时给明确错误', async () => {
   resetKitForTests()
   assert.throws(
     () => createKitStore(() => ({ n: 0 }), { id: 'no-storage', persist: { name: 'x' } }),
-    /storage adapter/,
+    /找不到存储/,
+    '既没显式 storage 也没默认落点时，必须报可读错误',
   )
+
   const storage = makeStorage()
+  mod.setDefaultPersistStorage(storage)
   const store = createKitStore(
     (set) => ({ n: 0, setN: (v) => set({ n: v }) }),
-    { id: 'persisted', persist: { name: 'mptk.test', storage } },
+    { id: 'persisted-default', persist: { name: 'mptk.test' } },
   )
   store.getState().setN(5)
   await new Promise((r) => setTimeout(r, 0))
-  assert.ok(storage.getItem('mptk.test'), '应有落盘内容')
-  const parsed = JSON.parse(storage.getItem('mptk.test'))
-  assert.equal(parsed.state.n, 5)
+  assert.ok(storage.getItem('mptk.test'), '不传 storage 也应落到默认落点')
+  assert.equal(JSON.parse(storage.getItem('mptk.test')).state.n, 5)
+
+  const explicit = makeStorage()
+  const custom = createKitStore(
+    (set) => ({ n: 0, setN: (v) => set({ n: v }) }),
+    { id: 'persisted-explicit', persist: { name: 'mptk.custom', storage: explicit } },
+  )
+  custom.getState().setN(7)
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(JSON.parse(explicit.getItem('mptk.custom')).state.n, 7, '显式落点优先于默认')
 })
 
 test('跨副本：两个模块实例共享同一 registry', async () => {
@@ -280,4 +293,16 @@ test('跨副本：两个模块实例共享同一 registry', async () => {
   assert.equal(a, b, '同一 id 跨模块副本应是同一实例')
   a.getState().setN(9)
   assert.equal(b.getState().n, 9)
+})
+
+test('同 id store 命中共享注册表时，本副本没有默认存储也能复用', () => {
+  resetKitForTests()
+  const storage = makeStorage()
+  mod.setDefaultPersistStorage(storage)
+  const init = () => ({ n: 0 })
+  const first = createKitStore(init, { id: 'probe-shared-reuse', persist: { name: 'p' } })
+  // 模拟分包副本：本副本没注册过落点，但主包已经建好同 id store。
+  mod.setDefaultPersistStorage(undefined)
+  const second = createKitStore(init, { id: 'probe-shared-reuse', persist: { name: 'p' } })
+  assert.equal(first, second, '命中共享注册表时不该再要求本副本有存储')
 })

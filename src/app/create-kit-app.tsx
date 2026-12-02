@@ -1,13 +1,17 @@
 import type { ComponentType, ReactNode } from 'react'
 import Taro from '@tarojs/taro'
 import { configure, type CoreConfig, type PlatformFaces } from '../core/index.js'
-import { configureSafeArea, setThemeMode, type ThemeMode } from '../runtime/index.js'
+import { configureSafeArea, getKitConfig, setThemeMode, type ThemeMode } from '../runtime/index.js'
 import { setPageKeyProvider } from '../runtime/page-route.js'
-import { createSingleton } from '../runtime/singleton.js'
+import { createSingleton, nextGlobalSeq } from '../runtime/singleton.js'
 import { currentPageKeyFromTaro } from './current-page.js'
 import { setKitHosts, type CommandHost } from './kit-hosts.js'
 import { setWindowBackgroundSync } from './kit-window-background.js'
 import { createTaroFaces } from './taro-faces.js'
+import { createTaroStorageDriver } from './taro-storage-driver.js'
+import { createStorage, hasDefaultStorageDriver, setDefaultStorageDriver } from '../storage/create-storage.js'
+import { toStateStorage } from '../storage/to-state-storage.js'
+import { setDefaultPersistStorage } from '../store/index.js'
 
 export type { CommandHost } from './kit-hosts.js'
 
@@ -21,6 +25,8 @@ export interface CreateKitAppOptions {
   faces?: Partial<PlatformFaces>
   /** core 配置（baseURL / timeout 等），透传 configure。 */
   core?: Partial<CoreConfig>
+  /** storage driver；不传用 Taro 默认实现。只注册默认 driver，不进指纹。 */
+  storage?: { driver?: import('../storage/driver.js').StorageDriver }
   /**
    * 主题：mode + 宿主 theme.json + 暗色副作用。
    * onDarkChange 默认用 themeConfig 同步窗口背景，给了就覆盖。
@@ -48,16 +54,21 @@ interface KitAppSlot {
  */
 type AnyFunction = (...args: never[]) => unknown
 
-const functionIds = new WeakMap<AnyFunction, number>()
-let nextFunctionId = 1
+/*
+ * 函数 id 必须跨副本共享分配：指纹存在共享单例里，而 WeakMap / 计数器是模块级的，
+ * 两个副本会各自从 1 编号，两份不同的 faces 可能都算出 `fn:1`，第二份配置被当成「没变」直接跳过。
+ */
+const functionIdSlot = createSingleton('kit-app-fnids', () => ({
+  ids: new WeakMap<AnyFunction, number>(),
+}))
 
 function fingerprintValue(value: unknown): unknown {
   if (typeof value === 'function') {
     const fn = value as AnyFunction
-    let id = functionIds.get(fn)
+    let id = functionIdSlot.ids.get(fn)
     if (id === undefined) {
-      id = nextFunctionId++
-      functionIds.set(fn, id)
+      id = nextGlobalSeq('app-fn')
+      functionIdSlot.ids.set(fn, id)
     }
     return `fn:${String(id)}`
   }
@@ -83,7 +94,7 @@ function applyWindowBackground(dark: boolean, themeConfig?: ThemeConfig): void {
 }
 
 /**
- * 消费方 app 入口一行接入：configure(faces) + 安全区 + 主题 + 命令宿主。
+ * 消费方 app 入口一行接入：configure(faces) + storage driver + 安全区 + 主题 + 命令宿主。
  * 初始化按配置指纹去重：configure 是整体覆盖，同样配置只做一次，
  * 配置变了（改 faces / 主题，或 HMR 重载）则整体重放，不静默吞掉新配置。
  */
@@ -98,11 +109,19 @@ export function createKitApp<P extends { children?: ReactNode }>(
     colors: themeConfig === undefined ? null : [themeConfig.light.bgColor, themeConfig.dark.bgColor],
     faces: options.faces ?? null,
     onDarkChange: options.theme?.onDarkChange ?? null,
+    // 前缀决定 persist 落在哪个域：它变了必须重建存储实例，否则业务按新配置读不到旧数据。
+    storagePrefix: getKitConfig().runtime.core.storagePrefix,
   }))
 
   const state = slot()
   if (state.fingerprint !== fingerprint) {
     configure(createTaroFaces(options.faces), options.core)
+    if (options.storage?.driver !== undefined) setDefaultStorageDriver(options.storage.driver)
+    else if (!hasDefaultStorageDriver()) setDefaultStorageDriver(createTaroStorageDriver())
+    // store.persist 不传 storage 时落到这里：Taro 存储、persist 命名空间，业务只写 persist.name。
+    // 前缀在这里注入：storage 层不认识 kit.config，装配点是唯一知道宿主配置的地方。
+    const storagePrefix = getKitConfig().runtime.core.storagePrefix
+    setDefaultPersistStorage(toStateStorage(createStorage({ namespace: 'persist', prefix: storagePrefix })))
 
     const windowInfo = Taro.getWindowInfo()
     const menuButton = Taro.getMenuButtonBoundingClientRect()

@@ -113,3 +113,9 @@ test('i18n：默认只中文、运行时注册其他语言、未注册回落、�
   assert.equal(getLocale(), 'zh-CN')
   setLocale('zh-CN')
 })
+
+test('超出 Date 可表示范围的时间戳按解析失败返回 —，不输出 NaN 日期', () => {
+  assert.equal(formatYmd(1.7e18), '—')
+  assert.equal(formatClock(1.7e18), '—')
+  assert.equal(formatYmd(Number.NaN), '—')
+})

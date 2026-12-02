@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { resetKitForTests } from '../dist/testing/reset.js'
+import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => readFileSync(join(root, file), 'utf8')
@@ -225,9 +226,12 @@ function loadCurrentPageWith(taroStub) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   })
   const mod = { exports: {} }
+  const requireDist = createRequire(import.meta.url)
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, (id) => {
-    if (id !== '@tarojs/taro') throw new Error(`意外的 require: ${id}`)
-    return { default: taroStub }
+    if (id === '@tarojs/taro') return { default: taroStub }
+    // current-page 依赖跨副本单例：用真实产物，避免测试里另造一套 id 生成逻辑。
+    if (id.endsWith('/singleton.js')) return requireDist('../dist/utils/singleton.cjs')
+    throw new Error(`意外的 require: ${id}`)
   })
   return mod.exports
 }
@@ -252,13 +256,19 @@ test('页面栈为空时当前页身份为空串，不猜一个页面', () => {
   assert.equal(api.currentPageKeyFromTaro(), '', '页面栈为空时不能退回执行上下文实例')
 })
 
-test('页面宿主身份首次渲染固定，全局重渲染不会改写', () => {
+test('页面宿主身份只在首帧取一次，拿不到走有限次重试', () => {
   const source = read('src/app/KitPage.tsx')
   assert.doesNotMatch(source, /mptk-debug/, '诊断日志不许留在源码')
   assert.doesNotMatch(source, /const pageKey = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/, '不能每次渲染重取宿主身份')
   assert.match(
     source,
-    /if \(pageKeyRef\.current === undefined\) \{\s*pageKeyRef\.current = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\) \?\? null\s*\}/,
-    '宿主身份只在首次渲染取一次',
+    /useState<string \| null>\(\(\) => pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\) \?\? null\)/,
+    '宿主身份应由 useState 惰性初始化，只在首帧取一次',
+  )
+  assert.match(source, /resolveAttempt >= 3/, '首帧拿不到身份要有重试，且必须有上限')
+  assert.match(
+    source,
+    /setResolveAttempt\(/,
+    '重试计数必须前进：把同一个 null 写回 state 会被 React 跳过，重试只会发生一次',
   )
 })

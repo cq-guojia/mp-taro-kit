@@ -11,15 +11,11 @@ import {
   navigateTo,
   navigateBack,
   buildUrl,
-  storageGet,
-  storageSet,
-  storageRemove,
-  storageClear,
   login,
   scanCode,
   requestPayment,
 } from '../dist/core/index.js'
-import { resetKitForTests } from '../dist/testing/reset.js'
+import { resetKitForTests } from '../dist/testing/index.js'
 
 function makeFaces(overrides = {}) {
   const store = new Map()
@@ -28,22 +24,6 @@ function makeFaces(overrides = {}) {
     request: async (options) => {
       calls.push({ kind: 'request', options })
       return { statusCode: 200, data: { ok: true } }
-    },
-    getStorage: (key) => {
-      calls.push({ kind: 'getStorage', key })
-      return store.get(key)
-    },
-    setStorage: (key, value) => {
-      calls.push({ kind: 'setStorage', key, value })
-      store.set(key, value)
-    },
-    removeStorage: (key) => {
-      calls.push({ kind: 'removeStorage', key })
-      store.delete(key)
-    },
-    clearStorage: () => {
-      calls.push({ kind: 'clearStorage' })
-      store.clear()
     },
     navigateTo: async (options) => {
       calls.push({ kind: 'navigateTo', options })
@@ -74,7 +54,6 @@ test('未 configure() 时每个 core 能力都抛错，消息带修复指引', a
   assert.throws(() => getFaces(), /configure/)
   await assert.rejects(request({ url: '/x' }), /configure/)
   await assert.rejects(navigateTo({ url: '/a' }), /configure/)
-  assert.throws(() => storageGet('k'), /configure/)
   await assert.rejects(login(), /configure/)
   await assert.rejects(login(), /configure/)
 })
@@ -93,7 +72,6 @@ test('configure() 合并默认值与覆盖值，重复调用整体覆盖', () =>
   configure(faces, { baseURL: 'https://api.example.com', timeout: 500 })
   assert.equal(getConfig().baseURL, 'https://api.example.com')
   assert.equal(getConfig().timeout, 500)
-  assert.equal(getConfig().storagePrefix, 'mptk:')
   assert.equal(getConfig().debug, false)
   assert.deepEqual(getConfig().headers, {})
   configure(faces)
@@ -160,31 +138,6 @@ test('router：参数序列化、在途锁防连点、finally 释放、平台异
   configure(failing.faces)
   assert.equal(await navigateTo({ url: '/x' }), false)
   assert.equal(await navigateBack(), true)
-})
-
-test('storage：键前缀、JSON 序列化、过期、脏数据兜底、平台失败返回 false', () => {
-  resetKitForTests()
-  const { faces, calls, store } = makeFaces()
-  configure(faces, { storagePrefix: 'app:' })
-  assert.equal(storageSet('token', { a: 1 }), true)
-  assert.equal(calls[0].key, 'app:token')
-  assert.deepEqual(storageGet('token'), { a: 1 })
-  assert.equal(storageSet('tmp', 1, -1), true)
-  assert.equal(storageGet('tmp'), undefined)
-  store.set('app:bad', '{not json')
-  assert.equal(storageGet('bad'), undefined)
-  store.set('app:plain', JSON.stringify({ hello: 1 }))
-  assert.equal(storageGet('plain'), undefined)
-  assert.equal(storageRemove('token'), true)
-  assert.equal(storageGet('token'), undefined)
-  assert.equal(storageClear(), true)
-  const full = makeFaces({
-    setStorage: () => {
-      throw new Error('quota exceeded')
-    },
-  })
-  configure(full.faces)
-  assert.equal(storageSet('x', 1), false)
 })
 
 test('weapp：成功返回业务值，平台异常或脏返回按兜底处理', async () => {

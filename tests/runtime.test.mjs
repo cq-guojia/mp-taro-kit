@@ -134,7 +134,17 @@ test('loading-slot：句柄配对，重复 hide 不误关别人的', () => {
   assert.equal(slot.hide(idTwo), true)
   assert.deepEqual(slot.getSnapshot(), { active: false, count: 0 })
   assert.equal(slot.hide(999), false)
-  assert.equal(slot.getSnapshot(), slot.getSnapshot())
+})
+
+test('loading-slot：空闲页快照共用同一对象，不随访问过的页面数缓存', () => {
+  const slot = createLoadingSlot()
+  const idle = slot.getScopeSnapshot('page-a')
+  assert.equal(slot.getScopeSnapshot('page-b'), idle, '空闲态不能每页留一份缓存')
+  const id = slot.show('page-a')
+  assert.notEqual(slot.getScopeSnapshot('page-a'), idle)
+  assert.equal(slot.getScopeSnapshot('page-b'), idle)
+  slot.hide(id)
+  assert.equal(slot.getScopeSnapshot('page-a'), idle, '回到空闲后不留缓存')
 })
 
 test('loading-slot：计数变化才通知，快照引用在状态不变时稳定', () => {

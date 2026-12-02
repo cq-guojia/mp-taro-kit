@@ -5,7 +5,6 @@ import type { PlatformFaces } from './faces.js'
 export interface CoreConfig {
   baseURL: string
   timeout: number
-  storagePrefix: string
   debug: boolean
   headers: Record<string, string>
 }
@@ -16,10 +15,6 @@ interface CoreSlot {
 
 const REQUIRED_FACES: readonly (keyof PlatformFaces)[] = [
   'request',
-  'getStorage',
-  'setStorage',
-  'removeStorage',
-  'clearStorage',
   'navigateTo',
   'redirectTo',
   'switchTab',
@@ -58,7 +53,6 @@ export function configure(faces: PlatformFaces, options: Partial<CoreConfig> = {
     config: {
       baseURL: options.baseURL ?? defaults.baseURL,
       timeout: options.timeout ?? defaults.timeout,
-      storagePrefix: options.storagePrefix ?? defaults.storagePrefix,
       debug: options.debug ?? defaults.debug,
       headers: options.headers ?? defaults.headers,
     },

@@ -39,7 +39,7 @@ pnpm pack --dry-run
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
 | `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性 |
-| `tests/gate.test.mjs` | 浮层闸门 `decide` 唯一判定、嵌套例外合并 |
+| `tests/gate.test.mjs` | 浮层闸门 `decideGate` 唯一判定、嵌套例外合并 |
 | `tests/icons-aggregate.test.mjs` | 聚合图标入口覆盖全部对外库、不含演示站自有库 |
 | `tests/icons-registry.test.mjs` | 图标注册表记录自洽、public / demo 边界与产物 |
 | `tests/icons.test.mjs` | 图标名解析、基础类前缀与生成物 |
@@ -49,7 +49,8 @@ pnpm pack --dry-run
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider 单点出口 |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
-| `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter、React / Taro 零依赖 |
+| `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
+| `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
@@ -81,6 +82,8 @@ pnpm pack --dry-run
 - 2026-11-15 00:40:41：构建说明补 _keyframes.scss 与 kit-swatches.generated.scss
 - 2026-11-27 18:01:57：门禁顺序修正：演示站构建前移到 test 之前，补设置与持久化测试覆盖
 - 2026-11-29 12:56:00：测试表补 card-cell-composition 与演示外壳防回归断言
-- 2026-11-30：测试表补齐全部 24 个测试文件，新增运行时补丁与双向主题嵌套覆盖说明
+- 2026-11-30：测试表补齐全部 26 个测试文件，新增运行时补丁与双向主题嵌套覆盖说明
 - 2026-11-30：构建产物清单补 `kit-config.runtime.generated.ts`，测试流程补 demo `tsc --noEmit`
 - 2026-12-01：测试表补 store-react 的运行时行为断言（bound hook 读值、同 id 复用、persist 描述符迁移、selector 读值）
+- 2026-12-01：测试表补 `tests/storage.test.mjs`；新增页面前缀域隔离、非法 TTL、批量单条失败、编码抛错折 Result、LoadingHost 组件层归属等断言
+- 2026-12-01：补 storage 与宿主身份回归：不可序列化值报 `encode`、driver 晚注册、Date 标记单键、批量失败保留精确错误码、三件宿主身份口径与 `ToastHost` 兜底认领边界

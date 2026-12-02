@@ -111,6 +111,8 @@ test('命令式动作与 UI 层共用同一判定，cancel 不再绕过闸门', 
   const button = read('src/ui/actions/Button.tsx')
   assert.match(button, /disabled \|\| \(gate\.locked && !loading\) \? 'mptk-btn--disabled'/, '按钮自身也按闸门显禁用态，转圈例外')
   assert.match(button, /if \(!isThenable\(result\)\) \{[\s\S]*?onFailed\?\.\(\)/, '同步 false 也兑现 onFailed')
+  assert.match(button, /\(error: unknown\) => \{[\s\S]*?onFailed\?\.\(\)/, 'Promise 拒绝也要兑现 onFailed')
+  assert.doesNotMatch(button, /throw error/, '拒绝不能再抛：事件回调里会变成未捕获拒绝')
   const options = read('src/ui/commands.ts')
   assert.match(options, /onFailed:\s*options\.onFailed/, '失败反馈进入命令式契约')
   const popup = read('src/ui/layout/Popup.tsx')

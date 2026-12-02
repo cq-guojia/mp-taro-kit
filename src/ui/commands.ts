@@ -9,6 +9,7 @@ import type {
   ToastPayload,
   ToastPosition,
   ToastTone,
+  UIState,
 } from './state.js'
 import type {
   ContentPopupBadge,
@@ -20,50 +21,133 @@ import type { ButtonSize } from './actions/Button.js'
 
 type HostKind = string
 
-/** 宿主名由调用方传字面量：只引 dialog 命令时产物里不会留下 loading 的名字。 */
-function ensureMounted(kind: HostKind, hint: string): void {
-  if (uiState().hosts[kind] <= 0) {
-    throw new Error(
-      `[mp-taro-kit/ui] 未挂载 <${hint} />；请在 app 入口 createKitApp(App, { hosts: [...] }) 挂一次，或 import { ${hint} } from 'mp-taro-kit/ui/infra' 手动挂载`,
-    )
-  }
+/** 宿主计数按 kind + pageKey 分槽：多页各挂一份，谁也别替谁作证。 */
+function hostScopeKey(kind: HostKind, scope: string): string {
+  return `${kind}:${scope}`
 }
 
-/** 供各 Host 在挂载 / 卸载时调用；计数允许多页各挂一份，Toast 另按 pageKey 记一份。 */
+/** 某类宿主的全局总数由分槽表求和得出，不再维护第二份计数（两份必然有机会写漏一边）。 */
+function hostCount(state: UIState, kind: HostKind): number {
+  let total = 0
+  const head = `${kind}:`
+  for (const [key, count] of state.hostScopes) {
+    if (key.startsWith(head)) total += count
+  }
+  return total
+}
+
+/**
+ * 命令该把载荷挂到哪个 scope 上。
+ *
+ * - 本页有宿主 → 用本页 pageKey，只画在这一页；
+ * - 本页没有、但存在无页身份的兜底宿主（宿主直接 import 手动挂、不经过 KitPage）→ 挂到空 scope，
+ *   否则命令会「校验通过、句柄却记在一个没人渲染的页上」；
+ * - 两个都没有 → 原样返回，交给 ensureMounted 抛错。
+ */
+function commandScopeOf(kind: HostKind, scope: string): string {
+  if (!scope) return ''
+  const state = uiState()
+  if ((state.hostScopes.get(hostScopeKey(kind, scope)) ?? 0) > 0) return scope
+  if ((state.hostScopes.get(hostScopeKey(kind, '')) ?? 0) > 0) return ''
+  return scope
+}
+
+/**
+ * 宿主名由调用方传字面量：只引 dialog 命令时产物里不会留下 loading 的名字。
+ * 给了 pageKey 就按页校验：别页挂着宿主不代表本页有，放行只会让命令成功而屏幕上什么都没有。
+ *
+ * 空 scope（命令拿不到当前页身份，页面栈为空）只认兜底宿主：
+ * 分页宿主不会认领空 scope 的载荷，放行等于让它「调用成功、屏幕上什么都没有」，Promise 还会永久悬挂。
+ */
+function ensureMounted(kind: HostKind, hint: string, scope?: string): void {
+  const state = uiState()
+  if (scope) {
+    const own = (state.hostScopes.get(hostScopeKey(kind, scope)) ?? 0) > 0
+    const fallback = (state.hostScopes.get(hostScopeKey(kind, '')) ?? 0) > 0
+    if (own || fallback) return
+  } else if ((state.hostScopes.get(hostScopeKey(kind, '')) ?? 0) > 0) {
+    return
+  }
+  throw new Error(
+    `[mp-taro-kit/ui] 未挂载 <${hint} />；请在 app 入口 createKitApp(App, { hosts: [...] }) 挂一次，或 import { ${hint} } from 'mp-taro-kit/ui/infra' 手动挂载`,
+  )
+}
+
+/**
+ * 供各 Host 在挂载 / 卸载时调用。只记一份按 kind + pageKey 分槽的计数：
+ * 全局总数由它求和派生，避免「全量计数」和「按页计数」两份各写一次、漏一边就对不上。
+ */
 export function markHostMounted(kind: HostKind, scope?: string): void {
   const state = uiState()
-  state.hosts[kind] += 1
-  if (kind === 'toast' && scope) {
-    state.toastHostScopes.set(scope, (state.toastHostScopes.get(scope) ?? 0) + 1)
-  }
+  const key = hostScopeKey(kind, scope ?? '')
+  state.hostScopes.set(key, (state.hostScopes.get(key) ?? 0) + 1)
 }
 
 export function markHostUnmounted(kind: HostKind, scope?: string): void {
   const state = uiState()
-  state.hosts[kind] = Math.max(0, state.hosts[kind] - 1)
-  if (kind === 'toast' && scope) {
-    const count = state.toastHostScopes.get(scope) ?? 0
-    if (count <= 1) state.toastHostScopes.delete(scope)
-    else state.toastHostScopes.set(scope, count - 1)
-  }
+  const key = hostScopeKey(kind, scope ?? '')
+  const count = state.hostScopes.get(key) ?? 0
+  if (count <= 1) state.hostScopes.delete(key)
+  else state.hostScopes.set(key, count - 1)
 }
 
-export function isHostMounted(kind: HostKind): boolean {
-  return uiState().hosts[kind] > 0
-}
-
-export function showLoading(): number {
-  ensureMounted('loading', 'LoadingHost')
+/**
+ * 不传 scope 时看全局（任一宿主活着）：宿主卸载时用它判断「是不是最后一个」。
+ * 传非空 scope 时与 ensureMounted 同口径：本页宿主或兜底宿主都算可用，
+ * 否则会出现「isHostMounted 说没挂、命令却不抛」的自相矛盾。
+ */
+export function isHostMounted(kind: HostKind, scope?: string): boolean {
   const state = uiState()
-  const id = state.loading.show()
-  state.loadingHandles.add(id)
-  return id
+  if (scope) {
+    return (state.hostScopes.get(hostScopeKey(kind, scope)) ?? 0) > 0
+      || (state.hostScopes.get(hostScopeKey(kind, '')) ?? 0) > 0
+  }
+  return hostCount(state, kind) > 0
+}
+
+export interface ShowLoadingOptions {
+  /**
+   * 页内幂等标识：同页同 key 再调返回同一个句柄，计数不会叠成「调用了几次」。
+   * 适合按钮提交这类可能连点 / 重试的场景；不传则每次都是新句柄。
+   */
+  readonly key?: string
+}
+
+/** 句柄对象：比裸 id 更难丢，close 幂等，适合 try/finally。 */
+export interface LoadingHandle {
+  readonly id: number
+  close(): boolean
+}
+
+/** 句柄记在发起页名下：转圈只画在那一页，别的页关不掉它。 */
+export function showLoading(options: ShowLoadingOptions = {}): number {
+  const scope = commandScopeOf('loading', currentPageKey())
+  ensureMounted('loading', 'LoadingHost', scope)
+  return uiState().loading.show(scope, options.key)
 }
 
 export function hideLoading(id: number): boolean {
-  const state = uiState()
-  state.loadingHandles.delete(id)
-  return state.loading.hide(id)
+  return uiState().loading.hide(id)
+}
+
+/** 显示并直接拿句柄对象；适合「拿到了就一定会关」的写法。 */
+export function openLoading(options: ShowLoadingOptions = {}): LoadingHandle {
+  const id = showLoading(options)
+  return { id, close: () => hideLoading(id) }
+}
+
+/**
+ * 推荐用法：自动收口。
+ * task 正常返回、同步抛错、异步 reject、提前 return 都保证关掉自己这一次，
+ * 不会因为漏写一个 catch 就把转圈永久留在页面上。
+ */
+export async function withLoading<T>(task: () => T | Promise<T>): Promise<T> {
+  const handle = openLoading()
+  try {
+    return await task()
+  } finally {
+    handle.close()
+  }
 }
 
 export interface ToastOptions {
@@ -82,16 +166,6 @@ export interface ToastOptions {
   readonly duration?: number
   /** 命令层回调，不进全局 store；Host 按 phase / mounted / isCurrent 守卫后调用。 */
   readonly onAction?: (key: string) => void
-}
-
-function ensureToastHost(scope: string): void {
-  const state = uiState()
-  const scoped = state.toastHostScopes.get(scope) ?? 0
-  if (scoped <= 0 && state.hosts.toast <= 0) {
-    throw new Error(
-      '[mp-taro-kit/ui] 未挂载 <ToastHost />；请在 app 入口 createKitApp(App, { hosts: [...] }) 挂一次，或 import { ToastHost } from \'mp-taro-kit/ui/infra\' 手动挂载',
-    )
-  }
 }
 
 function clearToastTimers(id: number): void {
@@ -236,16 +310,24 @@ export function sweepExpiredToasts(now = Date.now()): void {
 
 export function showToast(options: ToastOptions | string): number {
   const opts: ToastOptions = typeof options === 'string' ? { description: options } : options
-  const scope = currentPageKey()
-  ensureToastHost(scope)
+  // 本页没宿主但有兜底宿主时，挂到空 scope 交给它渲染，不然会记在一个没人画的页上。
+  const scope = commandScopeOf('toast', currentPageKey())
+  ensureMounted('toast', 'ToastHost', scope)
   const state = uiState()
   const createdAt = Date.now()
-  const duration = opts.duration ?? 4000
+  // setTimeout 的延时上限是 2^31-1：超了会被平台按 1ms 触发，和「常驻」语义直接冲突。
+  // NaN 走默认时长而不是变成「常驻」；负数按文档约定归 0（0 = 常驻，由调用方显式关闭）。
+  const MAX_TIMER = 2_147_483_647
+  const requested = opts.duration ?? 4000
+  const duration = Number.isNaN(requested) ? 4000 : Math.min(Math.max(requested, 0), MAX_TIMER)
   // sonner-native 的 enableStacking / visibleToasts 是 Toaster 级配置：显式传了就更新全局，
   // 之后所有 Toast 都按这份配置显示，不再由「第一条」决定。
   if (opts.enableStacking !== undefined || opts.visibleToasts !== undefined) {
     setToastConfig({ enableStacking: opts.enableStacking, visibleToasts: opts.visibleToasts })
   }
+  // payload 记「实际生效」的配置，不记调用方传了什么：显式改过全局之后，
+  // 条目自述 false/3 而实际按 true/5 渲染，两处真值会打架。
+  const effective = getToastConfig()
   const payload: ToastPayload = {
     title: opts.title,
     description: opts.description,
@@ -255,15 +337,17 @@ export function showToast(options: ToastOptions | string): number {
     actions: opts.actions,
     actionSize: opts.actionSize ?? 'xs',
     position: opts.position ?? 'bottom',
-    enableStacking: opts.enableStacking ?? false,
-    visibleToasts: opts.visibleToasts ?? 3,
+    enableStacking: effective.enableStacking,
+    visibleToasts: effective.visibleToasts,
     duration,
     createdAt,
     expiresAt: duration > 0 ? createdAt + duration : Number.POSITIVE_INFINITY,
   }
   const id = state.toastLifecycle.open(payload, scope)
   if (opts.onAction !== undefined) state.toastCallbacks.set(id, opts.onAction)
-  if (duration > 0) {
+  // 展开态已 pauseAllTimers：此时新建的条目也不能单独起计时，否则会在展开阅读期间自动消失。
+  // 收起时 setToastExpansion(false) 会按 expiresAt 统一重排所有 open 条目。
+  if (duration > 0 && !state.toastExpansion.getState().expanded) {
     const closeTimer = setTimeout(() => closeToast(id), duration)
     ;(closeTimer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.()
     state.toastTimers.set(id, [closeTimer])
@@ -334,9 +418,9 @@ function pushDialog(
   message: string,
   options: DialogOptions,
   resolve: (confirmed: boolean) => void,
+  pageKey: string,
 ): void {
   const dialogConfig = getKitConfig().runtime.dialog
-  const pageKey = currentPageKey()
   // 默认形态按载荷区分：confirm 不传参走竖线，自定义按钮走横排；调用方显式传了以它为准。
   const layout = options.layout ?? (options.actions === undefined && kind === 'confirm' ? 'joined' : 'spaced')
   // joined 档沿用 ContentPopup 底栏自带的 ghost 文字按钮，不把配置的 variant 灌进去改坏它。
@@ -405,28 +489,30 @@ function pushDialog(
 
 /** 解析即关闭；不返回用户选择。 */
 export function alert(message: string, options: DialogOptions = {}): Promise<void> {
-  ensureMounted('dialog', 'DialogHost')
+  // 归属与 toast / loading 同源：宿主挂在页面树外时降级到无页归属，否则载荷没人认领、Promise 永久悬挂。
+  const scope = commandScopeOf('dialog', currentPageKey())
+  ensureMounted('dialog', 'DialogHost', scope)
   return new Promise<void>((resolve) => {
-    pushDialog('alert', message, options, () => resolve())
+    pushDialog('alert', message, options, () => resolve(), scope)
   })
 }
 
 /** 解析 true = 确认、false = 取消。 */
 export function confirm(message: string, options: DialogOptions = {}): Promise<boolean> {
-  ensureMounted('dialog', 'DialogHost')
+  const scope = commandScopeOf('dialog', currentPageKey())
+  ensureMounted('dialog', 'DialogHost', scope)
   return new Promise<boolean>((resolve) => {
-    pushDialog('confirm', message, options, resolve)
+    pushDialog('confirm', message, options, resolve, scope)
   })
 }
 
 /**
  * 仅供单测清空全局状态；产品代码不要调用。
- * @deprecated 使用 `mp-taro-kit/testing` 的 `resetKitForTests()` 统一复位。
+ * @internal d.ts 里不出现，避免被当成业务 API。
  */
 export function resetUIForTests(): void {
   const state = uiState()
-  for (const id of state.loadingHandles) state.loading.hide(id)
-  state.loadingHandles.clear()
+  state.loading.clear()
   state.dialogLifecycle.clear((payload) => payload.resolve(false))
   clearToasts()
   state.toastExpansion.setState({
@@ -436,8 +522,5 @@ export function resetUIForTests(): void {
     configSnapshot: { enableStacking: false, visibleToasts: 3 },
   })
   state.toastCollapseAt = 0
-  state.hosts.dialog = 0
-  state.hosts.toast = 0
-  state.hosts.loading = 0
-  state.toastHostScopes.clear()
+  state.hostScopes.clear()
 }

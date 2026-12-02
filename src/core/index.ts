@@ -33,5 +33,4 @@ export {
   buildUrl,
   type RouteOptions,
 } from './router.js'
-export { storageGet, storageSet, storageRemove, storageClear } from './storage.js'
 export { login, scanCode, requestPayment } from './weapp.js'

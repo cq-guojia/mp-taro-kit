@@ -1,4 +1,6 @@
 // utils 层单点出口：只做具名 re-export，不含实现。
+// deleteSingleton 是复位专用的测试钩子，不进公开出口；宿主只会用到另外两个。
+export { createSingleton, nextGlobalSeq } from './singleton.js'
 export {
   formatYmd,
   formatClock,

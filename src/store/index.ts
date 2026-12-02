@@ -8,12 +8,26 @@ import { createStore } from 'zustand/vanilla'
 import { createJSONStorage, persist, subscribeWithSelector } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
 import { registry } from './registry.js'
+import { createSingleton } from './singleton.js'
 
 /** 存储适配：与 zustand StateStorage 同形但自有定义，不泄漏上游类型。 */
 export interface KitStateStorage {
   getItem(name: string): string | null | Promise<string | null>
   setItem(name: string, value: string): unknown
   removeItem(name: string): unknown
+}
+
+/**
+ * 默认持久化落点：由 `createKitApp` 在启动时注册（Taro 存储）。
+ * store 自己不 import 平台，只持有一个接口实现；非 Taro 环境可显式传 persist.storage。
+ *
+ * 槽位挂 globalThis：主包注册的落点必须能被分包副本看到，
+ * 否则分包里 `defineKitStore(persist)` 会误报「找不到存储」。
+ */
+const persistSlot = createSingleton('persist-storage', () => ({ current: undefined as KitStateStorage | undefined }))
+
+export function setDefaultPersistStorage(storage: KitStateStorage | undefined): void {
+  persistSlot.current = storage
 }
 
 /** 对外 store 接口：与 zustand vanilla 的 StoreApi 等价，但名字与类型都是本库自有。 */
@@ -44,8 +58,11 @@ export interface KitStorePersist {
 
 export interface KitPersistOptions<T> {
   name: string
-  /** 必填：禁止回落到 localStorage（小程序无 window）。 */
-  storage: KitStateStorage
+  /**
+   * 落点。不传时用 `createKitApp` 注册的 Taro 存储（小程序常规路径），
+   * 所以业务只写 `persist: { name }` 就能持久化。非 Taro 环境或要自定义落点时才显式传。
+   */
+  storage?: KitStateStorage
   /** 只持久化关心的数据切片；默认全量。 */
   partialize?: (state: T) => unknown
   /** 持久化结构版本号。升级时必须配 migrate，否则旧数据会被重置。 */
@@ -88,6 +105,8 @@ function signatureOf(options: KitStoreOptions<unknown>): string {
           skipHydration: p.skipHydration ?? false,
           hasPartialize: typeof p.partialize === 'function',
           hasMigrate: typeof p.migrate === 'function',
+          // 显式落点与默认落点是两种声明，不能因 signature 相同而静默复用默认实例。
+          hasStorage: p.storage !== undefined,
         }
       : null,
     subscribeWithSelector: options.subscribeWithSelector === true,
@@ -143,7 +162,7 @@ function withShallowGuard<T>(creator: KitInitializer<T>, immerMode: boolean): Ki
 /**
  * 建一个 store 底座。同 id 重复调用返回同一实例（跨副本唯一）；不同 id 各自独立。
  * 同值 setState 不通知且 getState 引用稳定，可直接喂给 useSyncExternalStore。
- * persist 必须显式给 storage adapter，否则当场抛错——不允许悄悄用 localStorage。
+ * persist 的落点默认用 createKitApp 注册的 Taro 存储；只有非 Taro 环境才需要显式传 storage。
  */
 export function createKitStore<T>(
   initializer: KitInitializer<T>,
@@ -154,10 +173,6 @@ export function createKitStore<T>(initializer: KitInitializer<T>, options: KitSt
   const id = options.id
   if (typeof id !== 'string' || id.length === 0) {
     throw new Error('[mp-taro-kit/store] createKitStore 必须传非空 id；它是跨副本认出同一个 store 的唯一依据')
-  }
-  // 不变式无条件校验：不能因为同 id 已注册就跳过，否则第二次声明的配置笔误被静默吞掉。
-  if (options.persist && !options.persist.storage) {
-    throw new Error('[mp-taro-kit/store] persist 必须提供 storage adapter；小程序运行时没有浏览器存储')
   }
   // version 0 就是 zustand 的默认值，与省略等价；只有真正升版本才提示迁移。
   if (options.persist?.version !== undefined && options.persist.version !== 0
@@ -178,14 +193,28 @@ export function createKitStore<T>(initializer: KitInitializer<T>, options: KitSt
     return hit.store as KitStore<T>
   }
 
+  /*
+   * 只有真要新建 store 时才要求存储存在：
+   * 分包里同 id store 已由主包建好时，本副本没注册过落点也应当直接复用，不该误报。
+   * 配置一致性（signature）仍在命中时无条件校验，不会被这条绕过。
+   */
+  const persistStorage = options.persist?.storage ?? persistSlot.current
+  if (options.persist && persistStorage === undefined) {
+    throw new Error(
+      '[mp-taro-kit/store] persist 找不到存储：Taro 里用 createKitApp 启动会自动注册默认存储；'
+      + '非 Taro 环境请显式传 persist.storage',
+    )
+  }
+
   let creator: KitInitializer<T> = withShallowGuard(initializer, options.immer === true)
   if (options.immer) creator = immer(creator as never) as KitInitializer<T>
   if (options.subscribeWithSelector) creator = subscribeWithSelector(creator as never) as KitInitializer<T>
   if (options.persist) {
-    const { storage, allowVersionReset: _allowVersionReset, ...rest } = options.persist
+    const { storage: _storage, allowVersionReset: _allowVersionReset, ...rest } = options.persist
+    const resolved = persistStorage as KitStateStorage
     creator = persist(creator as never, {
       ...rest,
-      storage: createJSONStorage(() => storage),
+      storage: createJSONStorage(() => resolved),
     }) as KitInitializer<T>
   }
 

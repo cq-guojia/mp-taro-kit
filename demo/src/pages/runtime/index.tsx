@@ -13,6 +13,25 @@ export default function RuntimePage() {
         </CellGroup>
       )
     }
+    if (id === 'storage') {
+      return (
+        <>
+          <CellGroup>
+            <Cell title="底层存储" value="Taro Storage" />
+            <Cell title="对外出口" value="createStorage / toStateStorage" />
+          </CellGroup>
+          <View className="mptk-card__title">定义与使用</View>
+          <CellGroup>
+            <Cell title="" value="const s = createStorage({ namespace: 'order' })" valueSize="sm" />
+            <Cell title="写入" value="s.set(key, value)" />
+            <Cell title="读取" value="s.get(key)" />
+            <Cell title="同步读取" value="s.getSync(key)" />
+            <Cell title="结果" value="ok / missing / expired / error" />
+            <Cell title="命名空间" value="key = 前缀 + namespace + key" />
+          </CellGroup>
+        </>
+      )
+    }
     if (id === 'state-base') {
       return (
         <>

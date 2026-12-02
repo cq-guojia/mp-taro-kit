@@ -164,3 +164,4 @@
 - 2026-11-25 11:56:20：登记 onBusyChange 与 lockKey
 - 2026-11-30：品牌色改明暗 WCAG 角色派生（schemaVersion 2），outline / ghost 底用配置里的页面底色字面量；新增 `color-roles` / `button-color` 细出口，宿主入口用 `HOST_KIT_CONFIG` 注入策略
 - 2026-11-30：参数表补 `glyph`（自绘前置图标，与 `icon` 互斥且优先）
+- 2026-12-02：`onClick` 返回 rejected Promise 时走 `onFailed` + 错误日志，不再把错误重抛成未捕获拒绝（与 Switch / Segmented 口径一致）

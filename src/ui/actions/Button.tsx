@@ -142,7 +142,8 @@ export function Button({
       },
       (error: unknown) => {
         settleBusy(false)
-        throw error
+        onFailed?.()
+        console.error('[mp-taro-kit/ui/actions] 点击失败：', error)
       },
     )
   }

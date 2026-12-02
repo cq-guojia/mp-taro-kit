@@ -2,6 +2,8 @@
 // 样式按能力自带：KitPage 的浮动列样式在 KitPage.tsx 里引入，只引 createKitApp 不带你不需要的样式。
 export { createKitApp, type CreateKitAppOptions, type CommandHost, type ThemeConfig } from './create-kit-app.js'
 export { createTaroFaces } from './taro-faces.js'
+export { createTaroStorageDriver } from './taro-storage-driver.js'
+export { setDefaultStorageDriver } from '../storage/create-storage.js'
 export { KitPage, useKitPageScroll, type KitPageProps, type KitAction } from './KitPage.js'
 // 命令宿主也从这里导出，createKitApp 的 hosts 参数直接用这里的组件。
 export { ToastHost, type ToastHostProps } from '../ui/infra/ToastHost.js'

@@ -8,7 +8,8 @@ import ts from 'typescript'
 import { SOURCES } from '../scripts/icons.sources.mjs'
 import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
 import * as ui from '../dist/ui/index.js'
-import { resetKitForTests } from '../dist/testing/reset.js'
+import { resetKitForTests } from '../dist/testing/index.js'
+import { setPageKeyProvider } from '../dist/runtime/page-route.js'
 import * as cellState from '../dist/ui/display/cell/state.js'
 import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
 
@@ -125,12 +126,39 @@ test('未挂载 <OverlayHost /> 时命令式 API 每次都抛错，不静默降�
   assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
 })
 
+test('只挂了分页宿主时，拿不到页身份的命令直接抛错而不是挂起', () => {
+  resetKitForTests()
+  // 页面栈为空 ⇒ currentPageKey() 为 ''，分页宿主不认领空 scope 的载荷。
+  ui.markHostMounted('toast', 'page-a')
+  ui.markHostMounted('dialog', 'page-a')
+  ui.markHostMounted('loading', 'page-a')
+  for (const call of [
+    () => ui.showLoading(),
+    () => ui.showToast('x'),
+    () => ui.alert('x'),
+    () => ui.confirm('x'),
+  ]) {
+    assert.throws(call, /挂载/, '分页宿主不能替空 scope 作证')
+  }
+  assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
+  assert.equal(ui.uiState().loading.getSnapshot().count, 0, '抛错前不该留下句柄')
+  // 兜底宿主挂上之后同样的调用就能成功：空 scope 终于有真正的渲染方
+  ui.markHostMounted('dialog')
+  ui.markHostMounted('loading')
+  ui.markHostMounted('toast')
+  ui.showLoading()
+  assert.equal(ui.uiState().loading.getSnapshot().count, 1)
+  resetKitForTests()
+})
+
 test('挂载标记与跨副本状态：ESM / CJS 共享同一份单例', () => {
   resetKitForTests()
   const esmNames = Object.keys(ui).sort()
   const cjsNames = Object.keys(cjs).sort()
   assert.deepEqual(cjsNames, esmNames)
-  assert.ok(esmNames.length >= 7)
+  for (const name of ['showLoading', 'hideLoading', 'openLoading', 'withLoading', 'showToast', 'alert', 'confirm']) {
+    assert.ok(esmNames.includes(name), `ui 出口缺 ${name}`)
+  }
   cjs.markHostMounted('toast')
   cjs.markHostMounted('dialog')
   cjs.markHostMounted('loading')
@@ -152,6 +180,107 @@ test('showLoading / hideLoading 句柄配对，重复 hide 不误关别人的', 
   assert.equal(ui.uiState().loading.getSnapshot().active, true)
   assert.equal(ui.hideLoading(b), true)
   assert.equal(ui.uiState().loading.getSnapshot().active, false)
+})
+
+test('loading 句柄按页归属：别页快照不动，clear 只清指定页', () => {
+  resetKitForTests()
+  const slot = ui.uiState().loading
+  const a = slot.show('page-a')
+  slot.show('page-b')
+  assert.equal(slot.getSnapshot().count, 2)
+  assert.equal(slot.getScopeSnapshot('page-a').count, 1)
+  assert.equal(slot.getScopeSnapshot('page-b').count, 1)
+  assert.equal(slot.getScopeSnapshot('page-c').active, false, '没发起过的页不该被别页点亮')
+  slot.hide(a)
+  assert.equal(slot.getScopeSnapshot('page-a').active, false)
+  assert.equal(slot.getScopeSnapshot('page-b').active, true, 'A 页关掉自己的句柄不能波及 B 页')
+  assert.equal(slot.clear('page-b'), 1)
+  assert.equal(slot.getSnapshot().active, false)
+})
+
+test('同页同 key 幂等：连点不叠计数，关一次就归零', () => {
+  resetKitForTests()
+  mountAll()
+  const first = ui.showLoading({ key: 'submit' })
+  const second = ui.showLoading({ key: 'submit' })
+  assert.equal(second, first, '同 key 应返回同一个句柄')
+  assert.equal(ui.uiState().loading.getSnapshot().count, 1, '连点不该把计数叠成调用次数')
+  assert.equal(ui.hideLoading(first), true)
+  assert.equal(ui.uiState().loading.getSnapshot().active, false)
+  assert.equal(ui.hideLoading(second), false, '已经关掉了，再关幂等 false')
+  // 释放后同 key 可以重新开一个，不会残留旧句柄。
+  const again = ui.showLoading({ key: 'submit' })
+  assert.notEqual(again, first)
+  ui.hideLoading(again)
+})
+
+test('key 的幂等域是「页 + key」：两页同名 key 互不吞并', () => {
+  resetKitForTests()
+  const slot = ui.uiState().loading
+  const a = slot.show('page-a', 'submit')
+  const b = slot.show('page-b', 'submit')
+  assert.notEqual(a, b, '不同页的同名 key 应是两个句柄')
+  assert.equal(slot.getScopeSnapshot('page-a').count, 1)
+  assert.equal(slot.getScopeSnapshot('page-b').count, 1)
+  slot.clear()
+})
+
+test('withLoading / openLoading：任务抛错也收口，句柄不会留在页面上', async () => {
+  resetKitForTests()
+  mountAll()
+  assert.equal(await ui.withLoading(async () => 42), 42)
+  assert.equal(ui.uiState().loading.getSnapshot().active, false, '正常返回后应已关闭')
+
+  await assert.rejects(
+    ui.withLoading(async () => { throw new Error('boom') }),
+    /boom/,
+  )
+  assert.equal(ui.uiState().loading.getSnapshot().active, false, '抛错后也必须关闭')
+
+  await assert.rejects(
+    ui.withLoading(() => { throw new Error('sync-boom') }),
+    /sync-boom/,
+  )
+  assert.equal(ui.uiState().loading.getSnapshot().active, false, '同步抛错也要关闭')
+
+  const handle = ui.openLoading()
+  assert.equal(ui.uiState().loading.getSnapshot().active, true)
+  assert.equal(handle.close(), true)
+  assert.equal(handle.close(), false, 'close 幂等')
+})
+
+test('手动挂载的兜底宿主（无 pageKey）仍能用：句柄落到空 scope 交给它画', () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'page-x')
+  ui.markHostMounted('loading')
+  try {
+    const handle = ui.showLoading()
+    assert.equal(ui.uiState().loading.getScopeSnapshot('').count, 1, '句柄应挂在兜底宿主名下')
+    assert.equal(ui.uiState().loading.getScopeSnapshot('page-x').active, false, '没有页宿主的页不该点亮')
+    assert.equal(ui.hideLoading(handle), true)
+  } finally {
+    ui.markHostUnmounted('loading')
+    setPageKeyProvider(() => '')
+  }
+})
+
+test('showLoading 按发起页校验宿主：别页挂着也不替本页放行', () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'page-a')
+  ui.markHostMounted('loading', 'page-a')
+  try {
+    const handle = ui.showLoading()
+    assert.equal(ui.uiState().loading.getScopeSnapshot('page-a').count, 1)
+    setPageKeyProvider(() => 'page-b')
+    assert.throws(() => ui.showLoading(), /LoadingHost/, 'B 页没挂宿主却放行了')
+    // 页面卸载回收本页句柄：请求没回来页面就没了，转圈不能永久挂在全局。
+    assert.equal(ui.uiState().loading.clear('page-a'), 1)
+    assert.equal(ui.uiState().loading.getSnapshot().active, false)
+    assert.equal(ui.hideLoading(handle), false, '句柄已被回收，再关是幂等 false')
+  } finally {
+    ui.markHostUnmounted('loading', 'page-a')
+    setPageKeyProvider(() => '')
+  }
 })
 
 test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效期', async () => {
@@ -240,6 +369,21 @@ test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 �
   ui.closeToast(first)
   await new Promise((resolve) => setTimeout(resolve, 360))
   assert.equal(ui.getToastExpansion(), false, '关闭到剩 1 条必须自动收起')
+})
+
+test('展开期间新建的 toast 不单独计时，收起后按剩余时间续上', async () => {
+  resetKitForTests()
+  mountAll()
+  const state = ui.uiState()
+  ui.setToastExpansion(true)
+  const id = ui.showToast({ description: '展开期间新建', duration: 200 })
+  assert.equal(state.toastTimers.size, 0, '展开时不能新建关闭计时')
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'open', '展开期间不得自动消失')
+  ui.setToastExpansion(false)
+  assert.equal(state.toastTimers.size, 1, '收起后按 expiresAt 重排')
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '剩余时间到点后关闭')
 })
 
 test('resetUIForTests 复位展开态与冷却时间戳，用例之间不串状态', () => {

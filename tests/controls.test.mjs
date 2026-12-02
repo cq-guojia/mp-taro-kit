@@ -145,6 +145,17 @@ test('半圆形态用 pill token，不许写 50%', () => {
   assert.match(read('../dist/ui/form/segmented/Segmented.d.ts'), /SegmentedRadius/, 'd.ts 缺 SegmentedRadius')
 })
 
+test('测量用 id 跨副本唯一：Segmented / ContentPopup 不用模块级计数器', () => {
+  for (const [file, key] of [
+    ['src/ui/form/segmented/Segmented.tsx', 'segmented'],
+    ['src/ui/layout/content-popup/ContentPopup.tsx', 'content-popup-image'],
+  ]) {
+    const source = read(`../${file}`)
+    assert.match(source, new RegExp(`nextGlobalSeq\\('${key}'\\)`), `${file} 的 id 没有走跨副本序号`)
+    assert.doesNotMatch(source, /let\s+\w*[Uu]idSeed\s*=\s*0/, `${file} 还留着模块级计数器`)
+  }
+})
+
 test('控件主色与业务色解耦：默认蓝、色板齐全；明色滑轨与滑块不是一片白', () => {
   for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
     const css = read(`../dist/styles/${mode}.css`)

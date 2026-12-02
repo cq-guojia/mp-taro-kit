@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
 
@@ -12,7 +12,7 @@ const release = process.argv.includes('--release')
 const errors = []
 
 const requiredExports = [
-  '.', './design', './runtime', './store', './store/react', './config', './testing', './plugin', './utils', './core', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
+  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './utils', './core', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
   './ui/*', './ui/*/style', './styles/tokens', './package.json',
 ]
 
@@ -28,7 +28,8 @@ for (const key of requiredExports) {
 }
 if ('./skyline' in exportsMap) errors.push('不应存在 ./skyline 出口')
 // store/registry.ts 与 testing 的内部模块只能通过相对路径被内部引用，不能成为公开子路径。
-for (const internal of ['./store/registry', './testing/reset']) {
+// ./storage/testing 同理：复位只有一个出口（./testing），按业务域拆出的碎片出口会让人拼出半套复位。
+for (const internal of ['./store/registry', './testing/reset', './storage/testing']) {
   if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块）`)
 }
 
@@ -97,6 +98,43 @@ for (const file of await collectFiles(srcUiDir)) {
     const target = path.join(distUiDir, rel.replace(/\.scss$/, '.css'))
     if (!existsSync(target)) errors.push(`通配样式出口 ${rel} 在 dist 里缺 index.css`)
   }
+}
+
+// 测试辅助代码只许待在 src/testing/：src 下的一切都会被编译进 dist 并可能成为公开出口，
+
+// 散落在业务目录里的 testing.ts 会被复用方当成 API，且天然只能提供半套复位。
+for (const file of await collectFiles(path.join(root, 'src'))) {
+  const rel = path.relative(path.join(root, 'src'), file)
+  const segments = rel.split(path.sep)
+  if (segments[0] === 'testing') continue
+  // 文件与目录两种形态都要拦：testing.ts 和 testing/index.ts 同样会被编进发布产物。
+  const strayFile = /^testing\.(ts|tsx)$/.test(path.basename(rel))
+  const strayDir = segments.slice(0, -1).includes('testing')
+  if (strayFile || strayDir) {
+    errors.push(`测试辅助代码 ${rel} 必须放在 src/testing/ 下，不得留在业务目录`)
+  }
+}
+
+// storage 层不读运行时配置，默认前缀是一份独立字面量；两处必须同值，否则宿主不传 prefix 时
+// 写进去的键和 kit.config 声明的域对不上，读回来是空。
+// 优先比运行时值（构建后才有），没有 dist 时退回读源码文本，两种情况都要能查出漂移。
+let configPrefix
+let storageDefaultPrefix
+if (existsSync(path.join(root, 'dist/storage/prefix.js')) && existsSync(path.join(root, 'dist/runtime/kit-config.js'))) {
+  const prefixModule = await import(pathToFileURL(path.join(root, 'dist/storage/prefix.js')).href)
+  const configModule = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  storageDefaultPrefix = prefixModule.DEFAULT_STORAGE_PREFIX
+  configPrefix = configModule.DEFAULT_KIT_CONFIG?.runtime?.core?.storagePrefix
+} else {
+  const generatedConfig = readFileSync(path.join(root, 'src/runtime/kit-config.generated.ts'), 'utf8')
+  configPrefix = /"storagePrefix":\s*"([^"]*)"/.exec(generatedConfig)?.[1]
+  const storagePrefixSource = readFileSync(path.join(root, 'src/storage/prefix.ts'), 'utf8')
+  storageDefaultPrefix = /DEFAULT_STORAGE_PREFIX\s*=\s*'([^']*)'/.exec(storagePrefixSource)?.[1]
+}
+if (configPrefix === undefined || storageDefaultPrefix === undefined) {
+  errors.push('无法读出默认 storagePrefix（dist 运行时值与源码文本都没取到）')
+} else if (configPrefix !== storageDefaultPrefix) {
+  errors.push(`storage 默认前缀 ${storageDefaultPrefix} 与配置默认值 ${configPrefix} 不一致`)
 }
 
 // 图标库注册表：新增一条记录即纳入校验。public 包必须进 dist，demo 包不得进 dist。

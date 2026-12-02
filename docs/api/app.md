@@ -18,7 +18,7 @@ export default createKitApp(App, {
 
 `createKitApp` 内部依次做：
 
-1. `configure(createTaroFaces(faces), core)` —— 13 个平台方法走 Taro 默认实现，业务用 `faces` 覆盖差异项。
+1. `configure(createTaroFaces(faces), core)` —— 9 个平台方法走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
 2. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
 3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
@@ -40,6 +40,8 @@ export default createKitApp(App, {
 | `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步 |
 | `theme.onDarkChange` | 自定义暗色副作用，覆盖默认的窗口背景同步 |
 | `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；要哪个就从 `mp-taro-kit/app` import 哪个传进来 |
+| `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
+| `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；**`setKitConfig` 必须早于 `createKitApp`**，之后改前缀不会重修已有存储实例 |
 
 ## 用哪个挂哪个（按能力）
 
@@ -49,12 +51,12 @@ export default createKitApp(App, {
 |---|---|---|
 | `ToastHost` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
 | `DialogHost` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
-| `LoadingHost` | `showLoading` / `hideLoading` | 无 |
+| `LoadingHost` | `showLoading` / `hideLoading` | 无（只画发起页自己的句柄，同一时刻只有当前页宿主渲染；页面卸载时回收本页句柄） |
 | `LoginDialogHost` | 渲染 `setLoginDialog` 注册的业务登录窗 | 由业务 UI 决定 |
 
 三件命令宿主（`ToastHost` / `DialogHost` / `LoadingHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。`ToastHost` 与之不同：Toast 按 scope 交接，`navigateTo` 后仍在有效期内的条目转挂到新栈顶页，由当前页宿主认领续显（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按 scope 交接，`navigateTo` 后仍在有效期内的条目转挂到新栈顶页，由当前页宿主认领续显（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从 `mp-taro-kit/app` 显式 import 对应宿主，传进 `hosts`：
 
@@ -66,9 +68,21 @@ export default createKitApp(App, {
 })
 ```
 
-`hosts` 控制的是**挂载与能力校验**（没挂就调对应 API 会当场抛错）。**命令 API 另走精确子入口，由调用方在自己文件里 import**：`.../toast`（`showToast` / `hideToast` / `closeToast`）、`.../dialog`（`alert` / `confirm`）、`.../loading`（`showLoading` / `hideLoading`）。`mp-taro-kit/ui` 的汇总出口保留作兼容，但会带进全部命令代码，要按需就用子入口。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`hosts` 控制的是**挂载与能力校验**（没挂就调对应 API 会当场抛错）。**命令 API 另走精确子入口，由调用方在自己文件里 import**：`.../toast`（`showToast` / `hideToast` / `closeToast`）、`.../dialog`（`alert` / `confirm`）、`.../loading`（`showLoading` / `hideLoading` / `openLoading` / `withLoading`）。`mp-taro-kit/ui` 的汇总出口保留作兼容，但会带进全部命令代码，要按需就用子入口。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+
+Loading 有三档写法，按「谁来保证关掉」选：
+
+| 写法 | 谁负责关 | 适用 |
+|---|---|---|
+| `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
+| `openLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 需要在多处控制同一个等待态 |
+| `showLoading()` → `id` | 调用方严格配对 `hideLoading(id)` | 只需要最底层原语 |
+
+`showLoading({ key })` 与 `openLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（`openLoading` 每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
 
 没挂对应宿主就调对应 API，同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效（老项目用事件总线广播时漏挂就静默无 UI，这个坑不再重演）。
+
+校验按页面身份走：`showToast` / `showLoading` 用当前页 id 查宿主，**别页挂着宿主不算本页可用**。Taro 会保留上一页页面树，每页各有一份宿主，只查全局计数会让本页的命令「调用成功但屏幕上什么都没有」。
 
 ## 页面壳（`KitPage`）
 
@@ -203,7 +217,7 @@ export default function SettingsPage() {
 }
 ```
 
-`backToTop={false}` 关掉默认回顶；`actions` 加自己的按钮（如帮助入口），id 不能叫保留字 `backToTop`。关掉默认回顶后 `KitPage` 不再注入 `onScroll`，需要滚动位置的自定义列自己用 `useKitPageScroll()` 绑。
+`backToTop={false}` 关掉默认回顶；`actions` 加自己的按钮（如帮助入口），id 不能叫保留字 `backToTop`。关掉默认回顶只隐藏回顶按钮：没传 `scrollViewId` 时 `KitPage` 仍会注入 `onScroll`，需要自己读滚动位置的列用 `useKitPageScroll()` 绑。
 
 ### 滚动区包在自定义组件里怎么办
 
@@ -268,3 +282,6 @@ async function submit() {
 - 2026-11-26 09:10:27：当前页身份只读 `getCurrentPages()` 栈顶，不再优先取 `getCurrentInstance().page`；全局主题更新导致保留页重渲染时，命令不会再归属到旧页
 - 2026-11-26 10:43:53：`KitPage` 的宿主身份改为首次渲染时固定；原来每次渲染都从执行上下文取 page，主题更新会让保留页宿主拿到活跃页身份并抢走弹窗。命令弹窗补首帧关闭态进场与退场保留，动画与 Popup 同档
 - 2026-11-27 19:01:29：窗口背景按页重刷：createKitApp 登记、KitPage onShow 同步，修自设主题转场闪相反色
+- 2026-12-01：三件宿主统一页面身份口径（`host-scope`）：`null` 不登记不认领；`ToastHost` 原来在 `null` 时冒充兜底宿主，会让命令误判「已挂载」而屏幕上什么都没有
+- 2026-12-01：页面销毁时宿主回收本页内容：`ToastHost` 补本页 toast 清理（原来只摘挂载计数，常驻条目会被下个页面改挂过去重新出现）；`KitPage` 页面身份重试改为按次数推进（原来写回同一个 `null` 被 React 跳过，实际只重试一次）
+- 2026-12-02：重配主题 faces 时即使明暗未变也重跑新的 `onDarkChange`：HMR 换主题色后窗口底色不再停在旧回调画出的颜色

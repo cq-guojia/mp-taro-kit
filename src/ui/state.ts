@@ -103,29 +103,19 @@ export interface ToastPayload {
   readonly expiresAt: number
 }
 
-/**
- * 三类命令式能力的宿主挂载计数。Taro 的 App 组件在每个页面 React root 都渲染，
- * 同一时刻多页各有一份宿主；布尔标记会因任一页卸载就把全局标成 false，
- * 其他活着的页再调命令会误报「未挂载」。计数让"还有一份活着"就可用。
- */
-export interface HostMountState {
-  dialog: number
-  loading: number
-  /** 未来命令式浮层按 key 计数，无需改类型。 */
-  [kind: string]: number
-}
-
 export interface UIState {
   readonly overlays: OverlayStack<DialogPayload>
   /** 命令弹窗的通用生命周期；与 overlays 共享同一份栈。 */
   readonly dialogLifecycle: OverlayLifecycle<DialogPayload>
-  readonly toasts: OverlayStack<ToastPayload>
+  /** Toast 只有 lifecycle 这一份真源；栈由它内部持有，不再从 UIState 暴露第二份引用。 */
   readonly toastLifecycle: OverlayLifecycle<ToastPayload>
   readonly loading: LoadingSlot
-  readonly hosts: HostMountState
-  readonly loadingHandles: Set<number>
-  /** 当前页有宿主的计数；按 scope 校验，避免别页有宿主却误判当前页可用。 */
-  readonly toastHostScopes: Map<string, number>
+  /**
+   * 宿主挂载计数，key 为 `${kind}:${pageKey}`（无页身份的宿主记 `${kind}:`）。
+   * 全局总数由它求和派生：Taro 每页各有一份宿主，布尔标记会因为任一页卸载就误判全局，
+   * 两份独立计数又必然有机会只写一边；一张分槽表同时回答「有没有人挂」和「本页能不能显示」。
+   */
+  readonly hostScopes: Map<string, number>
   readonly toastTimers: Map<number, readonly ReturnType<typeof setTimeout>[]>
   /** 退场后物理移除的计时器：独立于关闭计时器，避免 close 时误删导致 exiting 节点永久残留。 */
   readonly toastFinishTimers: Map<number, ReturnType<typeof setTimeout>>
@@ -156,12 +146,9 @@ export function uiState(): UIState {
     return {
       overlays,
       dialogLifecycle: createOverlayLifecycle(overlays),
-      toasts,
       toastLifecycle: createOverlayLifecycle(toasts),
       loading: createLoadingSlot(),
-      hosts: { dialog: 0, toast: 0, loading: 0 },
-      loadingHandles: new Set<number>(),
-      toastHostScopes: new Map<string, number>(),
+      hostScopes: new Map<string, number>(),
       toastTimers: new Map<number, readonly ReturnType<typeof setTimeout>[]>(),
       toastFinishTimers: new Map<number, ReturnType<typeof setTimeout>>(),
       toastCallbacks: new Map<number, (key: string) => void>(),

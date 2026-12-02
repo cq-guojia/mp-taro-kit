@@ -4,7 +4,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,13 +24,18 @@ async function loadBundle() {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-store-react-'))
   try {
     const stub = join(dir, 'react-stub.mjs')
-    const out = join(dir, 'store-react.mjs')
+    const out = join(dir, 'store', 'store-react.mjs')
     writeFileSync(stub, STUB)
     symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir')
+    // 按 dist 的目录层次镜像：store/singleton.js 里的 ../utils/singleton.js 才不会解析到别处。
+    mkdirSync(join(dir, 'store'), { recursive: true })
+    mkdirSync(join(dir, 'utils'), { recursive: true })
     // dist/store/react.js 是 ESM，把它的 `from 'react'` 换成本地 stub；其余相对依赖原样保留。
     for (const file of ['index.js', 'registry.js', 'singleton.js']) {
-      writeFileSync(join(dir, file), readFileSync(join(root, 'dist/store', file)))
+      writeFileSync(join(dir, 'store', file), readFileSync(join(root, 'dist/store', file)))
     }
+    // singleton 的真源已下沉到 utils：必须一起搬进隔离目录。
+    writeFileSync(join(dir, 'utils/singleton.js'), readFileSync(join(root, 'dist/utils/singleton.js')))
     const source = readFileSync(join(root, 'dist/store/react.js'), 'utf8')
     const patched = source.replace(/from\s+["']react["']/g, `from ${JSON.stringify(stub)}`)
     writeFileSync(out, patched)

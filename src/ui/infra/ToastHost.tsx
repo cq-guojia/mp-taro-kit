@@ -6,6 +6,7 @@ import { markHostMounted, markHostUnmounted, closeToast, retargetToasts, sweepEx
 import { uiState } from '../state.js'
 import type { ToastPosition } from '../state.js'
 import { KitPageKeyContext } from './page-key-context.js'
+import { hostMountScope } from './host-scope.js'
 import { safeAreaState } from '../../runtime/safe-area.js'
 import { ToastView } from '../feedback/toast/index.js'
 
@@ -37,6 +38,8 @@ function stackScaleX(index: number, screenWidth: number): number {
  */
 export function ToastHost({ className }: ToastHostProps) {
   const pageKey = useContext(KitPageKeyContext)
+  /** null = 拿不到页面身份；'' = 手动挂载的兜底宿主；其余是本页 id。 */
+  const scope = hostMountScope(pageKey)
   const state = uiState()
   const lifecycle = state.toastLifecycle
   const subscribe = useCallback((listener: () => void) => lifecycle.subscribe(listener), [lifecycle])
@@ -50,26 +53,35 @@ export function ToastHost({ className }: ToastHostProps) {
 
   useEffect(() => {
     mounted.current = true
-    if (pageKey) markHostMounted('toast', pageKey)
-    else markHostMounted('toast')
-    retargetToasts(pageKey ?? '')
+    // null = 在 KitPage 里但页面身份没准备好：不登记、不认领，与 DialogHost / LoadingHost 同口径。
+    // 登记成兜底宿主会让命令侧以为「有地方能画」，实际这条 toast 没有任何宿主认领。
+    if (scope === null) return undefined
+    markHostMounted('toast', scope || undefined)
+    retargetToasts(scope)
     sweepExpiredToasts()
     return () => {
       mounted.current = false
-      if (pageKey) markHostUnmounted('toast', pageKey)
-      else markHostUnmounted('toast')
+      markHostUnmounted('toast', scope || undefined)
+      // 页面销毁：本页 toast 一并回收。常驻（duration 0）条目没有计时器兜底，
+      // 留在栈里会被下个页面的 retargetToasts 改挂过去，凭空冒出上一页的提示。
+      for (const entry of lifecycle.getSnapshot()) {
+        if (lifecycle.scopeOf(entry.id) === scope) closeToast(entry.id)
+      }
     }
-  }, [pageKey])
+  }, [scope, lifecycle])
 
   useDidShow(() => {
-    retargetToasts(pageKey ?? '')
+    if (scope === null) return
+    retargetToasts(scope)
     sweepExpiredToasts()
   })
 
-  const scoped = snapshot.filter((entry) => {
-    const scope = lifecycle.scopeOf(entry.id)
-    return pageKey === undefined ? scope === undefined || scope === '' : scope === pageKey
-  })
+  const scoped = scope === null
+    ? []
+    : snapshot.filter((entry) => {
+      const entryScope = lifecycle.scopeOf(entry.id)
+      return scope === '' ? entryScope === undefined || entryScope === '' : entryScope === scope
+    })
 
   const position: ToastPosition = scoped[0]?.payload.position ?? 'bottom'
   // enableStacking / visibleToasts 是 Toaster 级配置；expanded 是交互态。

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
+import { nextGlobalSeq } from '../../../utils/singleton.js'
 import type { CSSProperties, ReactNode } from 'react'
 import { Button } from '../../actions/Button.js'
 import { Icon, type IconSize } from '../../display/icon/Icon.js'
@@ -238,9 +239,6 @@ const DEFAULT_CONTAINER_WIDTH = 320
 /** 图片头量真实宽的有限重试：与 Segmented 同一套常数，首帧量不到就下一拍，耗尽则退回自然高。 */
 const MEASURE_ATTEMPTS = 30
 const MEASURE_RETRY_MS = 32
-
-/** 多实例同时在页面上时选择器会互相命中，用自增序号拼唯一前缀。 */
-let imageUidSeed = 0
 
 const DEFAULT_GRADIENT_ANGLE = 165
 
@@ -572,10 +570,7 @@ export function ContentPopup({
   const [natural, setNatural] = useState<ImageNaturalSize | undefined>(undefined)
   /* 垂直外伸要按图片真实渲染宽反推显示高——JS 拿不到 100% 档的实际像素宽，只能量节点。
      多实例各挂唯一 id；量宽状态与"放弃量"分开，量不到时退回图片自然高、绝不永久隐藏。 */
-  const [imageUid] = useState(() => {
-    imageUidSeed += 1
-    return `mptk-cp-img-${String(imageUidSeed)}`
-  })
+  const [imageUid] = useState(() => `mptk-cp-img-${String(nextGlobalSeq('content-popup-image'))}`)
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /* 每轮测量一个代次：重开 / 换图 / onLoad 重启后，上一轮已发出的 query 回调一律丢弃，

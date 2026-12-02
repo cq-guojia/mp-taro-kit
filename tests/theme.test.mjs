@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import * as runtime from '../dist/runtime/index.js'
-import { resetKitForTests } from '../dist/testing/reset.js'
+import { resetKitForTests } from '../dist/testing/index.js'
 
 function read(relative) {
   return readFileSync(new URL(relative, import.meta.url), 'utf8')
@@ -143,6 +143,17 @@ test('主题状态：三种模式、热切换、跟随系统与窗口副作用',
   assert.equal(changes.at(-1), false)
 
   assert.throws(() => runtime.setThemeMode('night'), /非法主题模式/, '非法模式必须抛错')
+  resetKitForTests()
+})
+
+test('重配 faces 后明暗未变也要回调新的 onDarkChange（HMR 换主题配置）', () => {
+  resetKitForTests()
+  const first = []
+  const second = []
+  runtime.setThemeMode('dark', { onDarkChange: (dark) => { first.push(dark) } })
+  runtime.setThemeMode('dark', { onDarkChange: (dark) => { second.push(dark) } })
+  assert.deepEqual(first, [true])
+  assert.deepEqual(second, [true], '新回调没跑，窗口底色会停在旧主题配置')
   resetKitForTests()
 })
 

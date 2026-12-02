@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/layout`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`Popup`、`PopupProps`、`PopupPosition`、`PopupCloseShape`、`PopupClosePosition`、`PopupInsetTop`、`PopupRoundSize`、`PopupSurface`、`PopupContentPadding`、`ImagePopup`、`ImagePopupProps`、`ImagePopupSlide`、`ImagePopupAction`、`ImagePopupActionsAlign`、`ImageSizeInput`、`ImageWidthSpec`、`ImageHeightSpec`、`ImageFitMode`、`ImageSizeToken`、`ImageNaturalSize`、`ResolvedImageSize`、`MOTION_DURATION`
-`mp-taro-kit/ui/navigation`：`Drawer`、`Dropdown`（遮罩引用 layout 那一份）
+`mp-taro-kit/ui/navigation`：`Drawer`、`Dropdown`、`NavBar`、`NavBarMenuButton`（遮罩引用 layout 那一份）
 `mp-taro-kit/ui/infra`：`OverlayHost`（命令式 Dialog 也挂同一份遮罩）；`createOverlayLifecycle` / `useOverlayLifecycle` / `OverlayLifecycle` 等通用浮层生命周期工具（外部状态源驱动显隐时用，见下）。
 `mp-taro-kit/ui/layout/style`、`mp-taro-kit/ui/navigation/style`、`mp-taro-kit/ui/infra/style`：各自组件样式出口，宿主显式引一次
 
@@ -164,3 +164,4 @@
 - 2026-11-25 15:31:08：同步命令式 Dialog 的关闭叉与遮罩点击契约
 - 2026-11-26：通用浮层生命周期契约精确化——`open()` 只返回 id（代际用 `seqOf`）；`clear()` 只结算仍 `open` 的条目，不重复结算已 `close` 的 `exiting`；`claim/owns/getSnapshot` 在 render 期被调用，自定义实现不得通知订阅者（否则触发 React #185）
 - 2026-11-26：层级表挂载点补 `ToastHost`/`DialogHost`/`LoadingHost`；`createOverlayLifecycle` 增 `scopeOf` / `setScope` 供 Toast 跨页交接（scope 变化不通知 stack 订阅者，另有独立 scope 订阅）
+- 2026-12-02：`PopupLockContext` 改跨副本单例：主包 Popup 广播的锁状态必须能被分包控件读到，否则忙碌期锁点击失效

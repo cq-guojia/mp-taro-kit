@@ -3,7 +3,8 @@ import type { ThemeMode } from 'mp-taro-kit/runtime'
 export type MenuScope = 'developed' | 'all'
 export type DemoSettings = { themeMode: ThemeMode; menuScope: MenuScope }
 
-export const STORAGE_KEY = 'mptk:demo-settings'
+/** 业务 key；命名空间由 storage 实例提供（demo-settings）。 */
+export const STORAGE_KEY = 'settings'
 
 const THEME_MODES: readonly string[] = ['light', 'dark', 'auto']
 const MENU_SCOPES: readonly string[] = ['developed', 'all']
@@ -21,15 +22,5 @@ export function resolveSettings(raw: unknown): DemoSettings {
   return {
     themeMode: THEME_MODES.includes(themeMode ?? '') ? (themeMode as ThemeMode) : 'auto',
     menuScope: MENU_SCOPES.includes(menuScope ?? '') ? (menuScope as MenuScope) : 'developed',
-  }
-}
-
-/** Taro 同步读可能给字符串或对象，两种形态都收口到同一份校验。 */
-export function parseSettings(raw: unknown): DemoSettings {
-  if (typeof raw !== 'string') return resolveSettings(raw)
-  try {
-    return resolveSettings(JSON.parse(raw) as unknown)
-  } catch {
-    return defaults()
   }
 }

@@ -44,15 +44,45 @@
       "import": "./dist/store/react.js",
       "require": "./dist/store/react.cjs"
     },
+    "./storage": {
+      "types": "./dist/storage/index.d.ts",
+      "import": "./dist/storage/index.js",
+      "require": "./dist/storage/index.cjs"
+    },
+    "./storage/driver": {
+      "types": "./dist/storage/driver.d.ts",
+      "import": "./dist/storage/driver.js",
+      "require": "./dist/storage/driver.cjs"
+    },
+    "./storage/codec": {
+      "types": "./dist/storage/codec.d.ts",
+      "import": "./dist/storage/codec.js",
+      "require": "./dist/storage/codec.cjs"
+    },
+    "./storage/ttl": {
+      "types": "./dist/storage/ttl.d.ts",
+      "import": "./dist/storage/ttl.js",
+      "require": "./dist/storage/ttl.cjs"
+    },
+    "./storage/namespace": {
+      "types": "./dist/storage/namespace.d.ts",
+      "import": "./dist/storage/namespace.js",
+      "require": "./dist/storage/namespace.cjs"
+    },
+    "./storage/result": {
+      "types": "./dist/storage/result.d.ts",
+      "import": "./dist/storage/result.js",
+      "require": "./dist/storage/result.cjs"
+    },
     "./config": {
       "types": "./dist/runtime/kit-config.d.ts",
       "import": "./dist/runtime/kit-config.js",
       "require": "./dist/runtime/kit-config.cjs"
     },
     "./testing": {
-      "types": "./dist/testing/reset.d.ts",
-      "import": "./dist/testing/reset.js",
-      "require": "./dist/testing/reset.cjs"
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "require": "./dist/testing/index.cjs"
     },
     "./plugin": {
       "types": "./dist/plugin/index.d.ts",

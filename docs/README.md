@@ -83,3 +83,4 @@ docs/                                               # 项目文档库入口
 - 2026-11-29 12:56:00：索引描述同步新契约；旧 frame/分隔线删开关/Card 头部带线等历史条目由 2026-11-29 条目覆盖
 - 2026-11-30：索引同步 Button 品牌色明暗派生、配置运行时补丁（HOST_KIT_CONFIG）、store 同 id 冲突报错与 testing 唯一复位出口
 - 2026-12-01：索引同步 `store/react` 出口（React 绑定层）
+- 2026-12-01：删冗余出口 `./storage/testing`（复位只留 `./testing`）；`storage` 升为独立能力域，前缀改由 `createStorage({ prefix })` 注入；loading 句柄按页归属、页面卸载回收；`UIState` 去掉只写不读的 `toasts`，storage 公开出口不再带测试钩子；loading 补 `withLoading` / `openLoading` / 幂等 key

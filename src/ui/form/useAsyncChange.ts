@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isSuccess, isThenable } from '../../runtime/thenable.js'
 
 export interface AsyncChange<T> {
@@ -24,6 +24,11 @@ export function useAsyncChange<T>(
 ): AsyncChange<T> {
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const change = (next: T): void => {
     if (disabled || loading || inFlight.current) return
@@ -34,7 +39,8 @@ export function useAsyncChange<T>(
     setBusy(true)
     const done = (): void => {
       inFlight.current = false
-      setBusy(false)
+      // 卸载后不再 setState：与 DialogHost 的守卫口径保持一致，避免 React 警告。
+      if (mountedRef.current) setBusy(false)
     }
     void Promise.resolve(out).then(
       (result) => {

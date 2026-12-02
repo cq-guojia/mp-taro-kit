@@ -6,6 +6,7 @@ import { CONTROL_SIZE_DEFAULT } from '../../../design/index.js'
 import { resolveControlColor, type ControlColor } from '../control-color.js'
 import { useAsyncChange } from '../useAsyncChange.js'
 import { useControlGate } from '../../infra/popup-lock/index.js'
+import { nextGlobalSeq } from '../../../utils/singleton.js'
 
 /* 量不到段宽时的重试预算：动态容器首拍布局未稳，按帧重试到稳；上限防死循环。 */
 const MAX_MEASURE_ATTEMPTS = 30
@@ -80,9 +81,6 @@ function resolveIndicatorMode(needsMeasure: boolean, cells: CellBox[] | null): I
   return !needsMeasure || cells !== null ? 'sliding' : 'static'
 }
 
-/** 多实例同时在页面上时选择器会互相命中，用自增序号拼唯一前缀。 */
-let uidSeed = 0
-
 export function Segmented<T extends string = string>({
   items,
   value,
@@ -104,10 +102,8 @@ export function Segmented<T extends string = string>({
   const activeIndex = Math.max(0, items.findIndex((item) => item.value === display))
   const percent = items.length > 0 ? 100 / items.length : 0
   const { className: colorClass, inlineColor } = resolveControlColor('mptk-seg', color)
-  const [uid] = useState(() => {
-    uidSeed += 1
-    return `mptk-seg-${String(uidSeed)}`
-  })
+  // 选择器按 id 命中节点：序号必须跨副本唯一，分包副本不能量到主包实例的段宽。
+  const [uid] = useState(() => `mptk-seg-${String(nextGlobalSeq('segmented'))}`)
 
   /* 段宽不等（fit / ratio）时百分比算不出位置，只能量一次真实尺寸；equal 模式零测量。 */
   const needsMeasure = width !== 'equal'

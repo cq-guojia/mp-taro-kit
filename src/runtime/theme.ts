@@ -65,6 +65,9 @@ function createThemeStore(): ThemeStoreInternal {
     if (typeof unsubscribe === 'function') unsubscribe()
     unsubscribe = undefined
     faces = next
+    // 换 faces 就是换副作用实现（HMR / 重配主题色）：明暗没变也要让新 onDarkChange 跑一次，
+    // 否则窗口底色会一直停在旧回调画出的颜色。
+    lastNotifiedDark = undefined
     if (faces.systemDark) systemDark = faces.systemDark() === true
     if (faces.onSystemDarkChange) {
       unsubscribe = faces.onSystemDarkChange((dark) => setSystemDark(dark))

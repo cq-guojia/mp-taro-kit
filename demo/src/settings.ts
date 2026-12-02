@@ -1,32 +1,38 @@
 import { useSyncExternalStore } from 'react'
-import Taro from '@tarojs/taro'
-import { setThemeMode, type ThemeMode } from 'mp-taro-kit/runtime'
-import { STORAGE_KEY, parseSettings, type DemoSettings, type MenuScope } from './settings-core'
+import { getKitConfig, setThemeMode, type ThemeMode } from 'mp-taro-kit/runtime'
+import { createStorage } from 'mp-taro-kit/storage'
+import { STORAGE_KEY, resolveSettings, type DemoSettings, type MenuScope } from './settings-core'
 
 let snapshot: DemoSettings | undefined
 const listeners = new Set<() => void>()
 
+/**
+ * 前缀显式从配置读：storage 层不再自己看 kit.config，
+ * 这里必须和 createKitApp 注入给库内实例的前缀保持一致，否则同一个 key 读不到。
+ */
+function storage() {
+  return createStorage({ namespace: 'demo-settings', prefix: getKitConfig().runtime.core.storagePrefix })
+}
+
 function current(): DemoSettings {
   if (snapshot === undefined) {
-    let raw: unknown
-    try {
-      raw = Taro.getStorageSync(STORAGE_KEY)
-    } catch {
-      raw = undefined
-    }
-    snapshot = parseSettings(raw)
+    const read = storage().getSync<DemoSettings>(STORAGE_KEY, isDemoSettings)
+    snapshot = read.status === 'ok' ? read.value : resolveSettings(undefined)
   }
   return snapshot
+}
+
+function isDemoSettings(value: unknown): value is DemoSettings {
+  if (value === null || typeof value !== 'object') return false
+  const candidate = value as Partial<DemoSettings>
+  return ['light', 'dark', 'auto'].includes(candidate.themeMode ?? '')
+    && ['developed', 'all'].includes(candidate.menuScope ?? '')
 }
 
 function write(patch: Partial<DemoSettings>): void {
   const next = { ...current(), ...patch }
   snapshot = next
-  try {
-    Taro.setStorageSync(STORAGE_KEY, next)
-  } catch {
-    // 缓存写不进去（超容量 / 被清理）时本次会话仍生效，不打断调试。
-  }
+  storage().setSync(STORAGE_KEY, next)
   for (const listener of listeners) listener()
 }
 

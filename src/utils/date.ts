@@ -15,7 +15,13 @@ function pad2(value: number): string {
 /** 字符串先试原生解析，再试 `-` → `/`（小程序 iOS 只认斜杠格式）。 */
 function toDate(value: DateLike): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
-  if (typeof value === 'number') return Number.isFinite(value) ? new Date(value) : null
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null
+    // 超出 Date 可表示范围（±8.64e15）时 getTime() 是 NaN，必须在这里拦住，
+    // 否则格式化阶段会输出 "NaN-NaN-NaN"，违反「解析失败返回 —」的约定。
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
   if (typeof value !== 'string' || value.trim() === '') return null
   let ms = Date.parse(value)
   if (Number.isNaN(ms) && !value.includes('T')) ms = Date.parse(value.replace(/-/g, '/'))

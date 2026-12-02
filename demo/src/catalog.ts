@@ -873,7 +873,7 @@ export const pages: CatalogPage[] = [
     id: 'runtime',
     title: '运行时底座',
     path: 'pages/runtime/index',
-    summary: '运行时底座：平台底座、状态底座、全局 Loading、主题设置',
+    summary: '运行时底座：平台底座、本地存储、状态底座、全局 Loading、主题设置',
     examples: [
       {
         id: 'platform-base',
@@ -882,6 +882,14 @@ export const pages: CatalogPage[] = [
         usage: '',
         imports: [],
         renderNotes: 'CellGroup 键值行：开发框架',
+      },
+      {
+        id: 'storage',
+        title: '本地存储',
+        hint: '定义与使用',
+        usage: "createStorage({ namespace: 'order' }) / set / get / getSync",
+        imports: ['mp-taro-kit/storage'],
+        renderNotes: '与状态底座同款：CellGroup 键值行，讲初始化、写入、读取、结果四态、命名空间',
       },
       {
         id: 'state-base',
@@ -1203,7 +1211,6 @@ export const menu: MenuGroup[] = [
       { id: 'runtime-base', label: '运行时底座', status: 'ready', pageId: 'runtime' },
       { id: 'http', label: '网络请求', status: 'ready', pageId: 'foundation' },
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'foundation' },
-      { id: 'storage', label: '本地存储', status: 'ready', pageId: 'foundation' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'foundation' },
       { id: 'utils', label: '常用函数', status: 'ready', pageId: 'foundation' },
     ],

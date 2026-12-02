@@ -28,10 +28,6 @@ export interface PaymentOptions {
 
 export interface PlatformFaces {
   request<T>(options: PlatformRequestOptions): Promise<PlatformResponse<T>>
-  getStorage(key: string): unknown
-  setStorage(key: string, value: string): void
-  removeStorage(key: string): void
-  clearStorage(): void
   navigateTo(options: NavigateOptions): Promise<unknown>
   redirectTo(options: NavigateOptions): Promise<unknown>
   switchTab(options: NavigateOptions): Promise<unknown>
