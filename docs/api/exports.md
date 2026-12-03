@@ -17,7 +17,7 @@
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作 |
-| `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` 与类型；一站点一实例，token/hooks 归实例；失败返回 `HttpResult` 不抛 |
+| `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` / `HttpError` 与类型；一站点一实例，token/hooks 归实例；成功直接返回响应数据，失败抛 `HttpError`（对齐 ofetch / ky） |
 | `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
 | `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入（按 ESM 导出粒度摇树；`tsc` 产出的 CJS 是整文件粒度，用 `require` 的宿主会带进同文件其余命令）；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口。`loading` 导出 `showLoading({ key? })` / `hideLoading(id)` / `openLoading({ key? })`（返回 `{ id, close() }`）/ `withLoading(task)`（自动收口）及 `ShowLoadingOptions` / `LoadingHandle` 类型 |
 | `mp-taro-kit/ui/*` | `dist/ui/*/index.d.ts` | `dist/ui/*/index.js` | `dist/ui/*/index.cjs` | 子域出口；`*` 可穿透多段，组件级与图标包级细路径同走这条 |
@@ -106,7 +106,8 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | 类别 | 行为 |
 |---|---|
 | 开发者契约违例 | 每次抛带修复动作的 Error，不静默降级 |
-| 运行时数据坏、平台异常、网络失败 | 按约定返回兜底值或结果对象，不抛给页面、不静默吞掉错误 |
+| 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `Result<T>`），不抛给页面 |
+| 平台异常、网络失败（HTTP 内核 `createHttp`） | 抛 `HttpError`，带 `kind` / `statusCode` / `data` / `header` / `request`，由调用方 catch；成功则直接返回响应数据，对齐 ofetch / ky |
 
 ### 样式基线（必需）
 
@@ -337,3 +338,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-01：storage 修正三处语义：不可序列化的值（`undefined` / 函数 / Symbol）报 `encode` 而不是写坏信封后报 `ok`；默认 driver 改为调用时读取，可晚于实例创建注册；`Date` 标记只认单键对象，业务数据带同名键不再被整只吞成 `Date`
 - 2026-12-02：命名空间判定从「只看前缀」收紧为「业务键段不含裸 `:`」：已存在的 `order:legacy:*` 不再被 `order` 的 `keys` / `clear` / `cleanup` 认领误删
 - 2026-12-02：`getMany` 单条非法 key 只让该条失败（保留 `invalid-key`），合法条目照常返回；`showToast` 在展开态新建的条目不单独计时，收起后按 `expiresAt` 续上；loading 空闲快照共用同一对象，不再随访问过的页面数缓存
+- 2026-12-03 10:05:21：HTTP 内核改为成熟框架风格：成功直接返回数据、失败抛 HttpError，移除新内核 HttpResult

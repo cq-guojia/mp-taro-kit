@@ -3,11 +3,6 @@ import type { QueryValue } from '../url.js'
 
 export type ErrorKind = 'network' | 'http' | 'business' | 'timeout' | 'cancelled' | 'hook'
 
-/** 判别联合：ok=true 时 data 收窄为 T；ok=false 带错误分类。 */
-export type HttpResult<T = unknown> =
-  | { ok: true; statusCode: number; data: T; header?: Record<string, string> }
-  | { ok: false; statusCode: number; data?: T; error: string; errorKind: ErrorKind; header?: Record<string, string> }
-
 export interface RequestContext {
   url: string
   method: HttpMethod
@@ -25,18 +20,12 @@ export interface AuthInspectContext {
   auth: { attempted: boolean; refreshed: boolean; exhausted: boolean }
 }
 
-export interface AuthFailedContext extends AuthInspectContext {
-  errorKind: ErrorKind
-  error: string
-}
-
-/** 消费端写：先读本地、没有就调 API；把结果组装成 header map 返回。 */
+/** 由调用方实现取 token 逻辑并返回要注入的请求头，库不假设 token 来源。 */
 export type EnsureAuth = (hint: 'before-send' | 'expired') => Promise<Record<string, string>>
 
 export interface HttpAuth {
   ensureAuth: EnsureAuth
   isExpired(ctx: AuthInspectContext): boolean | Promise<boolean>
-  onAuthFailed?(ctx: AuthFailedContext): Promise<{ action: 'retry' | 'fail' } | undefined> | { action: 'retry' | 'fail' } | undefined
 }
 
 /** hook 只写 true（继续）/ false（短路）；ctx.data 可改并传给下一个 hook。 */
@@ -90,13 +79,14 @@ export interface HttpInstanceOptions {
 
 export interface HttpInstance {
   readonly baseURL: string
-  request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<HttpResult<T>>
-  get<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
-  post<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
-  put<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
-  patch<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
-  remove<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
-  head<T>(url: string, overrides?: RequestOverrides): Promise<HttpResult<T>>
+  /** 成功直接返回响应数据，失败抛 HttpError。 */
+  request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<T>
+  get<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  post<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  put<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  patch<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  remove<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  head<T>(url: string, overrides?: RequestOverrides): Promise<T>
 }
 
 export interface HttpDefaults {

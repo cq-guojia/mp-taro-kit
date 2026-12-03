@@ -42,7 +42,7 @@
 1. 宿主在 app 入口调一次 `configure(faces, options?)`，注入 9 个平台方法；storage driver 由 `createKitApp` 单独注册。
 2. 配置槽走跨副本单例，`core` 内部调用点通过 `getFaces()` 与 `getConfig()` 取用。
 3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。
-4. 平台异常与脏数据按约定返回兜底值，不抛给页面。
+4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；HTTP 内核 `createHttp` 失败抛 `HttpError`，由调用方 catch。
 
 ### 3.3 命令式反馈
 
@@ -95,3 +95,4 @@
 - 2026-11-29 12:56:00：测试说明改为 tests/*.test.mjs 全量断言，含 Card/Cell 组合契约专项自检
 - 2026-11-29：新增 store 一级能力域（zustand/vanilla 底座 + createKitStore 工厂），runtime 的覆盖层栈 / loading / 主题状态迁至 store；singleton 真源搬入 store、runtime 兼容转发；依赖链改为 utils/store/runtime/design → {core,ui} → 宿主
 - 2026-12-01：新增 `store/react` 子路径依赖 React peer，store 根出口零 React 依赖的边界写明
+- 2026-12-03 12:44:43：修正错误口径：storage 兜底与 HTTP 内核抛 HttpError 分开表述

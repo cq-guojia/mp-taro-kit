@@ -15,6 +15,35 @@ function mkFaces(requestImpl) {
   return { faces, calls }
 }
 
+test('成功直接返回响应数据本身，不做 ok/data 包装', async () => {
+  resetKitForTests()
+  const payload = { rows: [1, 2], total: 2 }
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: payload, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const data = await api.get('/list')
+  assert.equal(data, payload)
+})
+
+test('HTTP 非 2xx 抛 HttpError，带 statusCode/data/header/request', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 500, data: { message: 'boom' }, header: { 'x-req': '1' } }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(
+    () => api.get('/fail'),
+    (err) => {
+      assert.equal(err.name, 'HttpError')
+      assert.equal(err.kind, 'http')
+      assert.equal(err.statusCode, 500)
+      assert.deepEqual(err.data, { message: 'boom' })
+      assert.deepEqual(err.header, { 'x-req': '1' })
+      assert.deepEqual(err.request, { url: '/fail', method: 'GET' })
+      return true
+    },
+  )
+})
+
 test('token 失效：重取一次并用新 token 重发，用户无感', async () => {
   resetKitForTests()
   let n = 0, authN = 0
@@ -30,8 +59,8 @@ test('token 失效：重取一次并用新 token 重发，用户无感', async (
       isExpired: (c) => c.data?.flag === -9999,
     },
   })
-  const r = await api.get('/admin/users', { params: { page: 1 } })
-  assert.equal(r.ok, true)
+  const data = await api.get('/admin/users', { params: { page: 1 } })
+  assert.deepEqual(data, { flag: 0 })
   assert.equal(authN, 2)
   assert.equal(calls.length, 2)
   assert.equal(calls[0].header.authorization, 'Bearer t1')
@@ -59,7 +88,7 @@ test('并发失效：single-flight 只取一次 token', async () => {
   assert.equal(calls.length, 3)
 })
 
-test('POST 失效不重发，返回失败交 hook 处理', async () => {
+test('POST 失效不重发，抛业务错交 hook 处理', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { flag: -9999 }, header: {} }))
   configure(faces)
@@ -67,8 +96,7 @@ test('POST 失效不重发，返回失败交 hook 处理', async () => {
     baseURL: '',
     auth: { ensureAuth: async () => ({}), isExpired: (c) => c.data?.flag === -9999 },
   })
-  const r = await api.post('/order', { data: { a: 1 } })
-  assert.equal(r.ok, false)
+  await assert.rejects(() => api.post('/order', { data: { a: 1 } }), (err) => err.kind === 'business')
   assert.equal(calls.length, 1)
 })
 
@@ -86,13 +114,12 @@ test('hook 有序短路：false 后不再执行，承接方法不调用', async 
       ],
     },
   })
-  const r = await api.get('/x')
-  assert.equal(r.ok, false)
+  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'hook')
   assert.equal(after, 0)
   assert.equal(calls.some((c) => c.kind === 'reLaunch'), true)
 })
 
-test('hook 改 ctx.data 传给下游', async () => {
+test('hook 改 ctx.data 传给下游并作为返回值', async () => {
   resetKitForTests()
   const { faces } = mkFaces(() => ({ statusCode: 200, data: { rows: [1] }, header: {} }))
   configure(faces)
@@ -105,8 +132,7 @@ test('hook 改 ctx.data 传给下游', async () => {
       ],
     },
   })
-  const r = await api.get('/x')
-  assert.deepEqual(r.data, { rows: [1], list: [1] })
+  assert.deepEqual(await api.get('/x'), { rows: [1], list: [1] })
 })
 
 test('内置 bearerAuth 助手组装 header', async () => {
@@ -117,7 +143,7 @@ test('内置 bearerAuth 助手组装 header', async () => {
     baseURL: '',
     auth: bearerAuth(() => 'abc', (c) => c.statusCode === 401),
   })
-  await api.get('/x')
+  assert.equal(await api.get('/x'), 1)
   assert.equal(calls[0].header.authorization, 'Bearer abc')
 })
 
@@ -130,13 +156,11 @@ test('onError：网络失败时执行，抛错不影响结果', async () => {
     baseURL: '',
     hooks: { onError: [() => { errors++; return true }, () => { throw new Error('hook boom') }] },
   })
-  const r = await api.get('/x')
-  assert.equal(r.ok, false)
-  assert.equal(r.errorKind, 'network')
+  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'network')
   assert.equal(errors, 1)
 })
 
-test('hook 抛错不穿透为 reject', async () => {
+test('hook 抛错归一为 hook 类失败并抛出', async () => {
   resetKitForTests()
   const { faces } = mkFaces(() => ({ statusCode: 200, data: 1, header: {} }))
   configure(faces)
@@ -144,9 +168,15 @@ test('hook 抛错不穿透为 reject', async () => {
     baseURL: '',
     hooks: { onResponse: [() => { throw new Error('boom') }] },
   })
-  const r = await api.get('/x')
-  assert.equal(r.ok, false)
-  assert.equal(r.errorKind, 'hook')
+  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'hook')
+})
+
+test('平台取消异常归一为 cancelled', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(async () => { throw new Error('Request aborted') })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'cancelled')
 })
 
 test('retryOnAuth:false 显式关闭重发', async () => {
@@ -158,8 +188,7 @@ test('retryOnAuth:false 显式关闭重发', async () => {
     baseURL: '',
     auth: { ensureAuth: async () => { authN++; return {} }, isExpired: (c) => c.data?.flag === -9999 },
   })
-  const r = await api.get('/x', { retryOnAuth: false })
-  assert.equal(r.ok, false)
+  await assert.rejects(() => api.get('/x', { retryOnAuth: false }), (err) => err.kind === 'business')
   assert.equal(authN, 1)
   assert.equal(calls, 1)
 })

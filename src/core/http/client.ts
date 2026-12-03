@@ -2,14 +2,14 @@ import { createSingleton } from '../../runtime/singleton.js'
 import { getFaces } from '../configure.js'
 import type { HttpMethod, PlatformResponse } from '../faces.js'
 import { joinUrl, mergeHeaders, withQuery } from '../url.js'
-import { fail, normalizeError } from './error.js'
+import { HttpError, normalizeError } from './error.js'
 import {
   RETRYABLE_METHODS,
+  type ErrorKind,
   type HttpAuth,
   type HttpDefaults,
   type HttpInstance,
   type HttpInstanceOptions,
-  type HttpResult,
   type Hook,
   type HookContext,
   type HookPatch,
@@ -121,21 +121,13 @@ function overridesRetryable(method: HttpMethod, config: RequestOverrides): boole
   return RETRYABLE_METHODS.includes(method)
 }
 
-type AuthResult = { kind: 'ok'; headers: Record<string, string> } | { kind: 'fail'; result: HttpResult }
-
 async function resolveAuth(
   cell: AuthFlight,
   auth: HttpAuth | undefined,
   config: RequestOverrides,
-): Promise<AuthResult> {
-  if (auth === undefined || config.auth === 'none') return { kind: 'ok', headers: {} }
-  try {
-    const headers = await singleFlight(cell, 'before-send', () => auth.ensureAuth('before-send'))
-    return { kind: 'ok', headers }
-  } catch (err) {
-    const normalized = normalizeError(err)
-    return { kind: 'fail', result: fail(0, normalized.message, normalized.kind) }
-  }
+): Promise<Record<string, string>> {
+  if (auth === undefined || config.auth === 'none') return {}
+  return singleFlight(cell, 'before-send', () => auth.ensureAuth('before-send'))
 }
 
 export function createHttp(options: HttpInstanceOptions): HttpInstance {
@@ -157,7 +149,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     method: HttpMethod,
     overrides: RequestOverrides,
     authHeader: Record<string, string>,
-  ): Promise<{ response?: PlatformResponse<unknown>; result?: HttpResult }> {
+  ): Promise<PlatformResponse<unknown>> {
     const faces = getFaces()
     const outgoing = {
       url: withQuery(joinUrl(options.baseURL, url), overrides.params),
@@ -169,16 +161,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       responseType: overrides.responseType,
       dataType: overrides.dataType,
     }
-    try {
-      const response = await faces.request<unknown>(outgoing)
-      return { response }
-    } catch (err) {
-      const normalized = normalizeError(err)
-      return { result: fail(0, normalized.message, normalized.kind) }
-    }
+    return faces.request<unknown>(outgoing)
   }
 
-  async function request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<HttpResult<T>> {
+  async function request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<T> {
     const method = config.method ?? 'GET'
     const requestId = nextRequestId()
     const hooks = mergeHooks(baseHooks, options.hooks, config.hooks)
@@ -189,13 +175,6 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     let lastStatus = 0
     let lastHeader: Record<string, string> = {}
     const faces = getFaces()
-    const finishFail = (statusCode: number, error: string, errorKind: 'network'|'http'|'business'|'timeout'|'cancelled'|'hook', extra: { header?: Record<string, string> } = {}): HttpResult<T> => {
-      lastStatus = statusCode
-      if (extra.header !== undefined) lastHeader = extra.header
-      const result = fail<T>(statusCode, error, errorKind, extra)
-      void runHooks(hooks.onError, () => makeCtx(statusCode, extra.header ?? lastHeader), () => {}, true)
-      return result
-    }
 
     const sharedCtx: HookContext = {
       url: joinUrl(options.baseURL, config.url),
@@ -220,75 +199,105 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       sharedCtx.responseHeader = responseHeader
       return sharedCtx
     }
+    const makeError = (
+      kind: ErrorKind,
+      message: string,
+      statusCode: number,
+      extra: { header?: Record<string, string>; data?: unknown; cause?: unknown } = {},
+    ): HttpError => new HttpError(kind, message, {
+      statusCode,
+      data: extra.data,
+      header: extra.header,
+      request: { url: config.url, method },
+      cause: extra.cause,
+    })
+    const failWith = async (err: HttpError): Promise<never> => {
+      lastStatus = err.statusCode
+      if (err.header !== undefined) lastHeader = err.header
+      if (err.data !== undefined) sharedCtx.data = err.data
+      await runHooks(hooks.onError, () => makeCtx(err.statusCode, err.header ?? lastHeader), () => {}, true)
+      throw err
+    }
 
     try {
       const beforeOk = await runHooks(hooks.beforeRequest, () => makeCtx(0, {}), () => { invalidHook = true })
       if (!beforeOk) {
-        return invalidHook ? finishFail(0, 'invalid-hook-return', 'hook') : finishFail(0, 'hook-stopped', 'hook')
+        return failWith(makeError('hook', invalidHook ? 'invalid-hook-return' : 'hook-stopped', 0))
       }
       ctxData = sharedCtx.data
       const effective: RequestOverrides = { ...config, data: ctxData }
 
-      const authHeader = await resolveAuth(authFlight, auth, config)
-      if (authHeader.kind === 'fail') {
-        const r = authHeader.result as HttpResult<T>
-        void runHooks(hooks.onError, () => makeCtx(0, {}), () => {}, true)
-        return r
+      let authHeader: Record<string, string>
+      try {
+        authHeader = await resolveAuth(authFlight, auth, config)
+      } catch (err) {
+        return failWith(normalizeError(err, { url: config.url, method }))
       }
 
-      let attempt = await sendOnce(config.url, method, effective, authHeader.headers)
-      if (attempt.result !== undefined) {
-        void runHooks(hooks.onError, () => makeCtx(0, {}), () => {}, true)
-        return attempt.result as HttpResult<T>
+      let response: PlatformResponse<unknown>
+      try {
+        response = await sendOnce(config.url, method, effective, authHeader)
+      } catch (err) {
+        return failWith(normalizeError(err, { url: config.url, method }))
       }
 
-      if (auth !== undefined && config.auth !== 'none' && attempt.response !== undefined) {
-        const response = attempt.response
+      if (auth !== undefined && config.auth !== 'none') {
         const inspect = {
           statusCode: response.statusCode,
           data: response.data,
           header: response.header ?? {},
-          request: { url: config.url, method, attempt: 1 },
+          request: { url: config.url, method, attempt: attemptNo },
           auth: { attempted: true, refreshed: false, exhausted: false },
         }
         let expired = false
-        try { expired = await auth.isExpired(inspect) } catch { return finishFail(response.statusCode, 'isExpired 异常', 'hook', { header: response.header }) }
+        try {
+          expired = await auth.isExpired(inspect)
+        } catch (err) {
+          return failWith(makeError('hook', 'isExpired 异常', response.statusCode, {
+            header: response.header, data: response.data, cause: err,
+          }))
+        }
         if (expired) {
           if (!overridesRetryable(method, config)) {
-            return finishFail(response.statusCode, '登录态失效', 'business', { header: response.header })
+            return failWith(makeError('business', '登录态失效', response.statusCode, {
+              header: response.header, data: response.data,
+            }))
           }
-          const refreshed = await singleFlight(authFlight, 'expired', () => auth.ensureAuth('expired')).then(
-            (headers) => ({ headers }),
-            (err) => ({ error: normalizeError(err) }),
-          )
-          if ('error' in refreshed) {
-            return finishFail(response.statusCode, refreshed.error.message, refreshed.error.kind, { header: response.header })
+          let refreshed: Record<string, string>
+          try {
+            refreshed = await singleFlight(authFlight, 'expired', () => auth.ensureAuth('expired'))
+          } catch (err) {
+            const normalized = normalizeError(err, { url: config.url, method })
+            return failWith(makeError(normalized.kind, normalized.message, response.statusCode, {
+              header: response.header, data: response.data, cause: err,
+            }))
           }
           attemptNo = 2
-          attempt = await sendOnce(config.url, method, effective, refreshed.headers)
-          if (attempt.result !== undefined) {
-            void runHooks(hooks.onError, () => makeCtx(0, {}), () => {}, true)
-            return attempt.result as HttpResult<T>
+          try {
+            response = await sendOnce(config.url, method, effective, refreshed)
+          } catch (err) {
+            return failWith(normalizeError(err, { url: config.url, method }))
           }
         }
       }
 
-      const final = attempt.response!
-      ctxData = final.data
-      sharedCtx.data = final.data
-      const responseOk = await runHooks(hooks.onResponse, () => makeCtx(final.statusCode, final.header ?? {}), () => { invalidHook = true })
+      ctxData = response.data
+      sharedCtx.data = response.data
+      const responseOk = await runHooks(hooks.onResponse, () => makeCtx(response.statusCode, response.header ?? {}), () => { invalidHook = true })
       if (!responseOk) {
-        return invalidHook
-          ? finishFail(final.statusCode, 'invalid-hook-return', 'hook', { header: final.header })
-          : finishFail(final.statusCode, 'hook-stopped', 'hook', { header: final.header })
+        return failWith(makeError('hook', invalidHook ? 'invalid-hook-return' : 'hook-stopped', response.statusCode, {
+          header: response.header, data: response.data,
+        }))
       }
       ctxData = sharedCtx.data
-      lastStatus = final.statusCode
-      lastHeader = mergeHeaders(final.header ?? {})
-      if (final.statusCode < 200 || final.statusCode >= 300) {
-        return finishFail(final.statusCode, `HTTP ${final.statusCode}`, 'http', { header: lastHeader })
+      lastStatus = response.statusCode
+      lastHeader = mergeHeaders(response.header ?? {})
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return failWith(makeError('http', `HTTP ${response.statusCode}`, response.statusCode, {
+          header: lastHeader, data: ctxData,
+        }))
       }
-      return { ok: true, statusCode: final.statusCode, data: ctxData as T, header: lastHeader }
+      return ctxData as T
     } finally {
       await runHooks(hooks.onComplete, () => makeCtx(lastStatus, lastHeader), () => {}, true)
     }

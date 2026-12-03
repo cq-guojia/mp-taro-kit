@@ -956,8 +956,16 @@ export const pages: CatalogPage[] = [
     summary: '一站点一实例：token 自动注入、失效重取重发、有序 hook、业务短路',
     examples: [
       {
+        id: 'http-global',
+        title: '全局配置',
+        hint: 'configure(faces, { timeout, debug, headers })',
+        usage: '',
+        imports: ['mp-taro-kit/core'],
+        renderNotes: '说明对外出口、底层与全局可配参数',
+      },
+      {
         id: 'http-basic',
-        title: '基本请求与参数',
+        title: '请求使用',
         hint: 'createHttp({ baseURL }) → get/post；params 序列化、header 大小写归一',
         usage: '',
         imports: ['mp-taro-kit/core/http'],
