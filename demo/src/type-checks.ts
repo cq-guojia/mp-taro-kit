@@ -18,8 +18,8 @@ router.afterEach((result) => {
 
 // 高层 options 不含必填 url / params；这些调用必须能通过类型检查。
 void router.to('/pages/order/detail', { id: '42' }, { meta: { permission: 'order.read' } })
-void router.to('/pages/order/detail', undefined, { guard: () => true, force: true })
-void router.replace('/pages/order/detail', undefined, { guard: [() => true], skipGuard: true })
+void router.to('/pages/order/detail', undefined, { before: () => true, force: true })
+void router.replace('/pages/order/detail', undefined, { before: [() => true], skipBefore: true })
 void router.reLaunch('/pages/index/index', undefined, { meta: { permission: 'home' } })
 void router.switchTab('/pages/index/index', { meta: { permission: 'home' } })
 void router.back(1, undefined, { meta: { permission: 'back' } })

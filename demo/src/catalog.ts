@@ -1001,7 +1001,7 @@ export const pages: CatalogPage[] = [
         hint: 'to / replace / reLaunch / switchTab / back，返回 Promise<boolean>',
         usage: 'await router.to("/pages/order/detail", { id: "42" })',
         imports: ['mp-taro-kit/core/router'],
-        renderNotes: '说明五法语义、force 只跳过查重、skipGuard 只跳过守卫',
+        renderNotes: '说明五法语义、force 只跳过查重、skipBefore 只跳过守卫',
       },
       {
         id: 'router-stack',
@@ -1012,7 +1012,7 @@ export const pages: CatalogPage[] = [
         renderNotes: '说明回栈更参在 onShow 消费，参数不会串到同路径新实例',
       },
       {
-        id: 'router-guard',
+        id: 'router-before',
         title: '前后置守卫',
         hint: '前置守卫串行，可取消或改跳；后置守卫不可回滚',
         usage: 'router.beforeEach(async ({ to }) => loggedIn() || "pages/login/index")',

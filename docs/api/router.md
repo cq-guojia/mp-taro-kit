@@ -28,15 +28,17 @@ router.extend(actions): void
 | `params` | `RouteParams` | 否 | 值为 `string \| number \| boolean \| undefined` | `undefined` 键丢弃；`switchTab` 不支持 |
 | `options.meta` | `RouteMeta` | 否 | 默认 `{}` | 传给前后置钩子的元数据；不进 URL、不进目标页参数 |
 | `options.force` | `boolean` | 否 | 默认 `false` | 跳过查重，强制新开实例 |
-| `options.skipGuard` | `boolean` | 否 | 默认 `false` | 跳过全部前置守卫，后置仍执行 |
-| `options.skipAfterGuard` | `boolean` | 否 | 默认 `false` | 跳过全部后置守卫，前置不受影响 |
-| `options.guard` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
-| `options.afterGuard` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
+| `options.skipBefore` | `boolean` | 否 | 默认 `false` | 跳过全部前置守卫，后置仍执行 |
+| `options.skipAfter` | `boolean` | 否 | 默认 `false` | 跳过全部后置守卫，前置不受影响 |
+| `options.before` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
+| `options.after` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
 | `delta` | `number` | 否 | 默认 `1` | 超出栈深时收敛为退到栈底并开发态告警 |
 | `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
 `RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/core/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份。
+
+`meta` 是**本次跳转载荷**，随调用传入、钩子读完即弃，页面不可读取；这与 vue-router 挂在路由表上、页面可用 `useRoute().meta` 读取的静态 `meta` 不同——本库按定稿不做全局路由表，故无法提供静态元数据。字段名与可扩展类型写法借鉴 vue-router，语义是 per-call 载荷。
 
 ### 返回 / 输出
 
@@ -78,7 +80,9 @@ router.extend(actions): void
 
 前置钩子执行期间在途锁被持有，钩子内不要调用 `router.*`（会被当连点丢弃）；需要改跳就返回目标。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
-`force` 只跳过查重；`skipGuard` 跳过全部前置（含全局与本次 `guard`），`skipAfterGuard` 跳过全部后置（含全局与本次 `afterGuard`），三者互不替代。
+`force` 只跳过查重；`skipBefore` 跳过全部前置（含全局与本次 `before`），`skipAfter` 跳过全部后置（含全局与本次 `after`），三者互不替代。
+
+守卫只做交互拦截，**不是权限闸门**：调用方可用 `skipBefore` 跳过、低层 `navigateTo` 与系统返回也不过守卫。权限校验必须在页面或服务端兜底，不能只依赖全局前置守卫。
 
 ### 扩展业务方法
 
@@ -97,7 +101,7 @@ declare module 'mp-taro-kit/core/router' {
 }
 
 const actions = {
-  toAuth: (scope?: string) => router.to('/pages/auth/index', { scope }, { guard: requireAuth() }),
+  toAuth: (scope?: string) => router.to('/pages/auth/index', { scope }, { before: requireAuth() }),
   toOrderDetail: (id: string) => router.to('/pages/order/detail', { id }),
 } satisfies RouteActions
 
@@ -157,8 +161,9 @@ const params = router.consumeParams()
 
 - 2026-12-03 16:14:34：修正复核意见：锁释放、后置语义、改跳模式、边界与示例类型
 - 2026-12-03 16:16:17：修正复核：false 归因补守卫抛错
-- 2026-12-03 16:52:38：guard/afterGuard 支持单个或数组，本次钩子排在对应全局钩子之后
-- 2026-12-03 17:00:14：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简
-- 2026-12-03 17:02:07：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简
+- 2026-12-03 16:52:38：before/after 支持单个或数组，本次钩子排在对应全局钩子之后
+- 2026-12-03 17:00:14：新增 skipAfter 与 skipBefore 成对，demo 守卫文案精简
+- 2026-12-03 17:02:07：新增 skipAfter 与 skipBefore 成对，demo 守卫文案精简
 - 2026-12-03 17:14:59：新增 RouteMeta：跳转 option.meta 传给前后置钩子，不进 URL 与页面参数
 - 2026-12-03 17:28:32：三角色审查后修复：拆分 RouteToOptions/RouteOptions 类型、meta 共享引用、参数适用范围
+- 2026-12-03 17:36:14：参数规范命名：guard/afterGuard/skipGuard/skipAfterGuard → before/after/skipBefore/skipAfter；meta 定性为 per-call 载荷

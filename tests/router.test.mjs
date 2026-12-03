@@ -155,7 +155,7 @@ test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并�
   assert.equal(results[0].to, 'pages/login/index')
 })
 
-test('守卫顺序、单次前后守卫（单个/数组）、skipGuard 与 force 的语义互不替代', async () => {
+test('守卫顺序、单次前后守卫（单个/数组）、skipBefore 与 force 的语义互不替代', async () => {
   resetKitForTests()
   const h = setup()
   const seen = []
@@ -163,18 +163,18 @@ test('守卫顺序、单次前后守卫（单个/数组）、skipGuard 与 force
     seen.push('global')
     return true
   })
-  assert.equal(await router.to('pages/b/index', undefined, { guard: () => { seen.push('call'); return true } }), true)
+  assert.equal(await router.to('pages/b/index', undefined, { before: () => { seen.push('call'); return true } }), true)
   assert.deepEqual(seen, ['global', 'call'])
   seen.length = 0
   assert.equal(await router.to('pages/c/index', undefined, {
-    guard: [
+    before: [
       () => { seen.push('a'); return true },
       () => { seen.push('b'); return true },
     ],
   }), true)
   assert.deepEqual(seen, ['global', 'a', 'b'])
   seen.length = 0
-  assert.equal(await router.to('pages/d/index', undefined, { skipGuard: true }), true)
+  assert.equal(await router.to('pages/d/index', undefined, { skipBefore: true }), true)
   assert.deepEqual(seen, [])
   assert.equal(h.calls.length, 3)
 })
@@ -185,7 +185,7 @@ test('单次后置守卫支持数组，排在全局 afterEach 之后且 false �
   const seen = []
   router.afterEach(() => { seen.push('global'); return true })
   await router.to('pages/b/index', undefined, {
-    afterGuard: [
+    after: [
       () => { seen.push('a'); return true },
       () => { seen.push('b'); return false },
       () => { seen.push('c'); return true },
@@ -195,13 +195,13 @@ test('单次后置守卫支持数组，排在全局 afterEach 之后且 false �
 
   seen.length = 0
   await router.to('pages/c/index', undefined, {
-    afterGuard: () => seen.push('call'),
-    skipAfterGuard: true,
+    after: () => seen.push('call'),
+    skipAfter: true,
   })
   assert.deepEqual(seen, [])
 })
 
-test('skipGuard / skipAfterGuard 与 meta 组合：跳过对应侧但另一侧仍收到 meta', async () => {
+test('skipBefore / skipAfter 与 meta 组合：跳过对应侧但另一侧仍收到 meta', async () => {
   resetKitForTests()
   setup()
   const seen = []
@@ -209,16 +209,16 @@ test('skipGuard / skipAfterGuard 与 meta 组合：跳过对应侧但另一侧�
   router.afterEach((result) => { seen.push(['after', result.meta.k]) })
   await router.to('pages/b/index', undefined, {
     meta: { k: 'v' },
-    skipGuard: true,
-    guard: () => { seen.push(['call', 'x']); return true },
+    skipBefore: true,
+    before: () => { seen.push(['call', 'x']); return true },
   })
   assert.deepEqual(seen, [['after', 'v']])
 
   seen.length = 0
   await router.to('pages/c/index', undefined, {
     meta: { k: 'w' },
-    skipAfterGuard: true,
-    afterGuard: () => seen.push(['call', 'x']),
+    skipAfter: true,
+    after: () => seen.push(['call', 'x']),
   })
   assert.deepEqual(seen, [['before', 'w']])
 })

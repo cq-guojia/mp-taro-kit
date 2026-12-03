@@ -54,10 +54,10 @@ interface RouterState {
 interface RunOptions {
   meta?: RouteMeta
   force?: boolean
-  skipGuard?: boolean
-  skipAfterGuard?: boolean
-  guard?: BeforeHook | BeforeHook[]
-  afterGuard?: AfterHook | AfterHook[]
+  skipBefore?: boolean
+  skipAfter?: boolean
+  before?: BeforeHook | BeforeHook[]
+  after?: AfterHook | AfterHook[]
   delta?: number
 }
 
@@ -199,10 +199,10 @@ async function run(
     const current = stack[stack.length - 1]
     from = current === undefined ? '' : pagePath(current)
     let redirect: RouteRedirect | null = null
-    if (options.skipGuard !== true) {
+    if (options.skipBefore !== true) {
       try {
         const ctx: RouteHookContext = { action, to: finalPath, from, params, meta }
-        const extra = options.guard === undefined ? [] : Array.isArray(options.guard) ? options.guard : [options.guard]
+        const extra = options.before === undefined ? [] : Array.isArray(options.before) ? options.before : [options.before]
         const hooks = [...state().before, ...extra]
         for (const hook of hooks) {
           const decision: BeforeResult = await hook(ctx)
@@ -227,8 +227,8 @@ async function run(
   } finally {
     releaseRouteLock()
   }
-  if (options.skipAfterGuard !== true) {
-    await runAfter({ ok, action, to: finalPath, from, meta, error }, options.afterGuard)
+  if (options.skipAfter !== true) {
+    await runAfter({ ok, action, to: finalPath, from, meta, error }, options.after)
   }
   return ok
 }

@@ -20,10 +20,10 @@ export default function RouterPage() {
           <CellGroup>
             <Cell title="meta" value="元数据，仅传给钩子；不进 URL" />
             <Cell title="force" value="跳过查重，强制新建实例" />
-            <Cell title="skipGuard" value="跳过前置" />
-            <Cell title="skipAfterGuard" value="跳过后置" />
-            <Cell title="guard" value="追加前置，单个或数组" />
-            <Cell title="afterGuard" value="追加后置，单个或数组" />
+            <Cell title="skipBefore" value="跳过前置" />
+            <Cell title="skipAfter" value="跳过后置" />
+            <Cell title="before" value="追加前置，单个或数组" />
+            <Cell title="after" value="追加后置，单个或数组" />
             <Cell title="返回值" value="Promise<boolean>" />
           </CellGroup>
         </>
@@ -47,7 +47,7 @@ export default function RouterPage() {
         </>
       )
     }
-    if (id === 'router-guard') {
+    if (id === 'router-before') {
       return (
         <CellGroup>
           <Cell title="beforeEach" value="按注册顺序串行，可 await 宿主弹窗" />

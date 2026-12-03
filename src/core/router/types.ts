@@ -48,13 +48,13 @@ export interface RouteToOptions extends Omit<RouteOptions, 'url' | 'params'> {
   /** 传给钩子的元数据；不进 URL、不进目标页参数。 */
   meta?: RouteMeta
   /** 跳过全部前置守卫，后置仍执行。 */
-  skipGuard?: boolean
+  skipBefore?: boolean
   /** 跳过全部后置守卫，前置不受影响。 */
-  skipAfterGuard?: boolean
+  skipAfter?: boolean
   /** 本次追加的前置守卫，排在全局 beforeEach 之后；可传单个或数组。 */
-  guard?: BeforeHook | BeforeHook[]
+  before?: BeforeHook | BeforeHook[]
   /** 本次追加的后置守卫，排在全局 afterEach 之后；可传单个或数组。 */
-  afterGuard?: AfterHook | AfterHook[]
+  after?: AfterHook | AfterHook[]
 }
 
 /** 宿主用 declare module 扩充业务跳转方法；标记字段不参与运行。 */
