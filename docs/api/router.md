@@ -9,9 +9,9 @@ import { router } from 'mp-taro-kit/core/router'
 
 router.to(path, params?, options?): Promise<boolean>
 router.replace(path, params?, options?): Promise<boolean>
-router.reLaunch(path, params?): Promise<boolean>
-router.switchTab(path): Promise<boolean>
-router.back(delta?, params?): Promise<boolean>
+router.reLaunch(path, params?, { meta }?): Promise<boolean>
+router.switchTab(path, { meta }?): Promise<boolean>
+router.back(delta?, params?, { meta }?): Promise<boolean>
 router.consumeParams(): RouteParams | null
 router.depth(): number
 router.stack(): readonly string[]
@@ -33,7 +33,8 @@ router.extend(actions): void
 | `options.guard` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
 | `options.afterGuard` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
 | `delta` | `number` | 否 | 默认 `1` | 超出栈深时收敛为退到栈底并开发态告警 |
-| `fn` | `RouteHook` | 是 | 可 async | 钩子按注册顺序执行 |
+| `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
+| `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
 `RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/core/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份。
 
@@ -73,7 +74,7 @@ router.extend(actions): void
 | 路径字符串或 `{ to, params?, mode? }` | 取消原目标，改跳指定页；`mode` 取 `push` / `replace` / `reLaunch`，默认 `replace`；改跳不再过守卫、不重复上锁，执行完毕后进入后置钩子 |
 | 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
 
-后置钩子收到 `{ ok, action, to, from, error? }`，平台失败与改跳都会执行，`to` 为最终目标。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
+后置钩子收到 `{ ok, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
 
 前置钩子执行期间在途锁被持有，钩子内不要调用 `router.*`（会被当连点丢弃）；需要改跳就返回目标。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
@@ -160,3 +161,4 @@ const params = router.consumeParams()
 - 2026-12-03 17:00:14：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简
 - 2026-12-03 17:02:07：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简
 - 2026-12-03 17:14:59：新增 RouteMeta：跳转 option.meta 传给前后置钩子，不进 URL 与页面参数
+- 2026-12-03 17:28:32：三角色审查后修复：拆分 RouteToOptions/RouteOptions 类型、meta 共享引用、参数适用范围

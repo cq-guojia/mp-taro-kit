@@ -38,11 +38,15 @@ export interface RouteResult {
 export type AfterResult = boolean | void
 export type AfterHook = (result: RouteResult) => AfterResult | Promise<AfterResult>
 
+/** 低层导航选项，供 core/navigateTo 等直接调 faces 的出口使用。 */
 export interface RouteOptions extends NavigateOptions {
+  force?: boolean
+}
+
+/** 高层跳转选项；url 与 params 由方法位置参数提供，不在此重复。 */
+export interface RouteToOptions extends Omit<RouteOptions, 'url' | 'params'> {
   /** 传给钩子的元数据；不进 URL、不进目标页参数。 */
   meta?: RouteMeta
-  /** 跳过查重，强制新开实例。 */
-  force?: boolean
   /** 跳过全部前置守卫，后置仍执行。 */
   skipGuard?: boolean
   /** 跳过全部后置守卫，前置不受影响。 */

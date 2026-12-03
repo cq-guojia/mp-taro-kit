@@ -201,6 +201,28 @@ test('单次后置守卫支持数组，排在全局 afterEach 之后且 false �
   assert.deepEqual(seen, [])
 })
 
+test('skipGuard / skipAfterGuard 与 meta 组合：跳过对应侧但另一侧仍收到 meta', async () => {
+  resetKitForTests()
+  setup()
+  const seen = []
+  router.beforeEach((ctx) => { seen.push(['before', ctx.meta.k]); return true })
+  router.afterEach((result) => { seen.push(['after', result.meta.k]) })
+  await router.to('pages/b/index', undefined, {
+    meta: { k: 'v' },
+    skipGuard: true,
+    guard: () => { seen.push(['call', 'x']); return true },
+  })
+  assert.deepEqual(seen, [['after', 'v']])
+
+  seen.length = 0
+  await router.to('pages/c/index', undefined, {
+    meta: { k: 'w' },
+    skipAfterGuard: true,
+    afterGuard: () => seen.push(['call', 'x']),
+  })
+  assert.deepEqual(seen, [['before', 'w']])
+})
+
 test('后置钩子：平台失败也执行，返回 false 只停后续钩子', async () => {
   resetKitForTests()
   const h = setup()
@@ -217,6 +239,27 @@ test('后置钩子：平台失败也执行，返回 false 只停后续钩子', a
   assert.equal(results.length, 1)
   assert.equal(results[0].ok, false)
   assert.match(String(results[0].error), /boom/)
+  assert.deepEqual(results[0].meta, {})
+})
+
+test('meta：改跳与平台失败时 result.meta 保留，特殊键值不丢', async () => {
+  resetKitForTests()
+  setup()
+  const results = []
+  router.beforeEach(() => ({ to: '/pages/login/index', mode: 'replace' }))
+  router.afterEach((result) => results.push(result))
+  await router.to('pages/order/detail', undefined, { meta: { 0: 'z', flag: false, nil: null } })
+  assert.equal(results[0].to, 'pages/login/index')
+  assert.deepEqual(results[0].meta, { 0: 'z', flag: false, nil: null })
+
+  resetKitForTests()
+  const h = setup()
+  h.faces.navigateTo = async () => { throw new Error('boom') }
+  const failed = []
+  router.afterEach((result) => failed.push(result))
+  await router.to('pages/b/index', undefined, { meta: { k: 'v' } })
+  assert.equal(failed[0].ok, false)
+  assert.deepEqual(failed[0].meta, { k: 'v' })
 })
 
 test('extend()：业务方法可用、禁止覆盖核心方法、复位后不残留', async () => {
@@ -247,10 +290,33 @@ test('meta 传给前后置钩子，且不进 URL、不进目标页参数', async
   resetKitForTests()
   const h2 = setup()
   const empty = []
-  router.beforeEach((ctx) => { empty.push(ctx.meta.permission); return true })
+  router.beforeEach((ctx) => {
+    ctx.meta.injected = 'from-before'
+    empty.push(ctx.meta.permission)
+    return true
+  })
+  router.afterEach((result) => empty.push(result.meta.injected))
   assert.equal(await router.to('pages/b/index'), true)
-  assert.deepEqual(empty, [undefined])
+  assert.deepEqual(empty, [undefined, 'from-before'])
   assert.deepEqual(h2.calls[0], ['navigateTo', '/pages/b/index'])
+})
+
+test('meta：replace/switchTab/back 也透传，且不与 params 串键', async () => {
+  resetKitForTests()
+  const h = setup(['pages/a/index', 'pages/b/index'])
+  const seen = []
+  router.beforeEach((ctx) => { seen.push([ctx.action, ctx.meta.k]); return true })
+  router.afterEach((result) => { if (result.meta.k !== undefined) seen.push(['after', result.meta.k]) })
+  assert.equal(await router.replace('pages/r/index', { id: '42' }, { meta: { k: 'replace' } }), true)
+  assert.equal(await router.back(1, { ret: 'ok' }, { meta: { k: 'back' } }), true)
+  assert.deepEqual(router.consumeParams(), { ret: 'ok' })
+  assert.equal(await router.switchTab('pages/t/index', { meta: { k: 'tab' } }), true)
+  assert.deepEqual(seen, [
+    ['replace', 'replace'], ['after', 'replace'],
+    ['back', 'back'], ['after', 'back'],
+    ['switchTab', 'tab'], ['after', 'tab'],
+  ])
+  assert.deepEqual(h.calls[0], ['redirectTo', '/pages/r/index?id=42'])
 })
 
 test('在途锁：同一次跳转未 settle 时丢弃后续调用', async () => {
