@@ -1,6 +1,6 @@
 # 路由操作
 
-`mp-taro-kit/core/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/core` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有锁定与 URL 拼装、没有查重、信道与守卫；页面代码使用本模块。
+`mp-taro-kit/core/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/core` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有锁定与 URL 拼装、没有查重、信道与守卫，且一律抢锁、不提供跳过锁的开关；页面代码使用本模块。
 
 ## 接口 / 导出
 
@@ -86,7 +86,7 @@ router.extend(actions): void
 
 ### 扩展业务方法
 
-库提供空的 `RouteActions` 接口供宿主扩充。类型声明、实现与注册写在同一个文件，app 入口只引入该文件一次；不另设注册选项：
+库提供供宿主扩充的 `RouteActions` 接口（带一个不参与运行的标记字段）。类型声明、实现与注册写在同一个文件，app 入口只引入该文件一次；不另设注册选项：
 
 ```ts
 // src/router-actions.ts

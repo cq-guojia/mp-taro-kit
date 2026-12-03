@@ -7,15 +7,14 @@ type RouteKind = 'navigateTo' | 'redirectTo' | 'switchTab' | 'reLaunch'
 
 async function go(kind: RouteKind, options: RouteOptions): Promise<boolean> {
   const faces = getFaces()
-  const ownsLock = options.force !== true
-  if (ownsLock && !acquireRouteLock()) return false
+  if (!acquireRouteLock()) return false
   try {
     await faces[kind]({ url: buildUrl(options.url, options.params) })
     return true
   } catch {
     return false
   } finally {
-    if (ownsLock) releaseRouteLock()
+    releaseRouteLock()
   }
 }
 

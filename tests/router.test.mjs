@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/core/index.js'
-import { buildUrl, router } from '../dist/core/router/index.js'
+import { buildUrl, navigateTo, router } from '../dist/core/router/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 function routeOf(url) {
@@ -328,4 +328,16 @@ test('在途锁：同一次跳转未 settle 时丢弃后续调用', async () => 
   assert.equal(await router.to('pages/c/index'), false)
   settle()
   assert.equal(await first, true)
+})
+
+test('低层 navigateTo 无跳过锁开关：额外传 force 仍丢弃并发调用', async () => {
+  resetKitForTests()
+  const h = setup()
+  let settle
+  h.faces.navigateTo = () => new Promise((resolve) => { settle = resolve })
+  const first = navigateTo({ url: '/pages/b/index', force: true })
+  assert.equal(await navigateTo({ url: '/pages/c/index' }), false)
+  settle()
+  assert.equal(await first, true)
+  assert.equal(h.calls.length, 0)
 })
