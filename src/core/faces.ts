@@ -37,12 +37,19 @@ export interface PaymentOptions {
   [key: string]: unknown
 }
 
+/** 页面栈条目的最小形状；实现必须返回平台页面对象本体，不映射成新对象。 */
+export interface PageStackEntry {
+  route?: string
+  path?: string
+}
+
 export interface PlatformFaces {
   request<T>(options: PlatformRequestOptions): Promise<PlatformResponse<T>>
   navigateTo(options: NavigateOptions): Promise<unknown>
   redirectTo(options: NavigateOptions): Promise<unknown>
   switchTab(options: NavigateOptions): Promise<unknown>
   navigateBack(delta?: number): Promise<unknown>
+  getPageStack(): readonly PageStackEntry[]
   reLaunch(options: NavigateOptions): Promise<unknown>
   login(): Promise<{ code: string }>
   scanCode(): Promise<{ result: string }>

@@ -40,6 +40,7 @@ function makeFaces(overrides = {}) {
     reLaunch: async (options) => {
       calls.push({ kind: 'reLaunch', options })
     },
+    getPageStack: () => [],
     login: async () => ({ code: 'mock-code' }),
     scanCode: async () => ({ result: 'mock-scan' }),
     requestPayment: async () => undefined,

@@ -13,7 +13,7 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：createKitApp、三件按需宿主、KitPage 页面壳、登录窗注册口
+│   ├── app.md                                      # 应用级一条接入：createKitApp、按需命令宿主、KitPage 页面壳、登录窗注册口
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
@@ -25,7 +25,9 @@ docs/                                               # 项目文档库入口
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
+│   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片弹窗尺寸模型
+│   ├── router.md                                   # 路由五跳转 + 参数消费、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
@@ -84,3 +86,4 @@ docs/                                               # 项目文档库入口
 - 2026-11-30：索引同步 Button 品牌色明暗派生、配置运行时补丁（HOST_KIT_CONFIG）、store 同 id 冲突报错与 testing 唯一复位出口
 - 2026-12-01：索引同步 `store/react` 出口（React 绑定层）
 - 2026-12-01：删冗余出口 `./storage/testing`（复位只留 `./testing`）；`storage` 升为独立能力域，前缀改由 `createStorage({ prefix })` 注入；loading 句柄按页归属、页面卸载回收；`UIState` 去掉只写不读的 `toasts`，storage 公开出口不再带测试钩子；loading 补 `withLoading` / `openLoading` / 幂等 key
+- 2026-12-03 16:10:45：索引补 api/platform.md 与 api/router.md

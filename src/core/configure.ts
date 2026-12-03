@@ -18,6 +18,7 @@ const REQUIRED_FACES: readonly (keyof PlatformFaces)[] = [
   'redirectTo',
   'switchTab',
   'navigateBack',
+  'getPageStack',
   'reLaunch',
   'login',
   'scanCode',

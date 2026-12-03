@@ -1,0 +1,156 @@
+# 路由操作
+
+`mp-taro-kit/core/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/core` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有锁定与 URL 拼装、没有查重、信道与守卫；页面代码使用本模块。
+
+## 接口 / 导出
+
+```ts
+import { router } from 'mp-taro-kit/core/router'
+
+router.to(path, params?, options?): Promise<boolean>
+router.replace(path, params?, options?): Promise<boolean>
+router.reLaunch(path, params?): Promise<boolean>
+router.switchTab(path): Promise<boolean>
+router.back(delta?, params?): Promise<boolean>
+router.consumeParams(): RouteParams | null
+router.depth(): number
+router.stack(): readonly string[]
+router.beforeEach(fn): void
+router.afterEach(fn): void
+router.extend(actions): void
+```
+
+### 参数 / 输入
+
+| 参数 | 类型 | 必填 | 约束 | 说明 |
+|---|---|---|---|---|
+| `path` | `string` | 是 | 宿主页路径 | 内核统一补前导斜杠，查询串由 `params` 生成 |
+| `params` | `RouteParams` | 否 | 值为 `string \| number \| boolean \| undefined` | `undefined` 键丢弃；`switchTab` 不支持 |
+| `options.force` | `boolean` | 否 | 默认 `false` | 跳过查重，强制新开实例 |
+| `options.skipGuard` | `boolean` | 否 | 默认 `false` | 跳过全部前置守卫，后置仍执行 |
+| `options.skipAfterGuard` | `boolean` | 否 | 默认 `false` | 跳过全部后置守卫，前置不受影响 |
+| `options.guard` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
+| `options.afterGuard` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
+| `delta` | `number` | 否 | 默认 `1` | 超出栈深时收敛为退到栈底并开发态告警 |
+| `fn` | `RouteHook` | 是 | 可 async | 钩子按注册顺序执行 |
+
+`RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`。
+
+### 返回 / 输出
+
+| 方法 | 返回 | 说明 |
+|---|---|---|
+| 五个跳转方法 | `Promise<boolean>` | `true` 成功；`false` 被锁丢弃、守卫取消、守卫抛错或平台失败 |
+| `consumeParams` | `RouteParams \| null` | 一次性取出传给当前页的新参，取走即清除 |
+| `depth` | `number` | 当前页面栈层数 |
+| `stack` | `readonly string[]` | 当前页面栈纯路径快照，栈底在前 |
+
+### 跳转语义
+
+| 方法 | 行为 |
+|---|---|
+| `to` | 先查重：命中栈内既有页则回栈复用、新参经参数信道送达；命中当前页则 `redirectTo` 重开本页；未命中则压栈；栈满 10 层时降级 `replace` 并开发态告警 |
+| `replace` | 查重逻辑同 `to`；命中则回栈复用并更参；未命中或命中当前页则 `redirectTo` 替换栈顶 |
+| `reLaunch` | 销毁全部页面后以目标页单页重开 |
+| `switchTab` | 切换 tab 页，不支持参数 |
+| `back` | 回退 `delta` 层，可经参数信道给目标页送参；栈仅剩一页时拒绝并返回 `false`，开发态告警 |
+
+查重键为去前导斜杠与查询串后的页面路径。`to` 命中当前页、`replace` 未命中、`replace` 命中当前页与 `reLaunch` 都会销毁重建对应页面，只有“命中栈内下方既有页”这一路复用实例。
+
+参数信道以页面对象为键存一次性参数：回栈前同步写入，目标页 `onShow` 调 `consumeParams()` 消费；回退失败时撤销已写入的参数。页面不消费则参数不会被其它实例误读，也不会自动进 `onLoad` 的 URL 参数。
+
+在途锁全站共用：跳转发起即上锁，**任何出口都释放**——平台路由 Promise settle、守卫返回 `false`、守卫抛错、改跳执行完毕；在途调用被丢弃并返回 `false`，开发态告警。锁定时长由真实路由事件决定，不使用定时器防抖。
+
+### 守卫钩子
+
+前置钩子按注册顺序串行执行，可 `await` 宿主自己的弹窗；后置钩子在跳转结束后按注册顺序执行：
+
+| 前置返回 | 行为 |
+|---|---|
+| `true` 或不写 return | 继续下一个守卫 |
+| `false` | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
+| 路径字符串或 `{ to, params?, mode? }` | 取消原目标，改跳指定页；`mode` 取 `push` / `replace` / `reLaunch`，默认 `replace`；改跳不再过守卫、不重复上锁，执行完毕后进入后置钩子 |
+| 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
+
+后置钩子收到 `{ ok, action, to, from, error? }`，平台失败与改跳都会执行，`to` 为最终目标。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
+
+前置钩子执行期间在途锁被持有，钩子内不要调用 `router.*`（会被当连点丢弃）；需要改跳就返回目标。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
+
+`force` 只跳过查重；`skipGuard` 跳过全部前置（含全局与本次 `guard`），`skipAfterGuard` 跳过全部后置（含全局与本次 `afterGuard`），三者互不替代。
+
+### 扩展业务方法
+
+库提供空的 `RouteActions` 接口供宿主扩充。类型声明、实现与注册写在同一个文件，app 入口只引入该文件一次；不另设注册选项：
+
+```ts
+// src/router-actions.ts
+import { router } from 'mp-taro-kit/core/router'
+import { requireAuth } from './auth'
+
+declare module 'mp-taro-kit/core/router' {
+  interface RouteActions {
+    toAuth(scope?: string): Promise<boolean>
+    toOrderDetail(id: string): Promise<boolean>
+  }
+}
+
+const actions = {
+  toAuth: (scope?: string) => router.to('/pages/auth/index', { scope }, { guard: requireAuth() }),
+  toOrderDetail: (id: string) => router.to('/pages/order/detail', { id }),
+} satisfies RouteActions
+
+router.extend(actions)
+```
+
+之后调用方直接使用扩展方法：
+
+```ts
+router.toAuth('phone')
+router.toOrderDetail('42')
+```
+
+`extend` 禁止覆盖核心方法名，同名扩展键允许重注册以兼容 HMR。只声明类型而未注册时，运行时方法为 `undefined`；注册必须与初始化放在同一处。
+
+### 示例
+
+```ts
+const ok = await router.to('/pages/order/detail', { id: '42' })
+if (!ok) return
+
+router.beforeEach(async ({ to }) => {
+  if (to !== 'pages/order/detail') return true
+  if (loggedIn()) return true
+  const agreed = await confirm('登录后才能查看')
+  return agreed ? 'pages/login/index' : false
+})
+
+const params = router.consumeParams()
+```
+
+### 错误 / 抛出
+
+| 场景 | 行为 |
+|---|---|
+| 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error |
+| `extend` 覆盖核心方法名 | 当场抛错 |
+| 平台路由调用失败 | 返回 `false`，不抛错 |
+
+### 边界与限制
+
+- 页面栈上限为微信官方硬上限 10 层，不做配置项。
+- tab 页各自独立页面栈，跨 tab 查重不可行。
+- 系统返回与侧滑无法拦截；需要自定义返回行为时使用自定义导航栏。
+- H5 端页面栈为 Taro 模拟结构，跨端前需单独回归；React Native 不支持。
+- 不使用 `routeType` 或自定义转场：Skyline 下存在黑屏问题。
+
+### 相关
+
+[平台能力注入](platform.md)、[应用接入](app.md)、[Cell 单元格](cell.md)
+
+## 更新日志
+
+- 2026-12-03 16:14:34：修正复核意见：锁释放、后置语义、改跳模式、边界与示例类型
+- 2026-12-03 16:16:17：修正复核：false 归因补守卫抛错
+- 2026-12-03 16:52:38：guard/afterGuard 支持单个或数组，本次钩子排在对应全局钩子之后
+- 2026-12-03 17:00:14：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简
+- 2026-12-03 17:02:07：新增 skipAfterGuard 与 skipGuard 成对，demo 守卫文案精简

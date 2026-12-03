@@ -17,6 +17,7 @@
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作 |
+| `mp-taro-kit/core/router` | `dist/core/router/index.d.ts` | `dist/core/router/index.js` | `dist/core/router/index.cjs` | 路由治理：五个跳转方法 + 参数消费 + 栈读取、查重回栈、参数信道、守卫、`router.extend` 扩展业务方法；契约见[路由操作](router.md) |
 | `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` / `HttpError` 与类型；一站点一实例，token/hooks 归实例；成功直接返回响应数据，失败抛 `HttpError`（对齐 ofetch / ky） |
 | `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
 | `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入（按 ESM 导出粒度摇树；`tsc` 产出的 CJS 是整文件粒度，用 `require` 的宿主会带进同文件其余命令）；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口。`loading` 导出 `showLoading({ key? })` / `hideLoading(id)` / `openLoading({ key? })`（返回 `{ id, close() }`）/ `withLoading(task)`（自动收口）及 `ShowLoadingOptions` / `LoadingHandle` 类型 |
@@ -66,7 +67,7 @@
 
 ### 平台能力注入
 
-宿主在 app 入口调用一次 `configure(faces, options?)`，注入 9 个平台方法。缺字段或非对象当场抛；未配置时 `getFaces()` 与 `getConfig()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
+宿主用 `createKitApp` 在 app 入口一次装配，内部调 `configure(faces, options?)`；直接调 `configure` 是低层路径，仅用于不用 `createKitApp` 的场景。平台方法清单与分层边界见[平台能力注入](platform.md)。缺字段或非对象当场抛；未配置时 `getFaces()` 与 `getConfig()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
 
 ### 挂载点
 
@@ -155,7 +156,7 @@ import 'mp-taro-kit/styles/theme-light' // 固定明
 
 ##### 运行时热切换的接入
 
-消费端只在 app 入口配置一次：平台能力全部由宿主注入，库侧 `runtime` 保持零平台依赖。
+标准接入走 `createKitApp` 的 `theme` 选项，主题回调与安全区真值由装配层生成，宿主不直接调下面两个 API。以下为低层形式，仅供不用 `createKitApp` 的消费端：平台能力全部由宿主注入，库侧 `runtime` 保持零平台依赖。
 
 ```tsx
 import 'mp-taro-kit/styles/theme-runtime'
@@ -339,3 +340,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-02：命名空间判定从「只看前缀」收紧为「业务键段不含裸 `:`」：已存在的 `order:legacy:*` 不再被 `order` 的 `keys` / `clear` / `cleanup` 认领误删
 - 2026-12-02：`getMany` 单条非法 key 只让该条失败（保留 `invalid-key`），合法条目照常返回；`showToast` 在展开态新建的条目不单独计时，收起后按 `expiresAt` 续上；loading 空闲快照共用同一对象，不再随访问过的页面数缓存
 - 2026-12-03 10:05:21：HTTP 内核改为成熟框架风格：成功直接返回数据、失败抛 HttpError，移除新内核 HttpResult
+- 2026-12-03 16:10:45：平台注入口径改为引用 platform.md

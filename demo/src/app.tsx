@@ -25,7 +25,7 @@ setKitConfig(HOST_KIT_CONFIG)
 // 存储 driver 必须在任何 initialThemeMode() 之前注册：createKitApp 的参数先求值，主题从缓存读要用它。
 setDefaultStorageDriver(createTaroStorageDriver())
 
-// 一条接入：9 个平台 faces 走 Taro 默认实现，安全区 / 主题 / 命令宿主全收在这里。
+// 一条接入：平台 faces 走 Taro 默认实现，安全区 / 主题 / 命令宿主全收在这里。
 // 主题样式与 app.json / theme.json 仍留在消费方（编译期 / 业务自己的东西）；
 // 主题模式从本地缓存读，冷启动不再回落到 auto。
 export default createKitApp(App, {

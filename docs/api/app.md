@@ -18,7 +18,7 @@ export default createKitApp(App, {
 
 `createKitApp` 内部依次做：
 
-1. `configure(createTaroFaces(faces), core)` —— 9 个平台方法走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
+1. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
 2. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
 3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
@@ -285,3 +285,5 @@ async function submit() {
 - 2026-12-01：三件宿主统一页面身份口径（`host-scope`）：`null` 不登记不认领；`ToastHost` 原来在 `null` 时冒充兜底宿主，会让命令误判「已挂载」而屏幕上什么都没有
 - 2026-12-01：页面销毁时宿主回收本页内容：`ToastHost` 补本页 toast 清理（原来只摘挂载计数，常驻条目会被下个页面改挂过去重新出现）；`KitPage` 页面身份重试改为按次数推进（原来写回同一个 `null` 被 React 跳过，实际只重试一次）
 - 2026-12-02：重配主题 faces 时即使明暗未变也重跑新的 `onDarkChange`：HMR 换主题色后窗口底色不再停在旧回调画出的颜色
+- 2026-12-03 16:10:45：旧口径「9 个平台方法」改为引用 PlatformFaces 单一真源（清单见 platform.md）
+- 2026-12-03 16:16:17：修正复核：更新日志不重复写数量

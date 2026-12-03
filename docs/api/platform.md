@@ -1,0 +1,88 @@
+# 平台能力注入
+
+`mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/core` 的 `configure(faces, options?)` 是它的低层实现，不使用 `createKitApp` 时才直接调用。
+
+peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`react >= 18.0.0`。Taro 是 peer 依赖，不进库的 `dist`，由宿主提供；宿主必须只解析到一份 Taro 实例。
+
+## 接口 / 导出
+
+`createKitApp<P extends { children?: ReactNode }>(App: ComponentType<P>, options?: CreateKitAppOptions): ComponentType<P>`
+
+`configure(faces: PlatformFaces, options?: Partial<CoreConfig>): void`
+
+`getFaces(): PlatformFaces`
+
+`getConfig(): CoreConfig`
+
+初始化按配置指纹去重：配置相同只执行一次，配置变化或 HMR 重放全部注入。注入结果存在跨副本单例中，主包与分包读取同一份。
+
+### 参数 / 输入
+
+| 参数 | 类型 | 必填 | 约束 | 说明 |
+|---|---|---|---|---|
+| `App` | `ComponentType<P>` | 是 | React 组件 | 宿主根组件 |
+| `options.faces` | `Partial<PlatformFaces>` | 否 | 只覆盖差异项 | 未给的走 `createTaroFaces()` 的 Taro 默认实现 |
+| `options.core` | `Partial<CoreConfig>` | 否 | timeout / debug / headers | 透传 `configure` |
+| `options.storage.driver` | `StorageDriver` | 否 | 存储驱动 | 不传用 Taro 默认实现 |
+| `options.theme` | `object` | 否 | mode / themeConfig / onDarkChange | 不传为 auto |
+| `options.hosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载，命令调用抛错；类型由 `mp-taro-kit/app` 导出 |
+
+`PlatformFaces` 当前包含 10 个平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`、`login`、`scanCode`、`requestPayment`。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。
+
+### 返回 / 输出
+
+`createKitApp` 返回包装后的 App 组件；`configure` 无返回值；`getFaces` 与 `getConfig` 返回注入的引用（不复制）。
+
+三条内部能力通道都由 `createKitApp` 装配，推荐路径下宿主不分别注入：
+
+| 通道 | 真源 | 内部读取点 |
+|---|---|---|
+| `PlatformFaces` | `configure(faces)` | `getFaces()` |
+| `ThemeFaces` | `setThemeMode(mode, faces)` 每次注入重绑（含 HMR 重配）；未显式 `faces` 时沿用已注入 faces，未配 mode 由 `createKitApp` 传 `'auto'` | 主题单例 |
+| `SafeAreaFaces` | `configureSafeArea(faces)` | 安全区单例 |
+
+### 分层边界
+
+| 层 | 是否 import Taro | 说明 |
+|---|---|---|
+| `core` / `runtime` / `store` / `storage` | 否 | 只认注入的 faces 或回调 |
+| `ui` | 3 处例外 | ToastHost、ContentPopup、Segmented 用测量与窗口事件 API |
+| `app` | 是 | 唯一 Taro 适配层，生成 faces 并装配 |
+| 发布产物 | 不打包 Taro | ESM 保留 `import`，CJS 保留 `require` |
+
+### 示例
+
+```tsx
+import { createKitApp, ToastHost, DialogHost, LoadingHost } from 'mp-taro-kit/app'
+
+export default createKitApp(App, {
+  faces: { request: customRequest },
+  core: { timeout: 15000 },
+  hosts: [ToastHost, DialogHost, LoadingHost],
+})
+```
+
+宿主没有传 Taro 对象，也没有传这些平台函数；`createKitApp` 在装配层用 Taro 生成默认 faces，`faces` 只覆盖差异项。
+
+### 错误 / 抛出
+
+| 场景 | 行为 |
+|---|---|
+| 未调用 `configure` 就访问 core 能力 | 抛带修复指引的 Error |
+| `faces` 不是对象或缺少必填函数 | 当场抛，指出缺失的函数名 |
+| 未挂载命令宿主就调用命令 API | 抛带修复指引的 Error |
+
+### 新增平台能力的改动清单
+
+1. 在对应 faces 接口增加函数；需要 Taro 默认实现时同步 `createTaroFaces`。
+2. 更新必填表、测试替身、`docs/api/platform.md` 的函数清单；不在多处写死数量。
+3. `ui` 的 3 处 Taro 直连仅用于测量与窗口事件，不作为新增平台能力的落点。
+
+### 相关
+
+[路由操作](router.md)、[应用接入](app.md)、[对外出口](exports.md)
+
+## 更新日志
+
+- 2026-12-03 16:14:34：修正复核意见：补 10 个 faces 键名、统一三层通道与 ui 例外口径
+- 2026-12-03 16:16:17：修正复核：ThemeFaces 未显式 faces 才沿用，数量不在多处写死

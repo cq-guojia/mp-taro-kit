@@ -1,0 +1,242 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { configure } from '../dist/core/index.js'
+import { buildUrl, router } from '../dist/core/router/index.js'
+import { resetKitForTests } from '../dist/testing/index.js'
+
+function routeOf(url) {
+  return url.split(/[?#]/, 1)[0].replace(/^\/+/, '')
+}
+
+function setup(routes = ['pages/a/index']) {
+  const pages = routes.map((route) => ({ route }))
+  const calls = []
+  const faces = {
+    request: async () => ({ statusCode: 200, data: {} }),
+    navigateTo: async (options) => {
+      calls.push(['navigateTo', options.url])
+      pages.push({ route: routeOf(options.url) })
+    },
+    redirectTo: async (options) => {
+      calls.push(['redirectTo', options.url])
+      pages[pages.length - 1] = { route: routeOf(options.url) }
+    },
+    switchTab: async (options) => {
+      calls.push(['switchTab', options.url])
+      pages.length = 0
+      pages.push({ route: routeOf(options.url) })
+    },
+    reLaunch: async (options) => {
+      calls.push(['reLaunch', options.url])
+      pages.length = 0
+      pages.push({ route: routeOf(options.url) })
+    },
+    navigateBack: async (delta) => {
+      calls.push(['navigateBack', delta])
+      pages.splice(Math.max(0, pages.length - delta))
+    },
+    getPageStack: () => pages,
+    login: async () => ({ code: 'mock' }),
+    scanCode: async () => ({ result: 'mock' }),
+    requestPayment: async () => undefined,
+  }
+  configure(faces)
+  return { pages, calls, faces }
+}
+
+test('buildUrl：过滤 undefined、编码查询串、兼容已有 query', () => {
+  assert.equal(buildUrl('/pages/a', { id: 7, q: 'a b', skip: undefined }), '/pages/a?id=7&q=a%20b')
+  assert.equal(buildUrl('/pages/a?x=1', { id: 2 }), '/pages/a?x=1&id=2')
+  assert.equal(buildUrl('/pages/a'), '/pages/a')
+})
+
+test('configure(): getPageStack 是必填 face', () => {
+  resetKitForTests()
+  const h = setup()
+  assert.throws(() => configure({ ...h.faces, getPageStack: undefined }), /getPageStack/)
+})
+
+test('to()：未命中压栈，路径归一与参数编码生效', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  assert.equal(await router.to('pages/b/index', { id: 'a b' }), true)
+  assert.deepEqual(calls[0], ['navigateTo', '/pages/b/index?id=a%20b'])
+  assert.deepEqual(router.stack(), ['pages/a/index', 'pages/b/index'])
+  assert.equal(router.depth(), 2)
+})
+
+test('to()：命中栈内下方页回栈复用，参数按页面实例一次性消费', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  assert.equal(await router.to('/pages/a/index', { fresh: '1' }), true)
+  assert.deepEqual(calls[0], ['navigateBack', 2])
+  assert.equal(router.depth(), 1)
+  assert.deepEqual(router.consumeParams(), { fresh: '1' })
+  assert.equal(router.consumeParams(), null)
+})
+
+test('to()：命中当前页重开自身，参数走 URL 不走信道', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  assert.equal(await router.to('pages/a/index', { v: 2 }), true)
+  assert.deepEqual(calls[0], ['redirectTo', '/pages/a/index?v=2'])
+  assert.equal(router.consumeParams(), null)
+})
+
+test('to(force) 跳过查重；栈满降级为替换栈顶', async () => {
+  resetKitForTests()
+  const forced = setup(['pages/a/index', 'pages/b/index'])
+  assert.equal(await router.to('/pages/a/index', undefined, { force: true }), true)
+  assert.equal(forced.calls[0][0], 'navigateTo')
+
+  resetKitForTests()
+  const full = setup(Array.from({ length: 10 }, (_, i) => `pages/p${i}/index`))
+  assert.equal(await router.to('pages/new/index'), true)
+  assert.equal(full.calls[0][0], 'redirectTo')
+})
+
+test('replace()：命中回栈更参，未命中替换栈顶', async () => {
+  resetKitForTests()
+  const hit = setup(['pages/a/index', 'pages/b/index'])
+  assert.equal(await router.replace('/pages/a/index', { v: 1 }), true)
+  assert.deepEqual(hit.calls[0], ['navigateBack', 1])
+  assert.deepEqual(router.consumeParams(), { v: 1 })
+
+  resetKitForTests()
+  const miss = setup()
+  assert.equal(await router.replace('/pages/new/index'), true)
+  assert.equal(miss.calls[0][0], 'redirectTo')
+})
+
+test('back()：带参回退、超深收敛、仅剩一页拒绝', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  assert.equal(await router.back(2, { ret: 'ok' }), true)
+  assert.deepEqual(calls[0], ['navigateBack', 2])
+  assert.deepEqual(router.consumeParams(), { ret: 'ok' })
+
+  resetKitForTests()
+  const shallow = setup()
+  assert.equal(await router.back(5), false)
+  assert.equal(shallow.calls.length, 0)
+})
+
+test('switchTab()/reLaunch()：走原生动作，前者不带参', async () => {
+  resetKitForTests()
+  const h = setup()
+  assert.equal(await router.switchTab('pages/index/index'), true)
+  assert.deepEqual(h.calls[0], ['switchTab', '/pages/index/index'])
+  assert.equal(await router.reLaunch('/pages/index/index', { a: 1 }), true)
+  assert.deepEqual(h.calls[1], ['reLaunch', '/pages/index/index?a=1'])
+})
+
+test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并跑后置', async () => {
+  resetKitForTests()
+  const cancelled = setup()
+  const seen = []
+  router.beforeEach(async (ctx) => {
+    seen.push(ctx.action)
+    return false
+  })
+  router.afterEach(() => seen.push('after'))
+  assert.equal(await router.to('pages/b/index'), false)
+  assert.equal(cancelled.calls.length, 0)
+  assert.deepEqual(seen, ['push'])
+
+  resetKitForTests()
+  const redirected = setup()
+  const results = []
+  router.beforeEach(() => ({ to: '/pages/login/index', mode: 'replace' }))
+  router.afterEach((result) => results.push(result))
+  assert.equal(await router.to('pages/order/detail'), true)
+  assert.deepEqual(redirected.calls[0], ['redirectTo', '/pages/login/index'])
+  assert.equal(results.length, 1)
+  assert.equal(results[0].ok, true)
+  assert.equal(results[0].to, 'pages/login/index')
+})
+
+test('守卫顺序、单次前后守卫（单个/数组）、skipGuard 与 force 的语义互不替代', async () => {
+  resetKitForTests()
+  const h = setup()
+  const seen = []
+  router.beforeEach(() => {
+    seen.push('global')
+    return true
+  })
+  assert.equal(await router.to('pages/b/index', undefined, { guard: () => { seen.push('call'); return true } }), true)
+  assert.deepEqual(seen, ['global', 'call'])
+  seen.length = 0
+  assert.equal(await router.to('pages/c/index', undefined, {
+    guard: [
+      () => { seen.push('a'); return true },
+      () => { seen.push('b'); return true },
+    ],
+  }), true)
+  assert.deepEqual(seen, ['global', 'a', 'b'])
+  seen.length = 0
+  assert.equal(await router.to('pages/d/index', undefined, { skipGuard: true }), true)
+  assert.deepEqual(seen, [])
+  assert.equal(h.calls.length, 3)
+})
+
+test('单次后置守卫支持数组，排在全局 afterEach 之后且 false 只停后续', async () => {
+  resetKitForTests()
+  setup()
+  const seen = []
+  router.afterEach(() => { seen.push('global'); return true })
+  await router.to('pages/b/index', undefined, {
+    afterGuard: [
+      () => { seen.push('a'); return true },
+      () => { seen.push('b'); return false },
+      () => { seen.push('c'); return true },
+    ],
+  })
+  assert.deepEqual(seen, ['global', 'a', 'b'])
+
+  seen.length = 0
+  await router.to('pages/c/index', undefined, {
+    afterGuard: () => seen.push('call'),
+    skipAfterGuard: true,
+  })
+  assert.deepEqual(seen, [])
+})
+
+test('后置钩子：平台失败也执行，返回 false 只停后续钩子', async () => {
+  resetKitForTests()
+  const h = setup()
+  h.faces.navigateTo = async () => {
+    throw new Error('boom')
+  }
+  const results = []
+  router.afterEach((result) => {
+    results.push(result)
+    return false
+  })
+  router.afterEach(() => results.push('second'))
+  assert.equal(await router.to('pages/b/index'), false)
+  assert.equal(results.length, 1)
+  assert.equal(results[0].ok, false)
+  assert.match(String(results[0].error), /boom/)
+})
+
+test('extend()：业务方法可用、禁止覆盖核心方法、复位后不残留', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  router.extend({ toOrderDetail: (id) => router.to('/pages/order/detail', { id }) })
+  assert.equal(await router.toOrderDetail('42'), true)
+  assert.deepEqual(calls[0], ['navigateTo', '/pages/order/detail?id=42'])
+  assert.throws(() => router.extend({ to: () => false }), /不允许覆盖/)
+  resetKitForTests()
+  assert.equal(router.toOrderDetail, undefined)
+})
+
+test('在途锁：同一次跳转未 settle 时丢弃后续调用', async () => {
+  resetKitForTests()
+  const h = setup()
+  let settle
+  h.faces.navigateTo = () => new Promise((resolve) => { settle = resolve })
+  const first = router.to('pages/b/index')
+  assert.equal(await router.to('pages/c/index'), false)
+  settle()
+  assert.equal(await first, true)
+})

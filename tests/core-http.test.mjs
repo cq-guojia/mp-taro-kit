@@ -9,6 +9,7 @@ function mkFaces(requestImpl) {
     request: async (o) => { calls.push({ ...o }); return requestImpl(o, calls.length) },
     navigateTo: async (o) => calls.push({ kind: 'navigateTo', o }),
     redirectTo: async () => {}, switchTab: async () => {}, navigateBack: async () => {},
+    getPageStack: () => [],
     reLaunch: async (o) => calls.push({ kind: 'reLaunch', o }),
     login: async () => ({ code: 'x' }), scanCode: async () => ({ result: 'x' }), requestPayment: async () => {},
   }

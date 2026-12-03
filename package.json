@@ -104,6 +104,11 @@
       "import": "./dist/core/http/index.js",
       "require": "./dist/core/http/index.cjs"
     },
+    "./core/router": {
+      "types": "./dist/core/router/index.d.ts",
+      "import": "./dist/core/router/index.js",
+      "require": "./dist/core/router/index.cjs"
+    },
     "./ui": {
       "types": "./dist/ui/index.d.ts",
       "import": "./dist/ui/index.js",

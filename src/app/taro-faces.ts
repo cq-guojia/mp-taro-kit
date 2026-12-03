@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro'
 import type {
   NavigateOptions,
+  PageStackEntry,
   PlatformFaces,
   PlatformRequestOptions,
   PlatformResponse,
@@ -17,9 +18,9 @@ function urlOf(options: NavigateOptions): string {
 }
 
 /**
- * 用 Taro 原生 API 生成 9 个平台 faces。业务差异（request 的 baseURL / 鉴权、
+ * 用 Taro 原生 API 生成平台 faces。业务差异（request 的 baseURL / 鉴权、
  * login / 支付策略等）用 overrides 覆盖；未被覆盖的一律走 Taro 默认实现。
- * 本文件是唯一 import @tarojs/taro 的装配点，主出口不引用它。
+ * 本文件是 Taro → faces 的唯一翻译点；app 层其它文件也直接 import Taro，主出口不引用。
  */
 export function createTaroFaces(overrides: Partial<PlatformFaces> = {}): PlatformFaces {
   const defaults: PlatformFaces = {
@@ -55,6 +56,7 @@ export function createTaroFaces(overrides: Partial<PlatformFaces> = {}): Platfor
     switchTab: (options) => Taro.switchTab({ url: urlOf(options) }),
     reLaunch: (options) => Taro.reLaunch({ url: urlOf(options) }),
     navigateBack: (delta) => Taro.navigateBack({ delta }),
+    getPageStack: () => Taro.getCurrentPages() as unknown as readonly PageStackEntry[],
     login: async () => {
       const res = await Taro.login()
       return { code: res.code }

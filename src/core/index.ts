@@ -6,6 +6,7 @@ export type {
   PlatformFaces,
   PlatformRequestOptions,
   PlatformResponse,
+  PageStackEntry,
 } from './faces.js'
 export {
   configure,
@@ -24,6 +25,7 @@ export {
   type HttpResult,
 } from './request.js'
 export {
+  router,
   navigateTo,
   redirectTo,
   switchTab,
@@ -31,7 +33,14 @@ export {
   navigateBack,
   buildUrl,
   type RouteOptions,
-} from './router.js'
+  type RouteParams,
+  type RouteAction,
+  type RouteHookContext,
+  type BeforeHook,
+  type AfterHook,
+  type RouteActions,
+  type RouterCore,
+} from './router/index.js'
 export { joinUrl } from './url.js'
 export { login, scanCode, requestPayment } from './weapp.js'
 
