@@ -17,6 +17,7 @@
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作 |
+| `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` 与类型；一站点一实例，token/hooks 归实例；失败返回 `HttpResult` 不抛 |
 | `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
 | `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入（按 ESM 导出粒度摇树；`tsc` 产出的 CJS 是整文件粒度，用 `require` 的宿主会带进同文件其余命令）；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口。`loading` 导出 `showLoading({ key? })` / `hideLoading(id)` / `openLoading({ key? })`（返回 `{ id, close() }`）/ `withLoading(task)`（自动收口）及 `ShowLoadingOptions` / `LoadingHandle` 类型 |
 | `mp-taro-kit/ui/*` | `dist/ui/*/index.d.ts` | `dist/ui/*/index.js` | `dist/ui/*/index.cjs` | 子域出口；`*` 可穿透多段，组件级与图标包级细路径同走这条 |

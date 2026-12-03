@@ -23,7 +23,6 @@ export default function FoundationPage() {
     if (id === 'core-configure') {
       return (
         <View>
-          <Text className="demo-note">{`baseURL: ${config.baseURL || '（空）'}`}</Text>
           <Text className="demo-note">{`timeout: ${config.timeout}`}</Text>
           <Text className="demo-note">{`debug: ${config.debug ? 'true' : 'false'}`}</Text>
           <Text className="demo-note">由 app.tsx 注入 9 个 faces 后读取，未注入时这里会抛错。</Text>

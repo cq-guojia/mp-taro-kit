@@ -7,6 +7,7 @@ import { resetThemeForTests } from '../runtime/theme.js'
 import { resetSafeAreaForTests } from '../runtime/safe-area.js'
 import { resetUIForTests } from '../ui/commands.js'
 import { resetForTests as resetCoreForTests } from '../core/configure.js'
+import { resetHttpForTests } from '../core/http/client.js'
 import { resetLoginDialogForTests } from '../app/login-dialog.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
@@ -24,6 +25,7 @@ export function resetKitForTests(): void {
   resetThemeForTests()
   resetSafeAreaForTests()
   resetCoreForTests()
+  resetHttpForTests()
   resetLoginDialogForTests()
   clearDefaultStorageDriver()
   setDefaultPersistStorage(undefined)
@@ -40,6 +42,7 @@ export function resetKitForTests(): void {
   // 以下五个持有闭包可变状态（路由锁 / app 指纹 / 登录窗注册 / 宿主数组 / 窗口同步回调），
   // 不持有 store 引用；挂起 Promise 已在上一步按取消兑现，可以直接丢弃单例对象。
   deleteSingleton('core/route-lock')
+  deleteSingleton('core/http')
   deleteSingleton('kit-app')
   deleteSingleton('login-dialog')
   deleteSingleton('kit-hosts')

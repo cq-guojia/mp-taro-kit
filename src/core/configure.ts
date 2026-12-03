@@ -3,7 +3,6 @@ import { getKitConfig } from '../runtime/kit-config.js'
 import type { PlatformFaces } from './faces.js'
 
 export interface CoreConfig {
-  baseURL: string
   timeout: number
   debug: boolean
   headers: Record<string, string>
@@ -51,7 +50,6 @@ export function configure(faces: PlatformFaces, options: Partial<CoreConfig> = {
   slot().state = {
     faces,
     config: {
-      baseURL: options.baseURL ?? defaults.baseURL,
       timeout: options.timeout ?? defaults.timeout,
       debug: options.debug ?? defaults.debug,
       headers: options.headers ?? defaults.headers,

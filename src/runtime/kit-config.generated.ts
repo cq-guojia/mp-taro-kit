@@ -1,4 +1,4 @@
-// @mptk-inputs:991201dc2c34
+// @mptk-inputs:44e90759d058
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -21,7 +21,6 @@ export interface KitConfigDefaults {
       cancel: { type: 'default' | 'primary' | 'success' | 'warning' | 'danger'; variant: 'solid' | 'soft' | 'outline' | 'ghost' }
     }
     core: {
-      baseURL: string
       timeout: number
       storagePrefix: string
       debug: boolean
@@ -64,7 +63,6 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         },
       },
       "core": {
-        "baseURL": "",
         "timeout": 10000,
         "storagePrefix": "mptk:",
         "debug": false,

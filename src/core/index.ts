@@ -20,7 +20,6 @@ export {
   put,
   patch,
   remove,
-  joinUrl,
   type RequestOptions,
   type HttpResult,
 } from './request.js'
@@ -33,4 +32,23 @@ export {
   buildUrl,
   type RouteOptions,
 } from './router.js'
+export { joinUrl } from './url.js'
 export { login, scanCode, requestPayment } from './weapp.js'
+
+export {
+  createHttp,
+  bearerAuth,
+} from './http/index.js'
+export type {
+  HttpAuth,
+  HttpDefaults,
+  HttpFactory,
+  HttpInstance,
+  HttpInstanceOptions,
+  Hook,
+  HookContext,
+  HookPatch,
+  Hooks,
+  RequestOverrides,
+  ErrorKind,
+} from './http/index.js'

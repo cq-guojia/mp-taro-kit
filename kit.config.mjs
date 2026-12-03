@@ -565,7 +565,6 @@ export default {
       },
     },
     "core": {                                                       // core 请求与存储默认值：由 configure() 读取
-      "baseURL": "",                                                // core 请求基址：留空则由调用方传完整 URL
       "timeout": 10000,                                             // core 请求超时毫秒数
       "storagePrefix": "mptk:",                                     // core 本地存储键前缀：避免多项目串键
       "debug": false,                                               // core 调试日志开关

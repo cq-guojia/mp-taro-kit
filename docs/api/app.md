@@ -35,7 +35,7 @@ export default createKitApp(App, {
 | 参数 | 说明 |
 |---|---|
 | `faces` | 覆盖的 Taro 平台方法；未给的实现走默认 |
-| `core` | `baseURL` / `timeout` 等，透传 `configure` |
+| `core` | `timeout` / `debug` / `headers` 等，透传 `configure`；**无 `baseURL`**，URL 在 `createHttp({ baseURL })` 里按实例配置 |
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto` |
 | `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步 |
 | `theme.onDarkChange` | 自定义暗色副作用，覆盖默认的窗口背景同步 |
@@ -162,7 +162,7 @@ import 'mp-taro-kit/styles/theme-runtime'
 function App({ children }) { return <>{children}</> }
 
 export default createKitApp(App, {
-  core: { baseURL: 'https://api.example.com' },
+  core: { timeout: 10000 },
   theme: { mode: 'auto', themeConfig },
 })
 ```

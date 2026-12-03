@@ -23,17 +23,33 @@ function urlOf(options: NavigateOptions): string {
  */
 export function createTaroFaces(overrides: Partial<PlatformFaces> = {}): PlatformFaces {
   const defaults: PlatformFaces = {
-    request: <T>(options: PlatformRequestOptions): Promise<PlatformResponse<T>> =>
-      Taro.request({
+    request: <T>(options: PlatformRequestOptions): Promise<PlatformResponse<T>> => {
+      const task = Taro.request({
         url: options.url,
         method: options.method,
         data: options.data,
         header: options.header,
         timeout: options.timeout,
-      } as unknown as Parameters<typeof Taro.request>[0]).then((res) => ({
+        dataType: options.dataType,
+        responseType: options.responseType,
+      } as unknown as Parameters<typeof Taro.request>[0])
+      const promise = task.then((res) => ({
         statusCode: res.statusCode,
         data: res.data as T,
-      })),
+        header: res.header as Record<string, string> | undefined,
+      }))
+      const signal = options.signal
+      if (signal !== undefined) {
+        const onAbort = () => task.abort()
+        if (signal.aborted) onAbort()
+        else signal.addEventListener('abort', onAbort)
+        void promise.then(
+          () => signal.removeEventListener('abort', onAbort),
+          () => signal.removeEventListener('abort', onAbort),
+        )
+      }
+      return promise as unknown as Promise<PlatformResponse<T>>
+    },
     navigateTo: (options) => Taro.navigateTo({ url: urlOf(options) }),
     redirectTo: (options) => Taro.redirectTo({ url: urlOf(options) }),
     switchTab: (options) => Taro.switchTab({ url: urlOf(options) }),

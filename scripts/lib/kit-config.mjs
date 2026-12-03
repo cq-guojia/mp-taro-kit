@@ -294,7 +294,6 @@ export function renderRuntimeGenerated(config) {
     `      cancel: { type: ${BUTTON_TYPES.map((t) => `'${t}'`).join(' | ')}; variant: ${BUTTON_VARIANTS.map((v) => `'${v}'`).join(' | ')} }\n` +
     `    }\n` +
     `    core: {\n` +
-    `      baseURL: string\n` +
     `      timeout: number\n` +
     `      storagePrefix: string\n` +
     `      debug: boolean\n` +

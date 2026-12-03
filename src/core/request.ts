@@ -16,12 +16,6 @@ export interface HttpResult<T> {
   error: string | undefined
 }
 
-export function joinUrl(baseURL: string, url: string): string {
-  if (/^https?:\/\//.test(url)) return url
-  if (baseURL === '') return url
-  return `${baseURL.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`
-}
-
 /**
  * 网络失败属于「用户在场」⇒ 返回结果对象而非抛异常；
  * 未 configure() 属于「开发者在场」⇒ getConfig / getFaces 直接抛。
@@ -30,7 +24,7 @@ export async function request<T = unknown>(options: RequestOptions): Promise<Htt
   const config = getConfig()
   const faces = getFaces()
   const outgoing: PlatformRequestOptions = {
-    url: joinUrl(config.baseURL, options.url),
+    url: options.url,
     method: options.method ?? 'GET',
     data: options.data,
     header: { ...config.headers, ...options.header },

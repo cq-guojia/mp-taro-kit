@@ -4,17 +4,28 @@
  */
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
 
+/** 最小取消信号：不引用 DOM AbortSignal，core 保持零平台类型依赖。 */
+export interface RequestSignal {
+  readonly aborted: boolean
+  addEventListener(event: 'abort', listener: () => void): void
+  removeEventListener(event: 'abort', listener: () => void): void
+}
+
 export interface PlatformRequestOptions {
   url: string
   method: HttpMethod
   data?: unknown
   header?: Record<string, string>
   timeout?: number
+  signal?: RequestSignal
+  responseType?: 'text' | 'arraybuffer'
+  dataType?: 'json' | 'text'
 }
 
 export interface PlatformResponse<T> {
   statusCode: number
   data: T
+  header?: Record<string, string>
 }
 
 export interface NavigateOptions {

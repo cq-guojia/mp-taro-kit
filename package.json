@@ -99,6 +99,11 @@
       "import": "./dist/core/index.js",
       "require": "./dist/core/index.cjs"
     },
+    "./core/http": {
+      "types": "./dist/core/http/index.d.ts",
+      "import": "./dist/core/http/index.js",
+      "require": "./dist/core/http/index.cjs"
+    },
     "./ui": {
       "types": "./dist/ui/index.d.ts",
       "import": "./dist/ui/index.js",

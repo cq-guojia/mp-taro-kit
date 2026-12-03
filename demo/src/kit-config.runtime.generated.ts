@@ -1,4 +1,4 @@
-// @mptk-inputs:112069eb2aed
+// @mptk-inputs:df9abfaee675
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（宿主运行时配置补丁）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -34,7 +34,6 @@ export const HOST_KIT_CONFIG = {
       },
     },
     "core": {
-      "baseURL": "",
       "timeout": 10000,
       "storagePrefix": "mptk:",
       "debug": false,
