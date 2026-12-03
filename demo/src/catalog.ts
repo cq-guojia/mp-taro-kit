@@ -979,14 +979,6 @@ export const pages: CatalogPage[] = [
         imports: ['mp-taro-kit/core/http'],
         renderNotes: '说明 hook 的执行顺序与短路写法',
       },
-      {
-        id: 'http-sites',
-        title: '多站点隔离',
-        hint: '两个实例各自 baseURL、token、hooks，同路径互不干扰',
-        usage: '',
-        imports: ['mp-taro-kit/core/http'],
-        renderNotes: '说明一站点一实例的隔离方式',
-      },
     ],
   },
   {
