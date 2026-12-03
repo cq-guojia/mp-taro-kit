@@ -4,11 +4,15 @@ export type RouteParams = NonNullable<NavigateOptions['params']>
 export type RouteAction = 'push' | 'replace' | 'reLaunch' | 'switchTab' | 'back'
 export type RedirectMode = 'push' | 'replace' | 'reLaunch'
 
+/** 宿主用 declare module 扩充业务元数据；不扩充时也能直接传任意字段。 */
+export interface RouteMeta extends Record<string | number | symbol, unknown> {}
+
 export interface RouteHookContext {
   action: RouteAction
   to: string
   from: string
   params?: RouteParams
+  meta: RouteMeta
 }
 
 export interface RouteRedirect {
@@ -26,6 +30,7 @@ export interface RouteResult {
   action: RouteAction
   to: string
   from: string
+  meta: RouteMeta
   error?: unknown
 }
 
@@ -34,6 +39,8 @@ export type AfterResult = boolean | void
 export type AfterHook = (result: RouteResult) => AfterResult | Promise<AfterResult>
 
 export interface RouteOptions extends NavigateOptions {
+  /** 传给钩子的元数据；不进 URL、不进目标页参数。 */
+  meta?: RouteMeta
   /** 跳过查重，强制新开实例。 */
   force?: boolean
   /** 跳过全部前置守卫，后置仍执行。 */

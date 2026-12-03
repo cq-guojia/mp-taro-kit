@@ -12,6 +12,7 @@ import type {
   RedirectMode,
   RouteAction,
   RouteHookContext,
+  RouteMeta,
   RouteOptions,
   RouteParams,
   RouteRedirect,
@@ -27,6 +28,7 @@ export type {
   RedirectMode,
   RouteAction,
   RouteHookContext,
+  RouteMeta,
   RouteOptions,
   RouteParams,
   RouteRedirect,
@@ -49,6 +51,7 @@ interface RouterState {
 }
 
 interface RunOptions {
+  meta?: RouteMeta
   force?: boolean
   skipGuard?: boolean
   skipAfterGuard?: boolean
@@ -60,9 +63,9 @@ interface RunOptions {
 export interface RouterCore {
   to(path: string, params?: RouteParams, options?: RouteOptions): Promise<boolean>
   replace(path: string, params?: RouteParams, options?: RouteOptions): Promise<boolean>
-  reLaunch(path: string, params?: RouteParams): Promise<boolean>
-  switchTab(path: string): Promise<boolean>
-  back(delta?: number, params?: RouteParams): Promise<boolean>
+  reLaunch(path: string, params?: RouteParams, options?: Pick<RouteOptions, 'meta'>): Promise<boolean>
+  switchTab(path: string, options?: Pick<RouteOptions, 'meta'>): Promise<boolean>
+  back(delta?: number, params?: RouteParams, options?: Pick<RouteOptions, 'meta'>): Promise<boolean>
   consumeParams(): RouteParams | null
   depth(): number
   stack(): readonly string[]
@@ -196,7 +199,7 @@ async function run(
     let redirect: RouteRedirect | null = null
     if (options.skipGuard !== true) {
       try {
-        const ctx: RouteHookContext = { action, to: finalPath, from, params }
+        const ctx: RouteHookContext = { action, to: finalPath, from, params, meta: options.meta ?? {} }
         const extra = options.guard === undefined ? [] : Array.isArray(options.guard) ? options.guard : [options.guard]
         const hooks = [...state().before, ...extra]
         for (const hook of hooks) {
@@ -223,7 +226,7 @@ async function run(
     releaseRouteLock()
   }
   if (options.skipAfterGuard !== true) {
-    await runAfter({ ok, action, to: finalPath, from, error }, options.afterGuard)
+    await runAfter({ ok, action, to: finalPath, from, meta: options.meta ?? {}, error }, options.afterGuard)
   }
   return ok
 }
@@ -236,16 +239,16 @@ function replace(path: string, params?: RouteParams, options?: RouteOptions): Pr
   return run('replace', path, params, options ?? {})
 }
 
-function relaunch(path: string, params?: RouteParams): Promise<boolean> {
-  return run('reLaunch', path, params, {})
+function relaunch(path: string, params?: RouteParams, options?: Pick<RouteOptions, 'meta'>): Promise<boolean> {
+  return run('reLaunch', path, params, { meta: options?.meta })
 }
 
-function switchTab(path: string): Promise<boolean> {
-  return run('switchTab', path, undefined, {})
+function switchTab(path: string, options?: Pick<RouteOptions, 'meta'>): Promise<boolean> {
+  return run('switchTab', path, undefined, { meta: options?.meta })
 }
 
-function back(delta = 1, params?: RouteParams): Promise<boolean> {
-  return run('back', '', params, { delta })
+function back(delta = 1, params?: RouteParams, options?: Pick<RouteOptions, 'meta'>): Promise<boolean> {
+  return run('back', '', params, { delta, meta: options?.meta })
 }
 
 function consumeParams(): RouteParams | null {

@@ -18,6 +18,7 @@ export default function RouterPage() {
           </CellGroup>
           <View className="mptk-card__title">选项</View>
           <CellGroup>
+            <Cell title="meta" value="元数据，仅传给钩子；不进 URL" />
             <Cell title="force" value="跳过查重，强制新建实例" />
             <Cell title="skipGuard" value="跳过前置" />
             <Cell title="skipAfterGuard" value="跳过后置" />

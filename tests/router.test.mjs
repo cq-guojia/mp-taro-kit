@@ -230,6 +230,29 @@ test('extend()：业务方法可用、禁止覆盖核心方法、复位后不残
   assert.equal(router.toOrderDetail, undefined)
 })
 
+test('meta 传给前后置钩子，且不进 URL、不进目标页参数', async () => {
+  resetKitForTests()
+  const h = setup()
+  const metas = []
+  router.beforeEach((ctx) => { metas.push(['before', ctx.meta.permission]); return true })
+  router.afterEach((result) => metas.push(['after', result.meta.permission]))
+  assert.equal(await router.to('pages/b/index', { id: '42' }, { meta: { permission: 'read' } }), true)
+  assert.deepEqual(metas, [['before', 'read'], ['after', 'read']])
+  assert.deepEqual(h.calls[0], ['navigateTo', '/pages/b/index?id=42'])
+
+  metas.length = 0
+  assert.equal(await router.reLaunch('pages/a/index', undefined, { meta: { permission: 'launch' } }), true)
+  assert.deepEqual(metas, [['before', 'launch'], ['after', 'launch']])
+
+  resetKitForTests()
+  const h2 = setup()
+  const empty = []
+  router.beforeEach((ctx) => { empty.push(ctx.meta.permission); return true })
+  assert.equal(await router.to('pages/b/index'), true)
+  assert.deepEqual(empty, [undefined])
+  assert.deepEqual(h2.calls[0], ['navigateTo', '/pages/b/index'])
+})
+
 test('在途锁：同一次跳转未 settle 时丢弃后续调用', async () => {
   resetKitForTests()
   const h = setup()
