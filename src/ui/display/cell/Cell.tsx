@@ -22,7 +22,7 @@ export interface CellProps {
   /** 垂直对齐：默认居中；传 false 改为顶部对齐（多行 label 时右侧贴标题顶边）。 */
   center?: boolean
   size?: CellSize
-  /** 右侧值字号：默认 `xs`，与 label 同档；`sm` 与标题同档。 */
+  /** 右侧内容字号：默认 `xs`，与 label 同档；`sm` 与标题同档。值 / extra / rightIcon 同档。 */
   valueSize?: CellValueSize
   /** 纯视觉：只控制箭头，不开启点击反馈。 */
   isLink?: boolean

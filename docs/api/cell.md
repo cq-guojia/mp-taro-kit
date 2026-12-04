@@ -30,7 +30,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 | `children` | ReactNode | — | 自定义 value，`value` 优先（Vant default slot 语义） |
 | `center` | boolean | `true` | 默认垂直居中；`false` 改为顶部对齐 |
 | `size` | `CellSize` | `'normal'` | 行最小高度 32px；`large` 为 40px |
-| `valueSize` | `CellValueSize` | `'xs'` | `xs` 与 label 同档；`sm` 与标题同档 |
+| `valueSize` | `CellValueSize` | `'xs'` | 右侧内容字号：`xs` 与 label 同档；`sm` 与标题同档；值 / extra / rightIcon 同档 |
 | `isLink` | boolean | `false` | 纯视觉：只控制箭头，不产生点击反馈 |
 | `arrowDirection` | `CellArrowDirection` | `'right'` | `right` / `left` / `up` / `down` |
 | `disabled` | boolean | `false` | 短路 `onClick` 与按压反馈，并置灰 |
@@ -58,11 +58,12 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
 - 行高由 `min-height` 保底，内容真超过才按上下 padding 撑开；`box-sizing` 为 `border-box`。
 - 点击态来自根节点的 `hoverClass`，按压底色覆盖整行含左右留白；`disabled` 与浮层锁定时置灰且无按压态，但 `isLink` 箭头仍由该 prop 独立控制。
+- 右侧内容（值 / extra / rightIcon）共用一档：颜色与字号由行根上的 `--mptk-cell-trailing-color` / `--mptk-cell-trailing-font` / `--mptk-cell-trailing-line` 决定，`valueSize="sm"` 整组放大，避免某一位漏设后出现灰小字旁挂黑大字。左侧 `icon` 是图形识别位，保留大字。
 - 线由容器画：Cell 没有 `border` prop；Card 与 Cell 无 React context、无 symbol 标记、无 cloneElement。
 
 ## 结构类名
 
-`mptk-cell`（根，含 `--clickable` / `--top` / `--large` / `--disabled` / `--lock-exempt`）、`mptk-cell__icon`、`mptk-cell__main`、`mptk-cell__title`、`mptk-cell__label`、`mptk-cell__value`（`--sm`）、`mptk-cell__extra`、`mptk-cell__right-icon`、`mptk-cell__arrow`（`--right` / `--left` / `--up` / `--down`）、`mptk-cell__divider`
+`mptk-cell`（根，含 `--clickable` / `--top` / `--large` / `--value-sm` / `--disabled` / `--lock-exempt`）、`mptk-cell__icon`、`mptk-cell__main`、`mptk-cell__title`、`mptk-cell__label`、`mptk-cell__value`、`mptk-cell__extra`、`mptk-cell__right-icon`（三位共用右侧档位）、`mptk-cell__arrow`（`--right` / `--left` / `--up` / `--down`）、`mptk-cell__divider`
 `mptk-cell-group`（根，含 `--divider-match` / `--divider-inset`（默认档） / `--divider-flush`）、`mptk-cell-group__border`（`--top` / `--bottom`）、`mptk-cell-group__title`、`mptk-cell-group__body`（组件内部生成，宿主不手写）
 
 ## 示例

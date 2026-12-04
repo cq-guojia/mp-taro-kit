@@ -182,3 +182,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-04：上面那条的整页卡片化作废 —— Cell 页恢复 `bare` 通栏，组裸放；`CellGroup` 独立使用时铺一级面（新增 `--mptk-cell-group-bg`，明暗各一份；Card 与弹窗面板把该变量覆盖成 `transparent`），只有「卡内多组」一块套 `Card`（`.demo-card` 给左右 16）；裸块底距由 `.demo-cell-block` 的 `margin-bottom` 给
 - 2026-12-04：Cell 页取消 `section` 分组，去掉带横线的小字二级标题 —— 块标题已经分界；同时删掉组标题下的结构线（`mptk-cell-group__title-divider`），`CellGroup` 只画上下线。`tests/ui.test.mjs` 改为断言六块平铺且全部无 `section`
 - 2026-12-04：Cell 页收敛标题体系：每块只留主标题 + 副标题，删掉块底 `demo-note` 与组标题里的解释句，规则并进 `hint`；示例数据换成真实收货信息
+- 2026-12-04：Cell 右侧内容位（值 / extra / rightIcon）改为共用一档：档位绑在行根 `--mptk-cell-trailing-*`，`valueSize="sm"` 整组生效，消除值灰小字与图标黑大字不一致

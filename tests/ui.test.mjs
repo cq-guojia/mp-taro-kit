@@ -830,7 +830,7 @@ test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () =
     'mptk-cell--clickable',
     'mptk-cell__divider',
     'mptk-cell__arrow--down',
-    'mptk-cell__value--sm',
+    'mptk-cell--value-sm',
   ]) {
     assert.ok(css.includes(`.${name}`), `样式缺 .${name}`)
   }
@@ -867,27 +867,33 @@ test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disab
   assert.match(top.className, /mptk-cell--top/, 'center={false} 派生顶部对齐修饰类')
   assert.doesNotMatch(top.className, /mptk-cell--center/)
   assert.doesNotMatch(cellState.resolveCellState({}).className, /mptk-cell--top/, '不传 center 时不应顶部对齐')
-  assert.equal(cellState.resolveCellState({}).valueClassName, 'mptk-cell__value', '右侧值默认不带修饰类（小档）')
+  assert.equal(cellState.resolveCellState({}).valueClassName, 'mptk-cell__value', '右侧值只带基础类，档位在行根')
   assert.equal(cellState.resolveCellState({ valueSize: 'xs' }).valueClassName, 'mptk-cell__value')
-  assert.equal(
-    cellState.resolveCellState({ valueSize: 'sm' }).valueClassName,
-    'mptk-cell__value mptk-cell__value--sm',
-    'valueSize="sm" 才派生放大档',
-  )
+  assert.equal(cellState.resolveCellState({ valueSize: 'sm' }).valueClassName, 'mptk-cell__value')
+  assert.doesNotMatch(cellState.resolveCellState({}).className, /mptk-cell--value-sm/)
+  assert.match(cellState.resolveCellState({ valueSize: 'sm' }).className, /mptk-cell--value-sm/, '放大档挂在行根，整组右侧内容一起生效')
 })
 
-test('cell 右侧值默认与 label 同档（xs），valueSize="sm" 回到标题档', () => {
+test('cell 右侧值 / extra / rightIcon 共用一档，valueSize="sm" 整组回到标题档', () => {
   const css = read('../dist/ui/display/cell/style/index.css')
+  const root = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
+  assert.ok(root, '缺 .mptk-cell 基础规则')
+  assert.match(root[1], /--mptk-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
+  assert.match(root[1], /--mptk-cell-trailing-font:\s*var\(--mptk-font-xs\)/, '右侧内容默认与 label 同档')
+  assert.match(root[1], /--mptk-cell-trailing-line:\s*var\(--mptk-line-xs\)/, '行高同档')
+  const shared = css.match(/\.mptk-cell__value,\s*\.mptk-cell__extra,\s*\.mptk-cell__right-icon\s*\{([^}]*)\}/m)
+  assert.ok(shared, '值 / extra / rightIcon 必须共用一档规则，不许某一位漏设')
+  assert.match(shared[1], /color:\s*var\(--mptk-cell-trailing-color\)/)
+  assert.match(shared[1], /font-size:\s*var\(--mptk-cell-trailing-font\)/)
+  assert.match(shared[1], /line-height:\s*var\(--mptk-cell-trailing-line\)/)
   const value = css.match(/(?:^|\n)\.mptk-cell__value\s*\{([^}]*)\}/m)
   assert.ok(value, '缺 .mptk-cell__value 规则')
-  assert.match(value[1], /font-size:\s*var\(--mptk-font-xs\)/, '右侧值是说明性文字，默认取 xs')
-  assert.match(value[1], /line-height:\s*var\(--mptk-line-xs\)/, '行高同档')
   assert.match(value[1], /display:\s*flex/, '右侧值要用 flex 定位，text-align 管不到块级插槽')
   assert.match(value[1], /justify-content:\s*flex-end/, '插槽内容（含段控件）也要贴右，和箭头前的文字同一口径')
-  const sm = css.match(/(?:^|\n)\.mptk-cell__value--sm\s*\{([^}]*)\}/m)
-  assert.ok(sm, '缺 .mptk-cell__value--sm 规则')
-  assert.match(sm[1], /font-size:\s*var\(--mptk-font-sm\)/, 'sm 档取标题字号')
-  assert.match(sm[1], /line-height:\s*var\(--mptk-line-sm\)/, 'sm 档行高同档')
+  const sm = css.match(/(?:^|\n)\.mptk-cell--value-sm\s*\{([^}]*)\}/m)
+  assert.ok(sm, '缺 .mptk-cell--value-sm 规则')
+  assert.match(sm[1], /--mptk-cell-trailing-font:\s*var\(--mptk-font-sm\)/, 'sm 档整组取标题字号')
+  assert.match(sm[1], /--mptk-cell-trailing-line:\s*var\(--mptk-line-sm\)/, 'sm 档行高同档')
 })
 
 test('cell 垂直对齐两态：根容器统一驱动，装饰位不各自写 align-self', () => {

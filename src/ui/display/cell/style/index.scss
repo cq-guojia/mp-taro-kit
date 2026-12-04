@@ -46,6 +46,11 @@
    内容区净高最小 --mptk-line-sm（20px），加上下各 6px padding（space-1 + space-0）= 32px；
    box-sizing 是 border-box，这 32px 已含 padding，不再往外叠。 */
 .mptk-cell {
+  /* 右侧内容（值 / extra / rightIcon）共用一档，档位定义在行根上由三位继承，
+     避免其中一位漏设颜色或字号后出现「灰小字 + 黑大字」。 */
+  --mptk-cell-trailing-color: var(--mptk-fg-2);
+  --mptk-cell-trailing-font: var(--mptk-font-xs);
+  --mptk-cell-trailing-line: var(--mptk-line-xs);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -74,6 +79,12 @@
 .mptk-cell--large {
   padding-top: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);
+}
+
+/* valueSize="sm" 调整整组右侧内容档，不只放大值。 */
+.mptk-cell--value-sm {
+  --mptk-cell-trailing-font: var(--mptk-font-sm);
+  --mptk-cell-trailing-line: var(--mptk-line-sm);
 }
 
 .mptk-cell--disabled {
@@ -115,24 +126,25 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 右侧值默认与 label 同档（xs），valueSize="sm" 回到标题档。
-   居右由 flex 负责，不只靠 text-align：value 也能塞段控件这类块级插槽，
+/* 右侧内容位同档：值 / extra / rightIcon 都吃行根上的 --mptk-cell-trailing-*，
+   颜色与字号由一处决定，不再出现灰小字旁挂黑大字。 */
+.mptk-cell__value,
+.mptk-cell__extra,
+.mptk-cell__right-icon {
+  color: var(--mptk-cell-trailing-color);
+  font-size: var(--mptk-cell-trailing-font);
+  line-height: var(--mptk-cell-trailing-line);
+}
+
+/* 居右由 flex 负责，不只靠 text-align：value 也能塞段控件这类块级插槽，
    纯文字 text-align 对块级子节点无效，会让插槽贴左（与箭头前的文字口径不一致）。 */
 .mptk-cell__value {
   align-items: center;
-  color: var(--mptk-fg-2);
   display: flex;
   flex-shrink: var(--mptk-s-flex-shrink);
-  font-size: var(--mptk-font-xs);
   justify-content: flex-end;
-  line-height: var(--mptk-line-xs);
   margin-left: var(--mptk-space-2);
   text-align: right;
-}
-
-.mptk-cell__value--sm {
-  font-size: var(--mptk-font-sm);
-  line-height: var(--mptk-line-sm);
 }
 
 /* 自身内部的内容居中；在整行里的位置交给根容器的 align-items，不写 align-self。 */

@@ -1,7 +1,7 @@
 /** Cell / CellGroup 的状态与类名解析：零 React / Taro 依赖，自检可直接调用真实逻辑。 */
 
 export type CellSize = 'normal' | 'large'
-/** 右侧值的字号档：`xs` 与 label 同档（默认），`sm` 与标题同档。 */
+/** 右侧内容字号档：`xs` 与 label 同档（默认），`sm` 与标题同档；值 / extra / rightIcon 同档。 */
 export type CellValueSize = 'xs' | 'sm'
 export type CellArrowDirection = 'right' | 'left' | 'up' | 'down'
 export type CellDividerTone = 'soft' | 'match'
@@ -35,12 +35,14 @@ export function resolveCellState(input: CellStateInput): CellState {
   if (input.center === false) names.push('mptk-cell--top')
   else if (input.center === true) names.push('mptk-cell--center')
   if (input.size === 'large') names.push('mptk-cell--large')
+  /* 右侧内容档位挂在行根：值 / extra / rightIcon 一起继承，无某个位漏设的风险。 */
+  if (input.valueSize === 'sm') names.push('mptk-cell--value-sm')
   if (input.disabled === true) names.push('mptk-cell--disabled')
   if (input.className) names.push(input.className)
   return {
     className: names.join(' '),
     hoverClassName: clickable ? 'mptk-cell--clickable' : 'none',
-    valueClassName: `mptk-cell__value${input.valueSize === 'sm' ? ' mptk-cell__value--sm' : ''}`,
+    valueClassName: 'mptk-cell__value',
     arrowClassName: `mptk-cell__arrow mptk-cell__arrow--${input.arrowDirection ?? 'right'}`,
     clickable,
   }
