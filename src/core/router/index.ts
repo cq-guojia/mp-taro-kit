@@ -141,14 +141,22 @@ async function dispatchReplace(path: string, params: RouteParams | undefined, fo
   return callFaces('redirectTo', path, params)
 }
 
-async function dispatchBack(delta: number, params?: RouteParams): Promise<boolean> {
+/** 一次跳转的执行结果：`to` 只在回退时回填（前进路径由 run 自己算 finalPath）。 */
+interface DispatchOutcome {
+  success: boolean
+  to?: string
+}
+
+async function dispatchBack(delta: number, params?: RouteParams): Promise<DispatchOutcome> {
   const stack = currentStack()
   if (stack.length <= 1) {
     warn('页面栈仅剩一页，back() 已取消')
-    return false
+    return { success: false }
   }
   const step = Math.max(1, Math.min(delta, stack.length - 1))
-  return backBy(step, stack[stack.length - 1 - step], params)
+  const target = stack[stack.length - 1 - step]
+  const success = await backBy(step, target, params)
+  return target === undefined ? { success } : { success, to: pagePath(target) }
 }
 
 async function dispatchRedirect(mode: RedirectMode | undefined, path: string, params?: RouteParams): Promise<boolean> {
@@ -162,12 +170,12 @@ async function dispatch(
   path: string,
   params: RouteParams | undefined,
   options: RunOptions,
-): Promise<boolean> {
-  if (action === 'push') return dispatchPush(path, params, options.force === true)
-  if (action === 'replace') return dispatchReplace(path, params, options.force === true)
-  if (action === 'reLaunch') return callFaces('reLaunch', path, params)
-  if (action === 'switchTab') return callFaces('switchTab', path)
-  return dispatchBack(options.delta ?? 1, params)
+): Promise<DispatchOutcome> {
+  if (action === 'back') return dispatchBack(options.delta ?? 1, params)
+  if (action === 'push') return { success: await dispatchPush(path, params, options.force === true) }
+  if (action === 'replace') return { success: await dispatchReplace(path, params, options.force === true) }
+  if (action === 'reLaunch') return { success: await callFaces('reLaunch', path, params) }
+  return { success: await callFaces('switchTab', path) }
 }
 
 async function runAfter(result: RouteResult, extra: AfterHook | AfterHook[] = []): Promise<void> {
@@ -188,8 +196,14 @@ async function run(
   params: RouteParams | undefined,
   options: RunOptions,
 ): Promise<boolean> {
-  if (!acquireRouteLock()) return false
-  let ok = false
+  // 未 configure / 缺 faces 属开发者契约违例：在取锁与 try 之前抛，
+  // 否则会被下面的 catch 吞成 success:false，宿主看不到修复指引
+  currentStack()
+  if (!acquireRouteLock()) {
+    warn('已有跳转在途，本次调用被丢弃')
+    return false
+  }
+  let success = false
   let error: unknown
   let finalPath = normalizePath(path)
   let from = ''
@@ -217,20 +231,23 @@ async function run(
     }
     if (redirect !== null) {
       finalPath = normalizePath(redirect.to)
-      ok = await dispatchRedirect(redirect.mode, finalPath, redirect.params)
+      success = await dispatchRedirect(redirect.mode, finalPath, redirect.params)
     } else {
-      ok = await dispatch(action, finalPath, params, options)
+      const outcome = await dispatch(action, finalPath, params, options)
+      success = outcome.success
+      // back 的前进路径是空串，最终目标由 dispatchBack 回填，后置钩子才能按 to 记账
+      if (outcome.to !== undefined) finalPath = outcome.to
     }
   } catch (caught) {
     error = caught
-    ok = false
+    success = false
   } finally {
     releaseRouteLock()
   }
   if (options.skipAfter !== true) {
-    await runAfter({ ok, action, to: finalPath, from, meta, error }, options.after)
+    await runAfter({ success, action, to: finalPath, from, meta, error }, options.after)
   }
-  return ok
+  return success
 }
 
 function to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<boolean> {

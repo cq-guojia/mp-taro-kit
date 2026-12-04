@@ -26,7 +26,8 @@ export type BeforeResult = boolean | void | string | RouteRedirect
 export type BeforeHook = (ctx: RouteHookContext) => BeforeResult | Promise<BeforeResult>
 
 export interface RouteResult {
-  ok: boolean
+  /** 与 weapp / request 统一：布尔结果一律叫 success。 */
+  success: boolean
   action: RouteAction
   to: string
   from: string

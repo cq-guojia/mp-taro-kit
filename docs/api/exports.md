@@ -11,12 +11,13 @@
 | `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例（真源在 `utils/singleton`，`runtime` / `store` 都是兼容转发）、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 槽（句柄按页归属，`getSnapshot` 全局 / `getScopeSnapshot(pageKey)` 分页、`clear(scope)` 回收）、主题与安全区状态、配置契约与页面身份 provider 的单点转发（独立 `./config` 出口保留） |
 | `mp-taro-kit/store` | `dist/store/index.d.ts` | `dist/store/index.js` | `dist/store/index.cjs` | 状态底座：`createKitStore(initializer, { id, persist?, subscribeWithSelector?, immer? })` 工厂 + `KitInitializer` / `KitStateStorage` / `KitStore` / `KitStoreWithSelector` / `KitStorePersist` / `KitStoreOptions` / `KitPersistOptions` 类型；同 id 跨副本唯一，**同 id 但签名不一致直接抛错**（签名含 persist 的 name / version / skipHydration、partialize / migrate / storage 的有无，以及 selector / immer 开关；不含 migrate 实现与 allowVersionReset）；不导出 zustand 的 `StoreApi` / `StateCreator`；`id` 必填；`persist` 的落点默认用 `createKitApp` 注册的 Taro 存储（业务只写 `persist: { name }`），非 Taro 环境才显式传 `storage`；升 `version` 必须配 `migrate`（否则旧数据丢弃）或显式 `allowVersionReset: true` |
 | `mp-taro-kit/store/react` | `dist/store/react.d.ts` | `dist/store/react.js` | `dist/store/react.cjs` | 状态底座的 React 绑定（依赖 React peer）：`useKitStore(store, selector?)` 订阅已有 store 的快照（等价于演示站的 `useX()` / `useX(s => s.field)`），`defineKitStore(initializer, options)` 定义 store 即返回 bound hook（store 方法挂在 hook 上），`UseBoundKitStore` 类型；不订阅时经 hook 上的 `getState()` 读取快照；对齐 zustand `useStore` / `create` 两件套，不 re-export 上游 `StoreApi` / `StateCreator`；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）；`mp-taro-kit/store` 根出口仍零 React 依赖 |
-| `mp-taro-kit/storage` | `dist/storage/index.d.ts` | `dist/storage/index.js` | `dist/storage/index.cjs` | 本地存储：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })` 建实例，异步 / `*Sync` 读写统一返回 `Result<T>`（`ok/missing/expired/error+code`），`getMany/setMany` 返回 `ok/failed`；`prefix` 是平台键前缀，不传用库内置默认值 `DEFAULT_STORAGE_PREFIX`（与 `kit.config.mjs` 的 `runtime.core.storagePrefix` 默认值同值，由自检核对），宿主自定义前缀时必须显式传，`createKitApp` 已把配置里的值注入库内 persist 实例；`toStateStorage(storage)` 给 `createKitStore(..., { persist })` 做 raw 适配，JSON 只序列化一次；`namespace` 不能含 `:`（与平台键分隔符同字符），建实例时直接抛 `invalid-key`；已有的 `order:legacy:*` 历史键 / 邻域键也不会被 `keys` / `clear` / `cleanup` 认领（业务 key 经 `encodeURIComponent`，裸 `:` 只可能是域分隔符）；值必须可 JSON 序列化，`undefined` / 函数 / Symbol 直接报 `encode`（信封的 `v` 会被 JSON 丢掉，不能谎报成功）；不传 `driver` 的实例在每次调用时读默认槽，`setDefaultStorageDriver` 可以晚于实例创建（模块加载期建实例、app 入口再注册也能用），显式传 `driver` 的实例永不被默认槽覆盖；细粒度出口 `./storage/driver`、`./storage/codec`、`./storage/ttl`、`./storage/namespace`、`./storage/result`。**不存在 `./storage/testing`**：复位只有一个出口 |
+| `mp-taro-kit/storage` | `dist/storage/index.d.ts` | `dist/storage/index.js` | `dist/storage/index.cjs` | 本地存储：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })` 建实例，异步 / `*Sync` 读写统一返回 `StorageResult<T>`（`success/missing/expired/error+code`），`getMany/setMany` 返回 `ok/failed`；`prefix` 是平台键前缀，不传用库内置默认值 `DEFAULT_STORAGE_PREFIX`（与 `kit.config.mjs` 的 `runtime.core.storagePrefix` 默认值同值，由自检核对），宿主自定义前缀时必须显式传，`createKitApp` 已把配置里的值注入库内 persist 实例；`toStateStorage(storage)` 给 `createKitStore(..., { persist })` 做 raw 适配，JSON 只序列化一次；`namespace` 不能含 `:`（与平台键分隔符同字符），建实例时直接抛 `invalid-key`；已有的 `order:legacy:*` 历史键 / 邻域键也不会被 `keys` / `clear` / `cleanup` 认领（业务 key 经 `encodeURIComponent`，裸 `:` 只可能是域分隔符）；值必须可 JSON 序列化，`undefined` / 函数 / Symbol 直接报 `encode`（信封的 `v` 会被 JSON 丢掉，不能谎报成功）；不传 `driver` 的实例在每次调用时读默认槽，`setDefaultStorageDriver` 可以晚于实例创建（模块加载期建实例、app 入口再注册也能用），显式传 `driver` 的实例永不被默认槽覆盖；细粒度出口 `./storage/driver`、`./storage/codec`、`./storage/ttl`、`./storage/namespace`、`./storage/result`。**不存在 `./storage/testing`**：复位只有一个出口 |
 | `mp-taro-kit/testing` | `dist/testing/index.d.ts` | `dist/testing/index.js` | `dist/testing/index.cjs` | 测试复位唯一入口 `resetKitForTests()`；生产代码不得引用。只提供整包复位，不导出各域碎片（碎片会拼出半套复位，留下持有旧 store 的单例）。`src/testing/` 是唯一允许放测试辅助代码的位置，业务目录出现 `testing.ts` 由自检拦下 |
 | `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `KitConfigDefaults` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作 |
+| `mp-taro-kit/core/weapp` | `dist/core/weapp.d.ts` | `dist/core/weapp.js` | `dist/core/weapp.cjs` | 微信能力统一入口：`weapp.call(name, ...args)` 走异步方法，返回 `Promise<WeappResult<T>>`；`weapp.callSync(name, ...args)` 走 `*Sync` 方法（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 直接传），返回 `WeappResult<T>` = `{ success: true; data: T }` / `{ success: false; error: unknown }`。`success` 只表示「调用层没抛错、没 reject」，业务结果看 `data`；`data` 与 `error` 原样透传，不解析 `errMsg`、不分类、不枚举 API。自检锁住：调用层抛错（含方法名不存在）、平台 reject 落进 `success: false`，同步 API 返回 `undefined` 落进 `data: undefined`，都不额外解释；未 `configure()`、缺 `invoke`、`callSync` 命中 thenable 属开发者契约违例，直接抛 |
 | `mp-taro-kit/core/router` | `dist/core/router/index.d.ts` | `dist/core/router/index.js` | `dist/core/router/index.cjs` | 路由治理：五个跳转方法 + 参数消费 + 栈读取、查重回栈、参数信道、守卫、`router.extend` 扩展业务方法；契约见[路由操作](router.md) |
 | `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` / `HttpError` 与类型；一站点一实例，token/hooks 归实例；成功直接返回响应数据，失败抛 `HttpError`（对齐 ofetch / ky） |
 | `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
@@ -107,8 +108,44 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | 类别 | 行为 |
 |---|---|
 | 开发者契约违例 | 每次抛带修复动作的 Error，不静默降级 |
-| 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `Result<T>`），不抛给页面 |
+| 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `StorageResult<T>`），不抛给页面 |
+| 平台调用（`weapp.call` / `weapp.callSync`） | 成功与失败都返回 `WeappResult`，不抛；方法名不存在、参数非法、平台 reject 都落进 `success: false`，`error` 原样透传。**开发者契约违例照抛**：未 `configure()`、缺 `invoke`、`callSync` 命中 thenable |
 | 平台异常、网络失败（HTTP 内核 `createHttp`） | 抛 `HttpError`，带 `kind` / `statusCode` / `data` / `header` / `request`，由调用方 catch；成功则直接返回响应数据，对齐 ofetch / ky |
+
+### resolve 但业务失败
+
+微信 API 里有一类失败既不抛也不 reject：Promise 正常 resolve，业务结果放在返回值里。`weapp.call` 的 `success` 判断不了它们 —— `success: true` 只说明调用层没出事，必须继续看 `data`：
+
+| 场景 | 返回表现 | 判断方式 |
+|---|---|---|
+| `showModal` 点取消 | resolve，`confirm: false` / `cancel: true` | 看 `data.confirm` |
+| `requestSubscribeMessage` 用户拒绝 | resolve，对应模板值为 `'reject'` | 看 `data[模板 id]` |
+| `getSetting` 未授权 | 恒 resolve，`authSetting[key] === false` | 看 `data.authSetting` |
+| HTTP 4xx / 5xx | Taro request resolve，`statusCode >= 400`，`error` 为 `HTTP <statusCode>` | 不走 `weapp`，用 `request` 的 `success` / `statusCode` |
+
+### 微信能力的类型映射
+
+`weapp.call` / `callSync` 的 `name` 接受任意字符串，默认 `data` 是 `unknown`，要类型就手写泛型实参（`weapp.call<{ code: string }>('login')`）。宿主也可以在自己的 `.d.ts` 里补一份映射，调用点就不用再写尖括号：
+
+```ts
+import 'mp-taro-kit/core/weapp'
+
+declare module 'mp-taro-kit/core/weapp' {
+  interface WeappMethods {
+    login: { code: string }
+    getStorageSync: string | undefined
+  }
+}
+
+const r = await weapp.call('login')            // data: { code: string }
+const token = weapp.callSync('getStorageSync') // data: string | undefined
+```
+
+`WeappMethods` 在库内保持空接口、不枚举任何微信 API；没补过的方法照常可调，`data` 仍是 `unknown`。这一层只做类型推断，**不会**把拼错的方法名变成编译错误——`name` 必须继续接受任意字符串，否则“任意微信 API 都能走”的口子会被封掉，拼错只能在运行期表现为 `success: false`。
+
+### 布尔结果统一 `success`
+
+所有对外结果对象的布尔判别字段都叫 `success`：`HttpResult.success`、`RouteResult.success`、`WeappResult.success`，`createHttp` 不返回结果对象（失败直接抛 `HttpError`）。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
 
 ### 样式基线（必需）
 
@@ -341,3 +378,6 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-02：`getMany` 单条非法 key 只让该条失败（保留 `invalid-key`），合法条目照常返回；`showToast` 在展开态新建的条目不单独计时，收起后按 `expiresAt` 续上；loading 空闲快照共用同一对象，不再随访问过的页面数缓存
 - 2026-12-03 10:05:21：HTTP 内核改为成熟框架风格：成功直接返回数据、失败抛 HttpError，移除新内核 HttpResult
 - 2026-12-03 16:10:45：平台注入口径改为引用 platform.md
+- 2026-12-04：补 `./core/weapp` 出口（`weapp.call` / `callSync` + `WeappResult`），错误口径加平台调用一行，新增「resolve 但业务失败」表
+- 2026-12-04：`invoke` / `weapp.call` / `callSync` 参数改为按位置透传；`StorageResult<T>` 名称写全；`request` 非 2xx 时 `error` 为 `HTTP <statusCode>`
+- 2026-12-04：布尔判别字段统一为 `success`：`HttpResult.ok` / `RouteResult.ok` → `success`，storage 的 `status: 'ok'` → `'success'`，`Codec.encode` / `decode` 同步；新增 `WeappMethods` 类型映射小节

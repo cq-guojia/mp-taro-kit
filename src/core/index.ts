@@ -2,7 +2,6 @@
 export type {
   HttpMethod,
   NavigateOptions,
-  PaymentOptions,
   PlatformFaces,
   PlatformRequestOptions,
   PlatformResponse,
@@ -40,12 +39,17 @@ export {
   type RouteMeta,
   type RouteResult,
   type BeforeHook,
+  type BeforeResult,
   type AfterHook,
+  type AfterResult,
+  type RedirectMode,
+  type RouteRedirect,
   type RouteActions,
   type RouterCore,
 } from './router/index.js'
 export { joinUrl } from './url.js'
-export { login, scanCode, requestPayment } from './weapp.js'
+export { weapp } from './weapp.js'
+export type { WeappMethods, WeappResult } from './weapp.js'
 
 export {
   createHttp,

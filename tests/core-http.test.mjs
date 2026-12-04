@@ -11,7 +11,6 @@ function mkFaces(requestImpl) {
     redirectTo: async () => {}, switchTab: async () => {}, navigateBack: async () => {},
     getPageStack: () => [],
     reLaunch: async (o) => calls.push({ kind: 'reLaunch', o }),
-    login: async () => ({ code: 'x' }), scanCode: async () => ({ result: 'x' }), requestPayment: async () => {},
   }
   return { faces, calls }
 }
@@ -159,6 +158,15 @@ test('onError：网络失败时执行，抛错不影响结果', async () => {
   })
   await assert.rejects(() => api.get('/x'), (err) => err.kind === 'network')
   assert.equal(errors, 1)
+})
+
+test('平台超时归一为 timeout 类失败，超时时长透传给平台', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(async () => { throw new Error('request:fail timeout') })
+  configure(faces)
+  const api = createHttp({ baseURL: '', timeout: 3000 })
+  await assert.rejects(() => api.get('/slow'), (err) => err.kind === 'timeout')
+  assert.equal(calls[0].timeout, 3000)
 })
 
 test('hook 抛错归一为 hook 类失败并抛出', async () => {

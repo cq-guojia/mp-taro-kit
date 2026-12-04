@@ -17,7 +17,7 @@ function storage() {
 function current(): DemoSettings {
   if (snapshot === undefined) {
     const read = storage().getSync<DemoSettings>(STORAGE_KEY, isDemoSettings)
-    snapshot = read.status === 'ok' ? read.value : resolveSettings(undefined)
+    snapshot = read.status === 'success' ? read.value : resolveSettings(undefined)
   }
   return snapshot
 }

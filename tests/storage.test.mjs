@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const mod = await import(pathToFileURL(join(root, 'dist/storage/index.js')).href)
-const { createStorage, toStateStorage, jsonCodec } = mod
+const { createStorage, toStateStorage, jsonCodec, success, missing, expired, valueOrNull } = mod
 const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/index.js')).href)
 
 function makeDriver(options = {}) {
@@ -47,9 +47,9 @@ test('storage 出口无 React / Taro 依赖，Result 四态可用', async () => 
   const driver = makeDriver()
   const storage = createStorage({ namespace: 'order', driver })
   assert.deepEqual(await storage.get('missing'), { status: 'missing' })
-  assert.equal((await storage.set('k', 1)).status, 'ok')
+  assert.equal((await storage.set('k', 1)).status, 'success')
   const read = await storage.get('k')
-  assert.equal(read.status, 'ok')
+  assert.equal(read.status, 'success')
   assert.equal(read.value, 1)
 })
 
@@ -62,7 +62,7 @@ test('namespace 隔离：不同域同名 key 不冲突，clear 只清本域', as
   await b.set('k', 'B')
   assert.equal((await a.get('k')).value, 'A')
   assert.equal((await b.get('k')).value, 'B')
-  assert.equal((await a.clear()).status, 'ok')
+  assert.equal((await a.clear()).status, 'success')
   assert.equal((await a.get('k')).status, 'missing')
   assert.equal((await b.get('k')).value, 'B')
 })
@@ -102,11 +102,11 @@ test('sync 与 async 共用语义', async () => {
   resetKitForTests()
   const driver = makeDriver()
   const storage = createStorage({ namespace: 'sync', driver })
-  assert.equal(storage.setSync('k', 42).status, 'ok')
+  assert.equal(storage.setSync('k', 42).status, 'success')
   assert.equal(storage.getSync('k').value, 42)
   assert.equal((await storage.get('k')).value, 42)
   assert.equal(storage.hasSync('k').value, true)
-  assert.equal(storage.removeSync('k').status, 'ok')
+  assert.equal(storage.removeSync('k').status, 'success')
   assert.equal(storage.getSync('k').status, 'missing')
 })
 
@@ -132,8 +132,8 @@ test('自定义 codec/ttlMs 不被 namespace 缓存吞掉', async () => {
     namespace: 'same',
     driver,
     codec: {
-      encode: (v) => ({ ok: true, text: `X${JSON.stringify(v)}` }),
-      decode: (t) => ({ ok: true, value: JSON.parse(t.slice(1)) }),
+      encode: (v) => ({ success: true, text: `X${JSON.stringify(v)}` }),
+      decode: (t) => ({ success: true, value: JSON.parse(t.slice(1)) }),
     },
   })
   assert.notEqual(plain, custom, '带自定义配置的实例不该复用默认缓存实例')
@@ -159,7 +159,7 @@ test('Date 走显式标记，普通日期字符串不被误还原', async () => 
   const d = new Date('2026-01-02T03:04:05.000Z')
   await storage.set('k', { when: d, text: '2026-01-02T03:04:05.000Z' })
   const r = await storage.get('k')
-  assert.equal(r.status, 'ok')
+  assert.equal(r.status, 'success')
   assert.ok(r.value.when instanceof Date)
   assert.equal(r.value.when.toISOString(), d.toISOString())
   assert.equal(typeof r.value.text, 'string')
@@ -288,6 +288,14 @@ test('批量写入里单条非法 key 只让该条失败，不连累整批', asy
   assert.equal(driver.data.has('mptk:batch:ok2'), true)
 })
 
+test('success() 构造器与 StorageResult 四态导出保持同一口径', () => {
+  assert.deepEqual(success(1), { status: 'success', value: 1 })
+  assert.deepEqual(missing(), { status: 'missing' })
+  assert.deepEqual(expired(), { status: 'expired' })
+  assert.equal(valueOrNull(success('v')), 'v')
+  assert.equal(valueOrNull(missing()), null)
+})
+
 test('codec 编码抛错折成 Result，不把异常漏给调用方', async () => {
   resetKitForTests()
   const driver = makeDriver()
@@ -295,7 +303,7 @@ test('codec 编码抛错折成 Result，不把异常漏给调用方', async () =
   const store = createStorage({
     namespace: 'codec-boom',
     driver,
-    codec: { encode: () => { throw new Error('boom') }, decode: (text) => ({ ok: true, value: text }) },
+    codec: { encode: () => { throw new Error('boom') }, decode: (text) => ({ success: true, value: text }) },
   })
   const asyncResult = await store.set('k', 1)
   assert.equal(asyncResult.status, 'error')
@@ -325,7 +333,7 @@ test('driver 晚于实例注册也生效；显式 driver 不被默认槽覆盖',
   assert.equal((await early.get('k')).error.code, 'platform', '没 driver 时应当明确报错')
   const driver = makeDriver()
   mod.setDefaultStorageDriver(driver)
-  assert.equal((await early.set('k', 1)).status, 'ok')
+  assert.equal((await early.set('k', 1)).status, 'success')
   assert.equal((await early.get('k')).value, 1)
 
   const pinnedDriver = makeDriver()
@@ -343,7 +351,7 @@ test('普通对象带同名标记键时不被整只还原成 Date', async () => 
   const storage = createStorage({ namespace: 'date-mark', driver })
   await storage.set('k', { __mptk_date__: '2026-01-02T03:04:05.000Z', extra: 'keep' })
   const read = await storage.get('k')
-  assert.equal(read.status, 'ok')
+  assert.equal(read.status, 'success')
   assert.equal(read.value instanceof Date, false, '业务数据不该被标记键吞成 Date')
   assert.equal(read.value.extra, 'keep', '同一条数据的其他字段不能丢')
 })
@@ -353,9 +361,9 @@ test('带自有 __proto__ 键的 JSON 数据往返不丢字段', async () => {
   const driver = makeDriver()
   const store = createStorage({ namespace: 'proto-key', driver })
   const value = JSON.parse('{"__proto__":{"polluted":1},"keep":2}')
-  assert.equal((await store.set('k', value)).status, 'ok')
+  assert.equal((await store.set('k', value)).status, 'success')
   const read = await store.get('k')
-  assert.equal(read.status, 'ok')
+  assert.equal(read.status, 'success')
   assert.equal(Object.hasOwn(read.value, '__proto__'), true, '自有键不能丢')
   assert.equal(read.value.keep, 2)
   assert.equal(({}).polluted, undefined, '不能污染原型')

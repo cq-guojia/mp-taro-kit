@@ -1055,12 +1055,12 @@ test('Button 自定义色：无效色回退语义色，宿主 style 不能盖内
 
 test('createKitApp 指纹识别 faces 实现变化：换函数必须整体重配', () => {
   resetKitForTests()
-  createKitApp(() => null, { faces: { login: () => ({ code: 'first' }) } })
-  assert.equal(getFaces().login().code, 'first')
+  createKitApp(() => null, { faces: { invoke: () => 'first' } })
+  assert.equal(getFaces().invoke?.('x'), 'first')
 
-  const second = () => ({ code: 'second' })
-  createKitApp(() => null, { faces: { login: second } })
-  assert.equal(getFaces().login().code, 'second', 'faces 实现变了不能沿用第一次注入')
+  const second = () => 'second'
+  createKitApp(() => null, { faces: { invoke: second } })
+  assert.equal(getFaces().invoke?.('x'), 'second', 'faces 实现变了不能沿用第一次注入')
   resetKitForTests()
 })
 

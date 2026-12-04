@@ -35,7 +35,9 @@ pnpm pack --dry-run
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
-| `tests/core.test.mjs` | 注入校验、请求、路由、存储、小程序能力兜底 |
+| `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
+| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路 |
+| `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
 | `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性 |
@@ -82,6 +84,7 @@ pnpm pack --dry-run
 - 2026-11-15 00:40:41：构建说明补 _keyframes.scss 与 kit-swatches.generated.scss
 - 2026-11-27 18:01:57：门禁顺序修正：演示站构建前移到 test 之前，补设置与持久化测试覆盖
 - 2026-11-29 12:56:00：测试表补 card-cell-composition 与演示外壳防回归断言
+- 2026-12-04：补 `tests/core-http.test.mjs` 与 `tests/router.test.mjs` 两行（此前表里漏登）；`core.test.mjs` 覆盖描述改为位置参数与类型探针口径
 - 2026-11-30：测试表补齐全部 26 个测试文件，新增运行时补丁与双向主题嵌套覆盖说明
 - 2026-11-30：构建产物清单补 `kit-config.runtime.generated.ts`，测试流程补 demo `tsc --noEmit`
 - 2026-12-01：测试表补 store-react 的运行时行为断言（bound hook 读值、同 id 复用、persist 描述符迁移、selector 读值）

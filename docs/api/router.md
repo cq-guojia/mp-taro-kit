@@ -36,7 +36,7 @@ router.extend(actions): void
 | `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
-`RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/core/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份。
+`RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/core/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份；字段口径见下节「后置钩子」。
 
 `meta` 是**本次跳转载荷**，随调用传入、钩子读完即弃，页面不可读取；这与 vue-router 挂在路由表上、页面可用 `useRoute().meta` 读取的静态 `meta` 不同——本库按定稿不做全局路由表，故无法提供静态元数据。字段名与可扩展类型写法借鉴 vue-router，语义是 per-call 载荷。
 
@@ -73,10 +73,10 @@ router.extend(actions): void
 |---|---|
 | `true` 或不写 return | 继续下一个守卫 |
 | `false` | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
-| 路径字符串或 `{ to, params?, mode? }` | 取消原目标，改跳指定页；`mode` 取 `push` / `replace` / `reLaunch`，默认 `replace`；改跳不再过守卫、不重复上锁，执行完毕后进入后置钩子 |
+| 路径字符串或 `{ to, params?, mode? }` | 取消原目标，改跳指定页；`mode` 取 `push` / `replace` / `reLaunch`，默认 `replace`；改跳不再过守卫、不重复上锁，执行完毕后进入后置钩子。`push` 模式直连 `navigateTo`，不参与查重与 10 层降级——改跳是纠正目标，不再做业务查重 |
 | 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
 
-后置钩子收到 `{ ok, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
+后置钩子收到 `{ success, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标（`back()` 成功退栈时回填实际退到的页，失败时为归一化后的空串）。`error` 在守卫抛错或平台路由抛错时出现；守卫返回 `false` 取消时后置钩子不执行。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
 
 前置钩子执行期间在途锁被持有，钩子内不要调用 `router.*`（会被当连点丢弃）；需要改跳就返回目标。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
@@ -131,8 +131,8 @@ router.beforeEach(({ meta }) => {
   return can(meta.permission)
 })
 
-const ok = await router.to('/pages/order/detail', { id: '42' }, { meta: { permission: 'order.read' } })
-if (!ok) return
+const success = await router.to('/pages/order/detail', { id: '42' }, { meta: { permission: 'order.read' } })
+if (!success) return
 
 const params = router.consumeParams()
 ```
@@ -141,9 +141,10 @@ const params = router.consumeParams()
 
 | 场景 | 行为 |
 |---|---|
-| 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error |
+| 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error（在取路由锁之前抛，不会被当成 `false` 吞掉） |
 | `extend` 覆盖核心方法名 | 当场抛错 |
 | 平台路由调用失败 | 返回 `false`，不抛错 |
+| 已有跳转在途、本次被锁丢弃 | 返回 `false` 并按项目告警通道提示，`after` 钩子不执行 |
 
 ### 边界与限制
 
@@ -166,4 +167,5 @@ const params = router.consumeParams()
 - 2026-12-03 17:02:07：新增 skipAfter 与 skipBefore 成对，demo 守卫文案精简
 - 2026-12-03 17:14:59：新增 RouteMeta：跳转 option.meta 传给前后置钩子，不进 URL 与页面参数
 - 2026-12-03 17:28:32：三角色审查后修复：拆分 RouteToOptions/RouteOptions 类型、meta 共享引用、参数适用范围
+- 2026-12-04：`RouteResult.ok` → `success`；未 `configure()` 在取锁前抛（不再被吞成 `false`）；在途丢弃补告警；`back()` 的 `RouteResult.to` 回填目标页
 - 2026-12-03 17:36:14：参数规范命名：guard/afterGuard/skipGuard/skipAfterGuard → before/after/skipBefore/skipAfter；meta 定性为 per-call 载荷

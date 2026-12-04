@@ -20,9 +20,6 @@ const REQUIRED_FACES: readonly (keyof PlatformFaces)[] = [
   'navigateBack',
   'getPageStack',
   'reLaunch',
-  'login',
-  'scanCode',
-  'requestPayment',
 ]
 
 const NOT_CONFIGURED =

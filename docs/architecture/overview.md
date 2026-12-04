@@ -20,7 +20,7 @@
 | `src/storage` | 本地存储底座：命名空间、TTL 信封、Result 四态、driver 抽象、`toStateStorage` 桥 | 自身叶子模块（`prefix` 只放默认字面量）；`store` 只取 `KitStateStorage` 类型（`to-state-storage.ts:6` 的 `import type`，编译后消失） | `runtime`、`core`、`ui`、宿主模块、Taro、React；前缀一律由 `createStorage({ prefix })` 传入，不由本层读配置 |
 | `src/runtime` | Promise 判定、跨副本单例转发、覆盖层栈、loading 槽、主题与安全区状态 | `store`（状态槽）、`store/singleton`（兼容转发） | `core`、`ui`、宿主模块 |
 | `src/core` | 路由、请求、小程序能力的注入式封装 | `runtime`（单例与配置读取） | `utils`、`ui`、宿主 router / store / constants、`@tarojs/taro` 类型 |
-| `src/ui` | 控件与命令式 API；按控件语义分子域，当前含 `infra`、`actions`、`feedback`、`display`、`navigation`、`layout`、`form`、`icon`、`card` | `runtime`、`design` 的 CSS 变量契约 | `core`、宿主业务模块 |
+| `src/ui` | 控件与命令式 API；按控件语义分子域，当前含 `infra`、`actions`、`feedback`、`display`、`navigation`、`layout`、`form`、`icon`、`card`、`commands` | `runtime`、`design` 的 CSS 变量契约 | `core`、宿主业务模块 |
 | `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀、`KitPage` 分发页面身份与宿主、命令式 API 的 React 侧接线 | 全部能力域 | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
@@ -41,8 +41,8 @@
 
 1. 宿主用 `createKitApp` 在 app 入口一次装配（内部调 `configure(faces, options?)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `configure` 是低层路径，storage driver 由 `createKitApp` 注册。
 2. 配置槽走跨副本单例，`core` 内部调用点通过 `getFaces()` 与 `getConfig()` 取用。
-3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。
-4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；HTTP 内核 `createHttp` 失败抛 `HttpError`，由调用方 catch。
+3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。
+4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 失败抛 `HttpError`，由调用方 catch。
 
 ### 3.3 命令式反馈
 
@@ -97,3 +97,4 @@
 - 2026-12-01：新增 `store/react` 子路径依赖 React peer，store 根出口零 React 依赖的边界写明
 - 2026-12-03 12:44:43：修正错误口径：storage 兜底与 HTTP 内核抛 HttpError 分开表述
 - 2026-12-03 16:10:45：平台注入数量改为引用 PlatformFaces
+- 2026-12-04：`invoke` 改为按位置透传；`ui` 子域补 `commands`；平台注入链路补可选 `invoke` 与 `weapp` 的 `success/data` 折返口径

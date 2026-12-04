@@ -1552,3 +1552,37 @@ test('演示外壳不制造第二档缩进：块直挂 Card，浮层在 Card 外
   const popup = read('../demo/src/pages/popup/index.tsx')
   assert.match(popup, /<DemoPage pageId="popup" render=\{render\}>\{overlays\}<\/DemoPage>/, '浮层必须挂在卡片外')
 })
+
+test('微信能力页渲染 catalog 登记的四块内容，菜单指向本页', () => {
+  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  })
+  const mod = { exports: {} }
+  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
+  const { menu, catalogPages } = mod.exports
+
+  const entry = menu.flatMap((group) => group.entries).find((item) => item.id === 'wechat')
+  assert.equal(entry?.status, 'ready', '微信能力菜单必须是 ready')
+  assert.equal(entry?.pageId, 'weapp', '微信能力菜单必须指向 weapp 页')
+
+  const page = catalogPages.find((item) => item.id === 'weapp')
+  assert.deepEqual(
+    page.examples.map((example) => example.id),
+    ['weapp-call', 'weapp-sync', 'weapp-resolve-fail', 'weapp-scope'],
+    'weapp 页的示例块被增删过，需同步页面渲染',
+  )
+
+  const pageSource = read('../demo/src/pages/weapp/index.tsx')
+  assert.match(pageSource, /pageId="weapp"/)
+  for (const example of page.examples) {
+    assert.match(pageSource, new RegExp(`id === '${example.id}'`), `weapp 页缺 ${example.id} 分支`)
+  }
+  assert.equal(
+    (pageSource.match(/id === '/g) ?? []).length,
+    page.examples.length,
+    'weapp 页的分支数必须与 catalog 示例数一致（多写或漏写都会失配）',
+  )
+  assert.match(pageSource, /setStorageSync\(key, data\)/, 'weapp 页必须演示多位置参数形态')
+  assert.match(pageSource, /import 'mp-taro-kit\/ui\/display\/cell\/style'/, 'weapp 页缺格级样式引入')
+})

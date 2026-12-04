@@ -26,7 +26,7 @@ export default function RuntimePage() {
             <Cell title="写入" value="s.set(key, value)" />
             <Cell title="读取" value="s.get(key)" />
             <Cell title="同步读取" value="s.getSync(key)" />
-            <Cell title="结果" value="ok / missing / expired / error" />
+            <Cell title="结果" value="success / missing / expired / error" />
             <Cell title="命名空间" value="key = 前缀 + namespace + key" />
           </CellGroup>
         </>

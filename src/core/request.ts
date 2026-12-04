@@ -10,7 +10,8 @@ export interface RequestOptions {
 }
 
 export interface HttpResult<T> {
-  ok: boolean
+  /** 与 weapp / storage 统一：布尔结果一律叫 success。 */
+  success: boolean
   statusCode: number
   data: T | undefined
   error: string | undefined
@@ -33,14 +34,15 @@ export async function request<T = unknown>(options: RequestOptions): Promise<Htt
   try {
     const response = await faces.request<T>(outgoing)
     const statusCode = Number.isFinite(response.statusCode) ? response.statusCode : 0
+    const success = statusCode >= 200 && statusCode < 300
     return {
-      ok: statusCode >= 200 && statusCode < 300,
+      success,
       statusCode,
       data: response.data,
-      error: undefined,
+      error: success ? undefined : `HTTP ${statusCode}`,
     }
   } catch (error) {
-    return { ok: false, statusCode: 0, data: undefined, error: String(error) }
+    return { success: false, statusCode: 0, data: undefined, error: String(error) }
   }
 }
 

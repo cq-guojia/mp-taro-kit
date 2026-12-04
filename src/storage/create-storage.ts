@@ -8,7 +8,7 @@ import { assertNamespace, inNamespace, prefixedKey, unprefixedKey, type KeyScope
 import { DEFAULT_STORAGE_PREFIX } from './prefix.js'
 import { createSingleton } from '../utils/singleton.js'
 import {
-  errorOf, fail, missing, expired, ok,
+  errorOf, fail, missing, expired, success,
   type BatchResult, type StorageError, type StorageResult,
 } from './result.js'
 import { expiresAtOf, isEnvelope, isExpired, wrapEnvelope } from './ttl.js'
@@ -91,13 +91,13 @@ export function hasDefaultStorageDriver(): boolean {
   return storageRegistry.driver !== null
 }
 
-type DriverSlot = { ok: true; driver: StorageDriver } | { ok: false; error: StorageError }
+type DriverSlot = { success: true; driver: StorageDriver } | { success: false; error: StorageError }
 
 function requireDriver(driver: StorageDriver | null): DriverSlot {
   if (driver === null) {
-    return { ok: false, error: errorOf('platform', '未注册 storage driver；请在 app 入口用 createKitApp 注入，或 createStorage({ driver })') }
+    return { success: false, error: errorOf('platform', '未注册 storage driver；请在 app 入口用 createKitApp 注入，或 createStorage({ driver })') }
   }
-  return { ok: true, driver }
+  return { success: true, driver }
 }
 
 function decodeValue<T>(
@@ -109,19 +109,19 @@ function decodeValue<T>(
   if (raw) {
     const value = text as unknown as T
     if (guard !== undefined && !guard(value)) return fail('decode', '原始字符串未通过类型校验')
-    return ok(value)
+    return success(value)
   }
   const decoded = codec.decode(text)
-  if (!decoded.ok) return fail(decoded.error.code, decoded.error.message, decoded.error.cause)
+  if (!decoded.success) return fail(decoded.error.code, decoded.error.message, decoded.error.cause)
   if (!isEnvelope(decoded.value)) return fail('decode', '存储数据不是本库的存储信封')
   const envelope = decoded.value
   if (isExpired(envelope.expiresAt)) return expired()
   const value = envelope.v as unknown
   if (guard !== undefined && !guard(value)) return fail('decode', '存储数据未通过类型校验')
-  return ok(value as T)
+  return success(value as T)
 }
 
-type EncodedSlot = { ok: true; text: string } | { ok: false; error: StorageError }
+type EncodedSlot = { success: true; text: string } | { success: false; error: StorageError }
 
 /**
  * 编码失败一律折成 Result：自定义 codec 抛错、`String(value)` 抛错（toString 被改写）都算「这条写不进去」，
@@ -129,17 +129,17 @@ type EncodedSlot = { ok: true; text: string } | { ok: false; error: StorageError
  */
 function encodeValue<T>(value: T, codec: Codec, expiresAt: number | null, raw: boolean): EncodedSlot {
   try {
-    if (raw) return { ok: true, text: String(value) }
+    if (raw) return { success: true, text: String(value) }
     // 信封的 v 是必填字段：undefined / 函数 / Symbol 会被 JSON.stringify 直接丢掉，
-    // 结果是一条「有信封、没有值」的坏记录——写入报 ok，之后每次读都变成 decode 错误。
+    // 结果是一条「有信封、没有值」的坏记录——写入报成功，之后每次读都变成 decode 错误。
     if (value === undefined || typeof value === 'function' || typeof value === 'symbol') {
-      return { ok: false, error: errorOf('encode', '存储值不能是 undefined / 函数 / Symbol：JSON 无法表示，写进去等于把这条记录写坏') }
+      return { success: false, error: errorOf('encode', '存储值不能是 undefined / 函数 / Symbol：JSON 无法表示，写进去等于把这条记录写坏') }
     }
     const encoded = codec.encode(wrapEnvelope(value, expiresAt))
-    if (!encoded.ok) return { ok: false, error: encoded.error }
-    return { ok: true, text: encoded.text }
+    if (!encoded.success) return { success: false, error: encoded.error }
+    return { success: true, text: encoded.text }
   } catch (cause) {
-    return { ok: false, error: platformError('编码', cause) }
+    return { success: false, error: platformError('编码', cause) }
   }
 }
 
@@ -196,7 +196,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   function getSync<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): StorageResult<T> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
     try {
       const text = d.driver.getSync(keyOf(key))
@@ -208,13 +208,13 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   function setSync<T>(key: string, value: T, opts?: { ttlMs?: number; raw?: boolean }): StorageResult<void> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
     const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
-    if (!text.ok) return fail(text.error.code, text.error.message, text.error.cause)
+    if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
     try {
       d.driver.setSync(keyOf(key), text.text)
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       return asStorageError('写入', cause)
     }
@@ -222,48 +222,48 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   function removeSync(key: string): StorageResult<void> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
     try {
       d.driver.removeSync(keyOf(key))
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       return asStorageError('删除', cause)
     }
   }
 
-  type InfoSlot = { ok: true; info: StorageInfo } | { ok: false; error: StorageError }
+  type InfoSlot = { success: true; info: StorageInfo } | { success: false; error: StorageError }
 
   function readInfoSync(): InfoSlot {
     const d = dOf()
-    if (!d.ok) return { ok: false, error: d.error }
-    if (!d.driver.capabilities.sync || d.driver.infoSync === undefined) return { ok: false, error: unsupported('info') }
+    if (!d.success) return { success: false, error: d.error }
+    if (!d.driver.capabilities.sync || d.driver.infoSync === undefined) return { success: false, error: unsupported('info') }
     try {
-      return { ok: true, info: d.driver.infoSync() }
+      return { success: true, info: d.driver.infoSync() }
     } catch (cause) {
-      return { ok: false, error: platformError('读取容量', cause) }
+      return { success: false, error: platformError('读取容量', cause) }
     }
   }
 
   function infoSync(): StorageResult<StorageInfo> {
     const result = readInfoSync()
-    return result.ok ? ok(result.info) : fail(result.error.code, result.error.message, result.error.cause)
+    return result.success ? success(result.info) : fail(result.error.code, result.error.message, result.error.cause)
   }
 
   function keysSync(): StorageResult<string[]> {
     const info = readInfoSync()
-    if (!info.ok) return fail(info.error.code, info.error.message, info.error.cause)
-    return ok(businessKeys(namespace, info.info.keys, scope))
+    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
+    return success(businessKeys(namespace, info.info.keys, scope))
   }
 
   function clearSync(): StorageResult<void> {
     const info = readInfoSync()
-    if (!info.ok) return fail(info.error.code, info.error.message, info.error.cause)
+    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     try {
       for (const key of info.info.keys.filter((k) => inNamespace(namespace, k, scope))) d.driver.removeSync(key)
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       const e = platformError('清空', cause)
       return fail(e.code, e.message, cause)
@@ -273,27 +273,27 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
   function hasSync(key: string): StorageResult<boolean> {
     const read = getSync<unknown>(key)
     if (read.status === 'error') return fail(read.error.code, read.error.message, read.error.cause)
-    return ok(read.status === 'ok')
+    return success(read.status === 'success')
   }
 
   function cleanupSync(): StorageResult<number> {
     const info = readInfoSync()
-    if (!info.ok) return fail(info.error.code, info.error.message, info.error.cause)
+    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     try {
       let removed = 0
       for (const key of info.info.keys.filter((k) => inNamespace(namespace, k, scope))) {
         const text = d.driver.getSync(key)
         if (text === null) continue
         const decoded = codec.decode(text)
-        if (!decoded.ok) continue
+        if (!decoded.success) continue
         if (isEnvelope(decoded.value) && isExpired(decoded.value.expiresAt)) {
           d.driver.removeSync(key)
           removed += 1
         }
       }
-      return ok(removed)
+      return success(removed)
     } catch (cause) {
       const e = platformError('清理过期数据', cause)
       return fail(e.code, e.message, cause)
@@ -302,7 +302,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function get<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): Promise<StorageResult<T>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
     try {
       const text = await d.driver.get(keyOf(key))
@@ -314,13 +314,13 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function set<T>(key: string, value: T, opts?: { ttlMs?: number; raw?: boolean }): Promise<StorageResult<void>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
     const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
-    if (!text.ok) return fail(text.error.code, text.error.message, text.error.cause)
+    if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
     try {
       await d.driver.set(keyOf(key), text.text)
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       return asStorageError('写入', cause)
     }
@@ -328,11 +328,11 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function remove(key: string): Promise<StorageResult<void>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
     try {
       await d.driver.remove(keyOf(key))
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       return asStorageError('删除', cause)
     }
@@ -340,10 +340,10 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function info(): Promise<StorageResult<StorageInfo>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
     try {
-      return ok(await d.driver.info())
+      return success(await d.driver.info())
     } catch (cause) {
       const e = platformError('读取容量', cause)
       return fail(e.code, e.message, cause)
@@ -352,23 +352,23 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function keys(): Promise<StorageResult<string[]>> {
     const result = await info()
-    if (result.status !== 'ok') return propagate(result)
-    return ok(businessKeys(namespace, result.value.keys, scope))
+    if (result.status !== 'success') return propagate(result)
+    return success(businessKeys(namespace, result.value.keys, scope))
   }
 
   /**
    * 直接按平台键过滤后删，不走「平台键 → 业务键 → 再编码」的往返：
-   * 脏键（非法转义）重编码后会变成另一个键，删不掉却仍报 ok；空业务键还会让整轮抛错中断。
+   * 脏键（非法转义）重编码后会变成另一个键，删不掉却仍报成功；空业务键还会让整轮抛错中断。
    * 同步版 clearSync 本来就是这么做的，两侧口径必须一致。
    */
   async function clear(): Promise<StorageResult<void>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
     try {
       const listed = await d.driver.info()
       for (const key of listed.keys.filter((k) => inNamespace(namespace, k, scope))) await d.driver.remove(key)
-      return ok(undefined)
+      return success(undefined)
     } catch (cause) {
       return asStorageError('清空', cause)
     }
@@ -377,13 +377,13 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
   async function has(key: string): Promise<StorageResult<boolean>> {
     const read = await get<unknown>(key)
     if (read.status === 'error') return fail(read.error.code, read.error.message, read.error.cause)
-    return ok(read.status === 'ok')
+    return success(read.status === 'success')
   }
 
   /** 与 cleanupSync 同口径：按平台键过滤后直接解码判过期，不经过业务键往返。 */
   async function cleanup(): Promise<StorageResult<number>> {
     const d = dOf()
-    if (!d.ok) return fail(d.error.code, d.error.message, d.error.cause)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
     if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
     try {
       const listed = await d.driver.info()
@@ -392,13 +392,13 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
         const text = await d.driver.get(key)
         if (text === null) continue
         const decoded = codec.decode(text)
-        if (!decoded.ok) continue
+        if (!decoded.success) continue
         if (isEnvelope(decoded.value) && isExpired(decoded.value.expiresAt)) {
           await d.driver.remove(key)
           removed += 1
         }
       }
-      return ok(removed)
+      return success(removed)
     } catch (cause) {
       return asStorageError('清理过期数据', cause)
     }
@@ -406,7 +406,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function getMany<T>(keys: string[], guard?: ReadGuard<T>): Promise<BatchResult<T>> {
     const d = dOf()
-    if (!d.ok) return batchFail<T>(d.error)
+    if (!d.success) return batchFail<T>(d.error)
     if (!d.driver.capabilities.batch || d.driver.batchGet === undefined) return batchFail<T>(unsupported('batch'))
     // 与 setMany 同口径：单条非法 key 只让该条失败，不能把整批合法 key 一起带走。
     const submitted: string[] = []
@@ -427,7 +427,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
         const key = submittedKeys[index]
         if (text === null) return
         const value = decodeValue<T>(text, codec, guard, false)
-        if (value.status === 'ok') result.ok.push({ key, value: value.value })
+        if (value.status === 'success') result.ok.push({ key, value: value.value })
         else if (value.status === 'error') result.failed.push({ key, error: value.error })
       })
       return result
@@ -441,7 +441,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
 
   async function setMany<T>(entries: { key: string; value: T; ttlMs?: number }[]): Promise<BatchResult<void>> {
     const d = dOf()
-    if (!d.ok) return batchFail<void>(d.error)
+    if (!d.success) return batchFail<void>(d.error)
     if (!d.driver.capabilities.batch || d.driver.batchSet === undefined) return batchFail<void>(unsupported('batch'))
     const pairs: { key: string; value: string }[] = []
     const failed: { key: string; error: StorageError }[] = []
@@ -449,7 +449,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
       // keyOf 会因非法 key 抛契约错误：按单条失败记，不能让它把整批一起 reject。
       try {
         const text = encodeValue(entry.value, codec, expiresAtOf(entry.ttlMs, defaultTtlMs), false)
-        if (!text.ok) failed.push({ key: entry.key, error: text.error })
+        if (!text.success) failed.push({ key: entry.key, error: text.error })
         else pairs.push({ key: keyOf(entry.key), value: text.text })
       } catch (cause) {
         failed.push({ key: entry.key, error: toStorageError('批量写入', cause) })
@@ -475,21 +475,21 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
    */
   async function rawGet(key: string): Promise<string | null> {
     const d = dOf()
-    if (!d.ok) throw new Error(d.error.message)
+    if (!d.success) throw new Error(d.error.message)
     if (!d.driver.capabilities.async) throw new Error(unsupported('async').message)
     return d.driver.get(keyOf(key))
   }
 
   async function rawSet(key: string, text: string): Promise<void> {
     const d = dOf()
-    if (!d.ok) throw new Error(d.error.message)
+    if (!d.success) throw new Error(d.error.message)
     if (!d.driver.capabilities.async) throw new Error(unsupported('async').message)
     await d.driver.set(keyOf(key), text)
   }
 
   async function rawRemove(key: string): Promise<void> {
     const d = dOf()
-    if (!d.ok) throw new Error(d.error.message)
+    if (!d.success) throw new Error(d.error.message)
     if (!d.driver.capabilities.async) throw new Error(unsupported('async').message)
     await d.driver.remove(keyOf(key))
   }

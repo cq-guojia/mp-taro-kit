@@ -25,7 +25,7 @@ export default function FoundationPage() {
         <View>
           <Text className="demo-note">{`timeout: ${config.timeout}`}</Text>
           <Text className="demo-note">{`debug: ${config.debug ? 'true' : 'false'}`}</Text>
-          <Text className="demo-note">由 app.tsx 注入 9 个 faces 后读取，未注入时这里会抛错。</Text>
+          <Text className="demo-note">由 app.tsx 注入 7 个必填 faces（另含可选 invoke）后读取，未注入时这里会抛错。</Text>
         </View>
       )
     }

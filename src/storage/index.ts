@@ -10,6 +10,6 @@ export { prefixedKey, inNamespace, unprefixedKey, storagePrefix, assertNamespace
 export { DEFAULT_STORAGE_PREFIX } from './prefix.js'
 export { expiresAtOf, isExpired, wrapEnvelope, isEnvelope, type TtlOptions, type StorageEnvelope } from './ttl.js'
 export {
-  ok, missing, expired, fail, errorOf, valueOrNull,
+  success, missing, expired, fail, errorOf, valueOrNull,
   type StorageResult, type StorageError, type StorageErrorCode, type BatchResult,
 } from './result.js'

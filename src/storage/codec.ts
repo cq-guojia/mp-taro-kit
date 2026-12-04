@@ -5,8 +5,8 @@
 import { errorOf, type StorageError } from './result.js'
 
 export interface Codec {
-  encode(value: unknown): { ok: true; text: string } | { ok: false; error: StorageError }
-  decode(text: string): { ok: true; value: unknown } | { ok: false; error: StorageError }
+  encode(value: unknown): { success: true; text: string } | { success: false; error: StorageError }
+  decode(text: string): { success: true; value: unknown } | { success: false; error: StorageError }
 }
 
 const DATE_MARK = '__mptk_date__'
@@ -44,21 +44,21 @@ export const jsonCodec: Codec = {
   encode(value) {
     try {
       // JSON.stringify(undefined / 函数 / Symbol) 返回 undefined 而不是字符串：直接当成功返回，
-      // 会把信封写成 {"__mptk_storage__":true,...}（v 被丢掉）并谎报 ok，之后每次读都是 decode 错误。
+      // 会把信封写成 {"__mptk_storage__":true,...}（v 被丢掉）并谎报成功，之后每次读都是 decode 错误。
       const text = JSON.stringify(markDates(value))
       if (typeof text !== 'string') {
-        return { ok: false, error: errorOf('encode', '数据不是可存储的值（undefined / 函数 / Symbol 无法序列化）') }
+        return { success: false, error: errorOf('encode', '数据不是可存储的值（undefined / 函数 / Symbol 无法序列化）') }
       }
-      return { ok: true, text }
+      return { success: true, text }
     } catch (cause) {
-      return { ok: false, error: errorOf('encode', '数据无法 JSON 序列化（可能有循环引用或函数）', cause) }
+      return { success: false, error: errorOf('encode', '数据无法 JSON 序列化（可能有循环引用或函数）', cause) }
     }
   },
   decode(text) {
     try {
-      return { ok: true, value: JSON.parse(text, reviveDates) }
+      return { success: true, value: JSON.parse(text, reviveDates) }
     } catch (cause) {
-      return { ok: false, error: errorOf('decode', '存储数据不是合法 JSON', cause) }
+      return { success: false, error: errorOf('decode', '存储数据不是合法 JSON', cause) }
     }
   },
 }

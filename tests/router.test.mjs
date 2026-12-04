@@ -36,9 +36,6 @@ function setup(routes = ['pages/a/index']) {
       pages.splice(Math.max(0, pages.length - delta))
     },
     getPageStack: () => pages,
-    login: async () => ({ code: 'mock' }),
-    scanCode: async () => ({ result: 'mock' }),
-    requestPayment: async () => undefined,
   }
   configure(faces)
   return { pages, calls, faces }
@@ -108,12 +105,18 @@ test('replace()：命中回栈更参，未命中替换栈顶', async () => {
   assert.equal(miss.calls[0][0], 'redirectTo')
 })
 
-test('back()：带参回退、超深收敛、仅剩一页拒绝', async () => {
+test('back()：带参回退、超深收敛、仅剩一页拒绝，后置钩子拿到实际退到的页', async () => {
   resetKitForTests()
   const { calls } = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  const seen = []
+  router.afterEach((result) => { seen.push(result) })
   assert.equal(await router.back(2, { ret: 'ok' }), true)
   assert.deepEqual(calls[0], ['navigateBack', 2])
   assert.deepEqual(router.consumeParams(), { ret: 'ok' })
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].success, true)
+  assert.equal(seen[0].to, 'pages/a/index', 'back 的 RouteResult.to 必须是实际退到的目标页（归一化纯路径，无前导斜杠）')
+  assert.equal(seen[0].from, 'pages/c/index')
 
   resetKitForTests()
   const shallow = setup()
@@ -151,7 +154,7 @@ test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并�
   assert.equal(await router.to('pages/order/detail'), true)
   assert.deepEqual(redirected.calls[0], ['redirectTo', '/pages/login/index'])
   assert.equal(results.length, 1)
-  assert.equal(results[0].ok, true)
+  assert.equal(results[0].success, true)
   assert.equal(results[0].to, 'pages/login/index')
 })
 
@@ -237,7 +240,7 @@ test('后置钩子：平台失败也执行，返回 false 只停后续钩子', a
   router.afterEach(() => results.push('second'))
   assert.equal(await router.to('pages/b/index'), false)
   assert.equal(results.length, 1)
-  assert.equal(results[0].ok, false)
+  assert.equal(results[0].success, false)
   assert.match(String(results[0].error), /boom/)
   assert.deepEqual(results[0].meta, {})
 })
@@ -258,7 +261,7 @@ test('meta：改跳与平台失败时 result.meta 保留，特殊键值不丢', 
   const failed = []
   router.afterEach((result) => failed.push(result))
   await router.to('pages/b/index', undefined, { meta: { k: 'v' } })
-  assert.equal(failed[0].ok, false)
+  assert.equal(failed[0].success, false)
   assert.deepEqual(failed[0].meta, { k: 'v' })
 })
 

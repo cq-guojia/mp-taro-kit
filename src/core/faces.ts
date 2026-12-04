@@ -33,10 +33,6 @@ export interface NavigateOptions {
   params?: Record<string, string | number | boolean | undefined>
 }
 
-export interface PaymentOptions {
-  [key: string]: unknown
-}
-
 /** 页面栈条目的最小形状；实现必须返回平台页面对象本体，不映射成新对象。 */
 export interface PageStackEntry {
   route?: string
@@ -51,7 +47,11 @@ export interface PlatformFaces {
   navigateBack(delta?: number): Promise<unknown>
   getPageStack(): readonly PageStackEntry[]
   reLaunch(options: NavigateOptions): Promise<unknown>
-  login(): Promise<{ code: string }>
-  scanCode(): Promise<{ result: string }>
-  requestPayment(options: PaymentOptions): Promise<unknown>
+  /**
+   * 泛型平台方法入口：库调用任意 Taro 方法的唯一通道，参数按位置透传
+   * （`Taro.setStorageSync(key, data)` 这类多参 API 也走这里）。
+   * 可选：只有使用 `weapp.call` / `weapp.callSync` 的宿主才需要注入；
+   * `createKitApp` 默认提供，直接 configure() 的宿主可以不传。
+   */
+  invoke?(name: string, ...args: unknown[]): unknown
 }

@@ -15,7 +15,7 @@ export interface StorageError {
 }
 
 export type StorageResult<T> =
-  | { status: 'ok'; value: T }
+  | { status: 'success'; value: T }
   | { status: 'missing' }
   | { status: 'expired' }
   | { status: 'error'; error: StorageError }
@@ -25,8 +25,8 @@ export interface BatchResult<T> {
   failed: { key: string; error: StorageError }[]
 }
 
-export function ok<T>(value: T): StorageResult<T> {
-  return { status: 'ok', value }
+export function success<T>(value: T): StorageResult<T> {
+  return { status: 'success', value }
 }
 
 export function missing<T>(): StorageResult<T> {
@@ -50,5 +50,5 @@ export function errorOf(code: StorageErrorCode, message: string, cause?: unknown
  * 注意它把错误也吞成 null——需要区分「没有」和「读失败」时直接判 result.status，不要用这个。
  */
 export function valueOrNull<T>(result: StorageResult<T>): T | null {
-  return result.status === 'ok' ? result.value : null
+  return result.status === 'success' ? result.value : null
 }

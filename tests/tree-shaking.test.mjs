@@ -213,3 +213,19 @@ test('Loading 子入口只带自己的命令与宿主，不连带 Dialog / Toast
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('weapp 子入口只带自己的入口与注入读取，不连带路由 / 网络 / 存储', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['weapp'], dir, join(root, 'dist/core/weapp.js'))
+    // 查实现特征而不是入口名：`weapp` 这个标识符 bundle 模板自己就会写，断言它恒为真
+    for (const kept of ['invokeFace', 'isThenable', 'callSync()']) {
+      assert.match(output, new RegExp(`\\b${kept}\\b`), `weapp 产物缺 ${kept}`)
+    }
+    for (const gone of ['createHttp', 'bearerAuth', 'createStorage', 'navigateTo', 'buildUrl']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 weapp 却带进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
