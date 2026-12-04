@@ -35,8 +35,8 @@ hideToast(id)
 ## 跨页语义
 
 - 状态在模块级单例；`expiresAt` 是唯一时间真值，timer 只做及时触发。
-- `navigateTo` 后仍在有效期的 Toast 把 scope 交接给新栈顶页，由新页宿主续显剩余时间；同一时刻只有当前页宿主渲染。
-- `redirectTo` / `navigateBack` 旧页销毁时只清理该页 owner 的条目，禁止全局 clear。
+- scope 是**显示权**不是所有权：`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后，仍在有效期的 Toast 交给当前栈顶页宿主续显剩余时间；页面卸载不关闭条目。
+- 同一时刻只有当前页宿主渲染；只有到期、`closeToast` / `clearToasts` 才结束。`reLaunch` 等需要重置的场景由业务调 `clearToasts`。
 - 未挂载对应宿主就调用命令会同步抛错，错误点名 `ToastHost`。
 
 ## 显示与交互
@@ -80,11 +80,12 @@ import { createKitApp, ToastHost } from 'mp-taro-kit/app'
 export default createKitApp(App, { hosts: [ToastHost] })
 ```
 
-样式按需引入 `mp-taro-kit/ui/feedback/toast/style` 与 `mp-taro-kit/ui/infra/style`。演示站见 `demo/src/pages/toast/index.tsx`。
+命令宿主样式统一由 `mp-taro-kit/ui/infra/style` 引入，该入口已聚合 Toast 卡片及其 Button / 基础图标依赖；**调用页不要再引 `ui/feedback/toast/style`**。`ui/feedback/toast/style` 仍保留为细粒度出口，供自定义宿主使用。演示站见 `demo/src/pages/toast/index.tsx`。
 
 ## 变更
 
 - 2026-11-26：旧 Toast 全量删除后重建，接入统一全局命令宿主底座；显示交互参照 sonner-native。
+- 2026-12-05：scope 改为显示权交接：`navigateBack` 也保留 Toast；命令宿主样式统一走 `ui/infra/style`，不再由调用页携带卡片样式。
 
 ## 更新日志
 

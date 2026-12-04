@@ -67,6 +67,31 @@ test('四件命令宿主都有全屏定位，空宿主不吃页面点击', () =>
   assert.doesNotMatch(css, /mptk-(?:toast|dialog|loading|overlay)-host\s*>\s*\*/, 'WXSS 会丢弃通配符选择器，不能靠它恢复命中')
 })
 
+/** Toast 跨页保留：页面卸载不销毁条目；卡片样式必须从全局命令入口进，不能只跟发起页。 */
+test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依赖', () => {
+  const host = read('src/ui/infra/ToastHost.tsx')
+  assert.match(host, /retargetToasts\(scope\)/, '宿主没把显示权交给当前页')
+  assert.doesNotMatch(
+    host,
+    /lifecycle\.scopeOf\(entry\.id\)\s*===\s*scope\)\s*closeToast/,
+    '宿主卸载仍在清理本页 toast，返回页面会丢',
+  )
+
+  const css = read('dist/ui/infra/style/index.css')
+  assert.match(css, /\.mptk-toast__body\s*\{/, '全局命令样式缺 Toast 卡片规则')
+  assert.match(css, /\.mptk-btn\s*\{/, '全局命令样式缺 Toast action 的 Button 规则')
+  assert.match(
+    read('src/ui/feedback/toast/style/index.scss'),
+    /@use ['"][^'"]*actions\/style\/index['"]/,
+    'Toast 样式没带 Button 依赖',
+  )
+  assert.doesNotMatch(
+    read('demo/src/pages/toast/index.tsx'),
+    /ui\/feedback\/toast\/style/,
+    '演示页仍在按页引 Toast 样式，跨页验证会被掩盖',
+  )
+})
+
 /** 按能力判定挂载：没挂 DialogHost 就调 alert 必须当场抛。 */
 test('命令式 API 按能力校验宿主，互不牵连', async () => {
   const ui = { ...await import(join(root, 'dist/ui/index.js')) }

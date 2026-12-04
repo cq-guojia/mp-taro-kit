@@ -290,7 +290,7 @@ export function setToastExpansion(next: boolean): boolean {
   return true
 }
 
-/** 页面跨页交接：把仍有效的 Toast 改挂到当前栈顶页，由新页宿主续显剩余时间。 */
+/** 显示权交接：把仍有效的 Toast 交给当前栈顶页渲染，页面卸载不清。navigateTo / navigateBack / redirectTo / switchTab 同此语义。 */
 export function retargetToasts(scope: string): void {
   if (!scope) return
   const lifecycle = uiState().toastLifecycle

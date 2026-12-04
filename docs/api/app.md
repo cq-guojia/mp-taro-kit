@@ -54,9 +54,9 @@ export default createKitApp(App, {
 | `LoadingHost` | `showLoading` / `hideLoading` | 无（只画发起页自己的句柄，同一时刻只有当前页宿主渲染；页面卸载时回收本页句柄） |
 | `LoginDialogHost` | 渲染 `setLoginDialog` 注册的业务登录窗 | 由业务 UI 决定 |
 
-三件命令宿主（`ToastHost` / `DialogHost` / `LoadingHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`。
+三件命令宿主（`ToastHost` / `DialogHost` / `LoadingHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`；该入口已聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按 scope 交接，`navigateTo` 后仍在有效期内的条目转挂到新栈顶页，由当前页宿主认领续显（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从 `mp-taro-kit/app` 显式 import 对应宿主，传进 `hosts`：
 
@@ -149,7 +149,7 @@ if (!ok) return
 
 ## 按场景接入示例
 
-下面四例覆盖「新项目怎么接、某页怎么用、某页怎么关、业务弹窗写哪」。只有 `KitPage` 自带浮动列样式；命令宿主与命令 API 都按能力显式 import，不必再引 style。
+下面四例覆盖「新项目怎么接、某页怎么用、某页怎么关、业务弹窗写哪」。只有 `KitPage` 自带浮动列样式；命令宿主样式统一引 `mp-taro-kit/ui/infra/style`（已含 Toast 卡片依赖），命令 API 本身不必再引 style。
 
 ### 例一：新项目 app 入口（全局只写一次）
 

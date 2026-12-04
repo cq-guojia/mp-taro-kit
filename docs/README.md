@@ -87,3 +87,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-01：索引同步 `store/react` 出口（React 绑定层）
 - 2026-12-01：删冗余出口 `./storage/testing`（复位只留 `./testing`）；`storage` 升为独立能力域，前缀改由 `createStorage({ prefix })` 注入；loading 句柄按页归属、页面卸载回收；`UIState` 去掉只写不读的 `toasts`，storage 公开出口不再带测试钩子；loading 补 `withLoading` / `openLoading` / 幂等 key
 - 2026-12-03 16:10:45：索引补 api/platform.md 与 api/router.md
+- 2026-12-05：Toast 跨页改为显示权交接（`navigateBack` 保留），命令宿主样式统一走 `ui/infra/style`；索引同步 toast.md / app.md

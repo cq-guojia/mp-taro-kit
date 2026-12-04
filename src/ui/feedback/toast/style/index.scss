@@ -1,4 +1,8 @@
 @use '../../../../design/keyframes' as kf;
+/* Toast 是跨页常驻面：卡片依赖的按钮与基础图标样式必须随它一起走，
+   否则换页后节点在、按钮/图标裸。全局入口见 ui/infra/style。 */
+@use '../../../actions/style/index' as actions;
+@use '../../../icon/common/base/style/index' as icons;
 
 /* Toast 卡片：像素复刻 sonner-native 默认态。
    源码依据（gunnartorfis/sonner-native-toasts）：use-default-styles.ts（padding 16 / radius 16 /

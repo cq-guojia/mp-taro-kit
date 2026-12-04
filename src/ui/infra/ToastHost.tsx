@@ -34,7 +34,8 @@ function stackScaleX(index: number, screenWidth: number): number {
 
 /**
  * 命令式 Toast 的渲染宿主：状态在模块级 store，宿主只画当前页 scope 的条目。
- * 跨页时由 page show 把 scope 交接到新栈顶，剩余时间由 expiresAt 决定。
+ * scope 是「显示权」而不是所有权：每次 page show 交给当前页，页面卸载不销毁条目；
+ * 只有 expiresAt 到期、手动 close/clear 才结束。
  */
 export function ToastHost({ className }: ToastHostProps) {
   const pageKey = useContext(KitPageKeyContext)
@@ -62,11 +63,7 @@ export function ToastHost({ className }: ToastHostProps) {
     return () => {
       mounted.current = false
       markHostUnmounted('toast', scope || undefined)
-      // 页面销毁：本页 toast 一并回收。常驻（duration 0）条目没有计时器兜底，
-      // 留在栈里会被下个页面的 retargetToasts 改挂过去，凭空冒出上一页的提示。
-      for (const entry of lifecycle.getSnapshot()) {
-        if (lifecycle.scopeOf(entry.id) === scope) closeToast(entry.id)
-      }
+      // 页面卸载只摘挂载计数，不销毁 toast：返回/跳转后仍由新页宿主续显。
     }
   }, [scope, lifecycle])
 

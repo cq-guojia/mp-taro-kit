@@ -1,5 +1,9 @@
 // 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
 
+/* Toast 跨页显示时，宿主落在当前页，卡片样式不能只跟着发起页走。
+   命令宿主样式统一从这里进全局；细粒度出口 ui/feedback/toast/style 仍保留。 */
+@use '../../feedback/toast/style/index';
+
 /* PageShell 铺内容区底色与文字色：这是 Skyline 安全区的既有要求（page 的 padding 区不画背景），
    不是首帧白闪的解法——首帧底色由 app.json + theme.json 的窗口配置在页面创建前决定。
    高度链仍归宿主外壳，不额外引入满屏包裹层。 */
