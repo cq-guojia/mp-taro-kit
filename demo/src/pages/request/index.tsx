@@ -14,7 +14,7 @@ export default function RequestPage() {
             <Cell title="平台适配层" value="注入式 faces.request" />
           </CellGroup>
           <CellGroup>
-            <Cell title="" value="configure(faces, { timeout, debug, headers })" valueSize="sm" />
+            <Cell title="" value="configure(faces, { timeout, debug, headers })" />
             <Cell title="timeout" value="默认超时时间（毫秒）" />
             <Cell title="debug" value="调试日志开关" />
             <Cell title="headers" value="全局默认请求头" />
@@ -35,8 +35,8 @@ export default function RequestPage() {
           </CellGroup>
           <View className="mptk-card__title">使用</View>
           <CellGroup>
-            <Cell title="" value="const api = createHttp({...})" valueSize="sm" />
-            <Cell title="" value="api.get(url, options) / post / put / patch / remove / head / request" valueSize="sm" />
+            <Cell title="" value="const api = createHttp({...})" />
+            <Cell title="" value="api.get(url, options) / post / put / patch / remove / head / request" />
             <Cell title="options.params" value="查询参数；数组支持同名键重复" />
             <Cell title="options.data" value="请求体" />
             <Cell title="options.header" value="请求头；null 表示删除该键" />
@@ -44,11 +44,11 @@ export default function RequestPage() {
             <Cell title="options.signal" value="取消信号" />
             <Cell title="options.responseType" value="text / arraybuffer" />
             <Cell title="options.dataType" value="json / text" />
-            <Cell title="返回值" value="await api.get(...) 返回响应数据本体" valueSize="sm" />
+            <Cell title="返回值" value="await api.get(...) 返回响应数据本体" />
           </CellGroup>
           <View className="mptk-card__title">失败：HttpError</View>
           <CellGroup>
-            <Cell title="" value="network / http / business / timeout / cancelled / hook" valueSize="sm" />
+            <Cell title="" value="network / http / business / timeout / cancelled / hook" />
             <Cell title="statusCode" value="HTTP 状态码；网络异常时为 0" />
             <Cell title="data" value="错误响应体" />
             <Cell title="header" value="响应头" />
@@ -69,7 +69,7 @@ export default function RequestPage() {
           </CellGroup>
           <View className="mptk-card__title">自定义鉴权</View>
           <CellGroup>
-            <Cell title="" value="auth: { ensureAuth, isExpired }" valueSize="sm" />
+            <Cell title="" value="auth: { ensureAuth, isExpired }" />
             <Cell title="ensureAuth" value="返回 header map，由库注入" />
             <Cell title="isExpired" value="调用方判定失效，返回 boolean" />
           </CellGroup>

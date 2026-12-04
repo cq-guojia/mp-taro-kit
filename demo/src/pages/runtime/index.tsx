@@ -22,7 +22,7 @@ export default function RuntimePage() {
           </CellGroup>
           <View className="mptk-card__title">定义与使用</View>
           <CellGroup>
-            <Cell title="" value="const s = createStorage({ namespace: 'order' })" valueSize="sm" />
+            <Cell title="" value="const s = createStorage({ namespace: 'order' })" />
             <Cell title="写入" value="s.set(key, value)" />
             <Cell title="读取" value="s.get(key)" />
             <Cell title="同步读取" value="s.getSync(key)" />
@@ -41,7 +41,7 @@ export default function RuntimePage() {
           </CellGroup>
           <View className="mptk-card__title">定义与使用</View>
           <CellGroup>
-            <Cell title="" value="const useX = defineKitStore(initializer, { id })" valueSize="sm" />
+            <Cell title="" value="const useX = defineKitStore(initializer, { id })" />
             <Cell title="读取快照" value="useX.getState()" />
             <Cell title="订阅" value="useX() / useX(s => s.field)" />
             <Cell title="写入" value="useX.setState(partial)" />

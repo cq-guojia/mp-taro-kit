@@ -59,7 +59,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座 / 全局 Loading / 主题设置五块静态说明
         ├── foundation/index.tsx                    # design + utils + core 三域合并：换肤、工具、configure 注入
         ├── request/index.tsx                       # 网络请求：createHttp 实例、鉴权、规则与 hook 短路
-        ├── weapp/index.tsx                         # 微信能力：weapp.call / callSync 返回形状、success 语义与 resolve-but-fail
+        ├── weapp/index.tsx                         # 微信能力：调用（异步 call / 同步 callSync）与返回值（success / data）两段
         ├── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
         └── commands/index.tsx                      # ui/commands.ts + state.ts + infra/OverlayHost：命令式 API
 ```
@@ -173,4 +173,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-11-29 12:10:00：演示站外壳约定改为零形态参数的 CellGroup 组合
 - 2026-11-29 12:56:00：留白归属改为块自身持有，Card 壳四向 padding 恒 0；DemoBlock 不再包 CellGroup
 - 2026-12-03 21:02:22：同步路由与网络请求演示页，修正展示页数为 25
-- 2026-12-04：`runtime` 页描述补齐为五块；新增微信能力展示页（`weapp`），目录树补节点、页数同步为 26（索引页 + 26，`pages` 27 项）；菜单「微信能力」从基础能力页改指本页
+- 2026-12-04：演示站统一去掉 `Cell` 的 `valueSize="sm"`（12 处），右侧字号回到默认 `xs`；`display` 页的「右侧值字号」对照示例随之删除
+- 2026-12-04：`weapp` 页收敛成「调用 / 返回值」一段；`runtime` 页描述补齐为五块；新增微信能力展示页（`weapp`），目录树补节点、页数同步为 26（索引页 + 26，`pages` 27 项）；菜单「微信能力」从基础能力页改指本页

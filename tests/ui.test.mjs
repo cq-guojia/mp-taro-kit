@@ -978,7 +978,6 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
     'cell-standalone',
     'cell-with-card',
     'cell-size',
-    'cell-value-size',
     'cell-icon',
     'cell-link',
     'cell-navigate',
@@ -1126,7 +1125,7 @@ test('Cell 展示页按五组顺序铺开，分组标题只在组首出现', () 
   const expected = [
     ['一 · 容器形态', ['cell-basic', 'cell-standalone', 'cell-group-title']],
     ['二 · 组级外观设置', ['cell-divider-tone', 'cell-divider-inset', 'cell-card-compare']],
-    ['三 · 单格内容与排布', ['cell-size', 'cell-value-size', 'cell-icon', 'cell-slot', 'cell-center', 'cell-link']],
+    ['三 · 单格内容与排布', ['cell-size', 'cell-icon', 'cell-slot', 'cell-center', 'cell-link']],
     ['四 · 交互与状态', ['cell-navigate', 'cell-state']],
     ['五 · 与 Card 组合', ['cell-with-card']],
   ]
@@ -1553,7 +1552,7 @@ test('演示外壳不制造第二档缩进：块直挂 Card，浮层在 Card 外
   assert.match(popup, /<DemoPage pageId="popup" render=\{render\}>\{overlays\}<\/DemoPage>/, '浮层必须挂在卡片外')
 })
 
-test('微信能力页渲染 catalog 登记的四块内容，菜单指向本页', () => {
+test('微信能力页只讲调用与返回值，菜单指向本页', () => {
   const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -1569,7 +1568,7 @@ test('微信能力页渲染 catalog 登记的四块内容，菜单指向本页',
   const page = catalogPages.find((item) => item.id === 'weapp')
   assert.deepEqual(
     page.examples.map((example) => example.id),
-    ['weapp-call', 'weapp-sync', 'weapp-resolve-fail', 'weapp-scope'],
+    ['weapp-call'],
     'weapp 页的示例块被增删过，需同步页面渲染',
   )
 
@@ -1583,6 +1582,6 @@ test('微信能力页渲染 catalog 登记的四块内容，菜单指向本页',
     page.examples.length,
     'weapp 页的分支数必须与 catalog 示例数一致（多写或漏写都会失配）',
   )
-  assert.match(pageSource, /setStorageSync\(key, data\)/, 'weapp 页必须演示多位置参数形态')
+  assert.match(pageSource, /weapp\.callSync/, 'weapp 页必须给出同步调用写法')
   assert.match(pageSource, /import 'mp-taro-kit\/ui\/display\/cell\/style'/, 'weapp 页缺格级样式引入')
 })
