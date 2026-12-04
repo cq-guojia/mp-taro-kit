@@ -1097,7 +1097,6 @@ export const menu: MenuGroup[] = [
       { id: 'layout', label: 'FloatingAction 浮动按钮', status: 'ready', pageId: 'layout' },
       { id: 'overlay', label: 'Overlay 遮罩', status: 'ready', pageId: 'overlay' },
       { id: 'space', label: 'Space 间距', status: 'planned' },
-      { id: 'style', label: 'Style 内置样式', status: 'ready', pageId: 'foundation' },
       { id: 'safe-area', label: '安全区与全局状态', status: 'ready', pageId: 'infra' },
     ],
   },
