@@ -39,7 +39,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
         ├── sizing/index.tsx                        # 尺寸：高度刻度七档与其余档位，独立成页
-        ├── infra/index.tsx                         # src/ui/infra/：OverlayHost、SafeArea、use-store
+        ├── infra/index.tsx                         # src/ui/infra/：SafeArea 的顶部与底部避让说明
         ├── actions/index.tsx                       # src/ui/actions/：Button
         ├── form/index.tsx                          # src/ui/form/：Switch，一页只放一个组件
         ├── segmented/index.tsx                     # src/ui/form/：Segmented，与 Switch 各占一页
@@ -56,7 +56,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── overlay/index.tsx                       # src/ui/layout/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/ui/layout/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
-        ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座 / 全局 Loading / 主题设置五块静态说明
+        ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座（含库内订阅）/ 全局 Loading / 主题设置五块静态说明
         ├── foundation/index.tsx                    # design + core 两域合并：换肤、configure 注入
         ├── request/index.tsx                       # 网络请求：createHttp 实例、鉴权、规则与 hook 短路
         ├── weapp/index.tsx                         # 微信能力：调用（异步 call / 同步 callSync）与返回值（success / data）两段
@@ -187,3 +187,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-04：删「基础组件」组的 ConfigProvider 全局配置占位条目；菜单分组只借 Vant 分类名，不保留无实现的组件项；全局配置展示归主题配置页与初始化配置
 - 2026-12-04：Icon 提到基础组件组首位、分组标题只留命名空间；图标清单分组标题改用可重复 CardHead，删掉 Divider 横线；回顶演示占位改为单个定高 View
 - 2026-12-04：删「基础组件」组的 Style 内置样式占位条目；内置样式出口归主题配置页与对外契约，菜单不另设入口
+- 2026-12-04：infra 页收敛为安全区说明、菜单去掉「全局状态」，useOverlayEntries / useLoadingState 的说明移到运行时底座页状态底座块

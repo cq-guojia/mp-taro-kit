@@ -46,8 +46,14 @@ export default function RuntimePage() {
             <Cell title="订阅" value="useX() / useX(s => s.field)" />
             <Cell title="写入" value="useX.setState(partial)" />
             <Cell title="持久化" value="选项里传 persist" />
-          </CellGroup>
-        </>
+            </CellGroup>
+            <View className="mptk-card__title">库内状态订阅</View>
+            <CellGroup>
+            <Cell title="浮层栈" value="useOverlayEntries()" />
+            <Cell title="Loading" value="useLoadingState(pageKey?)" />
+            <Cell title="订阅机制" value="useSyncExternalStore，读跨副本单例" />
+            </CellGroup>
+            </>
       )
     }
     if (id === 'cap-loading') {
