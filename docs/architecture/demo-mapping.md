@@ -8,14 +8,14 @@
 
 ## 2. 目录树
 
-小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 26 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个 `ui` 子域；运行时底座也独立成页，不再塞进 foundation。Toast 独立成页（原与 Loading 挤在反馈页）。
+小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 27 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个 `ui` 子域；运行时底座也独立成页，不再塞进 foundation。Toast 与 Loading 各自独立成页。
 
 以下是约定的目录结构，每个节点后的备注说明该路径的职责与对应的库侧能力域；骨架屏只在 `catalog.ts` 预留 id，树中不生成节点。
 
 ```text
 demo/                                               # 仓库内的 Taro 小程序宿主
 ├── package.json                                    # 演示站清单：mp-taro-kit 用 workspace:*，并装宿主 peer 与 Taro Vite 编译链
-├── app.config.ts                                   # 页面路由真源：pages 共 27 项，由 src/app.config.ts 转发给 Taro
+├── app.config.ts                                   # 页面路由真源：pages 共 28 项，由 src/app.config.ts 转发给 Taro
 ├── project.config.json                             # 微信开发者工具工程配置：工程名 / appid / 编译设置；不含 renderer
 ├── tsconfig.json                                   # 演示站 TS 配置：jsx 用 react-jsx、target 用 es2020
 ├── babel.config.js                                 # Taro React + Vite 的 babel 预设，编译期使用
@@ -27,14 +27,14 @@ demo/                                               # 仓库内的 Taro 小程�
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
     ├── app.tsx                                     # 宿主入口：createKitApp 一条接入（faces/安全区/主题/命令宿主）、引 theme-runtime
-    ├── catalog.ts                                  # 单一事实源：26 个展示页 + 10 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
+    ├── catalog.ts                                  # 单一事实源：27 个展示页 + 10 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳、示例块与统一头部
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoNav.tsx                             # 统一头部：标题前 logo；栈内有上一页则返回箭头，直达的子页则为小房子回首页；入口页用 home 声明，两者都不出
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 编译模式 / 当前版本；由 DemoShell 每页挂载
     │   └── DemoShell.tsx                           # 页面外壳：固定视口高度 View + scroll-view；右侧列常驻设置入口，导航栏在滚动区外
-    └── pages/                                      # 演示站页面：1 个索引页 + 26 个展示页
+    └── pages/                                      # 演示站页面：1 个索引页 + 27 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
@@ -45,7 +45,8 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── segmented/index.tsx                     # src/ui/form/：Segmented，与 Switch 各占一页
         ├── icon/index.tsx                          # src/ui/icon/：按命名空间分组铺出各图标库的 glyph 与类名
         ├── toast/index.tsx                         # src/ui/feedback/toast/：命令式轻提示，基础 / 折叠堆叠 / 操作按钮
-        ├── feedback/index.tsx                      # src/ui/feedback/：Loader、Loading（Dialog 与 Toast 各自独立成页）
+        ├── feedback/index.tsx                      # src/ui/feedback/：Loader / Spinner 的尺寸、形态与自定义颜色三块
+        ├── loading/index.tsx                       # src/ui/feedback/：Loading 的文案与显隐，独立成页
         ├── display/index.tsx                       # src/ui/display/：只放 Cell / CellGroup；组裸放、自己铺白底，卡内多组那块才套 Card（左右 16）
         ├── badge/index.tsx                         # src/ui/display/：Badge，独立成页
         ├── tag/index.tsx                           # src/ui/display/：Tag，独立成页
@@ -71,7 +72,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - Taro 4 按 `sourceRoot: 'src'` 定位入口，`demo/src/app.tsx` 与 `demo/src/app.config.ts` 必须在该目录下；根目录 `demo/app.config.ts` 是 pages 真源，由 `demo/src/app.config.ts` 转发。编译器用 esbuild bundle 求值配置，因此 `pages` 可由 `demo/src/catalog.ts` 动态派生。
 - `pnpm-workspace.yaml` 的 `publicHoistPattern` 必须提升 `@tarojs/plugin-platform-weapp`：主库 `dist` 位于工作区根，Taro 把其中的 `@tarojs/components` 重写成该插件的裸包名，不提升则跨目录解析失败。
 - 展示页与库侧路径仍一一对应：一页承载一个子域（`foundation` / `commands` 各承载一组能力域），路由由 `pages` 派生；新增能力域先在本树定位，再改 `demo/src/catalog.ts` 与 `demo/app.config.ts` 的 `pages`。
-- 同一子域里已实现的多个组件各占一页，不混排：`form` 只放 Switch，`segmented` 只放 Segmented，`display` 只放 Cell / CellGroup，Badge 与 Divider 各自成页；`card` 是独立子域、通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
+- 同一子域里已实现的多个组件各占一页，不混排：`form` 只放 Switch，`segmented` 只放 Segmented，`display` 只放 Cell / CellGroup，Badge 与 Divider 各自成页，Loading 也从反馈页拆出；`card` 是独立子域、通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
 - 演示内容之间必须留空隙，组件不许一个个贴在一起：横排用 `.demo-row`、纵向多段用 `.demo-stack`，其中的组件一律带 `.demo-item`（只带右侧外边距，取值 `--mptk-space-3`）。不用 `gap` —— 老 WebView 内核不支持，Skyline 与 WebView 会呈现两种结果。
 - **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由块自身（`CardHead` / `CardContent` / `mptk-card__footer`）的四向 `var(--mptk-card-spacing)` 给，Card 壳四向 padding 恒为 0，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩块自身的 `padding-bottom`，不叠第二份 —— demo 不覆盖这些块的 `padding-bottom`；演示外壳 `DemoBlock` 也不把 `CellGroup` 等块再包进 `CardContent`。
 - **页面级卡片的左右与纵向间距统一收口到 `.demo-card`**：首页 menu / 主题模式、主题配置页这类直接铺在页面底色上的 Card，一律挂 `.demo-card`，其左右与底部 `margin` 都取 `--mptk-space-4`（16），最后一张卡的尾距就是页尾留白，不再用额外的 `.demo-cards` 包裹层给左右 padding。好处是间距只有一处真源：换留白档只改 `.demo-card` 里的 token，全站页面级卡片一起变；宿主项目要自己的节奏就自己包一层、用同一批 `--mptk-space-*` token，库侧不为此新增 Space 抽象。裸块内部的 Card 组合（如 Cell 页「与 Card 组合」）不挂 `.demo-card`——块壳已给左右留白，多张之间用 `.demo-stack demo-stack--fill` 按上面的 12 串，避免双重缩进。
@@ -97,7 +98,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - `dialog` / `popup` 是 `false` 的标准写法（`dialog/index.tsx:144-163,219-222`、`popup/index.tsx:360-392`）：`render()` 直接返回裸 `CellGroup`，自定义内容塞 `Cell` 的 `value`。`theme-config` 是 `true` 的标准写法：页面自己建 `Card`。
 - `Card` 内部 `mptk-card__body` 装着顶层块与块间线是组件固定 DOM，不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Card 与 Cell 组合](../api/card.md#与-cell-组合)，本篇不复制。
 - 分组判据按「使用者找组件时的场景」，不按 `src/ui/` 的目录；库侧路径仍是 `ui/feedback` / `ui/layout`，目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 取消，侧滑由 `Popup` 的左右档吸收，菜单不再有独立抽屉条目（Vant / antd-mobile / NutUI 均无独立 Drawer）。命令式 `alert` / `confirm` / `showLoading` 仍在「命令式 API」组，与组件式按调用方式分开；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
-- **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉归导航页，Loading 归反馈页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），不设独立演示页。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
+- **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉归导航页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），不设独立演示页。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
 - 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
 - 菜单显隐只取 `demo/src/catalog.ts` 的 `status`：默认「仅已开发」只渲染 `ready` 条目并隐藏空分组，「显示全部」才把 `planned` 作为不可点占位放出来；不另建第二份状态文件。`demo/src/settings-core.ts` 负责缓存解析与枚举校验（非法值回默认），`demo/src/settings.ts` 用 Taro 同步存储读写 `mptk:demo-settings`，入口在 `createKitApp` 前读回主题、两处主题开关与菜单开关统一经该模块写入。持久化归消费端，库侧契约不变。
@@ -188,3 +189,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-04：Icon 提到基础组件组首位、分组标题只留命名空间；图标清单分组标题改用可重复 CardHead，删掉 Divider 横线；回顶演示占位改为单个定高 View
 - 2026-12-04：删「基础组件」组的 Style 内置样式占位条目；内置样式出口归主题配置页与对外契约，菜单不另设入口
 - 2026-12-04：infra 页收敛为安全区说明、菜单去掉「全局状态」，useOverlayEntries / useLoadingState 的说明移到运行时底座页状态底座块
+- 2026-12-04 23:34:34：feedback 页重排为尺寸 / 形态 / 颜色 / 加载文案四块，块内不再堆说明
+- 2026-12-04 23:39:53：feedback 页颜色块改三种自定义色并标名；Loading 拆独立页，两个页面标题各取菜单文字

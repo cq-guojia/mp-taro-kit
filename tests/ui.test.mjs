@@ -1178,6 +1178,44 @@ test('演示站组件之间只留一道间距：横排右距 + 纵向容器相�
   }
 })
 
+test('feedback 页三块平铺：尺寸、形态、颜色，不再混 Loading', () => {
+  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  })
+  const mod = { exports: {} }
+  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
+  const feedback = mod.exports.catalogPages.find((page) => page.id === 'feedback')
+  const ids = ['loader-size', 'loader-variant', 'loader-color']
+  assert.deepEqual(feedback.examples.map((example) => example.id), ids, 'feedback 页按三块平铺')
+  assert.ok(feedback.examples.every((example) => example.section === undefined), '块标题已够分界')
+  const page = read('../demo/src/pages/feedback/index.tsx')
+  for (const id of ids) {
+    assert.match(page, new RegExp(`id === '${id}'`), `${id} 缺渲染分支`)
+  }
+  assert.doesNotMatch(page, /loading-basic|demo-note|demo-loader-spaced/, 'Loading 已拆页，块内不堆说明')
+  assert.doesNotMatch(read('../demo/src/app.scss'), /\.demo-loader-spaced/, '专用间距类已删除')
+})
+
+test('Loader 与 Loading 各占一页，标题取各自菜单文字', () => {
+  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  })
+  const mod = { exports: {} }
+  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
+  const { menu, catalogPages, pageTitleOf } = mod.exports
+  const ready = menu.flatMap((group) => group.entries).filter((entry) => entry.status === 'ready')
+  for (const pageId of ['feedback', 'loading']) {
+    assert.equal(ready.filter((entry) => entry.pageId === pageId).length, 1, `${pageId} 应只有一个 ready 入口`)
+    assert.ok(catalogPages.some((page) => page.id === pageId), `缺 ${pageId} 展示页`)
+  }
+  assert.equal(pageTitleOf('feedback'), 'Loader 加载图标')
+  assert.equal(pageTitleOf('loading'), 'Loading 加载')
+  assert.match(read('../demo/src/pages/loading/index.tsx'), /pageId="loading"/)
+  assert.ok(exists('../demo/src/pages/loading/index.config.ts'), 'loading 页缺 disableScroll 配置')
+})
+
 test('演示站除尺寸示例外一律用 md 档摆，形态之间口径一致', () => {
   for (const [file, component] of [
     ['../demo/src/pages/form/index.tsx', 'Switch'],

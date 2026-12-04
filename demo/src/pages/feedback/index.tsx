@@ -1,55 +1,73 @@
 import { View, Text } from '@tarojs/components'
-import { Loader, Loading, Spinner } from 'mp-taro-kit/ui/feedback'
+import { Loader, Spinner } from 'mp-taro-kit/ui/feedback'
 
 import 'mp-taro-kit/ui/feedback/style'
 import { DemoPage } from '../../components/DemoBlock'
 
+const LOADER_SIZES = [
+  { size: 'xs', px: '20px' },
+  { size: 'sm', px: '22px' },
+  { size: 'md', px: '24px' },
+  { size: 'lg', px: '28px' },
+  { size: 'xl', px: '36px' },
+] as const
+
+const COLORS = [
+  { name: '绿色', value: '#00a870' },
+  { name: '红色', value: '#e11d48' },
+  { name: '紫色', value: '#7c3aed' },
+] as const
+
 export default function FeedbackPage() {
   const render = (id: string) => {
-    if (id === 'loading') {
+    if (id === 'loader-size') {
       return (
-        <View>
-          <View className="demo-row">
-            <Loading text="正在加载" />
+        <View className="demo-icon-sizes">
+          {LOADER_SIZES.map(({ size, px }) => (
+            <View className="demo-icon-size" key={size}>
+              <Loader size={size} />
+              <Text className="demo-icon-size__label">{size}</Text>
+              <Text className="demo-icon-size__token">{px}</Text>
+            </View>
+          ))}
+        </View>
+      )
+    }
+    if (id === 'loader-variant') {
+      return (
+        <View className="demo-icon-sizes">
+          <View className="demo-icon-size">
+            <Loader />
+            <Text className="demo-icon-size__label">ring</Text>
+            <Text className="demo-icon-size__token">Loader 默认</Text>
           </View>
-          <View className="demo-row">
-            <Loading text="" />
+          <View className="demo-icon-size">
+            <Loader variant="blocks" />
+            <Text className="demo-icon-size__label">blocks</Text>
+            <Text className="demo-icon-size__token">Loader</Text>
+          </View>
+          <View className="demo-icon-size">
+            <Spinner variant="chase" size={24} />
+            <Text className="demo-icon-size__label">chase</Text>
+            <Text className="demo-icon-size__token">Spinner</Text>
           </View>
         </View>
       )
     }
-    if (id === 'loader') {
+    if (id === 'loader-color') {
       return (
-        <View>
-          <Text className="demo-note">
-            ring 抄 TDesign circular（圆锥渐变弧 + 环形遮罩），chase 抄 SpinKit sk-chase（六点追逐）；
-            三种形态共用一个默认色 --mptk-spinner-active，传 color 可单独改。切首页主题可对照。
-          </Text>
-          <View className="demo-row">
-            <Loader variant="ring" size="xs" className="demo-loader-spaced" />
-            <Loader variant="ring" size="sm" className="demo-loader-spaced" />
-            <Loader variant="ring" size="md" className="demo-loader-spaced" />
-            <Loader variant="ring" size="lg" className="demo-loader-spaced" />
-            <Loader variant="ring" size="xl" className="demo-loader-spaced" />
+        <View className="demo-icon-sizes">
+          <View className="demo-icon-size">
+            <Loader color={COLORS[0].value} />
+            <Text className="demo-icon-size__label">{COLORS[0].name}</Text>
           </View>
-          <View className="demo-row">
-            <Spinner variant="chase" size={12} className="demo-loader-spaced" />
-            <Spinner variant="chase" size={16} className="demo-loader-spaced" />
-            <Spinner variant="chase" size={24} className="demo-loader-spaced" />
-            <Spinner variant="chase" size={32} className="demo-loader-spaced" />
-            <Spinner variant="chase" size={48} className="demo-loader-spaced" />
+          <View className="demo-icon-size">
+            <Loader variant="blocks" color={COLORS[1].value} />
+            <Text className="demo-icon-size__label">{COLORS[1].name}</Text>
           </View>
-          <View className="demo-row">
-            <Loader variant="blocks" size="xs" className="demo-loader-spaced" />
-            <Loader variant="blocks" size="sm" className="demo-loader-spaced" />
-            <Loader variant="blocks" size="md" className="demo-loader-spaced" />
-            <Loader variant="blocks" size="lg" className="demo-loader-spaced" />
-            <Loader variant="blocks" size="xl" className="demo-loader-spaced" />
-          </View>
-          <View className="demo-row">
-            <Loader variant="ring" color="#00a870" className="demo-loader-spaced" />
-            <Spinner variant="chase" size={24} color="#00a870" className="demo-loader-spaced" />
-            <Loader variant="blocks" color="#00a870" className="demo-loader-spaced" />
+          <View className="demo-icon-size">
+            <Spinner variant="chase" size={24} color={COLORS[2].value} />
+            <Text className="demo-icon-size__label">{COLORS[2].name}</Text>
           </View>
         </View>
       )
