@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261204-1650-e8ac-toast-返回后样式丢失": {"category": "缺陷修复", "created": "2026-12-04 16:50:16", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-04 16:50:16", "status": "doing", "tags": ["Toast", "全局样式", "跨页", "核心库"], "title": "Toast 返回后样式丢失", "updated": "2026-12-04 16:50:43", "worklog": "worklog/202612/04-1650-e8ac-toast-返回后样式丢失.md"}
+    "20261204-1650-e8ac-toast-返回后样式丢失": {"category": "缺陷修复", "created": "2026-12-04 16:50:16", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-04 16:50:16", "status": "doing", "tags": ["Toast", "全局样式", "跨页", "核心库"], "title": "Toast 返回后样式丢失", "updated": "2026-12-04 17:08:02", "worklog": "worklog/202612/04-1650-e8ac-toast-返回后样式丢失.md"}
   },
   "version": "20261022000000"
 }
