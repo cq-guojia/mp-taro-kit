@@ -170,9 +170,7 @@ export default function LayoutPage() {
     >
       <View className="demo-filler">
         <View className="demo-filler__note">向下滚动，越过阈值后回顶按钮淡入；点它滚回顶部。</View>
-        {Array.from({ length: 40 }, (_, index) => (
-          <View key={index} className="demo-filler__row">滚动占位 {index + 1}</View>
-        ))}
+        <View className="demo-filler__spacer" />
       </View>
     </DemoPage>
   )

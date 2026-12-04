@@ -59,7 +59,7 @@ page {
   line-height: var(--mptk-line-sm);
 }
 
-/* 回顶演示的可滚动占位：只给高度让 scroll-view 能滚过阈值，颜色走 fg token。 */
+/* 回顶演示的可滚动占位：只给高度让 scroll-view 能滚过阈值。 */
 .demo-filler {
   padding: var(--mptk-space-3) var(--mptk-space-4);
 }
@@ -71,11 +71,8 @@ page {
   margin-bottom: var(--mptk-space-3);
 }
 
-.demo-filler__row {
-  color: var(--mptk-fg-1);
-  font-size: var(--mptk-font-sm);
-  line-height: var(--mptk-line-sm);
-  padding: var(--mptk-space-2) var(--mptk-s-zero);
+.demo-filler__spacer {
+  height: 1200px;
 }
 
 /* 首页品牌区：无外框，图标、一句话与三个构建标签整体居中。 */
@@ -330,14 +327,6 @@ page {
 
 .demo-loader-spaced {
   margin-right: var(--mptk-space-3);
-}
-
-.demo-icon-group {
-  margin-bottom: var(--mptk-space-3);
-}
-
-.demo-icon-group__divider {
-  margin-bottom: var(--mptk-space-2);
 }
 
 .demo-icon-group__empty {

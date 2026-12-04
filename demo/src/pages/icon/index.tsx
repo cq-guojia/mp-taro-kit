@@ -1,5 +1,6 @@
+import { Fragment } from 'react'
 import { View, Text } from '@tarojs/components'
-import { Divider } from 'mp-taro-kit/ui/display'
+import { CardHead } from 'mp-taro-kit/ui/card'
 import { Icon, type IconSize } from 'mp-taro-kit/ui/display/icon'
 import { iconNamesByPack } from 'mp-taro-kit/ui/icon/all'
 
@@ -8,9 +9,9 @@ import { DemoPage } from '../../components/DemoBlock'
 
 // 按命名空间分组：跨框架通用库在前，本框架自有库在后；demo 自有图标不对外展示。
 const GROUPS = [
-  { id: 'common.base', title: 'common.base · 跨框架通用基础图标' },
-  { id: 'common.logo', title: 'common.logo · 跨框架通用品牌标' },
-  { id: 'mp-taro-kit.base', title: 'mp-taro-kit.base · 本框架基础图标' },
+  { id: 'common.base', title: 'common.base' },
+  { id: 'common.logo', title: 'common.logo' },
+  { id: 'mp-taro-kit.base', title: 'mp-taro-kit.base' },
 ]
 
 // 档位名与字号档同名，标注里写的就是它指向的那支 token，不写具体像素。
@@ -40,14 +41,14 @@ export default function IconPage() {
     }
     if (id !== 'icon-grid') return null
     return (
-      <View>
+      <>
         {GROUPS.map((group) => {
           const names = iconNamesByPack[group.id] ?? []
           return (
-            <View key={group.id} className="demo-icon-group">
-              <Divider className="demo-icon-group__divider" contentPosition="left">
-                {group.title}
-              </Divider>
+            <Fragment key={group.id}>
+              <CardHead>
+                <View className="mptk-card__title">{group.title}</View>
+              </CardHead>
               {names.length === 0 ? (
                 <Text className="demo-icon-group__empty">当前为空包（平台占位）</Text>
               ) : (
@@ -60,10 +61,10 @@ export default function IconPage() {
                   ))}
                 </View>
               )}
-            </View>
+            </Fragment>
           )
         })}
-      </View>
+      </>
     )
   }
 

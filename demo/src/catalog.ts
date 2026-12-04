@@ -1090,10 +1090,9 @@ export const menu: MenuGroup[] = [
     id: 'base',
     title: '基础组件',
     entries: [
+      { id: 'icon', label: 'Icon 图标', status: 'ready', pageId: 'icon' },
       { id: 'button', label: 'Button 按钮', status: 'ready', pageId: 'actions' },
       { id: 'cell', label: 'Cell 单元格', status: 'ready', pageId: 'display' },
-      { id: 'config-provider', label: 'ConfigProvider 全局配置', status: 'ready', pageId: 'foundation' },
-      { id: 'icon', label: 'Icon 图标', status: 'ready', pageId: 'icon' },
       { id: 'image', label: 'Image 图片', status: 'planned' },
       { id: 'layout', label: 'FloatingAction 浮动按钮', status: 'ready', pageId: 'layout' },
       { id: 'overlay', label: 'Overlay 遮罩', status: 'ready', pageId: 'overlay' },
