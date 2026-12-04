@@ -165,11 +165,6 @@ page {
    多按钮组在页面里显式拆成多个 row，再用 stack 串成多行；wrap 只作兜底，避免窄屏溢出。
    内容项自己不带垂直外边距，于是块底只剩卡片壳的内边距，行距与块尾距不会叠成两份。
    不用 gap —— 老 WebView 内核不支持，Skyline 与 WebView 会出现两种结果。 */
-/* 品牌色暗档回归面板：让 .mptk-dark 行真的是暗底，否则 ghost 的浅字透在明底上不可见。 */
-.demo-dark-surface {
-  background-color: var(--mptk-surface-base);
-}
-
 .demo-row {
   display: flex;
   flex-direction: row;
@@ -202,6 +197,14 @@ page {
 
 .demo-item:last-child {
   margin-right: var(--mptk-s-zero);
+}
+
+/* 等宽按钮格：一排四颗、两排对齐。只用 min-width，不写死 width —— 写死宽度会把按钮挤到比文字还窄、
+   文字被裁掉；min-width 保证四颗等宽，文字长过格子的按钮（如「禁用描边」）自己撑宽、不裁字。
+   扣掉自身右距与一条发丝边，吸收亚像素舍入，第四颗不会掉行。
+   所在行必须是满宽：容器用 .demo-stack--fill，否则 .demo-stack 的 flex-start 会让行收缩、百分比失真。 */
+.demo-btn-cell {
+  min-width: calc(25% - var(--mptk-space-2) - var(--mptk-c-border-w));
 }
 
 .demo-note {

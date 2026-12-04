@@ -755,8 +755,8 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   }
   assert.match(
     read('src/ui/actions/Button.tsx'),
-    /hoverClass=\{disabled \|\| loading \? 'none' : 'mptk-btn--pressed'\}/,
-    'Button 要在可点时挂按压态',
+    /hoverClass="mptk-btn--pressed"/,
+    'Button 挂恒定按压态：按压过程中改 hoverClass 会让小程序漏掉抬手那次移除，按压态永久残留',
   )
   assert.match(
     read('dist/ui/actions/style/index.css'),

@@ -143,12 +143,16 @@
 |---|---|---|
 | `--mptk-control-radius` | `var(--mptk-radius-xs)` | 不传 `radius` 时的圆角 |
 | `--mptk-c-border-w` | `1px` | 所有形态的描边宽（透明边也占位，保证有边 / 无边同高） |
-| `--mptk-c-locked-opacity` | `.5` | `disabled` 的透明度 |
+| `--mptk-c-locked-opacity` | `.5` | 不可用（`disabled` / 加载中）的透明度 |
 | `--mptk-c-btn-pressed-opacity` | `.86` | 按压态透明度（走 Taro `hoverClass`，小程序没有 `:hover`） |
 
 按压态在手指抬起后 **70ms** 恢复（`src/ui/infra/press.ts` 的 `PRESS_STAY_TIME`）。不吃 Taro `View` 的默认值：那是 400ms，浮层秒开的场景下按钮会在遮罩之上继续挂一段按压色，看起来像「过一会儿才变色」。
 
+`hoverClass` 取值恒定（`mptk-btn--pressed`），**不随 `loading` / `disabled` 换值**：按压过程中换值，小程序会漏掉抬手那次的移除，按压类永久挂在节点上 —— 表现为点一下进入加载态就发灰、转圈结束后也回不去，而按钮其实仍可点击。禁用态由 `.mptk-btn--disabled` 的锁定透明度定死，按压类与它同时在场时不改变观感。
+
 禁用**只降透明度、不把品牌色涂灰** —— 涂灰会让自定义 `color` 的按钮在禁用时变成另一种颜色，与品牌不一致。
+
+加载中与禁用是同一档「不可用」观感：转圈期间按钮降同样的透明度，按压类也被锁在同一档（`.mptk-btn--loading.mptk-btn--pressed`）—— 逻辑上 `handleClick` 早已早退、不会重复执行，但按压高亮还会动，用户就只觉得「明明点不动却还有反应」。加载结束恢复常态。两者仍用不同类表达：`--disabled` 是「被闸门或宿主禁用」，`--loading` 是「自己在跑」，不要互相借用。
 
 ## 更新日志
 
@@ -162,6 +166,8 @@
 - 2026-11-15 17:05:00：实心语义块的字色统一走新增的 `--mptk-fg-on-accent`（明暗都是白），不再借用 `--mptk-surface-1`
 - 2026-11-16 13:48:23：按压反馈抬手后 70ms 恢复（PRESS_STAY_TIME），不吃 Taro View 的 400ms 默认
 - 2026-11-25 11:56:20：登记 onBusyChange 与 lockKey
+- 2026-12-04：加载中改按不可用态呈现 —— 与禁用同一档透明度，按压反馈一并压住（此前「转圈的那个不灰」把「能不能点」和「谁在跑」压成一个信号，出现点不动却还有反应）
 - 2026-11-30：品牌色改明暗 WCAG 角色派生（schemaVersion 2），outline / ghost 底用配置里的页面底色字面量；新增 `color-roles` / `button-color` 细出口，宿主入口用 `HOST_KIT_CONFIG` 注入策略
 - 2026-11-30：参数表补 `glyph`（自绘前置图标，与 `icon` 互斥且优先）
 - 2026-12-02：`onClick` 返回 rejected Promise 时走 `onFailed` + 错误日志，不再把错误重抛成未捕获拒绝（与 Switch / Segmented 口径一致）
+- 2026-12-04：`hoverClass` 固定为 `mptk-btn--pressed`，不再在 loading / disabled 时切 `none` —— 按压中换值会让小程序漏掉抬手移除，按压态永久残留；禁用态按压仍锁在锁定透明度

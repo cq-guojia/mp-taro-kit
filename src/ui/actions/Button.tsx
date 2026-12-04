@@ -183,7 +183,7 @@ export function Button({
     tintStyle === undefined ? '' : 'mptk-btn--custom',
     gate.exempt ? 'mptk-btn--lock-exempt' : '',
     // 闸门锁住的按钮要显出不可点状态，不能只在 handleClick 里静默拦掉；
-    // 正在转圈的那个不灰（loading 是它的可感知反馈），其余被锁的一律置灰。
+    // 正在转圈的那个不借用这条（它有自己的 --loading 观感），其余被锁的一律置灰。
     disabled || (gate.locked && !loading) ? 'mptk-btn--disabled' : '',
     className,
   ]
@@ -198,11 +198,13 @@ export function Button({
   }
   const rootStyle = { ...tintStyle, ...widthStyle, ...safeStyle } as CSSProperties
 
+  /* hoverClass 取值必须恒定：按压过程中改值，小程序会漏掉抬手那次的移除，
+     按压态永久挂在节点上（点一下进入 loading 就发灰、结束后也回不去）。 */
   return (
     <View
       className={names.filter(Boolean).join(' ')}
       style={rootStyle}
-      hoverClass={disabled || loading ? 'none' : 'mptk-btn--pressed'}
+      hoverClass="mptk-btn--pressed"
       hoverStayTime={PRESS_STAY_TIME}
       onClick={handleClick}
     >

@@ -145,6 +145,20 @@ test('半圆形态用 pill token，不许写 50%', () => {
   assert.match(read('../dist/ui/form/segmented/Segmented.d.ts'), /SegmentedRadius/, 'd.ts 缺 SegmentedRadius')
 })
 
+test('加载中按不可用态呈现：降透明度且压住按压反馈', () => {
+  const btn = read('../dist/ui/actions/style/index.css')
+  assert.match(
+    btn,
+    /\.mptk-btn--loading\s*\{[^}]*opacity:\s*var\(--mptk-c-locked-opacity\)/,
+    '加载中要显出「现在不能点」，不能一边转圈一边像能按',
+  )
+  assert.match(
+    btn,
+    /\.mptk-btn--loading\.mptk-btn--pressed\s*\{[^}]*opacity:\s*var\(--mptk-c-locked-opacity\)/,
+    '加载中按压不许有观感变化（点不动就不该有反应）',
+  )
+})
+
 test('测量用 id 跨副本唯一：Segmented / ContentPopup 不用模块级计数器', () => {
   for (const [file, key] of [
     ['src/ui/form/segmented/Segmented.tsx', 'segmented'],

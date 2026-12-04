@@ -1081,7 +1081,7 @@ test('createKitApp 指纹识别 onDarkChange 实现变化：主题副作用重�
   resetKitForTests()
 })
 
-test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，转圈的按钮不灰', () => {
+test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，转圈的按钮走加载观感', () => {
   const locked = { blocked: true, exceptions: ['exempt'] }
   const inside = (node) => h(PopupLockContext.Provider, { value: locked }, node)
 
@@ -1094,10 +1094,12 @@ test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，�
   const exempt = render(inside(h(Button, { lockKey: 'exempt' }, '仍可点')))
   assert.doesNotMatch(exempt, /mptk-btn--disabled|mptk-btn__spinner/, '例外按钮保持常态')
 
-  // 正在跑的那个：只有它有圈，且不跟着变灰。
+  // 正在跑的那个：只有它有圈；它同样属于「现在不能点」，走 --loading 的不可用观感，
+  // 但不借用 --disabled —— 那是闸门锁的语义，不是「自己在跑」。
   const pending = render(inside(h(Button, { lockKey: 'confirm', loading: true }, '确定')))
   assert.match(pending, /mptk-btn__spinner/, '正在跑的按钮转圈')
-  assert.doesNotMatch(pending, /mptk-btn--disabled/, '转圈按钮不置灰，反馈要醒目')
+  assert.match(pending, /mptk-btn--loading/, '加载中的按钮要标出不可用观感')
+  assert.doesNotMatch(pending, /mptk-btn--disabled/, '转圈不许借用闸门锁的类')
 
   // 判定本身：locked 只表达「不可点」，不等于 loading。
   assert.deepEqual(decideGate(locked, 'confirm'), { blocked: true, exempt: false, locked: true })

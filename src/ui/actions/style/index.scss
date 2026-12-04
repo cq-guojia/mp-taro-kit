@@ -253,3 +253,19 @@ $button-tones: (
 .mptk-btn--disabled {
   opacity: var(--mptk-c-locked-opacity);
 }
+
+/* 禁用态按压不改变观感：按压类由小程序按 hoverClass 附加，可能与禁用类同时在场。 */
+.mptk-btn--disabled.mptk-btn--pressed {
+  opacity: var(--mptk-c-locked-opacity);
+}
+
+/* 加载中同样是「现在不能点」：和禁用走同一档透明度，别让按钮一边转圈一边还像能按。
+   按压反馈必须在这里压住 —— handleClick 早退只保证不重复执行，按压高亮照旧会动，
+   就成了「点不动却有反应」。压住靠双类规则，不靠运行时切 hoverClass（会漏掉抬手移除）。 */
+.mptk-btn--loading {
+  opacity: var(--mptk-c-locked-opacity);
+}
+
+.mptk-btn--loading.mptk-btn--pressed {
+  opacity: var(--mptk-c-locked-opacity);
+}

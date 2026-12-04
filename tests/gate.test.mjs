@@ -110,6 +110,8 @@ test('命令式动作与 UI 层共用同一判定，cancel 不再绕过闸门', 
   assert.match(commandSource, /onAction:\s*options\.onAction/, 'alert 也透传 onAction，不再只给 confirm')
   const button = read('src/ui/actions/Button.tsx')
   assert.match(button, /disabled \|\| \(gate\.locked && !loading\) \? 'mptk-btn--disabled'/, '按钮自身也按闸门显禁用态，转圈例外')
+  // 按压中改 hoverClass，小程序会漏掉抬手那次移除：按压态永久挂在节点上（loading 结束后仍发灰）。
+  assert.doesNotMatch(button, /hoverClass=\{[^}]*loading/, 'hoverClass 不许依赖 loading')
   assert.match(button, /if \(!isThenable\(result\)\) \{[\s\S]*?onFailed\?\.\(\)/, '同步 false 也兑现 onFailed')
   assert.match(button, /\(error: unknown\) => \{[\s\S]*?onFailed\?\.\(\)/, 'Promise 拒绝也要兑现 onFailed')
   assert.doesNotMatch(button, /throw error/, '拒绝不能再抛：事件回调里会变成未捕获拒绝')
@@ -158,7 +160,7 @@ test('异步块三个按钮覆盖三档闸门：异步、全屏蔽、单例外',
   assert.match(catalog, /异步 \/ 异步屏蔽 \/ 异步例外/, '目录说明要点出三个按钮')
   // 按钮 loading 的演示文案不能停在旧语义（定宽插圈），否则读者按说明看会与实现相反。
   const actionsDemo = read('demo/src/pages/actions/index.tsx')
-  assert.match(actionsDemo, /没图标则文字隐形、整枚转圈/, '按钮演示文案要跟上正交化语义')
+  assert.match(actionsDemo, /无前置图标时，文字隐藏占位/, '按钮演示文案要跟上正交化语义')
   assert.doesNotMatch(actionsDemo, /定宽或 loadingMode=&quot;inline&quot; 在前面插圈/, '旧的分流文案已失效')
 })
 
