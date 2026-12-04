@@ -3,6 +3,12 @@
 
 /* 组自身不带外边距：卡片形态由 Card 提供，独立列表就是通栏。 */
 
+/* 组自成一块：独立使用时铺一级面，和页面底色分开；卡片 / 弹窗里由环境把
+   --mptk-cell-group-bg 覆盖成透明，透出环境面，不顶出第二层底色。 */
+.mptk-cell-group {
+  background-color: var(--mptk-cell-group-bg);
+}
+
 .mptk-cell-group__title {
   color: var(--mptk-fg-3);
   font-size: var(--mptk-font-sm);
@@ -27,12 +33,6 @@
 .mptk-cell-group--divider-flush .mptk-cell__divider {
   margin-left: var(--mptk-s-zero);
   margin-right: var(--mptk-s-zero);
-}
-
-/* 标题与列表之间的线是结构线，通到容器边；行间线才跟随 --mptk-block-inset 内缩。 */
-.mptk-cell-group__title-divider {
-  height: var(--mptk-c-border-w);
-  background-color: var(--mptk-border);
 }
 
 /* 外框线是普通流内元素，不绝对定位：高度计入布局，位置只由先后兄弟决定，

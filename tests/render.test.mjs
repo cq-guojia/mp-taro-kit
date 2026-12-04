@@ -154,7 +154,6 @@ function groupBorders(html) {
     .map((chunk) => ({
       top: chunk.includes('mptk-cell-group__border--top'),
       bottom: chunk.includes('mptk-cell-group__border--bottom'),
-      title: chunk.includes('mptk-cell-group__title-divider'),
     }))
 }
 
@@ -164,7 +163,7 @@ test('Card 与 CellGroup 组合：块间线由 Card 画，函数组件包装不�
   const row = (t) => h(Cell, { title: t }, '内容')
   const single = render(h(Card, null, h(CellGroup, null, row('A'), row('B'))))
   assert.equal(countClass(single, 'mptk-card__divider'), 0, '单组没有块间线，卡片壳就是边界')
-  assert.deepEqual(groupBorders(single), [{ top: true, bottom: true, title: false }])
+  assert.deepEqual(groupBorders(single), [{ top: true, bottom: true }])
   assert.equal(countClass(single, 'mptk-cell__divider'), 1, '两行之间一条行间线')
 
   const headAndGroup = render(h(Card, null,
@@ -193,18 +192,19 @@ test('Card 与 CellGroup 组合：块间线由 Card 画，函数组件包装不�
   assert.match(primitive, /mptk-card__content/, '原始文本自动包成内容块')
 })
 
-test('独立 CellGroup：上下线与标题线都画，空标题不画线', () => {
+test('独立 CellGroup：只画上下线，有标题也不再画分隔线', () => {
   const row = (t) => h(Cell, { title: t }, '内容')
   const flush = render(h('div', null, h(CellGroup, null, row('A'))))
-  assert.deepEqual(groupBorders(flush), [{ top: true, bottom: true, title: false }])
+  assert.deepEqual(groupBorders(flush), [{ top: true, bottom: true }])
   const titled = render(h('div', null, h(CellGroup, { title: '组' }, row('A'))))
-  assert.deepEqual(groupBorders(titled), [{ top: true, bottom: true, title: true }])
+  assert.deepEqual(groupBorders(titled), [{ top: true, bottom: true }])
+  assert.match(titled, /mptk-cell-group__title/, '有标题时渲染标题块')
+  assert.doesNotMatch(titled, /mptk-cell-group__title-divider/, '标题下不再画分隔线')
   assert.doesNotMatch(titled, /mptk-cell-group--inset|mptk-cell-group--frameless|mptk-cell-group--in-card/)
 
   for (const title of ['', null]) {
     const empty = render(h('div', null, h(CellGroup, { title }, row('A'))))
     assert.doesNotMatch(empty, /mptk-cell-group__title["]/, `title=${String(title)} 不该渲染标题块`)
-    assert.doesNotMatch(empty, /mptk-cell-group__title-divider/, `title=${String(title)} 不该画标题线`)
   }
   assert.equal(
     countClass(render(h('div', null, h(CellGroup, { dividerInset: false }, row('A'), row('B')))), 'mptk-cell__divider'),

@@ -203,17 +203,12 @@ test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫
   }
 })
 
-test('CellGroup 状态：容器画线，标题线独立，旧形态参数不在契约里', () => {
+test('CellGroup 状态：容器画线，旧形态参数不在契约里', () => {
   const base = cellState.resolveCellGroupState({})
   assert.match(base.className, /mptk-cell-group--divider-inset/, '默认行间线内缩')
   assert.equal(base.outerBorder, true)
   assert.equal(base.borderTop, true)
   assert.equal(base.borderBottom, true)
-  assert.equal(base.titleDivider, false)
-
-  const titled = cellState.resolveCellGroupState({ hasTitle: true })
-  assert.equal(titled.titleDivider, true, '有标题时画标题线，与上下外框不互斥')
-  assert.equal(titled.borderTop, true)
   assert.match(
     cellState.resolveCellGroupState({ hasTitle: true, dividerInset: false }).className,
     /mptk-cell-group--divider-flush/,
@@ -329,8 +324,8 @@ test('Card 菜单指向自己的展示页，业务占位让出通用容器名', 
 test('Cell 展示页演示与 Card 的零参数组合，旧形态参数全清', () => {
   const { catalogPages } = catalog()
   const display = catalogPages.find((page) => page.id === 'display')
-  const combo = display.examples.find((example) => example.id === 'cell-with-card')
-  assert.equal(combo?.section, '五 · 与 Card 组合', '组合示例归引用方')
+  const combo = display.examples.find((example) => example.id === 'cell-in-card')
+  assert.equal(display.examples[display.examples.length - 1]?.id, 'cell-in-card', '组合示例归引用方，放在 Cell 页最后')
   assert.match(combo.usage, /<Card>/, '组合示例要零参数')
   const cardPage = catalogPages.find((item) => item.id === 'card')
   assert.equal(cardPage.examples.some((example) => example.id === 'card-cell'), false, 'Card 页不列举与 Cell 的组合')
@@ -339,7 +334,5 @@ test('Cell 展示页演示与 Card 的零参数组合，旧形态参数全清', 
   assert.match(page, /<Card[\s>]/, '组合示例要真的渲染')
   assert.doesNotMatch(page, /<CellGroup[^>]*(?:\sinset|\sframe=|\sborder=)|<Cell[^>]*\sborder=/, '旧参数不能在演示站出现')
   assert.match(page, /<CellGroup>\s*<Cell/, 'CellGroup 直接装 Cell')
-  assert.ok(display.examples.some((example) => example.id === 'cell-standalone'), '独立列表示例要在')
-  assert.ok(display.examples.some((example) => example.id === 'cell-card-compare'), '组合对比示例要在')
   assert.equal(display.examples.some((example) => example.id === 'cell-inset' || example.id === 'cell-card-frame'), false)
 })

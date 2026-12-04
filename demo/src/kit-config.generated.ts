@@ -1,4 +1,4 @@
-// @mptk-inputs:df9abfaee675
+// @mptk-inputs:0c94b2f7be4c
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -783,6 +783,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "color",
       "note": "cell-press",
+    },
+    {
+      "key": "--mptk-cell-group-bg",
+      "label": "cell-group-bg",
+      "group": "light",
+      "groupLabel": "明色",
+      "value": "var(--mptk-surface-1)",
+      "alias": "",
+      "unit": "",
+      "note": "cell-group-bg",
     },
     {
       "key": "--mptk-card-bg",
@@ -1963,6 +1973,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "color",
       "note": "cell-press",
+    },
+    {
+      "key": "--mptk-cell-group-bg",
+      "label": "cell-group-bg",
+      "group": "dark",
+      "groupLabel": "暗色",
+      "value": "var(--mptk-surface-1)",
+      "alias": "",
+      "unit": "",
+      "note": "cell-group-bg",
     },
     {
       "key": "--mptk-card-bg",

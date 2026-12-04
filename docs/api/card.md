@@ -54,7 +54,7 @@
 - 顶层节点的数组与 `Fragment` 摊平后参与计数；一个顶层节点是一块，函数组件返回多个块时仍算一块。字符串与数字自动包进 `CardContent`。
 - 相邻块之间恰好一条 `mptk-card__divider`，通到卡片边；线只占 1px，不产生额外间距。首块前、末块后不插线。
 - `CardHead` 不画线，只承载标题内容；标题文字由宿主写 `mptk-card__title` / `mptk-card__subtitle` 取字号档。
-- 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-card-spacing)` 与 `--mptk-block-edge-w: 0`；Cell 行缩进与 CellGroup 组级外框继承这两个变量，不再有 Card 上下文、贴边识别或边界提示。
+- 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-card-spacing)`、`--mptk-block-edge-w: 0` 与 `--mptk-cell-group-bg: transparent`；Cell 行缩进、CellGroup 组级外框与组底色继承这三个变量，不再有 Card 上下文、贴边识别或边界提示。
 - 圆角默认 `--mptk-card-radius`；按压反馈是叠在根底上的半透明层 `--mptk-card-press`，四种形态都能看到。
 - 颜色：内置色名走修饰类切 `--mptk-<name>-soft`，任意 CSS 色值走内联；有面染底、只有边染线、`plain` 不参与。
 - 样式必须显式引入 `mp-taro-kit/ui/card/style`。
@@ -87,7 +87,7 @@ import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 </Card>
 ```
 
-`CellGroup` 没有 `inset` / `frame` / `border`；要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，块间线由 Card 生成，不存在两道缩进或两条线。
+`CellGroup` 没有 `inset` / `frame` / `border`；要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，组底色由 `--mptk-cell-group-bg: transparent` 归卡面，块间线由 Card 生成，不存在两道缩进、两条线或第二层底色。
 
 ## 示例
 

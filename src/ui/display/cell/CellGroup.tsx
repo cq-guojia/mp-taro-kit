@@ -26,7 +26,7 @@ export function CellGroup({
 }: CellGroupProps) {
   /* 空标题（null / 空串）渲染不出文字，不能当成「有标题」多画一条标题线。 */
   const hasTitle = title !== undefined && title !== null && title !== ''
-  const state = resolveCellGroupState({ dividerTone, dividerInset, hasTitle, className })
+  const state = resolveCellGroupState({ dividerTone, dividerInset, className })
 
   /* 数组与 Fragment 摊平成行序列；不下钻组件内部，一个顶层节点就是一行。 */
   const flatten = (nodes: ReactNode[]): ReactNode[] => {
@@ -54,7 +54,6 @@ export function CellGroup({
           <Text>{title}</Text>
         </View>
       )}
-      {state.titleDivider && <View className="mptk-cell-group__title-divider" />}
       <View className={state.bodyClassName}>{rows}</View>
       {state.borderBottom && <View className="mptk-cell-group__border mptk-cell-group__border--bottom" />}
     </View>

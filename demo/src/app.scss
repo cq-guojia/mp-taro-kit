@@ -132,6 +132,11 @@ page {
   margin-left: var(--mptk-s-zero);
 }
 
+/* 通栏块没有卡壳留白，块自己留一档底距，下一块标题才另起一段。 */
+.demo-cell-block {
+  margin-bottom: var(--mptk-space-4);
+}
+
 .demo-block__head {
   margin-bottom: var(--mptk-space-2);
 }

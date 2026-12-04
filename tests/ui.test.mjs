@@ -914,15 +914,11 @@ test('cell 分组形态：容器画线，行间线内缩是唯一档位开关', 
   assert.equal(base.outerBorder, true)
   assert.equal(base.borderTop, true)
   assert.equal(base.borderBottom, true)
-  assert.equal(base.titleDivider, false)
   assert.match(cellState.resolveCellGroupState({ dividerTone: 'match' }).className, /mptk-cell-group--divider-match/)
   assert.doesNotMatch(cellState.resolveCellGroupState({ dividerTone: 'soft' }).className, /--divider-match/)
   assert.match(cellState.resolveCellGroupState({ dividerInset: true }).className, /mptk-cell-group--divider-inset/)
   assert.match(cellState.resolveCellGroupState({ dividerInset: false }).className, /mptk-cell-group--divider-flush/, '显式关内缩切通底类名')
   assert.doesNotMatch(cellState.resolveCellGroupState({ dividerInset: false }).className, /--divider-inset/)
-  const titled = cellState.resolveCellGroupState({ hasTitle: true })
-  assert.equal(titled.titleDivider, true, '有标题时画标题线，与上下外框不互斥')
-  assert.equal(titled.borderTop, true)
   assert.doesNotMatch(cellState.resolveCellState({}).className, /mptk-cell--divider/, 'Cell 不画线')
 })
 
@@ -974,17 +970,12 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
   assert.equal(cell.pageId, 'display')
   const display = catalogPages.find((page) => page.id === 'display')
   const expected = [
-    'cell-basic',
-    'cell-standalone',
-    'cell-with-card',
-    'cell-size',
-    'cell-icon',
-    'cell-link',
-    'cell-navigate',
-    'cell-group-title',
-    'cell-slot',
-    'cell-center',
-    'cell-state',
+    'cell-anatomy',
+    'cell-types',
+    'cell-arrow',
+    'cell-size-state',
+    'cell-divider',
+    'cell-in-card',
   ]
   const page = read('../demo/src/pages/display/index.tsx')
   for (const id of expected) {
@@ -1042,11 +1033,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
 
   const css = read('../dist/ui/display/cell/style/index.css')
   assert.doesNotMatch(css, /--mptk-border-faint/, '外框不许取 faint 档')
-  const titleDivider = css.match(/(?:^|\n)\.mptk-cell-group__title-divider\s*\{([^}]*)\}/m)
-  assert.ok(titleDivider, '缺标题线样式')
-  assert.match(titleDivider[1], /background-color:\s*var\(--mptk-border\)/, '标题线是列表上边界，取外框色而不是组内浅线')
-  assert.doesNotMatch(titleDivider[1], /position:/, '组级线必须是流内元素，不许绝对定位')
-  assert.doesNotMatch(titleDivider[1], /margin/, '组级线是结构线，默认形态不许自带左右内缩')
+  assert.doesNotMatch(css, /mptk-cell-group__title-divider/, '组标题下不再画分隔线，标题块与列表直接相邻')
   assert.doesNotMatch(css, /mptk-cell-group--inset|mptk-cell-group--frameless|--in-card|--edge-content/, '旧形态与上下文类名已删干净')
   assert.doesNotMatch(
     css,
@@ -1077,16 +1064,22 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
     '行内缩走通用变量，卡片内自动切档',
   )
 
-  /* 背景归环境，不归 Cell：组体与行默认透明，环境（页面 / 卡片 / 弹窗面板 / 调用方 className）透上来。
-     这样 Cell 才能放进任何底色的容器而不顶出一块异色面。 */
+  /* 组自成一块：独立使用时组根铺一级面，页面底色透不进来；卡片 / 弹窗把
+     --mptk-cell-group-bg 覆盖成透明，透出环境面。组体与行始终透明，面只在组根上。 */
+  const group = css.match(/(?:^|\n)\.mptk-cell-group\s*\{([^}]*)\}/m)
   const body = css.match(/(?:^|\n)\.mptk-cell-group__body\s*\{([^}]*)\}/m)
   const row = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
+  assert.ok(group, '缺组根样式')
   assert.ok(body, '缺组体样式')
   assert.ok(row, '缺行样式')
-  assert.match(body[1], /background-color:\s*var\(--mptk-s-transparent\)/, '组体默认透明，不铺面')
+  assert.match(group[1], /background-color:\s*var\(--mptk-cell-group-bg\)/, '组根默认铺一级面')
+  assert.match(body[1], /background-color:\s*var\(--mptk-s-transparent\)/, '组体透明，面只在组根')
   assert.match(row[1], /background-color:\s*var\(--mptk-s-transparent\)/, '行默认透明，不铺面')
-  assert.doesNotMatch(body[1], /background-color:\s*var\(--mptk-surface/, '组体不许把 surface 当默认底色')
   assert.doesNotMatch(row[1], /background-color:\s*var\(--mptk-surface/, '行不许把 surface 当默认底色')
+  const cardCss = read('../dist/ui/card/style/index.css')
+  assert.match(cardCss, /--mptk-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '卡片内组底色必须归卡面')
+  const popupCss = read('../dist/ui/layout/style/index.css')
+  assert.match(popupCss, /--mptk-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '弹窗内组底色必须归面板面')
   /* 按压走半透明叠加层，不换底色：换色会盖掉调用方给的面，反馈与真实底色脱节。 */
   const clickable = css.match(/(?:^|\n)\.mptk-cell--clickable\s*\{([^}]*)\}/m)
   assert.ok(clickable, '缺按压态样式')
@@ -1109,12 +1102,12 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.match(displayPage, /dividerTone="match"/, '演示站要用枚举 prop')
   assert.match(displayPage, /dividerInset=\{false\}/, '演示站要展示行线通底开关')
   assert.doesNotMatch(displayPage, /(?:\sinset\b|\sframe=|\sborder=)/, '旧形态参数不能出现在演示站')
-  for (const id of ['cell-divider-tone', 'cell-divider-inset', 'cell-card-compare']) {
+  for (const id of ['cell-divider', 'cell-in-card']) {
     assert.ok(display.examples.some((example) => example.id === id), `演示站缺 ${id} 示例`)
   }
 })
 
-test('Cell 展示页按五组顺序铺开，分组标题只在组首出现', () => {
+test('Cell 展示页六块平铺、不设分组标题；Card 页仍按三组铺开', () => {
   const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -1122,15 +1115,12 @@ test('Cell 展示页按五组顺序铺开，分组标题只在组首出现', () 
   const mod = { exports: {} }
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
   const display = mod.exports.catalogPages.find((page) => page.id === 'display')
-  const expected = [
-    ['一 · 容器形态', ['cell-basic', 'cell-standalone', 'cell-group-title']],
-    ['二 · 组级外观设置', ['cell-divider-tone', 'cell-divider-inset', 'cell-card-compare']],
-    ['三 · 单格内容与排布', ['cell-size', 'cell-icon', 'cell-slot', 'cell-center', 'cell-link']],
-    ['四 · 交互与状态', ['cell-navigate', 'cell-state']],
-    ['五 · 与 Card 组合', ['cell-with-card']],
-  ]
-  assert.deepEqual(display.examples.map((example) => example.id), expected.flatMap(([, group]) => group), 'Cell 示例顺序要按五组由大到小铺开')
-  assert.deepEqual(display.examples.map((example) => example.section), expected.flatMap(([name, group]) => group.map(() => name)), '分组不许交错')
+  assert.deepEqual(
+    display.examples.map((example) => example.id),
+    ['cell-anatomy', 'cell-types', 'cell-arrow', 'cell-size-state', 'cell-divider', 'cell-in-card'],
+    'Cell 示例六块平铺',
+  )
+  assert.ok(display.examples.every((example) => example.section === undefined), 'Cell 页不设 section 分组：块标题已够分界，不再叠带横线的小字')
   for (const other of mod.exports.catalogPages.filter((page) => page.id !== 'display' && page.id !== 'card')) {
     assert.ok(other.examples.every((example) => example.section === undefined), `${other.id} 页不该被分组改动`)
   }
@@ -1150,8 +1140,10 @@ test('演示站只演示形态：不渲染代码，通栏示例页裸展示', ()
   })
   const mod = { exports: {} }
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
+  const themeConfig = mod.exports.catalogPages.find((page) => page.id === 'theme-config')
+  assert.equal(themeConfig.bare, true, '配置页必须裸展示，自己建卡')
   const display = mod.exports.catalogPages.find((page) => page.id === 'display')
-  assert.equal(display.bare, true, '展示页必须裸展示，通栏才不会被演示卡片包住')
+  assert.equal(display.bare, true, 'Cell 页通栏裸展示：组自己铺白底，Card 只用在卡内多组那块')
   const block = read('../demo/src/components/DemoBlock.tsx')
   assert.doesNotMatch(block, /example\.usage|example\.imports/, '演示站不得再渲染代码')
 })

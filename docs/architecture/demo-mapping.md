@@ -46,7 +46,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── icon/index.tsx                          # src/ui/icon/：按命名空间分组铺出各图标库的 glyph 与类名
         ├── toast/index.tsx                         # src/ui/feedback/toast/：命令式轻提示，基础 / 折叠堆叠 / 操作按钮
         ├── feedback/index.tsx                      # src/ui/feedback/：Loader、Loading（Dialog 与 Toast 各自独立成页）
-        ├── display/index.tsx                       # src/ui/display/：只放 Cell / CellGroup；与 Card 的组合归本页末组（向上引用）
+        ├── display/index.tsx                       # src/ui/display/：只放 Cell / CellGroup；组裸放、自己铺白底，卡内多组那块才套 Card（左右 16）
         ├── badge/index.tsx                         # src/ui/display/：Badge，独立成页
         ├── tag/index.tsx                           # src/ui/display/：Tag，独立成页
         ├── divider/index.tsx                       # src/ui/display/：Divider，独立成页
@@ -78,7 +78,8 @@ demo/                                               # 仓库内的 Taro 小程�
 
 五类写法禁用：**gap**（老 WebView 内核不支持，两端不一致）、**负外边距**（Skyline 丢弃，间距随浮层显隐反复跳）、**`:last-child` 收尾**（浮层挂载就失效）、**通配符选择器**（wxss 整条丢弃，`> * + *`、`+ *` 都实测过）、**calc 乘法**（WebView 支持不一致）。裸块没有卡片壳，不受影响。
 
-- 一页内示例较多时按 `section` 分组：`CatalogExample.section` 是页内分组标题，`DemoPage` 只在分组首块前插一个标题，未标 `section` 的页行为不变。分组判据按「使用者看效果的顺序」，不按库侧目录：Cell 页固定五组「容器形态 → 组级外观设置 → 单格内容与排布 → 交互与状态 → 与 Card 组合」，由大到小、由静态到交互；同类设置集中，新增设置追加到本组末尾、不插回形态组。Card 页固定三组「容器形态 → 外观设置 → 槽位与状态」，同样由大到小、由静态到交互。`tests/ui.test.mjs` 与 `tests/card.test.mjs` 断言两页的组顺序与分组连续，其他未标 `section` 的页不受影响。
+- 每个示例块只有一层标题：顶部主标题（`title`）+ 副标题（`hint`）。块内不再放备注小字，组标题里也不写解释——规则全部并进副标题，组标题只留名词或档位名（如「账号设置」「默认」「match」）。
+- 一页内示例较多时按 `section` 分组：`CatalogExample.section` 是页内分组标题，`DemoPage` 只在分组首块前插一个标题，未标 `section` 的页行为不变。分组判据按「使用者看效果的顺序」，不按库侧目录：Cell 页不设分组：六块各带标题平铺，块标题已经承担分界，不再叠一层带横线的小字；新增示例插到语义相邻位置。Card 页固定三组「容器形态 → 外观设置 → 槽位与状态」，同样由大到小、由静态到交互。`tests/ui.test.mjs` 与 `tests/card.test.mjs` 断言 Card 页的组顺序与分组连续、Cell 页无 `section`，其他未标 `section` 的页不受影响。
 - **组合示例按引用方向归属，只向上引用、不向下引用**：通用容器不知道自己会被谁装，`Card` 页只列自身能力与宿主手搓的内容（`Text` / `View` + 自身槽位），不列举具体子组件的组合；`Cell` 与 `Card` 的组合归引用方 `Cell` 页展示，并放在该页自身能力之后。展示顺序固定为「先看默认值 → 再看可枚举档位 → 再看设置开关 → 再看槽位与内容 → 再看交互状态 → 最后看与其他组件的组合」。`tests/card.test.mjs` 断言 Card 页源码与示例 `imports` 都不出现 `ui/display/cell`；`tests/ui.test.mjs` 断言组合示例归 Cell 页末组。
 - 有尺寸轴的组件，页面第一块固定是「尺寸」示例：逐档铺开并标出档位，其余示例不再兼差当尺寸表；「尺寸」页给的是 token 级标尺与像素，两者分工不冲突。除这一块之外，演示一律走默认档（不传 `size`，即 `sm`），不写死 `md` / `lg`：同一形态有多个实例、或一页有多个形态时口径一致，尺寸混用会被读成形态差异，形态之间也就没法横向比较；宿主看到的就是不配参数时的样子。`tests/ui.test.mjs` 按示例块断言后两条。
 - 打开后的页面标题只认首页菜单文字，不在页面里自造：`demo/src/catalog.ts` 的 `pageTitleOf(pageId)` 在菜单里只有唯一 `ready` 入口指向该页时取该入口的 `label`，`DemoBlock` 统一用它传给 `DemoShell`。同一展示页有多个 `ready` 入口时无从判断该用哪一个作标题，页面标题用 `X` 标出待调整；菜单原文一律保留，不把 label 改成 X、不降级、不丢条目。`menu` 的 `ready` 条目必须带 `pageId` 且指向真实展示页，`planned` 条目不带 `pageId`、不绑跳转；`tests/ui.test.mjs` 断言这几条。
@@ -177,3 +178,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-04：`weapp` 页收敛成「调用 / 返回值」一段；`runtime` 页描述补齐为五块；新增微信能力展示页（`weapp`），目录树补节点、页数同步为 26（索引页 + 26，`pages` 27 项）；菜单「微信能力」从基础能力页改指本页
 - 2026-12-04 16:05:09：foundation 页收敛为 design + core 两域，utils 不再做展示
 - 2026-12-04：Button 页重排为尺寸 / 语义色 / 填充方式 / 圆角 / 自定义颜色 / 图标 / 加载 / 状态八块：按钮统一走 `.demo-btn-cell` 等宽格（只给 `min-width`，一排四颗；多排拆成多个 `.demo-row` 再用 `.demo-stack--fill` 串——行必须满宽，否则 `flex-start` 让行收缩、百分比失真；不靠 flex 自动换行，换行后两排之间没有间距）；宽度演示删除；加载改成三行 Cell，规则只留块尾一行小字；自定义颜色去掉页内并排的暗底面板与近黑色值
+- 2026-12-04：Cell 页重构为 6 个示例块（一行内容位 / 常见行型 / 箭头 / 尺寸与状态 / 行线两档 / 卡内多组），并取消 `bare`：整页由演示卡片出壳，白底与左右 16px 间距都由 `Card` 给，组保持透明、只透卡面，不再直接铺在页底色上；`bare` 仅配置页保留，配套改 `tests/ui.test.mjs` 与 `tests/card.test.mjs` 断言
+- 2026-12-04：上面那条的整页卡片化作废 —— Cell 页恢复 `bare` 通栏，组裸放；`CellGroup` 独立使用时铺一级面（新增 `--mptk-cell-group-bg`，明暗各一份；Card 与弹窗面板把该变量覆盖成 `transparent`），只有「卡内多组」一块套 `Card`（`.demo-card` 给左右 16）；裸块底距由 `.demo-cell-block` 的 `margin-bottom` 给
+- 2026-12-04：Cell 页取消 `section` 分组，去掉带横线的小字二级标题 —— 块标题已经分界；同时删掉组标题下的结构线（`mptk-cell-group__title-divider`），`CellGroup` 只画上下线。`tests/ui.test.mjs` 改为断言六块平铺且全部无 `section`
+- 2026-12-04：Cell 页收敛标题体系：每块只留主标题 + 副标题，删掉块底 `demo-note` 与组标题里的解释句，规则并进 `hint`；示例数据换成真实收货信息

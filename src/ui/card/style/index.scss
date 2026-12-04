@@ -34,6 +34,8 @@
   /* 组合契约：块自带留白，组级外框在卡片内归零。 */
   --mptk-block-inset: var(--mptk-card-spacing);
   --mptk-block-edge-w: var(--mptk-s-zero);
+  /* 组底色归环境：卡片内透出卡面（含自定义色），不铺第二层。 */
+  --mptk-cell-group-bg: var(--mptk-s-transparent);
 }
 
 /* variant 轴：面与边的四种组合。surface 就是基线的「面 + 边」，不另写规则。

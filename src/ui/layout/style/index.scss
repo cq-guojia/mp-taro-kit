@@ -56,6 +56,8 @@
      内容确实超高由调用方在 children 里包 scroll-view 并给确定高来滚。 */
   overflow: hidden;
   background-color: var(--mptk-surface-elevated);
+  /* 弹窗里组透出面板面，不铺第二层。 */
+  --mptk-cell-group-bg: var(--mptk-s-transparent);
   padding-top: var(--mptk-space-4);
   padding-right: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);

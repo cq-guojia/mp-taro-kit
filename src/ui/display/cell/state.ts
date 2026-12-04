@@ -50,7 +50,6 @@ export interface CellGroupStateInput {
   dividerTone?: CellDividerTone
   /** 行间线左右是否留白；默认 true（与行文字对齐），false 通到容器边。 */
   dividerInset?: boolean
-  hasTitle?: boolean
   className?: string
 }
 
@@ -60,11 +59,10 @@ export interface CellGroupState {
   outerBorder: boolean
   borderTop: boolean
   borderBottom: boolean
-  titleDivider: boolean
 }
 
 /**
- * 容器画线、块不画线：组级上下线与标题线由 CellGroup 画，行间线由 CellGroup 在相邻行之间插。
+ * 容器画线、块不画线：组级上下线由 CellGroup 画，行间线由 CellGroup 在相邻行之间插。
  * 上下线在 Card 内由继承的 --mptk-block-edge-w 归零，因此这里不再需要上下文或边界提示。
  */
 export function resolveCellGroupState(input: CellGroupStateInput): CellGroupState {
@@ -79,6 +77,5 @@ export function resolveCellGroupState(input: CellGroupStateInput): CellGroupStat
     outerBorder: true,
     borderTop: true,
     borderBottom: true,
-    titleDivider: input.hasTitle === true,
   }
 }

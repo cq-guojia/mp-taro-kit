@@ -42,7 +42,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `title` | ReactNode | — | 组标题；有标题时画一条标题线 |
+| `title` | ReactNode | — | 组标题；只渲染标题块，不再画分隔线 |
 | `children` | ReactNode | — | 行序列；数组与 Fragment 摊平后，一个顶层节点 = 一行 |
 | `dividerTone` | `CellDividerTone` | `'soft'` | 行间线颜色：默认比组级线浅一档，`match` 同色 |
 | `dividerInset` | boolean | `true` | 行间线端点是否随行文字内缩；`false` 通到容器边 |
@@ -54,8 +54,8 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 
 - 行间线由 `CellGroup` 在相邻行之间插入，是流内元素，不占绝对定位；颜色取 `--mptk-cell-divider`，通栏默认比组级线浅一档。
 - `dividerInset` 默认 `true`：行间线端点跟随 `--mptk-block-inset`（独立列表 16px，卡片内 12px）；显式 `false` 时通到容器边。该参数只改线，不改行内边距、不改点击热区。
-- 组级上下线与标题线是结构线，通到容器边；上下线宽度走 `--mptk-block-edge-w`，卡片内由继承变量归零，块间线由 Card 画。
-- 行、CellGroup 与 Card 都不铺底，背景透明，底色由页面 / 卡片 / 弹窗透出。
+- 组级上下线是结构线，通到容器边；上下线宽度走 `--mptk-block-edge-w`，卡片内由继承变量归零，块间线由 Card 画。组标题只渲染标题块，不再画标题线。
+- 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
 - 行高由 `min-height` 保底，内容真超过才按上下 padding 撑开；`box-sizing` 为 `border-box`。
 - 点击态来自根节点的 `hoverClass`，按压底色覆盖整行含左右留白；`disabled` 与浮层锁定时置灰且无按压态，但 `isLink` 箭头仍由该 prop 独立控制。
 - 线由容器画：Cell 没有 `border` prop；Card 与 Cell 无 React context、无 symbol 标记、无 cloneElement。
@@ -63,7 +63,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 ## 结构类名
 
 `mptk-cell`（根，含 `--clickable` / `--top` / `--large` / `--disabled` / `--lock-exempt`）、`mptk-cell__icon`、`mptk-cell__main`、`mptk-cell__title`、`mptk-cell__label`、`mptk-cell__value`（`--sm`）、`mptk-cell__extra`、`mptk-cell__right-icon`、`mptk-cell__arrow`（`--right` / `--left` / `--up` / `--down`）、`mptk-cell__divider`
-`mptk-cell-group`（根，含 `--divider-match` / `--divider-inset`（默认档） / `--divider-flush`）、`mptk-cell-group__border`（`--top` / `--bottom`）、`mptk-cell-group__title`、`mptk-cell-group__title-divider`、`mptk-cell-group__body`（组件内部生成，宿主不手写）
+`mptk-cell-group`（根，含 `--divider-match` / `--divider-inset`（默认档） / `--divider-flush`）、`mptk-cell-group__border`（`--top` / `--bottom`）、`mptk-cell-group__title`、`mptk-cell-group__body`（组件内部生成，宿主不手写）
 
 ## 示例
 
@@ -71,7 +71,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 // 独立 Cell：没有壳、没有线
 <Cell title="清除缓存" value="12.4 MB" isLink onClick={clearCache} />
 
-// 独立 CellGroup：通栏，组自己画上下线与标题线
+// 独立 CellGroup：通栏，组自己画上下线
 <CellGroup title="账号">
   <Cell title="昵称" value="张三" />
   <Cell title="手机号" value="138****0000" isLink onClick={edit} />

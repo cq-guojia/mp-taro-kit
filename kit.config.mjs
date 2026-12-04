@@ -143,6 +143,7 @@ export default {
     "--mptk-border-strong": "rgba(0, 0, 0, .12)",                   // 强调描边：悬停 / 聚焦
     "--mptk-cell-divider": "rgba(0, 0, 0, .06)",                    // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
     "--mptk-cell-press": "rgba(0, 0, 0, .06)",                      // Cell 按压层：叠在环境透出的底色之上，Cell 自己不画面
+    "--mptk-cell-group-bg": "var(--mptk-surface-1)",                 // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
     "--mptk-card-bg": "var(--mptk-surface-1)",                      // 卡片底色：引用 surface-1
     "--mptk-card-border": "var(--mptk-border)",                     // 卡片描边：引用 border
     "--mptk-card-press": "rgba(0, 0, 0, .06)",                      // 卡片按压层：叠在自有底色之上，自定义色值也能看到反馈
@@ -272,6 +273,7 @@ export default {
     "--mptk-border-strong": "rgba(255, 255, 255, .14)",             // 强调描边：悬停 / 聚焦
     "--mptk-cell-divider": "rgba(255, 255, 255, .06)",              // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
     "--mptk-cell-press": "rgba(255, 255, 255, .08)",                // Cell 按压层：暗色下改为提亮，明暗同一支键
+    "--mptk-cell-group-bg": "var(--mptk-surface-1)",                 // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
     "--mptk-card-bg": "var(--mptk-surface-1)",                      // 卡片底色：引用 surface-1
     "--mptk-card-border": "var(--mptk-border)",                     // 卡片描边：引用 border
     "--mptk-card-press": "rgba(255, 255, 255, .08)",                // 卡片按压层：暗色下改为提亮，明暗同一支键
