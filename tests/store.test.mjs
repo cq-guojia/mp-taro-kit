@@ -306,3 +306,38 @@ test('同 id store 命中共享注册表时，本副本没有默认存储也能�
   const second = createKitStore(init, { id: 'probe-shared-reuse', persist: { name: 'p' } })
   assert.equal(first, second, '命中共享注册表时不该再要求本副本有存储')
 })
+
+test('persist 读失败：默认告警，并把错误交给 onRehydrateStorage', async () => {
+  resetKitForTests()
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => warnings.push(args)
+  try {
+    const failing = {
+      getItem: () => { throw new Error('decode boom') },
+      setItem: () => {},
+      removeItem: () => {},
+    }
+    const seen = []
+    const store = createKitStore(
+      (set) => ({ n: 0, setN: (v) => set({ n: v }) }),
+      {
+        id: 'persist-fail',
+        persist: {
+          name: 'mptk.persist-fail',
+          storage: failing,
+          onRehydrateStorage: () => (state, error) => { seen.push({ state, error }) },
+        },
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(warnings.length, 1, '读失败必须告警，不能静默停在初始态')
+    assert.match(String(warnings[0][0]), /水合失败/)
+    assert.equal(seen.length, 1, '宿主回调必须收到一次水合结果')
+    assert.match(String(seen[0].error), /decode boom/)
+    assert.equal(store.getState().n, 0, '读失败时保持初始状态')
+    assert.equal(store.persist?.hasHydrated(), false, '读失败不算水合完成')
+  } finally {
+    console.warn = original
+  }
+})

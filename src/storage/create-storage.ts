@@ -160,6 +160,8 @@ function propagate<T>(result: { status: 'missing' | 'expired' | 'error'; error?:
   if (result.status === 'error' && result.error !== undefined) {
     return fail(result.error.code, result.error.message, result.error.cause)
   }
+  // expired 与 missing 对调用方的处置不同（前者可能该重拉），不能一并折成 missing
+  if (result.status === 'expired') return expired<T>()
   return missing<T>()
 }
 

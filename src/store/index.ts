@@ -74,6 +74,11 @@ export interface KitPersistOptions<T> {
   migrate?: (persistedState: unknown, fromVersion: number) => unknown | Promise<unknown>
   /** 显式接受「版本升级且无 migrate 时丢弃旧数据」；默认告警提醒。 */
   allowVersionReset?: boolean
+  /**
+   * 水合结束回调（与 zustand 同签名）。读失败时库会先 `console.warn`，再把错误交给这里；
+   * 不传也不影响启动，但失败会静默停在初始状态，所以默认仍然告警。
+   */
+  onRehydrateStorage?: (state: T) => ((state?: T, error?: unknown) => void) | undefined
   skipHydration?: boolean
 }
 
@@ -210,11 +215,29 @@ export function createKitStore<T>(initializer: KitInitializer<T>, options: KitSt
   if (options.immer) creator = immer(creator as never) as KitInitializer<T>
   if (options.subscribeWithSelector) creator = subscribeWithSelector(creator as never) as KitInitializer<T>
   if (options.persist) {
-    const { storage: _storage, allowVersionReset: _allowVersionReset, ...rest } = options.persist
+    const {
+      storage: _storage,
+      allowVersionReset: _allowVersionReset,
+      onRehydrateStorage,
+      ...rest
+    } = options.persist
     const resolved = persistStorage as KitStateStorage
     creator = persist(creator as never, {
       ...rest,
       storage: createJSONStorage(() => resolved),
+      onRehydrateStorage: (state) => {
+        const after = onRehydrateStorage?.(state as T)
+        return (hydrated, error) => {
+          if (error !== undefined) {
+            // 读失败时 zustand 不会置 hasHydrated，也没有别的出口；不告警等于永久静默
+            console.warn(
+              `[mp-taro-kit/store] 持久化数据水合失败（${options.persist?.name}），本次以初始状态启动。`,
+              error,
+            )
+          }
+          after?.(hydrated as T, error)
+        }
+      },
     }) as KitInitializer<T>
   }
 

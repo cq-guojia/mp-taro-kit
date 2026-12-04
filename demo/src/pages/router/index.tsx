@@ -53,7 +53,7 @@ export default function RouterPage() {
           <Cell title="beforeEach" value="按注册顺序串行，可 await 宿主弹窗" />
           <Cell title="返回 false" value="取消跳转，后置不执行" />
           <Cell title="返回路径" value="改跳目标，不再过守卫" />
-          <Cell title="afterEach" value="成功、失败、改跳均执行，带 ok 与 error" />
+          <Cell title="afterEach" value="成功、失败、改跳均执行，带 success 与 error" />
           <Cell title="后置 false" value="仅停止后续钩子，不撤销已发生的跳转" />
         </CellGroup>
       )
