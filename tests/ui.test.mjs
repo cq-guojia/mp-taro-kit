@@ -1178,26 +1178,7 @@ test('演示站组件之间只留一道间距：横排右距 + 纵向容器相�
   }
 })
 
-test('feedback 页三块平铺：尺寸、形态、颜色，不再混 Loading', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const feedback = mod.exports.catalogPages.find((page) => page.id === 'feedback')
-  const ids = ['loader-size', 'loader-variant', 'loader-color']
-  assert.deepEqual(feedback.examples.map((example) => example.id), ids, 'feedback 页按三块平铺')
-  assert.ok(feedback.examples.every((example) => example.section === undefined), '块标题已够分界')
-  const page = read('../demo/src/pages/feedback/index.tsx')
-  for (const id of ids) {
-    assert.match(page, new RegExp(`id === '${id}'`), `${id} 缺渲染分支`)
-  }
-  assert.doesNotMatch(page, /loading-basic|demo-note|demo-loader-spaced/, 'Loading 已拆页，块内不堆说明')
-  assert.doesNotMatch(read('../demo/src/app.scss'), /\.demo-loader-spaced/, '专用间距类已删除')
-})
-
-test('Loader 与 Loading 各占一页，标题取各自菜单文字', () => {
+test('Loading 页无 icon 主标题，用法左右对照且代码单独成块', () => {
   const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -1205,14 +1186,33 @@ test('Loader 与 Loading 各占一页，标题取各自菜单文字', () => {
   const mod = { exports: {} }
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
   const { menu, catalogPages, pageTitleOf } = mod.exports
-  const ready = menu.flatMap((group) => group.entries).filter((entry) => entry.status === 'ready')
-  for (const pageId of ['feedback', 'loading']) {
-    assert.equal(ready.filter((entry) => entry.pageId === pageId).length, 1, `${pageId} 应只有一个 ready 入口`)
-    assert.ok(catalogPages.some((page) => page.id === pageId), `缺 ${pageId} 展示页`)
+  const loading = catalogPages.find((page) => page.id === 'loading')
+  const ids = ['loader-icon', 'loading-basic']
+  assert.deepEqual(loading.examples.map((example) => example.id), ids, '先加载图标，再讲 loading 用法')
+  assert.deepEqual(loading.examples.map((example) => example.title), ['', 'loading'], '第一张卡不再有 icon 主标题')
+  assert.equal(catalogPages.some((page) => page.id === 'feedback'), false, '独立 Loader 页已删除')
+  const page = read('../demo/src/pages/loading/index.tsx')
+  for (const id of ids) {
+    assert.match(page, new RegExp(`id === '${id}'`), `${id} 缺渲染分支`)
   }
-  assert.equal(pageTitleOf('feedback'), 'Loader 加载图标')
+  assert.match(page, /xs 20px \/ sm 22px \/ md 24px \/ lg 28px \/ xl 36px/, '尺寸副标题缺五档值')
+  for (const label of ['尺寸', '形态', '颜色']) {
+    assert.match(page, new RegExp(`mptk-card__title">${label}`), `缺 ${label} 的 CardHead 标题`)
+  }
+  for (const snippet of [
+    'Cell title="带文案"',
+    'Cell title="仅图标"',
+    'Cell title="" value={\'<Loading text="正在加载" />\'}',
+    'Cell title="" value={\'<Loading text="" />\'}',
+  ]) {
+    assert.ok(page.includes(snippet), `缺 ${snippet}`)
+  }
+  assert.doesNotMatch(page, /mptk-card__title">(带文案|仅图标)/, '用法行不再用 CardHead 当标题')
+  assert.doesNotMatch(page, /demo-note|demo-loader-spaced/, '代码行不用 note 标题样式，也不堆专用间距')
+  assert.doesNotMatch(read('../demo/src/app.scss'), /\.demo-loader-spaced/, '专用间距类已删除')
+  const ready = menu.flatMap((group) => group.entries).filter((entry) => entry.status === 'ready')
+  assert.equal(ready.filter((entry) => entry.pageId === 'loading').length, 1, 'loading 页应只有一个 ready 入口')
   assert.equal(pageTitleOf('loading'), 'Loading 加载')
-  assert.match(read('../demo/src/pages/loading/index.tsx'), /pageId="loading"/)
   assert.ok(exists('../demo/src/pages/loading/index.config.ts'), 'loading 页缺 disableScroll 配置')
 })
 
