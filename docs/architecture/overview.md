@@ -15,7 +15,7 @@
 | 模块 | 职责 | 依赖 | 不能依赖 |
 |---|---|---|---|
 | `src/design` | `--mptk-*` 样式变量的编译期落点（`_tokens.scss` 由配置生成）；`index.ts` 导出配置常量 | 取值真源在项目根 `kit.config.mjs` | React、Taro、其他能力域 |
-| `src/utils` | 零依赖纯函数：日期、字符串、数值、路径、i18n 注册表，以及跨副本单例（`createSingleton` / `nextGlobalSeq`，各层共享的唯一基础设施） | 无 | 其他能力域、DOM、宿主模块 |
+| `src/utils` | 跨副本单例（`createSingleton` / `nextGlobalSeq`），各层共享的唯一基础设施；不出公开出口 | 无 | 其他能力域、DOM、宿主模块 |
 | `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件）；跨副本单例从 `utils/singleton` 取，本层只做转发 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖）、`utils/singleton` | `runtime`、`core`、`ui`、宿主模块、Taro；`store` 根出口零 React 依赖，仅 `store/react` 子路径依赖 React peer |
 | `src/storage` | 本地存储底座：命名空间、TTL 信封、Result 四态、driver 抽象、`toStateStorage` 桥 | 自身叶子模块（`prefix` 只放默认字面量）；`store` 只取 `KitStateStorage` 类型（`to-state-storage.ts:6` 的 `import type`，编译后消失） | `runtime`、`core`、`ui`、宿主模块、Taro、React；前缀一律由 `createStorage({ prefix })` 传入，不由本层读配置 |
 | `src/runtime` | Promise 判定、跨副本单例转发、覆盖层栈、loading 槽、主题与安全区状态 | `store`（状态槽）、`store/singleton`（兼容转发） | `core`、`ui`、宿主模块 |
@@ -98,3 +98,4 @@
 - 2026-12-03 12:44:43：修正错误口径：storage 兜底与 HTTP 内核抛 HttpError 分开表述
 - 2026-12-03 16:10:45：平台注入数量改为引用 PlatformFaces
 - 2026-12-04：`invoke` 改为按位置透传；`ui` 子域补 `commands`；平台注入链路补可选 `invoke` 与 `weapp` 的 `success/data` 折返口径
+- 2026-12-04 16:05:09：utils 域收敛为内部单例基建，删日期 / 字符串 / 数值 / 路径 / i18n 纯函数与公开出口

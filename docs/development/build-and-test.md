@@ -58,7 +58,6 @@ pnpm pack --dry-run
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
 | `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入、无静默 skip |
 | `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
-| `tests/utils.test.mjs` | 日期、字符串、数值、路径、i18n 回落 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
 
@@ -90,3 +89,4 @@ pnpm pack --dry-run
 - 2026-12-01：测试表补 store-react 的运行时行为断言（bound hook 读值、同 id 复用、persist 描述符迁移、selector 读值）
 - 2026-12-01：测试表补 `tests/storage.test.mjs`；新增页面前缀域隔离、非法 TTL、批量单条失败、编码抛错折 Result、LoadingHost 组件层归属等断言
 - 2026-12-01：补 storage 与宿主身份回归：不可序列化值报 `encode`、driver 晚注册、Date 标记单键、批量失败保留精确错误码、三件宿主身份口径与 `ToastHost` 兜底认领边界
+- 2026-12-04 16:05:09：删 tests/utils.test.mjs 说明

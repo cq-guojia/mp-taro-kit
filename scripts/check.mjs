@@ -12,7 +12,7 @@ const release = process.argv.includes('--release')
 const errors = []
 
 const requiredExports = [
-  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './utils', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
+  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
   './ui/*', './ui/*/style', './styles/tokens', './package.json',
 ]
 

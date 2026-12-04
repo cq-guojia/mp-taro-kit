@@ -1,6 +1,5 @@
 import { View, Text } from '@tarojs/components'
 import { getConfig } from 'mp-taro-kit/core'
-import { clamp, formatBytes, formatYmd, joinPath } from 'mp-taro-kit/utils'
 
 import { DemoPage } from '../../components/DemoBlock'
 
@@ -26,16 +25,6 @@ export default function FoundationPage() {
           <Text className="demo-note">{`timeout: ${config.timeout}`}</Text>
           <Text className="demo-note">{`debug: ${config.debug ? 'true' : 'false'}`}</Text>
           <Text className="demo-note">由 app.tsx 注入 7 个必填 faces（另含可选 invoke）后读取，未注入时这里会抛错。</Text>
-        </View>
-      )
-    }
-    if (id === 'utils') {
-      return (
-        <View>
-          <Text className="demo-note">{`formatYmd('2026-11-08') = ${formatYmd('2026-11-08')}`}</Text>
-          <Text className="demo-note">{`formatBytes(2048) = ${formatBytes(2048)}`}</Text>
-          <Text className="demo-note">{`clamp(12, 0, 10) = ${clamp(12, 0, 10)}`}</Text>
-          <Text className="demo-note">{`joinPath('a/b', 'c') = ${joinPath('a/b', 'c')}`}</Text>
         </View>
       )
     }

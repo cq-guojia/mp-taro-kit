@@ -6,7 +6,7 @@
 
 | 子路径 | 类型条件 | ESM | CJS | 说明 |
 |---|---|---|---|---|
-| `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | design / runtime / utils / core / ui 五个能力域的具名汇总出口；`store` 与 `testing` 是独立一级出口，不在此汇总 |
+| `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | design / runtime / core / ui 四个能力域的具名汇总出口；`store` 与 `testing` 是独立一级出口，不在此汇总 |
 | `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier` / `KIT_RUNTIME_DEFAULTS` |
 | `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例（真源在 `utils/singleton`，`runtime` / `store` 都是兼容转发）、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 槽（句柄按页归属，`getSnapshot` 全局 / `getScopeSnapshot(pageKey)` 分页、`clear(scope)` 回收）、主题与安全区状态、配置契约与页面身份 provider 的单点转发（独立 `./config` 出口保留） |
 | `mp-taro-kit/store` | `dist/store/index.d.ts` | `dist/store/index.js` | `dist/store/index.cjs` | 状态底座：`createKitStore(initializer, { id, persist?, subscribeWithSelector?, immer? })` 工厂 + `KitInitializer` / `KitStateStorage` / `KitStore` / `KitStoreWithSelector` / `KitStorePersist` / `KitStoreOptions` / `KitPersistOptions` 类型；同 id 跨副本唯一，**同 id 但签名不一致直接抛错**（签名含 persist 的 name / version / skipHydration、partialize / migrate / storage 的有无，以及 selector / immer 开关；不含 migrate 实现与 allowVersionReset）；不导出 zustand 的 `StoreApi` / `StateCreator`；`id` 必填；`persist` 的落点默认用 `createKitApp` 注册的 Taro 存储（业务只写 `persist: { name }`），非 Taro 环境才显式传 `storage`；升 `version` 必须配 `migrate`（否则旧数据丢弃）或显式 `allowVersionReset: true`；水合读失败时默认 `console.warn` 并把错误交给 `persist.onRehydrateStorage`（不传该回调也不会静默）|
@@ -15,7 +15,6 @@
 | `mp-taro-kit/testing` | `dist/testing/index.d.ts` | `dist/testing/index.js` | `dist/testing/index.cjs` | 测试复位唯一入口 `resetKitForTests()`；生产代码不得引用。只提供整包复位，不导出各域碎片（碎片会拼出半套复位，留下持有旧 store 的单例）。`src/testing/` 是唯一允许放测试辅助代码的位置，业务目录出现 `testing.ts` 由自检拦下 |
 | `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `KitConfigDefaults` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
-| `mp-taro-kit/utils` | `dist/utils/index.d.ts` | `dist/utils/index.js` | `dist/utils/index.cjs` | 纯函数与 i18n 注册口 |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作（`request` / `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack`），以及 `weapp` 与路由类型；`request` 返回 `HttpResult` 不抛，`createHttp` 在 `./core/http`、失败抛 `HttpError`——两套错误模型的分工见下方错误口径表 |
 | `mp-taro-kit/core/weapp` | `dist/core/weapp.d.ts` | `dist/core/weapp.js` | `dist/core/weapp.cjs` | 微信能力统一入口：`weapp.call(name, ...args)` 走异步方法，返回 `Promise<WeappResult<T>>`；`weapp.callSync(name, ...args)` 走 `*Sync` 方法（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 直接传），返回 `WeappResult<T>` = `{ success: true; data: T }` / `{ success: false; error: unknown }`。`success` 只表示「调用层没抛错、没 reject」，业务结果看 `data`；`data` 与 `error` 原样透传，不解析 `errMsg`、不分类、不枚举 API。自检锁住：调用层抛错（含方法名不存在）、平台 reject 落进 `success: false`，同步 API 返回 `undefined` 落进 `data: undefined`，都不额外解释；未 `configure()`、缺 `invoke`、`callSync` 命中 thenable 属开发者契约违例，直接抛 |
 | `mp-taro-kit/core/router` | `dist/core/router/index.d.ts` | `dist/core/router/index.js` | `dist/core/router/index.cjs` | 路由治理：五个跳转方法 + 参数消费 + 栈读取、查重回栈、参数信道、守卫、`router.extend` 扩展业务方法；契约见[路由操作](router.md) |
@@ -383,3 +382,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-04：补 `persist.onRehydrateStorage` 与读失败告警、`getMany` 缺失/过期不出现在 `ok`/`failed` 的口径、`BatchResult.ok` 为数组例外、`core` 的 `request` 与 `createHttp` 两套错误模型对照
 - 2026-12-04：`invoke` / `weapp.call` / `callSync` 参数改为按位置透传；`StorageResult<T>` 名称写全；`request` 非 2xx 时 `error` 为 `HTTP <statusCode>`
 - 2026-12-04：布尔判别字段统一为 `success`：`HttpResult.ok` / `RouteResult.ok` → `success`，storage 的 `status: 'ok'` → `'success'`，`Codec.encode` / `decode` 同步；新增 `WeappMethods` 类型映射小节
+- 2026-12-04 16:05:09：删除 mp-taro-kit/utils 出口，主出口改四域汇总
