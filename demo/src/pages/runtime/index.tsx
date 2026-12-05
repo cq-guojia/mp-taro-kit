@@ -1,8 +1,13 @@
-import { View } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
+import { Button } from 'mp-taro-kit/ui/actions'
+import { beginLoading, withLoading } from 'mp-taro-kit/ui/commands/loading'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 
+import 'mp-taro-kit/ui/actions/style'
 import 'mp-taro-kit/ui/display/cell/style'
 import { DemoPage } from '../../components/DemoBlock'
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export default function RuntimePage() {
   const render = (id: string) => {
@@ -58,11 +63,30 @@ export default function RuntimePage() {
     }
     if (id === 'cap-loading') {
       return (
-        <CellGroup>
-          <Cell title="计数" value="每显示一次加一，关闭一次减一，归零才真正隐藏" />
-          <Cell title="显示" value="showLoading() 计数 +1" />
-          <Cell title="关闭" value="hideLoading(句柄) 只减自己那次" />
-        </CellGroup>
+        <>
+          <CellGroup>
+            <Cell title="计数" value="每次显示加一，每次关闭只减自己那次，归零才真正隐藏" />
+            <Cell title="推荐" value="withLoading(task)：任务结束自动关，抛错也关" />
+            <Cell title="手动" value="beginLoading({ key })：同页同 key 连点不叠加，handle.close() 收口" />
+          </CellGroup>
+          <View className="demo-stack">
+            <View className="demo-row">
+              <Button className="demo-item" onClick={() => void withLoading(() => wait(1200))}>
+                withLoading（1.2s）
+              </Button>
+              <Button
+                className="demo-item"
+                onClick={() => {
+                  const handle = beginLoading({ key: 'demo' })
+                  setTimeout(handle.close, 1200)
+                }}
+              >
+                同 key 连点（1.2s）
+              </Button>
+            </View>
+            <Text className="demo-note">左：每次点击各算一个等待；右：连点只算一个。界面由演示站自绘，库只提供计数。</Text>
+          </View>
+        </>
       )
     }
     if (id === 'cap-theme') {

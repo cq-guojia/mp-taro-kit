@@ -10,7 +10,7 @@ export interface LoadingProps {
   className?: string
 }
 
-/** 声明式 Loading；全局唯一 loading 槽由 <OverlayHost /> 消费。转圈由 <Loader /> 提供。 */
+/** 声明式 Loading（行内）。命令式全屏等待不在这里：`beginLoading()` 只写计数，由消费端 `useLoadingState()` 自绘。转圈由 <Loader /> 提供。 */
 export function Loading({ visible = true, text = '加载中', color, className }: LoadingProps) {
   if (!visible) return null
   const names = ['mptk-fb-loading', className]

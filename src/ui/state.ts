@@ -5,7 +5,7 @@ import { createOverlayStack } from '../runtime/overlay-stack.js'
 import type { OverlayStack } from '../runtime/overlay-stack.js'
 import { createOverlayLifecycle } from './infra/overlay-lifecycle.js'
 import type { OverlayLifecycle } from './infra/overlay-lifecycle.js'
-import { createLoadingSlot } from '../runtime/loading-slot.js'
+import { sharedLoadingSlot } from '../runtime/loading-slot.js'
 import type { LoadingSlot } from '../runtime/loading-slot.js'
 import type { ButtonSize, ButtonType, ButtonVariant } from './actions/Button.js'
 import type { ContentPopupBadge, ContentPopupImage, ContentPopupPosition } from './layout/content-popup/ContentPopup.js'
@@ -150,7 +150,7 @@ export function uiState(): UIState {
       overlays,
       dialogLifecycle: createOverlayLifecycle(overlays),
       toastLifecycle: createOverlayLifecycle(toasts),
-      loading: createLoadingSlot(),
+      loading: sharedLoadingSlot(),
       hostScopes: new Map<string, number>(),
       toastTimers: new Map<number, readonly ReturnType<typeof setTimeout>[]>(),
       toastFinishTimers: new Map<number, ReturnType<typeof setTimeout>>(),

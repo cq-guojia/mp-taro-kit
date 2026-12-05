@@ -9,6 +9,7 @@ export {
 } from './overlay-stack.js'
 export {
   createLoadingSlot,
+  sharedLoadingSlot,
   type LoadingState,
   type LoadingSlot,
 } from './loading-slot.js'

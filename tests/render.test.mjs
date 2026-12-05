@@ -128,11 +128,11 @@ const { resolveImageSize } = await import('../dist/ui/layout/image-size.js')
 const { closeOffsetVars } = await import('../dist/ui/layout/edge-offset.js')
 const { Dialog } = await import('../dist/ui/feedback/index.js')
 const { DialogHost } = await import('../dist/ui/infra/DialogHost.js')
-const { LoadingHost } = await import('../dist/ui/infra/LoadingHost.js')
 const { ToastHost } = await import('../dist/ui/infra/ToastHost.js')
 const { hostMountScope } = await import('../dist/ui/infra/host-scope.js')
 const { PopupLockContext, decideGate } = await import('../dist/ui/infra/popup-lock/index.js')
 const { KitPageKeyContext } = await import('../dist/ui/infra/page-key-context.js')
+const { useLoadingState } = await import('../dist/ui/infra/use-store.js')
 const { setPageKeyProvider } = await import('../dist/runtime/page-route.js')
 const { setThemeMode } = await import('../dist/runtime/index.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
@@ -1209,31 +1209,46 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   setPageKeyProvider(() => '')
 })
 
-test('LoadingHost 只画本页句柄：别的页发起的等待不会画到这页', () => {
+test('库不再提供 Loading 界面：状态层仍按页记句柄，渲染交给消费端', () => {
+  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'LoadingHost 应已删除')
   resetKitForTests()
   const slot = commands.uiState().loading
   slot.show('page-a')
-  const asA = render(h(KitPageKeyContext.Provider, { value: 'page-a' }, h(LoadingHost)))
-  const asB = render(h(KitPageKeyContext.Provider, { value: 'page-b' }, h(LoadingHost)))
-  const asNull = render(h(KitPageKeyContext.Provider, { value: null }, h(LoadingHost)))
-  const asLoose = render(h(LoadingHost))
-  assert.match(asA, /mptk-loading-host/, 'A 页自己的等待没画出来')
-  assert.doesNotMatch(asB, /mptk-loading-host/, 'A 页的等待画到了 B 页')
-  assert.doesNotMatch(asNull, /mptk-loading-host/, '拿不到页面身份的宿主不该认领分页句柄')
-  assert.doesNotMatch(asLoose, /mptk-loading-host/, '无页归属的兜底宿主不该认领分页句柄')
-  assert.equal(slot.getSnapshot().count, 1, '渲染不该改变句柄数量')
+  assert.equal(slot.getScopeSnapshot('page-a').active, true, '状态层仍然按页记句柄')
+  assert.equal(slot.getScopeSnapshot('page-b').active, false, '没发起的页不该被点亮')
+  slot.clear()
   resetKitForTests()
 })
 
-test('无 Provider 的兜底 LoadingHost 认领无页归属的句柄，文案可由宿主覆盖', () => {
+test('useLoadingState 按所在页读 loading：子树内不传参只看本页，显式 null 回退全局', () => {
   resetKitForTests()
   const slot = commands.uiState().loading
-  slot.show('')
-  const loose = render(h(LoadingHost, { text: '提交中' }))
-  assert.match(loose, /mptk-loading-host/, '兜底宿主没画无页归属的句柄')
-  assert.match(loose, /提交中/, '宿主传的文案没生效')
-  const scoped = render(h(KitPageKeyContext.Provider, { value: 'page-a' }, h(LoadingHost)))
-  assert.doesNotMatch(scoped, /mptk-loading-host/, '分页宿主不该认领兜底句柄')
+  const Probe = (props) => {
+    const { active, count } = useLoadingState(props.pageKey)
+    return h('span', null, `${active ? 'on' : 'off'}:${count}`)
+  }
+  const bare = (pageKey) => render(h(Probe, { pageKey }))
+  const inside = (key, pageKey) => render(h(KitPageKeyContext.Provider, { value: key }, h(Probe, { pageKey })))
+
+  const onB = slot.show('page-b')
+  // KitPage 子树外拿不到页身份：退回全局快照，B 页的等待也算作「有等待」。
+  assert.match(bare(undefined), /<span>on:1<\/span>/, '无上下文应退回全局快照')
+  assert.match(bare(null), /<span>on:1<\/span>/, '显式 null 应退回全局快照')
+  // A 页的消费端不该看见 B 页发起的等待，这是本次隔离的核心。
+  assert.match(inside('page-a', undefined), /<span>off:0<\/span>/, 'A 页不该被 B 页的等待点亮')
+  assert.match(inside('page-a', 'page-b'), /<span>on:1<\/span>/, '显式 pageKey 应只读那一页')
+
+  const onA = slot.show('page-a', 'submit')
+  assert.match(inside('page-a', undefined), /<span>on:1<\/span>/, '本页只算本页那一份句柄')
+  assert.match(bare(undefined), /<span>on:2<\/span>/, '全局快照仍汇总所有页')
+
+  // 同页同 key 幂等：连点不叠计数，句柄也不是新的。
+  assert.equal(slot.show('page-a', 'submit'), onA, '同页同 key 应返回同一个句柄')
+  assert.match(inside('page-a', undefined), /<span>on:1<\/span>/, '幂等句柄不该把计数叠高')
+
+  slot.hide(onA)
+  slot.hide(onB)
+  assert.match(bare(undefined), /<span>off:0<\/span>/, '句柄全部关闭后回到空闲')
   resetKitForTests()
 })
 
@@ -1241,7 +1256,7 @@ test('宿主页面身份口径统一：null 不登记，undefined 兜底，strin
   assert.equal(hostMountScope(null), null, '拿不到页面身份时不能冒充兜底宿主')
   assert.equal(hostMountScope(undefined), '', '手动挂载的宿主登记空 scope')
   assert.equal(hostMountScope('page-a'), 'page-a')
-  for (const file of ['ToastHost.tsx', 'DialogHost.tsx', 'LoadingHost.tsx']) {
+  for (const file of ['ToastHost.tsx', 'DialogHost.tsx']) {
     const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')
     assert.match(source, /hostMountScope\(pageKey\)/, `${file} 没走统一的页面身份口径`)
   }
@@ -1280,11 +1295,10 @@ test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provid
   resetKitForTests()
 })
 
-test('三个命令宿主都按页面身份登记挂载，命令侧才不会降级到空 scope', () => {
+test('命令宿主都按页面身份登记挂载，命令侧才不会降级到空 scope', () => {
   const hosts = [
     ['ToastHost.tsx', 'toast'],
     ['DialogHost.tsx', 'dialog'],
-    ['LoadingHost.tsx', 'loading'],
   ]
   for (const [file, kind] of hosts) {
     const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')

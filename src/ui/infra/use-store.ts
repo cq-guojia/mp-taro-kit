@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useContext, useSyncExternalStore } from 'react'
 import { uiState } from '../state.js'
 import type { DialogPayload } from '../state.js'
+import { KitPageKeyContext } from './page-key-context.js'
 import type { OverlayEntry } from '../../runtime/overlay-stack.js'
 import type { LoadingState } from '../../runtime/loading-slot.js'
 
@@ -26,18 +27,20 @@ export function useOverlayEntries(): readonly OverlayEntry<DialogPayload>[] {
 }
 
 /**
- * 不传 pageKey 拿到全局快照（旧行为）；传了就只认这一页的句柄。
- * 宿主一律传自己页的 id，否则 A 页发起的等待会画到 B 页上。
+ * `KitPage` 子树内不传 pageKey 就自动按本页读（页面身份来自上下文）；
+ * 显式传 pageKey 只读那一页；在 KitPage 外（拿不到页身份）退回全局快照。
  */
 export function useLoadingState(pageKey?: string | null): LoadingState {
+  const contextKey = useContext(KitPageKeyContext)
+  const scope = pageKey === undefined ? contextKey : pageKey
   return useSyncExternalStore(
     subscribeLoading,
-    () => snapshotOf(pageKey),
-    () => snapshotOf(pageKey),
+    () => snapshotOf(scope),
+    () => snapshotOf(scope),
   )
 }
 
-function snapshotOf(pageKey: string | null | undefined): LoadingState {
+function snapshotOf(scope: string | null | undefined): LoadingState {
   const slot = uiState().loading
-  return pageKey === undefined ? slot.getSnapshot() : slot.getScopeSnapshot(pageKey ?? '')
+  return scope === null || scope === undefined ? slot.getSnapshot() : slot.getScopeSnapshot(scope)
 }

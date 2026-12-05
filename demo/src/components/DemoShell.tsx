@@ -4,6 +4,7 @@ import { PageShell } from 'mp-taro-kit/ui/infra'
 import { KitPage, type KitAction } from 'mp-taro-kit/app'
 import type { ReactNode } from 'react'
 import { DemoNav } from './DemoNav'
+import { DemoLoading } from './DemoLoading'
 import { DemoSettings } from './DemoSettings'
 
 /**
@@ -74,6 +75,7 @@ export function DemoShell({
           渲染层 diff 会连带重建原生 scroll-view，scrollTop（实例状态）归零、回顶。
           套这一层后 ScrollView 始终待在稳定分支上，浮层开合只动本容器内部。 */}
       <View className="demo-shell__overlays">
+        <DemoLoading />
         <DemoSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </View>
     </PageShell>

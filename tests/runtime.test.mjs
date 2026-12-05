@@ -147,6 +147,16 @@ test('loading-slot：空闲页快照共用同一对象，不随访问过的页�
   assert.equal(slot.getScopeSnapshot('page-a'), idle, '回到空闲后不留缓存')
 })
 
+test('loading-slot：通知回调里必须读到新快照（归零那次不能丢）', () => {
+  const slot = createLoadingSlot()
+  const seen = []
+  slot.subscribe(() => { seen.push(slot.getScopeSnapshot('page-a').count) })
+  const id = slot.show('page-a')
+  slot.hide(id)
+  assert.deepEqual(seen, [1, 0], '归零通知里 getScopeSnapshot 必须返回 0，否则消费端停在加载中')
+  assert.equal(slot.getScopeSnapshot('page-a').active, false)
+})
+
 test('loading-slot：计数变化才通知，快照引用在状态不变时稳定', () => {
   const slot = createLoadingSlot()
   let hits = 0

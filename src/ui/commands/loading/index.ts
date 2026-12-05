@@ -1,8 +1,6 @@
 export {
-  showLoading,
-  hideLoading,
-  openLoading,
+  beginLoading,
   withLoading,
-  type ShowLoadingOptions,
+  type BeginLoadingOptions,
   type LoadingHandle,
 } from '../../commands.js'

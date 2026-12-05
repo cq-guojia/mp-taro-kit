@@ -46,11 +46,11 @@
 
 ### 3.3 命令式反馈
 
-1. 宿主在 app 入口按需把 `ToastHost` / `DialogHost` / `LoadingHost` 配进 `createKitApp` 的 `hosts`；由 `KitPage` 在每页页面树渲染。挂载标记在宿主 `useEffect` 里置、卸载时清（渲染期写全局表会触发 React 的「渲染中更新外部状态」告警），因此页面 `onLoad` 阶段调用命令属于时序未定义，应在首帧之后调用。`<OverlayHost />` 只是三件的兼容组合。
-2. `showToast` / `showLoading` / `alert` / `confirm` 先同步检查对应宿主挂载状态，再向模块级栈推入载荷；未挂载时每次调用抛带修复指引的 Error。`hideToast` / `hideLoading` 不检查。四个命令统一按 `pageKey` 校验：本页有宿主、或存在无页身份的兜底宿主才算可用，别页挂着宿主不算本页可用。
-3. 宿主订阅全局状态并渲染反馈组件；`confirm` 由操作 resolve 出布尔值，`alert` 解析即关闭；`showToast` 返回 id，`closeToast` 逻辑关闭。Loading 的默认入口是 `withLoading(task)`：库在 `finally` 里关句柄，任务抛错也不会把转圈留在页面上；需要手动控制时用 `openLoading()` 拿 `{ id, close() }`，`showLoading({ key })` 提供页内幂等。
+1. 宿主在 app 入口按需把 `ToastHost` / `DialogHost` 配进 `createKitApp` 的 `hosts`；由 `KitPage` 在每页页面树渲染。挂载标记在宿主 `useEffect` 里置、卸载时清（渲染期写全局表会触发 React 的「渲染中更新外部状态」告警），因此页面 `onLoad` 阶段调用 toast / dialog 属于时序未定义，应在首帧之后调用。`<OverlayHost />` 只是两件的兼容组合。Loading 只有计数：`beginLoading` 写计数状态（零依赖，不挂 store），消费端用 `useLoadingState()` 订阅；库不参与渲染。
+2. `showToast` / `alert` / `confirm` 先同步检查对应宿主挂载状态，再向模块级栈推入载荷；未挂载时每次调用抛带修复指引的 Error。`hideToast` 不检查。三个命令统一按 `pageKey` 校验：本页有宿主、或存在无页身份的兜底宿主才算可用，别页挂着宿主不算本页可用。Loading 不参与挂载校验。
+3. 宿主订阅全局状态并渲染反馈组件；`confirm` 由操作 resolve 出布尔值，`alert` 解析即关闭；`showToast` 返回 id，`closeToast` 逻辑关闭。Loading 默认入口是 `withLoading(task)`：库在 `finally` 里关句柄，任务抛错也不会把计数留在页面上；关的时机在别的回调里时用 `beginLoading()` 拿 `{ id, close() }`，`beginLoading({ key })` 提供页内幂等。
 4. Dialog 走自己的 `dialogLifecycle`（`overlay-stack` 底座），Toast 走 `toastLifecycle`（`createOverlayLifecycle` 底座），Loading 不排队、只按句柄计数——三者状态互不共用。载荷只放可序列化 descriptor，`expiresAt` 是唯一时间真值。`navigateTo` 后仍在有效期的 Toast 按 scope 交接给新栈顶页，避免退出页面把提示一起带走。
-5. 三者归属策略：Dialog 的 owner 固定在发起页（`id` 认领）；Toast 的 owner 随当前页 scope 交接（见 [Toast 轻提示](../api/toast.md)）；Loading 的句柄记在发起页名下，宿主只画自己那页的句柄，页面卸载时回收本页句柄，避免请求没回来页面就没了、转圈永久挂在全局。
+5. 三者归属策略：Dialog 的 owner 固定在发起页（`id` 认领）；Toast 的 owner 随当前页 scope 交接（见 [Toast 轻提示](../api/toast.md)）；Loading 的句柄记在发起页名下，消费端用 `useLoadingState(pageKey?)` 读取：`KitPage` 子树内不传参就按本页读（页身份来自 Context），显式传 id 只读那一页，子树外退回全局快照；`KitPage` 卸载时回收本页句柄（`uiState().loading.clear(本页 id)`，空 scope 的共用桶不清），避免请求没回来页面就没了、计数永久挂在全局。
 
 ## 4. 部署
 
@@ -69,7 +69,7 @@
 - `core` 与 `ui` 必须平级互不 import，依赖方向不得反向。
 - 样式必须用长写属性、不得依赖 Skyline 独占手势 API：Skyline 是主路径，WebView 必须可用，简写属性内的 `var()` 不生效。
 - 所有 exports 目标必须在 `dist/` 下（`./package.json` 指向包根，是唯一例外），CSS 以外出口必须同时给出 `types` / `import` / `require` 三个条件；禁止 `miniprogram` 字段与 `./skyline` 出口。
-- 宿主必须在 `createKitApp` 的 `hosts` 里按需挂上要用的命令宿主（`ToastHost` / `DialogHost` / `LoadingHost`）；缺哪个就调哪个 API 会当场抛错。`<OverlayHost />` 是三件的兼容组合，不是必选项。
+- 宿主必须在 `createKitApp` 的 `hosts` 里按需挂上要用的命令宿主（`ToastHost` / `DialogHost`）；缺哪个就调哪个 API 会当场抛错。`<OverlayHost />` 是两件的兼容组合，不是必选项。Loading 只有计数与句柄，没有组件。
 - 包管理器必须只用 pnpm，锁文件只保留 `pnpm-lock.yaml`。
 
 ## 6. 术语
@@ -99,3 +99,4 @@
 - 2026-12-03 16:10:45：平台注入数量改为引用 PlatformFaces
 - 2026-12-04：`invoke` 改为按位置透传；`ui` 子域补 `commands`；平台注入链路补可选 `invoke` 与 `weapp` 的 `success/data` 折返口径
 - 2026-12-04 16:05:09：utils 域收敛为内部单例基建，删日期 / 字符串 / 数值 / 路径 / i18n 纯函数与公开出口
+- 2026-12-05：Loading 去掉界面宿主，改为纯计数（`beginLoading` / `useLoadingState(pageKey)`），`KitPage` 卸载回收本页句柄；`createHttp` 增 `loading` 开关（默认关）

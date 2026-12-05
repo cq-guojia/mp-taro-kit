@@ -1,4 +1,6 @@
 import { createSingleton } from '../../runtime/singleton.js'
+import { sharedLoadingSlot } from '../../runtime/loading-slot.js'
+import { currentPageKey } from '../../runtime/page-route.js'
 import { getFaces } from '../configure.js'
 import type { HttpMethod, PlatformResponse } from '../faces.js'
 import { joinUrl, mergeHeaders, withQuery } from '../url.js'
@@ -143,6 +145,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     onComplete: [...(defaults.hooks?.onComplete ?? [])],
   }
   const timeout = options.timeout ?? defaults.timeout ?? 10_000
+  /** 实例级开关：默认关；打开后一次业务请求只持一个句柄（重试 / 鉴权重发不重复计数）。 */
+  const autoLoading = options.loading === true
 
   async function sendOnce(
     url: string,
@@ -219,6 +223,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       throw err
     }
 
+    // 句柄在 try 之前开、在 finally 里关：任何退出路径（含 hook 短路、超时、取消）都不会漏减。
+    const loadingId = autoLoading ? sharedLoadingSlot().show(currentPageKey()) : null
     try {
       const beforeOk = await runHooks(hooks.beforeRequest, () => makeCtx(0, {}), () => { invalidHook = true })
       if (!beforeOk) {
@@ -299,6 +305,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       }
       return ctxData as T
     } finally {
+      if (loadingId !== null) sharedLoadingSlot().hide(loadingId)
       await runHooks(hooks.onComplete, () => makeCtx(lastStatus, lastHeader), () => {}, true)
     }
   }

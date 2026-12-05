@@ -32,6 +32,7 @@ export default function RequestPage() {
             <Cell title="timeout" value="实例超时时间，覆盖全局配置" />
             <Cell title="header" value="实例默认请求头" />
             <Cell title="hooks" value="四类生命周期钩子" />
+            <Cell title="loading" value="每个请求自动持有全局等待计数；默认关闭" />
           </CellGroup>
           <View className="mptk-card__title">使用</View>
           <CellGroup>

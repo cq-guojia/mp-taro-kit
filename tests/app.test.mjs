@@ -35,36 +35,39 @@ test('浮动列样式随 KitPage 自带，app 装配出口不再顶层带样式'
   assert.match(globalCss, /\.mptk-fab-group--bottom-right/, '全局样式缺浮动列定位规则')
 })
 
-/** 三件命令宿主按能力拆开：遮罩只进 DialogHost。 */
-test('toast / dialog / loading 三件宿主独立，对话框遮罩由 ContentPopup 底座提供', () => {
-  for (const name of ['ToastHost', 'DialogHost', 'LoadingHost']) {
+/** 命令宿主按能力拆开：遮罩只进 DialogHost；Loading 不再有界面宿主。 */
+test('toast / dialog 宿主独立，Loading 界面已移除，对话框遮罩由 ContentPopup 底座提供', () => {
+  for (const name of ['ToastHost', 'DialogHost']) {
     assert.equal(existsSync(join(root, `src/ui/infra/${name}.tsx`)), true, `缺 ${name}.tsx`)
     assert.match(read(`src/ui/infra/index.ts`), new RegExp(`export \\{ ${name}`), `${name} 没导出`)
   }
+  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'Loading 界面宿主应从库里移除')
+  assert.doesNotMatch(read('src/ui/infra/index.ts'), /LoadingHost/, 'infra 出口还在导出 LoadingHost')
+  assert.doesNotMatch(read('src/app/index.ts'), /LoadingHost/, 'app 出口还在导出 LoadingHost')
   const dialogHost = read('src/ui/infra/DialogHost.tsx')
   assert.match(dialogHost, /<ContentPopup\b/, 'DialogHost 没走 ContentPopup 底座')
   assert.match(dialogHost, /closable=\{payload\.maskClosable\}/, '对话框遮罩开关没接载荷')
   assert.doesNotMatch(read('src/ui/infra/ToastHost.tsx'), /<Overlay\b/, 'Toast 带了遮罩')
-  assert.doesNotMatch(read('src/ui/infra/LoadingHost.tsx'), /<Overlay\b/, 'Loading 带了遮罩')
   assert.doesNotMatch(read('src/ui/infra/OverlayHost.tsx'), /<Overlay\b/, '兼容层不该重复实现遮罩')
   assert.match(read('src/ui/infra/OverlayHost.tsx'), /<ToastHost/, '兼容层没组合 ToastHost')
   assert.match(read('src/ui/infra/OverlayHost.tsx'), /<DialogHost/, '兼容层没组合 DialogHost')
-  assert.match(read('src/ui/infra/OverlayHost.tsx'), /<LoadingHost/, '兼容层没组合 LoadingHost')
+  assert.doesNotMatch(read('src/ui/infra/OverlayHost.tsx'), /LoadingHost/, '兼容层不该再组合 LoadingHost')
 })
 
-/** 四件命令宿主都有全屏定位，否则命令式弹层只在 App 根节点里生成、不进页面视口。 */
-test('四件命令宿主都有全屏定位，空宿主不吃页面点击', () => {
+/** 命令宿主都有全屏定位，否则命令式弹层只在 App 根节点里生成、不进页面视口。 */
+test('命令宿主都有全屏定位，空宿主不吃页面点击', () => {
   const css = read('dist/ui/infra/style/index.css')
-  const group = css.match(/\.mptk-overlay-host,[\s\S]*?\.mptk-loading-host\s*\{([\s\S]*?)\}/)
-  assert.ok(group, '四件宿主没进同一条全屏定位选择器')
+  const group = css.match(/\.mptk-overlay-host,[\s\S]*?\.mptk-dialog-host\s*\{([\s\S]*?)\}/)
+  assert.ok(group, '命令宿主没进同一条全屏定位选择器')
   assert.match(group[1], /position:\s*fixed/, '宿主缺全屏定位，命令式弹层不会显示')
-  for (const host of ['overlay', 'toast', 'dialog', 'loading']) {
+  for (const host of ['overlay', 'toast', 'dialog']) {
     assert.match(group[0], new RegExp(`\\.mptk-${host}-host`), `${host} 宿主没进公共定位选择器`)
   }
-  const hit = css.match(/\.mptk-overlay-host\s*>\s*\.mptk-toast-host[\s\S]*?\.mptk-loading-host\s*>\s*\.mptk-loading\s*\{([\s\S]*?)\}/)
+  const hit = css.match(/\.mptk-overlay-host\s*>\s*\.mptk-toast-host[\s\S]*?\.mptk-dialog-host\s*>\s*\.mptk-popup\s*\{([\s\S]*?)\}/)
   assert.ok(hit, '弹出子树没恢复命中的选择器')
   assert.match(hit[1], /pointer-events:\s*auto/, '弹出子树没恢复命中')
-  assert.doesNotMatch(css, /mptk-(?:toast|dialog|loading|overlay)-host\s*>\s*\*/, 'WXSS 会丢弃通配符选择器，不能靠它恢复命中')
+  assert.doesNotMatch(css, /mptk-loading/, '库里不该再有 Loading 界面样式')
+  assert.doesNotMatch(css, /mptk-(?:toast|dialog|overlay)-host\s*>\s*\*/, 'WXSS 会丢弃通配符选择器，不能靠它恢复命中')
 })
 
 /** Toast 跨页保留：页面卸载不销毁条目；卡片样式必须从全局命令入口进，不能只跟发起页。 */
@@ -97,21 +100,33 @@ test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依�
   )
 })
 
-/** 按能力判定挂载：没挂 DialogHost 就调 alert 必须当场抛。 */
-test('命令式 API 按能力校验宿主，互不牵连', async () => {
+/** loading 槽是请求内核的依赖：必须保持零依赖，否则 zustand / immer 会被拖进 core/http。 */
+test('loading 槽保持零依赖，不挂 store', () => {
+  const src = read('src/runtime/loading-slot.ts')
+  assert.doesNotMatch(src, /from '\.\.\/store\//, 'loading 槽不能 import store')
+  assert.doesNotMatch(src, /zustand|immer/, 'loading 槽不能引入第三方状态库')
+})
+
+/** 按能力判定挂载：没挂 DialogHost 就调 alert 必须当场抛；loading 不依赖界面。 */
+test('命令式 API 按能力校验宿主，loading 不参与', async () => {
+  resetKitForTests()
   const ui = { ...await import(join(root, 'dist/ui/index.js')) }
   const { markHostMounted, markHostUnmounted, isHostMounted } = ui
 
-  for (const kind of ['dialog', 'loading']) {
-    markHostUnmounted(kind)
-    assert.equal(isHostMounted(kind), false, `${kind} 初始不该挂载`)
-  }
+  markHostUnmounted('dialog')
+  assert.equal(isHostMounted('dialog'), false, 'dialog 初始不该挂载')
+
+  let error = ''
+  try { ui.alert('x') } catch (caught) { error = String(caught.message) }
+  assert.match(error, /DialogHost/, 'dialog 错误信息没点名 DialogHost')
+
+  // 库不再有 Loading 界面：没挂任何宿主时调用也不该抛，否则少配 UI 会打断业务。
+  const handle = ui.beginLoading()
+  assert.equal(ui.uiState().loading.getSnapshot().count, 1, 'loading 不该依赖宿主校验')
+  assert.equal(handle.close(), true)
 
   markHostMounted('dialog')
   assert.equal(isHostMounted('dialog'), true)
-  let error = ''
-  try { ui.showLoading() } catch (caught) { error = String(caught.message) }
-  assert.match(error, /LoadingHost/, 'loading 错误信息没点名 LoadingHost')
   resetKitForTests()
 })
 
@@ -132,6 +147,8 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   const page = read('src/app/KitPage.tsx')
   assert.match(page, /kitHosts\(\)/, 'KitPage 没读取宿主注册表')
   assert.match(page, /<Host key=\{`mptk-command-host-/, 'KitPage 没在页面树里渲染宿主')
+  assert.match(page, /uiState\(\)\.loading\.clear\(scope\)/, 'KitPage 没在卸载时回收本页等待句柄')
+  assert.match(page, /scope !== ''/, '空 scope 是共用桶，卸载时不许清')
 })
 
 /** 窗口色：createKitApp 登记，KitPage 每页 onShow 按当前主题重刷，未配 themeConfig 则不越权。 */
@@ -292,8 +309,18 @@ test('页面宿主身份只在首帧取一次，拿不到走有限次重试', ()
   assert.doesNotMatch(source, /const pageKey = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/, '不能每次渲染重取宿主身份')
   assert.match(
     source,
-    /useState<string \| null>\(\(\) => pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\) \?\? null\)/,
-    '宿主身份应由 useState 惰性初始化，只在首帧取一次',
+    /useState\(\(\) => Taro\.getCurrentInstance\(\)\.page\)/,
+    '页面实例应由 useState 惰性捕获，只在首帧取一次',
+  )
+  assert.match(
+    source,
+    /useState<string \| null>\(\(\) => pageKeyOf\(pageInstance\) \?\? null\)/,
+    '宿主身份应由首帧捕获的实例推出',
+  )
+  assert.doesNotMatch(
+    source,
+    /pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/,
+    '重试不许重读执行上下文，否则身份会漂到活跃页',
   )
   assert.match(source, /resolveAttempt >= 3/, '首帧拿不到身份要有重试，且必须有上限')
   assert.match(

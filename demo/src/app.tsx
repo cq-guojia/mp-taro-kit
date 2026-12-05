@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   createKitApp, createTaroStorageDriver, setDefaultStorageDriver,
-  ToastHost, DialogHost, LoadingHost,
+  ToastHost, DialogHost,
 } from 'mp-taro-kit/app'
 import { setKitConfig } from 'mp-taro-kit/config'
 import themeConfig from './theme.json'
@@ -30,5 +30,5 @@ setDefaultStorageDriver(createTaroStorageDriver())
 // 主题模式从本地缓存读，冷启动不再回落到 auto。
 export default createKitApp(App, {
   theme: { mode: initialThemeMode(), themeConfig },
-  hosts: [ToastHost, DialogHost, LoadingHost],
+  hosts: [ToastHost, DialogHost],
 })

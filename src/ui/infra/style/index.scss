@@ -16,8 +16,7 @@
    容器本身不吃点击，只有真正弹出的子树恢复命中。 */
 .mptk-overlay-host,
 .mptk-toast-host,
-.mptk-dialog-host,
-.mptk-loading-host {
+.mptk-dialog-host {
   position: fixed;
   top: var(--mptk-s-zero);
   right: var(--mptk-s-zero);
@@ -30,10 +29,8 @@
 /* WXSS 会整条丢弃含通配符的选择器，这里只能逐类列出直接子节点。 */
 .mptk-overlay-host > .mptk-toast-host,
 .mptk-overlay-host > .mptk-dialog-host,
-.mptk-overlay-host > .mptk-loading-host,
 .mptk-toast-host > .mptk-toast-track,
-.mptk-dialog-host > .mptk-popup,
-.mptk-loading-host > .mptk-loading {
+.mptk-dialog-host > .mptk-popup {
   pointer-events: auto;
 }
 
@@ -78,18 +75,6 @@
    这条 transition 让它们平滑上移，而不是瞬间跳位。 */
 .mptk-toast-track > .mptk-toast {
   transition: transform var(--mptk-c-toast-stack-dur) var(--mptk-c-toast-ease-out);
-}
-
-.mptk-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mptk-loading__text {
-  color: var(--mptk-fg-2);
-  font-size: var(--mptk-font-md);
-  line-height: var(--mptk-line-md);
 }
 
 /* 命令式对话框的面板 / 头 / 底栏全走 ContentPopup，这里只管 body 内的说明。 */

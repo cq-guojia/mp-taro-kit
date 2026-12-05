@@ -45,18 +45,19 @@ export default createKitApp(App, {
 
 ## 用哪个挂哪个（按能力）
 
-命令宿主拆成三件，各自只挂需要的那份，且**都从 `mp-taro-kit/app` 导出**：
+命令宿主按能力拆开，各自只挂需要的那份，且**都从 `mp-taro-kit/app` 导出**：
 
 | 宿主 | 能力 | 遮罩 |
 |---|---|---|
 | `ToastHost` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
 | `DialogHost` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
-| `LoadingHost` | `showLoading` / `hideLoading` | 无（只画发起页自己的句柄，同一时刻只有当前页宿主渲染；页面卸载时回收本页句柄） |
 | `LoginDialogHost` | 渲染 `setLoginDialog` 注册的业务登录窗 | 由业务 UI 决定 |
 
-三件命令宿主（`ToastHost` / `DialogHost` / `LoadingHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`；该入口已聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。
+Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。库不参与渲染——画什么、画在哪、画不画，都由消费端决定。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
+两件命令宿主（`ToastHost` / `DialogHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`；该入口已聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。
+
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从 `mp-taro-kit/app` 显式 import 对应宿主，传进 `hosts`：
 
@@ -64,25 +65,26 @@ export default createKitApp(App, {
 import { createKitApp, DialogHost } from 'mp-taro-kit/app'
 
 export default createKitApp(App, {
-  hosts: [DialogHost],  // 只挂 Dialog，不挂 Loading
+  hosts: [DialogHost],  // 只挂 Dialog
 })
 ```
 
-`hosts` 控制的是**挂载与能力校验**（没挂就调对应 API 会当场抛错）。**命令 API 另走精确子入口，由调用方在自己文件里 import**：`.../toast`（`showToast` / `hideToast` / `closeToast`）、`.../dialog`（`alert` / `confirm`）、`.../loading`（`showLoading` / `hideLoading` / `openLoading` / `withLoading`）。`mp-taro-kit/ui` 的汇总出口保留作兼容，但会带进全部命令代码，要按需就用子入口。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`hosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 另走精确子入口，由调用方在自己文件里 import**：`.../toast`（`showToast` / `hideToast` / `closeToast`）、`.../dialog`（`alert` / `confirm`）、`.../loading`（`beginLoading` / `withLoading`）。`mp-taro-kit/ui` 的汇总出口保留作兼容，但会带进全部命令代码，要按需就用子入口。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
-Loading 有三档写法，按「谁来保证关掉」选：
+Loading 有两种写法，按「谁来保证关掉」选：
 
 | 写法 | 谁负责关 | 适用 |
 |---|---|---|
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
-| `openLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 需要在多处控制同一个等待态 |
-| `showLoading()` → `id` | 调用方严格配对 `hideLoading(id)` | 只需要最底层原语 |
+| `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-`showLoading({ key })` 与 `openLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（`openLoading` 每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
+句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页（拿不到页面身份的无主句柄也在此时清掉）。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，在 `KitPage` 外退回全局快照；返回 `active` 与 `count`。`count` 按句柄计——开启 `createHttp({ loading: true })` 后，单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
-没挂对应宿主就调对应 API，同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效（老项目用事件总线广播时漏挂就静默无 UI，这个坑不再重演）。
+请求层可以直接打开自动计数：`createHttp({ baseURL, loading: true })`，默认 `false`。打开后每个请求发出前 +1、结束时（成功 / 失败 / 取消 / hook 短路）−1，并发累加、全部结束才归零；重试与鉴权重发只算一个请求。登录、刷新 token、埋点这类不该转圈的后台请求不要放在这个实例里。
 
-校验按页面身份走：`showToast` / `showLoading` 用当前页 id 查宿主，**别页挂着宿主不算本页可用**。Taro 会保留上一页页面树，每页各有一份宿主，只查全局计数会让本页的命令「调用成功但屏幕上什么都没有」。
+`beginLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
+
+`showToast` / `alert` / `confirm` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。Loading 不涉及挂载校验。
 
 ## 页面壳（`KitPage`）
 
@@ -287,3 +289,4 @@ async function submit() {
 - 2026-12-02：重配主题 faces 时即使明暗未变也重跑新的 `onDarkChange`：HMR 换主题色后窗口底色不再停在旧回调画出的颜色
 - 2026-12-03 16:10:45：旧口径「9 个平台方法」改为引用 PlatformFaces 单一真源（清单见 platform.md）
 - 2026-12-03 16:16:17：修正复核：更新日志不重复写数量
+- 2026-12-05：移除命令式全屏界面 `LoadingHost`（声明式 `Loading` 组件保留）；开启入口收敛为 `beginLoading()`（返回 `{ id, close() }`），`showLoading` / `hideLoading` / `openLoading` 删除；界面由消费端订阅 `useLoadingState()` 自绘，页面卸载清句柄的责任移到 `KitPage`；`useLoadingState(pageKey?)` 在 `KitPage` 子树内不传参即按本页读（不再要求宿主手动传 pageKey），子树外仍为全局快照；`createHttp({ loading: true })` 可按请求自动 ±1（默认关）

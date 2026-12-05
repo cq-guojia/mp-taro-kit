@@ -102,38 +102,38 @@ function closeTop(confirmed) {
   return payload
 }
 
-/** 三件宿主一次性挂载的测试辅助。 */
+/** 需要界面宿主的命令一次性挂载的测试辅助；loading 只写状态，不依赖宿主。 */
 function mountAll() {
   ui.markHostMounted('toast')
   ui.markHostMounted('dialog')
-  ui.markHostMounted('loading')
 }
 
 function allMounted() {
-  return ui.isHostMounted('toast') && ui.isHostMounted('dialog') && ui.isHostMounted('loading')
+  return ui.isHostMounted('toast') && ui.isHostMounted('dialog')
 }
 
-test('未挂载 <OverlayHost /> 时命令式 API 每次都抛错，不静默降级', () => {
+test('未挂载宿主时 toast / dialog 抛错；loading 只记状态、不依赖界面', () => {
   resetKitForTests()
   assert.equal(allMounted(), false)
   for (const call of [
-    () => ui.showLoading(),
     () => ui.alert('x'),
     () => ui.confirm('x'),
   ]) {
     assert.throws(call, /OverlayHost|挂载/)
   }
+  // 库不渲染 Loading：句柄照样能记，读取交给 useLoadingState。
+  const handle = ui.beginLoading()
+  assert.equal(ui.uiState().loading.getSnapshot().count, 1, 'loading 不需要宿主也能记句柄')
+  assert.equal(handle.close(), true)
   assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
 })
 
-test('只挂了分页宿主时，拿不到页身份的命令直接抛错而不是挂起', () => {
+test('分页宿主不能替空 scope 作证：toast / dialog 抛错，loading 不受影响', () => {
   resetKitForTests()
   // 页面栈为空 ⇒ currentPageKey() 为 ''，分页宿主不认领空 scope 的载荷。
   ui.markHostMounted('toast', 'page-a')
   ui.markHostMounted('dialog', 'page-a')
-  ui.markHostMounted('loading', 'page-a')
   for (const call of [
-    () => ui.showLoading(),
     () => ui.showToast('x'),
     () => ui.alert('x'),
     () => ui.confirm('x'),
@@ -141,13 +141,10 @@ test('只挂了分页宿主时，拿不到页身份的命令直接抛错而不�
     assert.throws(call, /挂载/, '分页宿主不能替空 scope 作证')
   }
   assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
-  assert.equal(ui.uiState().loading.getSnapshot().count, 0, '抛错前不该留下句柄')
-  // 兜底宿主挂上之后同样的调用就能成功：空 scope 终于有真正的渲染方
-  ui.markHostMounted('dialog')
-  ui.markHostMounted('loading')
-  ui.markHostMounted('toast')
-  ui.showLoading()
+  // loading 没有界面宿主概念：空 scope 也照常记句柄。
+  const handle = ui.beginLoading()
   assert.equal(ui.uiState().loading.getSnapshot().count, 1)
+  handle.close()
   resetKitForTests()
 })
 
@@ -156,29 +153,39 @@ test('挂载标记与跨副本状态：ESM / CJS 共享同一份单例', () => {
   const esmNames = Object.keys(ui).sort()
   const cjsNames = Object.keys(cjs).sort()
   assert.deepEqual(cjsNames, esmNames)
-  for (const name of ['showLoading', 'hideLoading', 'openLoading', 'withLoading', 'showToast', 'alert', 'confirm']) {
+  for (const name of ['beginLoading', 'withLoading', 'showToast', 'alert', 'confirm']) {
     assert.ok(esmNames.includes(name), `ui 出口缺 ${name}`)
+  }
+  for (const gone of ['showLoading', 'hideLoading', 'openLoading']) {
+    assert.equal(gone in ui, false, `旧出口 ${gone} 必须已删除，不能再留两个名字`)
   }
   cjs.markHostMounted('toast')
   cjs.markHostMounted('dialog')
-  cjs.markHostMounted('loading')
   assert.equal(allMounted(), true)
   cjs.markHostUnmounted('toast')
   cjs.markHostUnmounted('dialog')
-  cjs.markHostUnmounted('loading')
   assert.equal(allMounted(), false)
 })
 
-test('showLoading / hideLoading 句柄配对，重复 hide 不误关别人的', () => {
+test('beginLoading 返回 { id, close }：id 是整数，close 是幂等函数', () => {
+  resetKitForTests()
+  const handle = ui.beginLoading()
+  assert.deepEqual(Object.keys(handle).sort(), ['close', 'id'])
+  assert.ok(Number.isInteger(handle.id), 'id 必须是整数，内部自增编号')
+  assert.equal(typeof handle.close, 'function')
+  assert.equal(handle.close(), true)
+})
+
+test('beginLoading / handle.close 配对：重复 close 不误关别人的', () => {
   resetKitForTests()
   mountAll()
-  const a = ui.showLoading()
-  const b = ui.showLoading()
+  const a = ui.beginLoading()
+  const b = ui.beginLoading()
   assert.equal(ui.uiState().loading.getSnapshot().count, 2)
-  assert.equal(ui.hideLoading(a), true)
-  assert.equal(ui.hideLoading(a), false)
+  assert.equal(a.close(), true)
+  assert.equal(a.close(), false)
   assert.equal(ui.uiState().loading.getSnapshot().active, true)
-  assert.equal(ui.hideLoading(b), true)
+  assert.equal(b.close(), true)
   assert.equal(ui.uiState().loading.getSnapshot().active, false)
 })
 
@@ -201,17 +208,17 @@ test('loading 句柄按页归属：别页快照不动，clear 只清指定页', 
 test('同页同 key 幂等：连点不叠计数，关一次就归零', () => {
   resetKitForTests()
   mountAll()
-  const first = ui.showLoading({ key: 'submit' })
-  const second = ui.showLoading({ key: 'submit' })
-  assert.equal(second, first, '同 key 应返回同一个句柄')
+  const first = ui.beginLoading({ key: 'submit' })
+  const second = ui.beginLoading({ key: 'submit' })
+  assert.equal(second.id, first.id, '同 key 应指向同一个句柄')
   assert.equal(ui.uiState().loading.getSnapshot().count, 1, '连点不该把计数叠成调用次数')
-  assert.equal(ui.hideLoading(first), true)
+  assert.equal(first.close(), true)
   assert.equal(ui.uiState().loading.getSnapshot().active, false)
-  assert.equal(ui.hideLoading(second), false, '已经关掉了，再关幂等 false')
+  assert.equal(second.close(), false, '已经关掉了，再关幂等 false')
   // 释放后同 key 可以重新开一个，不会残留旧句柄。
-  const again = ui.showLoading({ key: 'submit' })
-  assert.notEqual(again, first)
-  ui.hideLoading(again)
+  const again = ui.beginLoading({ key: 'submit' })
+  assert.notEqual(again.id, first.id)
+  again.close()
 })
 
 test('key 的幂等域是「页 + key」：两页同名 key 互不吞并', () => {
@@ -225,7 +232,7 @@ test('key 的幂等域是「页 + key」：两页同名 key 互不吞并', () =>
   slot.clear()
 })
 
-test('withLoading / openLoading：任务抛错也收口，句柄不会留在页面上', async () => {
+test('withLoading / beginLoading：任务抛错也收口，句柄不会留在页面上', async () => {
   resetKitForTests()
   mountAll()
   assert.equal(await ui.withLoading(async () => 42), 42)
@@ -243,42 +250,39 @@ test('withLoading / openLoading：任务抛错也收口，句柄不会留在页�
   )
   assert.equal(ui.uiState().loading.getSnapshot().active, false, '同步抛错也要关闭')
 
-  const handle = ui.openLoading()
+  const handle = ui.beginLoading()
   assert.equal(ui.uiState().loading.getSnapshot().active, true)
   assert.equal(handle.close(), true)
   assert.equal(handle.close(), false, 'close 幂等')
 })
 
-test('手动挂载的兜底宿主（无 pageKey）仍能用：句柄落到空 scope 交给它画', () => {
+test('loading 句柄直接记在当前页名下，不再降级到空 scope', () => {
   resetKitForTests()
   setPageKeyProvider(() => 'page-x')
-  ui.markHostMounted('loading')
   try {
-    const handle = ui.showLoading()
-    assert.equal(ui.uiState().loading.getScopeSnapshot('').count, 1, '句柄应挂在兜底宿主名下')
-    assert.equal(ui.uiState().loading.getScopeSnapshot('page-x').active, false, '没有页宿主的页不该点亮')
-    assert.equal(ui.hideLoading(handle), true)
+    const handle = ui.beginLoading()
+    assert.equal(ui.uiState().loading.getScopeSnapshot('page-x').count, 1)
+    assert.equal(ui.uiState().loading.getScopeSnapshot('').active, false, '不再有兜底宿主这一层')
+    assert.equal(handle.close(), true)
   } finally {
-    ui.markHostUnmounted('loading')
     setPageKeyProvider(() => '')
   }
 })
 
-test('showLoading 按发起页校验宿主：别页挂着也不替本页放行', () => {
+test('beginLoading 不校验界面：没挂任何宿主也照常记句柄', () => {
   resetKitForTests()
   setPageKeyProvider(() => 'page-a')
-  ui.markHostMounted('loading', 'page-a')
   try {
-    const handle = ui.showLoading()
+    const handle = ui.beginLoading()
     assert.equal(ui.uiState().loading.getScopeSnapshot('page-a').count, 1)
     setPageKeyProvider(() => 'page-b')
-    assert.throws(() => ui.showLoading(), /LoadingHost/, 'B 页没挂宿主却放行了')
-    // 页面卸载回收本页句柄：请求没回来页面就没了，转圈不能永久挂在全局。
+    const other = ui.beginLoading()
+    assert.equal(ui.uiState().loading.getScopeSnapshot('page-b').count, 1, 'B 页没挂宿主也该记句柄')
+    // 页面卸载回收本页句柄：请求没回来页面就没了，等待计数不能永久挂在全局。
     assert.equal(ui.uiState().loading.clear('page-a'), 1)
-    assert.equal(ui.uiState().loading.getSnapshot().active, false)
-    assert.equal(ui.hideLoading(handle), false, '句柄已被回收，再关是幂等 false')
+    assert.equal(handle.close(), false, '句柄已被回收，再关是幂等 false')
+    other.close()
   } finally {
-    ui.markHostUnmounted('loading', 'page-a')
     setPageKeyProvider(() => '')
   }
 })
@@ -737,7 +741,7 @@ test('Button 的忙碌上报在成功与失败两条路径成对', () => {
 
 test('resetUIForTests 清空栈、loading 与挂载标记', () => {
   mountAll()
-  ui.showLoading()
+  ui.beginLoading()
   ui.confirm('y').catch(() => {})
   resetKitForTests()
   assert.equal(allMounted(), false)
@@ -801,7 +805,7 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
   const { menu, catalogPages, appPages } = mod.exports
 
-  assert.ok(Array.isArray(menu) && menu.length === 10, '菜单必须是固定十组')
+  assert.ok(Array.isArray(menu) && menu.length === 9, '菜单必须是固定九组')
   assert.equal(menu[0].id, 'foundations', '首组必须是基础规范')
   assert.equal(menu[0].title, '基础规范')
   const expectedExamples = { 'design-foundation': 3, sizing: 5 }

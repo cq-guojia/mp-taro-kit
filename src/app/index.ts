@@ -8,7 +8,6 @@ export { KitPage, useKitPageScroll, type KitPageProps, type KitAction } from './
 // 命令宿主也从这里导出，createKitApp 的 hosts 参数直接用这里的组件。
 export { ToastHost, type ToastHostProps } from '../ui/infra/ToastHost.js'
 export { DialogHost, type DialogHostProps } from '../ui/infra/DialogHost.js'
-export { LoadingHost, type LoadingHostProps } from '../ui/infra/LoadingHost.js'
 export { LoginDialogHost } from './LoginDialogHost.js'
 export {
   setLoginDialog,

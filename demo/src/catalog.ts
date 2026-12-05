@@ -842,10 +842,14 @@ export const pages: CatalogPage[] = [
       {
         id: 'cap-loading',
         title: '全局 Loading',
-        hint: '多处同时显示时计数累加，各关各的不会互相清掉',
-        usage: 'showLoading() / hideLoading(句柄)',
-        imports: ['mp-taro-kit/ui/commands'],
-        renderNotes: 'CellGroup 键值行讲计数机制与显示/关闭用法',
+        hint: '命令式全屏等待：withLoading 自动收口，同 key 连点不叠加',
+        usage: 'withLoading(task) / beginLoading({ key }) → handle.close()',
+        imports: [
+          'mp-taro-kit/ui/commands/loading',
+          'mp-taro-kit/ui/actions', 'mp-taro-kit/ui/actions/style',
+          'mp-taro-kit/ui/infra', 'mp-taro-kit/ui/infra/style',
+        ],
+        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；转圈界面由演示站自绘（库只提供计数，不给默认 UI）',
       },
       {
         id: 'cap-theme',
@@ -861,7 +865,7 @@ export const pages: CatalogPage[] = [
     id: 'foundation',
     title: '基础能力',
     path: 'pages/foundation/index',
-    summary: '三域合并：换肤、工具与平台注入',
+    summary: '两域合并：换肤与平台注入',
     examples: [
       {
         id: 'tokens',
@@ -974,22 +978,6 @@ export const pages: CatalogPage[] = [
         usage: 'router.extend({ toOrderDetail: (id) => router.to("/pages/order/detail", { id }) })',
         imports: ['mp-taro-kit/core/router'],
         renderNotes: '说明扩展名不得覆盖核心方法，注册与初始化放同一处',
-      },
-    ],
-  },
-  {
-    id: 'commands',
-    title: '命令式 API',
-    path: 'pages/commands/index',
-    summary: '无需 JSX 的调用，返回 Promise',
-    examples: [
-      {
-        id: 'loading-command',
-        title: '加载句柄',
-        hint: 'showLoading / hideLoading',
-        usage: '',
-        imports: ['mp-taro-kit/ui/commands/loading'],
-        renderNotes: '',
       },
     ],
   },
@@ -1115,12 +1103,12 @@ export const menu: MenuGroup[] = [
     entries: [
       // 一 · 通用容器：内容是消费方塞的，库只管浮起来与关闭
       { id: 'popup', label: 'Popup 弹出层', status: 'ready', pageId: 'popup' },
-      // 二 · 确认对话：问用户一个二选一（命令式版本仍在「命令式 API」组）
+      // 二 · 确认对话：问用户一个二选一（命令式 alert / confirm 同在 dialog 页演示）
       { id: 'dialog', label: 'Dialog 弹出框', status: 'ready', pageId: 'dialog' },
       // 三 · 操作面板：给一组候选挑一个
       { id: 'action-sheet', label: 'ActionSheet 动作面板', status: 'planned' },
       { id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'ready', pageId: 'navigation' },
-      // 四 · 轻提示：只告知，不用回应（命令式版本仍在「命令式 API」组）
+      // 四 · 轻提示：只告知，不用回应（命令式 showToast 同在 toast 页演示）
       { id: 'toast', label: 'Toast 轻提示', status: 'ready', pageId: 'toast' },
       { id: 'loading', label: 'Loading 加载', status: 'ready', pageId: 'loading' },
     ],
@@ -1193,13 +1181,6 @@ export const menu: MenuGroup[] = [
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'router' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'weapp' },
       { id: 'utils', label: '常用函数', status: 'planned' },
-    ],
-  },
-  {
-    id: 'commands',
-    title: '命令式 API',
-    entries: [
-      { id: 'command-loading', label: '加载句柄', status: 'ready', pageId: 'commands' },
     ],
   },
 ]

@@ -68,7 +68,8 @@ test('遮罩只有一份实现：Drawer / Dropdown 不再自绘遮罩，Dialog �
     assert.match(read(file), /<Overlay\b/, `${file} 没用 layout 的 Overlay`)
   }
   assert.match(read('src/ui/infra/DialogHost.tsx'), /<ContentPopup\b/, '命令式 Dialog 没走共用浮层底座')
-  assert.doesNotMatch(read('src/ui/infra/LoadingHost.tsx'), /<Overlay\b/, 'Loading 不许带遮罩')
+  // Loading 已无界面宿主，库里不该再有第二份遮罩实现。
+  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'Loading 界面宿主不该回库')
 })
 
 test('遮罩组件只剩 Overlay 一个：旧的纯定位容器已删，不许再冒出来', () => {

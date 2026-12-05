@@ -12,6 +12,7 @@ import {
   type FloatingActionPosition,
 } from '../ui/layout/floating-action/index.js'
 import { KitPageKeyContext } from '../ui/infra/page-key-context.js'
+import { uiState } from '../ui/state.js'
 import { pageKeyOf } from './current-page.js'
 import { createSingleton, nextGlobalSeq } from '../store/singleton.js'
 import { kitHosts } from './kit-hosts.js'
@@ -147,23 +148,45 @@ export function KitPage({
 
   const hosts = kitHosts()
   /*
-   * 身份只在页面首次渲染时取一次：全局 store 重渲染保留页时，当前实例会指向活跃页。
-   * 首帧 page 实例可能还没就绪（H5 / 非页面子树），此时拿 null 会让这一页永远没有身份，
-   * 所以补几次下一帧重试，仍拿不到就放弃——不能无限重试。
+   * 身份只在页面首次渲染时取一次并固定：全局 store 重渲染保留页时，执行上下文会指向活跃页。
+   * 首帧 page 实例可能还没就绪（H5 / 非页面子树），补几次下一帧重试；重试只认首帧捕获的实例，
+   * 重新读执行上下文可能漂到别的页，后面对句柄的回收就会清错页。
    */
-  const [pageKey, setPageKey] = useState<string | null>(() => pageKeyOf(Taro.getCurrentInstance().page) ?? null)
+  const [pageInstance] = useState(() => Taro.getCurrentInstance().page)
+  const [pageKey, setPageKey] = useState<string | null>(() => pageKeyOf(pageInstance) ?? null)
   // 重试计数必须是 state：拿不到身份时写回同一个 null 会被 React 跳过（同值不重渲染），
   // effect 的依赖也没变，重试实际只会发生一次，而注释承诺的是「补几次」。
   const [resolveAttempt, setResolveAttempt] = useState(0)
+  const pageScopeRef = useRef('')
+  const unloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => { pageScopeRef.current = pageKey ?? '' }, [pageKey])
+  /*
+   * 页面卸载回收本页等待句柄：Loading 已无界面宿主，没有别处替它做这件事。
+   * 延后一拍执行：React 严格模式会「挂载 → 模拟卸载 → 再挂载」，同步清理会把首帧发起的等待抹掉；
+   * 下一拍若已重新挂载则取消。空 scope 是拿不到身份时的共用桶，清它会误伤别页，不清。
+   */
+  useEffect(() => {
+    if (unloadTimerRef.current !== null) {
+      clearTimeout(unloadTimerRef.current)
+      unloadTimerRef.current = null
+    }
+    return () => {
+      unloadTimerRef.current = setTimeout(() => {
+        unloadTimerRef.current = null
+        const scope = pageScopeRef.current
+        if (scope !== '') uiState().loading.clear(scope)
+      }, 0)
+    }
+  }, [])
   useEffect(() => {
     if (pageKey !== null || resolveAttempt >= 3) return
     const timer = setTimeout(() => {
-      const resolved = pageKeyOf(Taro.getCurrentInstance().page) ?? null
+      const resolved = pageKeyOf(pageInstance) ?? null
       if (resolved !== null) setPageKey(resolved)
       else setResolveAttempt((attempt) => attempt + 1)
     }, 0)
     return () => clearTimeout(timer)
-  }, [pageKey, resolveAttempt])
+  }, [pageKey, resolveAttempt, pageInstance])
 
   return (
     <KitPageScrollContext.Provider value={onScroll}>

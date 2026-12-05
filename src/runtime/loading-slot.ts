@@ -1,5 +1,4 @@
-import { createKitStore } from '../store/index.js'
-import { nextGlobalSeq } from '../store/singleton.js'
+import { createSingleton, nextGlobalSeq } from './singleton.js'
 
 export interface LoadingState {
   readonly active: boolean
@@ -14,7 +13,7 @@ interface LoadingHandle {
 
 export interface LoadingSlot {
   /**
-   * scope 是页面实例 id；不传表示无页面归属（只在没有页面宿主的场景兜底）。
+   * scope 是页面实例 id；不传表示无页面归属（拿不到页面身份的兜底场景）。
    * key 是页内幂等标识：同页同 key 再调返回同一个句柄，不叠计数——
    * 连点 / 重复提交不会把计数堆成需要关好几次才消失。
    */
@@ -22,31 +21,33 @@ export interface LoadingSlot {
   hide(id: number): boolean
   /** 清掉某页的句柄（不传则全清），返回实际清掉的数量；页面卸载时用它回收。 */
   clear(scope?: string): number
-  /** 全局快照：任意页还有句柄就是 active。对外契约不变。 */
+  /** 全局快照：任意页还有句柄就是 active。 */
   getSnapshot(): LoadingState
-  /** 按页快照：每份宿主只认自己那页的句柄，避免 A 页的等待态画到 B 页。 */
+  /** 按页快照：消费端只画自己那页的等待，避免 A 页的等待画到 B 页。 */
   getScopeSnapshot(scope: string): LoadingState
   subscribe(listener: () => void): () => void
 }
 
-/** store 里的 state 比对外快照多一个 rev：句柄变动但全局值不变时，靠它触发订阅者。 */
-interface LoadingStoreState extends LoadingState {
-  readonly rev: number
+/**
+ * 全局唯一 loading 槽：ui 的订阅与 core 的请求开关共用同一份计数。
+ * 跨副本单例，主包 / 分包各打一份库也只算一套句柄。
+ *
+ * 零依赖实现（不挂 store）：`core/http` 的 `loading` 开关也要用它，
+ * 走 store 会把第三方状态库拖进请求内核的依赖图。
+ */
+export function sharedLoadingSlot(): LoadingSlot {
+  return createSingleton('loading-slot', createLoadingSlot)
 }
 
 /**
- * 全局唯一 loading 槽：句柄 id 配对，重复 hide / 未知 id 返回 false 且不误关别人的。
- * 计数归零才 inactive；状态真变了才通知，getSnapshot 引用稳定。
+ * 句柄 id 配对，重复 hide / 未知 id 返回 false 且不误关别人的；计数归零才 inactive。
  *
- * 句柄带页面 scope：Taro 会保留上一页页面树，每页都有一份宿主，
- * 只按全局计数渲染会让 A 页发起的请求把转圈带到 B 页，也让 B 页能关掉 A 页的句柄。
- *
- * key 的幂等域是「页 + key」：A 页的 submit 与 B 页的 submit 是两个互不相干的等待态，
- * 但同一页里重复点同一个按钮不会叠出多个句柄。
+ * 句柄带页面 scope：同一页里重复点同一个按钮（同 key）不会叠出多个句柄，
+ * A 页的 submit 与 B 页的 submit 是互不相干的两个等待。
  *
  * 对外快照不现场拼对象（useSyncExternalStore 要求同值同引用，否则 React 报 getSnapshot 缓存错误）：
  * 全局快照与每页快照都缓存，只有自身值变化时才换新引用。
- * 工厂每次建独立实例：id 用挂在 globalThis 的序列，避免主包 / 分包各自从 0 计数撞到同一个 id。
+ * id 用挂在 globalThis 的序列，避免主包 / 分包各自从 1 计数撞到同一个 id。
  */
 export function createLoadingSlot(): LoadingSlot {
   const handles = new Map<number, LoadingHandle>()
@@ -54,15 +55,10 @@ export function createLoadingSlot(): LoadingSlot {
   const keyIndex = new Map<string, number>()
   /** 每个 scope 上一次算出的快照，值没变就复用同一个引用。 */
   const scopeSnapshots = new Map<string, LoadingState>()
-  let seq = 0
+  const listeners = new Set<() => void>()
   // 空快照每实例一份：跨副本各建一个槽时，彼此的 getSnapshot 不能是同一个引用。
   const idle: LoadingState = { active: false, count: 0 }
   let globalSnapshot: LoadingState = idle
-  let rev = 0
-  const store = createKitStore<LoadingStoreState>(
-    () => ({ active: false, count: 0, rev: 0 }),
-    { id: `loading.${nextGlobalSeq('loading')}` },
-  )
 
   const keyOf = (scope: string, key: string): string => `${scope}\u0000${key}`
 
@@ -76,23 +72,25 @@ export function createLoadingSlot(): LoadingSlot {
 
   /**
    * 句柄一变就通知：全局值可能原地不动（A 页关一个、B 页同时开一个），
-   * 但按页快照已经变了，漏通知会让两侧宿主的画面停在旧状态。
-   * rev 负责触发订阅，对外快照只在自身值变化时换引用，消费端不会白重渲染。
+   * 但按页快照已经变了，漏通知会让订阅方停在旧画面。
+   *
+   * 顺序必须是「先写新快照、再通知」：订阅者在回调里读 getScopeSnapshot，
+   * 此时缓存若还是旧对象，useSyncExternalStore 的 Object.is 会判定没变，
+   * 最后一次归零通知被吞，界面停在加载中。
    */
   const refresh = (): void => {
     const next = countOf()
     if (globalSnapshot.active !== next.active || globalSnapshot.count !== next.count) {
       globalSnapshot = next
     }
-    store.setState({ ...globalSnapshot, rev: ++rev })
     for (const scope of [...scopeSnapshots.keys()]) {
       const scoped = countOf(scope)
       const prev = scopeSnapshots.get(scope)
-      // 回到空闲态也删：页面 id 每次 navigate 都是新的，只删「值变了」会让这张表无界增长。
-      if (prev === undefined || !scoped.active || prev.active !== scoped.active || prev.count !== scoped.count) {
-        scopeSnapshots.delete(scope)
-      }
+      // 回到空闲态也删：页面 id 每次 navigate 都是新的，只留活着的会让这张表无界增长。
+      if (!scoped.active) scopeSnapshots.delete(scope)
+      else if (prev === undefined || prev.count !== scoped.count) scopeSnapshots.set(scope, scoped)
     }
+    for (const listener of [...listeners]) listener()
   }
 
   const drop = (id: number): boolean => {
@@ -109,7 +107,7 @@ export function createLoadingSlot(): LoadingSlot {
         const existing = keyIndex.get(keyOf(scope, key))
         if (existing !== undefined) return existing
       }
-      const id = ++seq
+      const id = nextGlobalSeq('loading')
       const handle: LoadingHandle = key === undefined ? { scope } : { scope, key }
       handles.set(id, handle)
       if (key !== undefined) keyIndex.set(keyOf(scope, key), id)
@@ -137,13 +135,14 @@ export function createLoadingSlot(): LoadingSlot {
       const cached = scopeSnapshots.get(scope)
       if (cached !== undefined) return cached
       const snapshot = countOf(scope)
-      // 空闲快照不缓存：每个 KitPage 渲染都会查一次，而页面 id 每次 navigate 都是新的，
+      // 空闲快照不缓存：每个页面渲染都会查一次，而页面 id 每次 navigate 都是新的，
       // 缓存空闲态会让这张表随访问过的页面数无界增长。
       if (snapshot.active) scopeSnapshots.set(scope, snapshot)
       return snapshot
     },
     subscribe(listener: () => void): () => void {
-      return store.subscribe(listener)
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
     },
   }
 }

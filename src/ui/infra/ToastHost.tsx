@@ -55,7 +55,7 @@ export function ToastHost({ className }: ToastHostProps) {
 
   useEffect(() => {
     mounted.current = true
-    // null = 在 KitPage 里但页面身份没准备好：不登记、不认领，与 DialogHost / LoadingHost 同口径。
+    // null = 在 KitPage 里但页面身份没准备好：不登记、不认领，与 DialogHost 同口径。
     // 登记成兜底宿主会让命令侧以为「有地方能画」，实际这条 toast 没有任何宿主认领。
     if (scope === null) return undefined
     markHostMounted('toast', scope || undefined)

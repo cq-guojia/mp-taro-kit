@@ -75,6 +75,11 @@ export interface HttpInstanceOptions {
   timeout?: number
   header?: Record<string, string>
   hooks?: Hooks
+  /**
+   * 自动挂全局 Loading：默认关闭。开启后每个请求在发出前 +1、结束（成功 / 失败 / 取消 / hook 短路）时 −1，
+   * 计数并发累加、全部结束才归零。界面由消费端自己订阅 `useLoadingState()` 渲染，库不提供默认 UI。
+   */
+  loading?: boolean
 }
 
 export interface HttpInstance {

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure, createHttp, bearerAuth } from '../dist/core/index.js'
+import { sharedLoadingSlot } from '../dist/runtime/loading-slot.js'
+import { uiState } from '../dist/ui/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 function mkFaces(requestImpl) {
@@ -200,4 +202,74 @@ test('retryOnAuth:false 显式关闭重发', async () => {
   await assert.rejects(() => api.get('/x', { retryOnAuth: false }), (err) => err.kind === 'business')
   assert.equal(authN, 1)
   assert.equal(calls, 1)
+})
+
+test('loading 开关默认关闭：请求全程不动全局等待计数', async () => {
+  resetKitForTests()
+  const seen = []
+  const { faces } = mkFaces(() => {
+    seen.push(uiState().loading.getSnapshot().count)
+    return { statusCode: 200, data: {}, header: {} }
+  })
+  configure(faces)
+  await createHttp({ baseURL: '' }).get('/x')
+  assert.deepEqual(seen, [0], '默认关闭时请求期间不该点亮 loading')
+  assert.equal(uiState().loading.getSnapshot().active, false)
+})
+
+test('loading 开关打开：请求前 +1、结束 −1，核心与 UI 共用同一份槽', async () => {
+  resetKitForTests()
+  assert.equal(sharedLoadingSlot(), uiState().loading, 'core 与 ui 必须读同一份 loading 槽')
+  const seen = []
+  const { faces } = mkFaces(() => {
+    seen.push(uiState().loading.getSnapshot().count)
+    return { statusCode: 200, data: {}, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '', loading: true })
+  await api.get('/x')
+  assert.deepEqual(seen, [1], '请求发出时应有且只有一个等待句柄')
+  assert.equal(uiState().loading.getSnapshot().active, false, '请求结束必须归零')
+})
+
+test('loading 开关：并发各持一个句柄，关一个不误关另一个', async () => {
+  resetKitForTests()
+  const releases = []
+  const { faces } = mkFaces(() => new Promise((resolve) => {
+    releases.push(() => resolve({ statusCode: 200, data: {}, header: {} }))
+  }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', loading: true })
+  const first = api.get('/a')
+  const second = api.get('/b')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(uiState().loading.getSnapshot().count, 2, '并发期间两个句柄必须同时在册')
+  releases[0]()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(uiState().loading.getSnapshot().count, 1, '关一个不能把别人的一起关掉')
+  releases[1]()
+  await Promise.allSettled([first, second])
+  assert.equal(uiState().loading.getSnapshot().active, false, '全部结束必须归零')
+})
+
+test('loading 开关：失败路径也归零', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 500, data: {}, header: {} }))
+  configure(faces)
+  await assert.rejects(() => createHttp({ baseURL: '', loading: true }).get('/x'))
+  assert.equal(uiState().loading.getSnapshot().active, false, '失败路径也必须归零')
+})
+
+test('loading 开关是实例级：打开的那个不影响默认实例', async () => {
+  resetKitForTests()
+  const seen = []
+  const { faces } = mkFaces(() => {
+    seen.push(uiState().loading.getSnapshot().count)
+    return { statusCode: 200, data: {}, header: {} }
+  })
+  configure(faces)
+  await createHttp({ baseURL: '', loading: true }).get('/a')
+  seen.length = 0
+  await createHttp({ baseURL: '' }).get('/b')
+  assert.deepEqual(seen, [0], '默认实例不该被另一个实例的开关带上')
 })

@@ -53,7 +53,7 @@ test('对话框子入口只带自己的宿主，不连带 Loading / FloatingActi
   try {
     const output = bundle(['confirm'], dir)
     assert.match(output, /\bconfirm\b/)
-    for (const gone of ['LoadingHost', 'FloatingAction', 'showLoading', 'withLoading', 'openLoading', 'mptk-fab', 'mptk-loading-host']) {
+    for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 confirm 却带进了 ${gone}`)
     }
   } finally {
@@ -68,7 +68,7 @@ test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAc
     for (const kept of ['DialogHost', 'ContentPopup', 'confirm']) {
       assert.match(output, new RegExp(`\\b${kept}\\b`), `对话框产物缺 ${kept}`)
     }
-    for (const gone of ['LoadingHost', 'FloatingAction', 'showLoading', 'withLoading', 'openLoading', 'mptk-fab', 'mptk-loading-host']) {
+    for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `对话框产物混进了 ${gone}`)
     }
   } finally {
@@ -81,7 +81,7 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
   try {
     const output = bundle(['showToast'], dir, join(root, 'dist/ui/commands/toast/index.js'))
     assert.match(output, /\bshowToast\b/)
-    for (const gone of ['DialogHost', 'LoadingHost', 'FloatingAction', 'showLoading', 'withLoading', 'openLoading', 'mptk-fab', 'mptk-loading-host']) {
+    for (const gone of ['DialogHost', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 showToast 却带进了 ${gone}`)
     }
   } finally {
@@ -201,12 +201,13 @@ test('display 组件级细路径各引各的，不串入兄弟组件', () => {
   }
 })
 
-test('Loading 子入口只带自己的命令与宿主，不连带 Dialog / Toast', () => {
+test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界面', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['withLoading'], dir, join(root, 'dist/ui/commands/loading/index.js'))
     assert.match(output, /\bwithLoading\b/)
-    for (const gone of ['DialogHost', 'ToastHost', 'showToast', 'confirm', 'mptk-dialog', 'mptk-toast']) {
+    assert.match(output, /\bbeginLoading\b/, '开启入口必须一起带出')
+    for (const gone of ['DialogHost', 'ToastHost', 'showToast', 'confirm', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 withLoading 却带进了 ${gone}`)
     }
   } finally {

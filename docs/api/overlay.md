@@ -57,7 +57,7 @@
 
 ## 外部状态源驱动的浮层：通用生命周期
 
-凡是“显隐由 store / 命令控制”的浮层（命令弹窗、未来的 Loading 动画化、登录窗等），统一走两层，禁止为某个能力单独造一套：
+凡是“显隐由 store / 命令控制”的浮层（命令弹窗、登录窗，以及消费端自绘的 Loading 层等），统一走两层，禁止为某个能力单独造一套：
 
 1. **视觉层**：所有动画底座都用 `usePresence`，并在真正承载退场的节点上接 `onExited`。关闭信号只翻 `open=false`，不许直接卸载节点或删数据。
 2. **状态层**：`createOverlayLifecycle(stack)` 把“逻辑关闭 → 等 `onExited` → 物理清理”做成通用状态机，对外方法：
@@ -92,7 +92,7 @@
 | `--mptk-c-layer-overlay` | 900 | 遮罩 |
 | `--mptk-c-layer-panel` | 910 | 面板 / Dialog 面板 |
 | `--mptk-c-layer-popover` | 920 | 下拉面板、锚定浮窗 |
-| `--mptk-c-layer-host` | 1000 | `OverlayHost` / `ToastHost` / `DialogHost` / `LoadingHost`（命令宿主挂载点） |
+| `--mptk-c-layer-host` | 1000 | `OverlayHost` / `ToastHost` / `DialogHost`（命令宿主挂载点；Loading 已无宿主） |
 
 同一档出现多个实例时，按挂载顺序后进在上（DOM 顺序天然满足）；跨档一律以上表为准。
 
@@ -165,3 +165,4 @@
 - 2026-11-26：通用浮层生命周期契约精确化——`open()` 只返回 id（代际用 `seqOf`）；`clear()` 只结算仍 `open` 的条目，不重复结算已 `close` 的 `exiting`；`claim/owns/getSnapshot` 在 render 期被调用，自定义实现不得通知订阅者（否则触发 React #185）
 - 2026-11-26：层级表挂载点补 `ToastHost`/`DialogHost`/`LoadingHost`；`createOverlayLifecycle` 增 `scopeOf` / `setScope` 供 Toast 跨页交接（scope 变化不通知 stack 订阅者，另有独立 scope 订阅）
 - 2026-12-02：`PopupLockContext` 改跨副本单例：主包 Popup 广播的锁状态必须能被分包控件读到，否则忙碌期锁点击失效
+- 2026-12-05：层级表挂载点去掉 Loading 宿主（`--mptk-c-layer-host` 只剩 `OverlayHost` / `ToastHost` / `DialogHost`），Loading 只剩计数、界面归消费端

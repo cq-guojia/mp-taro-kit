@@ -33,6 +33,8 @@ export function resetKitForTests(): void {
   setDefaultPersistStorage(undefined)
 
   deleteSingleton('ui')
+  // loading 槽挂在 runtime 单例上（core 的请求开关与 ui 的订阅共用同一份），不复位会把计数带进下一个用例。
+  deleteSingleton('loading-slot')
   deleteSingleton('theme')
   deleteSingleton('safe-area')
   deleteSingleton('kit-config')
