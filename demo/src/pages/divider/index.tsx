@@ -8,10 +8,12 @@ export default function DividerPage() {
   const render = (id: string) => {
     if (id === 'divider') {
       return (
-        <View>
-          <Text className="demo-note">上方</Text>
+        <View className="demo-stack demo-stack--fill">
+          <Text>商品 · 牛奶 ×2、面包 ×1</Text>
           <Divider />
-          <Text className="demo-note">下方</Text>
+          <Text>配送 · 天府大道中段 1268 号 3 栋 12 层</Text>
+          <Divider />
+          <Text>发票 · 个人电子发票</Text>
         </View>
       )
     }

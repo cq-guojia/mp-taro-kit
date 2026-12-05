@@ -604,11 +604,11 @@ export const pages: CatalogPage[] = [
     examples: [
       {
         id: 'divider',
-        title: '分割线',
-        hint: 'Divider',
+        title: '基础用法',
+        hint: '两段内容之间一条线，首尾不画线；线的上下间距由相邻内容自己的留白给',
         usage: '',
         imports: ['mp-taro-kit/ui/display', 'mp-taro-kit/ui/display/style'],
-        renderNotes: '',
+        renderNotes: '三段真实内容 + 两条线，看的是「内容之间」而不是「线本身」；纯线只有 1px 高、没有外边距；双端实机未验证',
       },
       {
         id: 'divider-content',

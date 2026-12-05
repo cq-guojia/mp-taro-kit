@@ -38,8 +38,11 @@
 
 ## 用途
 
-演示站用带文字形态承担跨块分组标题；原先 `.demo-section__title`、`.demo-icon-group__title`、`.demo-spec__title` 三处手写标题已删除。
+演示站目前没有页面再用带文字形态当分组标题：Cell 与 Card 两页都改成块标题平铺，页壳的 `section` 分组仍保留、但没有页面启用。原先 `.demo-section__title`、`.demo-icon-group__title`、`.demo-spec__title` 三处手写标题已删除。
+
+演示页第一块用三段真实内容夹两条线：线属于「内容之间」，首尾不画线是正常的，不要把线当成被分隔内容的上下边框。
 
 ## 更新日志
 
 - 2026-11-15 14:51:30：Divider 补带文字形态：children + contentPosition，演示站三处分组标题改用
+- 2026-12-05：用途段同步现状（没有页面再用带文字形态做分组标题）；补「线属于内容之间、首尾不画线」的演示口径
