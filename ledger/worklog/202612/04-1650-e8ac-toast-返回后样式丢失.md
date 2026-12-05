@@ -1,8 +1,9 @@
 # 20261204-1650-e8ac-toast-返回后样式丢失: Toast 返回后样式丢失
 
 - **Tags**: Toast, 全局样式, 跨页, 核心库
-- **Status**: doing · 2026-12-05 02:33:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-05 16:01:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-04 16:50:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-05 16:01:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -46,3 +47,4 @@
 - 2026-12-04 16:50:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 诊断落档：样式只在 pages/toast/index.wxss（demo/src/pages/toast/index.tsx:12），首页无；ToastHost.tsx:62-70 卸载清理与 :73-77 交接冲突。方向不变，待确认后改样式入口与清理语义。
 - 2026-12-04 17:08:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已实施：toast style 自带 Button/基础图标依赖，ui/infra/style 全局聚合；ToastHost 卸载不再清 toast；demo 去掉页面级样式 import；文档/测试同步。门禁 build=0、test=410/410、guard=0、codelint 9 文件全过、demo build=0；common.wxss 已含 toast 卡片规则，toast/index.wxss 不再生成。
 - 2026-12-05 02:33:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 健壮模型已实施：expanded 带 expandedScope，只有当前显示页能暂停；syncToastTimers 统一按 expiresAt 重排；ToastHost 用 isToastExpanded(scope) + useDidHide 释放；切平铺重置展开。验证：展开后 retarget 到新页会补 timer 并到期关闭；切平铺恢复计时。build=0、test=413/413、guard=0、codelint 全过、demo build=0。
+- 2026-12-05 16:01:02 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: Toast 跨页样式与计时已修：样式归属移入 ui/infra/style 全局聚合、toast style 自带 Button/图标依赖；展开态带 expandedScope，syncToastTimers 成为唯一计时同步器；宿主卸载只摘挂载计数。门禁 build / test(413) / guard / demo build 全过。
