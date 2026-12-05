@@ -34,6 +34,28 @@
 
 高度用 `min-height` 吃刻度 token、`line-height` 压到 `--mptk-s-line-flat`，靠 `align-items: center` 居中——**上下不再有内边距参与撑高**。所以改字号不会把高度带跑，同档标签与控件并排必然齐平。`3xs` / `xxs` 两档低于最小可点目标（24），只对标签开放，可点控件不开放。
 
+## 跟在文字后面
+
+「正文后面挂一个小标记」（`会员价 ¥99 [新客]`）用最小的 `3xs` 档，它不是另一种组件，就是一个不占行的 Tag。
+
+小程序里 `view` 进不了 `text` 的行内流，行内组合只能是一行 flex：
+
+```tsx
+<View className="row">
+  <Text>会员价 ¥99</Text>
+  <Tag size="3xs" type="primary" className="row__mark">新客</Tag>
+</View>
+```
+
+```css
+.row { display: flex; flex-direction: row; align-items: baseline; }
+.row__mark { margin-left: var(--mptk-space-1); }
+```
+
+- 按基线对齐（`align-items: baseline`）：标记与正文共用一条基线。`vertical-align` 在 flex 项上不生效，不要写，也不要靠负 margin 硬压。
+- 不撑行高：标记高 16，正文行高 20（`--mptk-line-sm` 及以上）时整行还是 20。正文压到 16 行高及以下时标记会把那一行顶高，这种排版不要挂标记。
+- 再小没有档：全库最小字号是 `--mptk-font-3xs`（10px），最小高度档是 `--mptk-control-h-3xs`（16px），`3xs` 已经是这套刻度的底。8px 级不做：低于可读下限，且加一档会让「同名档与控件等高」出现例外。
+
 ## 底色形态
 
 | variant | 底 | 描边 | 字 |
@@ -107,3 +129,5 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 - 2026-11-15：16px 档改名 `3xs` 并把字号降到 `--mptk-font-3xs`（10px）；空出的 `xxs` 给新增的 20px 档，标签尺寸变为 3xs / xxs / xs / sm / md
 - 2026-11-15 17:05:00：实心语义块的字色统一走新增的 `--mptk-fg-on-accent`（明暗都是白），不再借用 `--mptk-surface-1`
 - 2026-12-05 15:45:14：与 Badge 的边界改为角标与文字底衬之分，不再写数字与红点
+- 2026-12-05：演示页重排为尺寸 / 跟在文字后面 / 语义色 / 底色形态 / 圆角与标记 / 图标六块；删掉 25 格矩阵、重复的类型行与块内注释小字，说明并入每块 hint
+- 2026-12-05：补「跟在文字后面」行内用法：`3xs` 配 flex 基线对齐、不撑行高，并写明刻度到 10px / 16px 为止

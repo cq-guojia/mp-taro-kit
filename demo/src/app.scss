@@ -176,6 +176,18 @@ page {
   flex-wrap: wrap;
 }
 
+/* 文字后面的小标记：一行 flex 按基线对齐，标记与正文共用一条基线，不另占一行。
+   小程序里 view 进不了 text 的行内流，只能这样组合；不能写 vertical-align（flex 项上无效）。 */
+.demo-inline {
+  align-items: baseline;
+  display: flex;
+  flex-direction: row;
+}
+
+.demo-inline__mark {
+  margin-left: var(--mptk-space-1);
+}
+
 .demo-stack {
   display: flex;
   flex-direction: column;
