@@ -71,11 +71,16 @@ test('四件命令宿主都有全屏定位，空宿主不吃页面点击', () =>
 test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依赖', () => {
   const host = read('src/ui/infra/ToastHost.tsx')
   assert.match(host, /retargetToasts\(scope\)/, '宿主没把显示权交给当前页')
+  assert.match(host, /isToastExpanded\(scope\)/, '展开态没按当前页 scope 判定')
+  assert.match(host, /useDidHide/, '页面隐藏时没收起本页的展开视图')
+  assert.match(host, /releaseToastExpansion\(scope\)/, '页面隐藏时没收起本页的展开视图')
   assert.doesNotMatch(
     host,
     /lifecycle\.scopeOf\(entry\.id\)\s*===\s*scope\)\s*closeToast/,
     '宿主卸载仍在清理本页 toast，返回页面会丢',
   )
+  assert.match(read('src/ui/commands.ts'), /expandedScope/, '展开态缺 owner scope')
+  assert.match(read('src/ui/commands.ts'), /syncToastTimers/, '计时缺统一同步器')
 
   const css = read('dist/ui/infra/style/index.css')
   assert.match(css, /\.mptk-toast__body\s*\{/, '全局命令样式缺 Toast 卡片规则')

@@ -128,11 +128,14 @@ export interface UIState {
   readonly toastExpansion: KitStore<ToastExpansionSnapshot>
   /** 收起冷却时间戳：只被命令层读写、不通知 UI，不进 store 快照。 */
   toastCollapseAt: number
-  /** 每条弹窗只归一个 Host 渲染；Taro 每页都渲染 App 时避免多份宿主重复出框。 */
+  /** 计时同步器重入保护：放在单例里，ESM / CJS 两份入口也只会同步一次。 */
+  toastSyncing: boolean
 }
 
 export interface ToastExpansionSnapshot {
   readonly expanded: boolean
+  /** 展开视图的显示权归属：只有该 scope 的宿主能展开；页面切走后自动失效。与计时无关。 */
+  readonly expandedScope: string | null
   readonly stacking: boolean
   readonly visibleToasts: number
   readonly configSnapshot: { enableStacking: boolean; visibleToasts: number }
@@ -155,6 +158,7 @@ export function uiState(): UIState {
       toastExpansion: createKitStore<ToastExpansionSnapshot>(
         () => ({
           expanded: false,
+          expandedScope: null,
           stacking: false,
           visibleToasts: 3,
           configSnapshot: { enableStacking: false, visibleToasts: 3 },
@@ -162,6 +166,7 @@ export function uiState(): UIState {
         { id: 'toast.expansion' },
       ),
       toastCollapseAt: 0,
+      toastSyncing: false,
     }
   })
 }

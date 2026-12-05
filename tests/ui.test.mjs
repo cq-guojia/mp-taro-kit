@@ -344,7 +344,7 @@ test('Toast 关掉上面一条后，下面一条必须补位（退场条目不�
   assert.deepEqual(lifecycle.getSnapshot().map((e) => e.id), [second], '旧条目物理移除后只剩第二条，余项 y 变化走 transform 补间')
 })
 
-test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 条自动收起', async () => {
+test('三种形态同源：折叠展开只改视图，条目仍按 expiresAt 到点消失，剩 1 条自动收起', async () => {
   resetKitForTests()
   mountAll()
   const state = ui.uiState()
@@ -355,12 +355,10 @@ test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 �
   assert.equal(state.toastTimers.size, 3)
   assert.equal(ui.setToastExpansion(true), true)
   assert.equal(ui.getToastExpansion(), true)
-  assert.equal(state.toastTimers.size, 0, '展开必须暂停计时（sonner-native pauseAllTimers）')
+  assert.equal(state.toastTimers.size, 3, '展开只改视图，不许清掉计时')
   await new Promise((resolve) => setTimeout(resolve, 180))
-  assert.equal(state.toastLifecycle.getSnapshot().filter((e) => e.phase === 'open').length, 3, '展开期间不得自动消失')
-  ui.setToastExpansion(false)
-  await new Promise((resolve) => setTimeout(resolve, 80))
-  assert.equal(ui.getToastExpansion(), false)
+  assert.equal(state.toastLifecycle.getSnapshot().filter((e) => e.phase === 'open').length, 0, '展开期间照样到点消失')
+  assert.equal(ui.getToastExpansion(), false, '展开态随最后一条关闭自动收起')
   resetKitForTests()
   mountAll()
   const first = ui.showToast({ description: 'x', duration: 0, enableStacking: true })
@@ -371,28 +369,88 @@ test('Toast 展开态全局唯一：展开暂停计时、收起恢复、剩 1 �
   assert.equal(ui.getToastExpansion(), false, '关闭到剩 1 条必须自动收起')
 })
 
-test('展开期间新建的 toast 不单独计时，收起后按剩余时间续上', async () => {
+test('展开期间新建的 toast 照常计时，不会因为形态变化延长或缩短寿命', async () => {
   resetKitForTests()
   mountAll()
   const state = ui.uiState()
+  ui.setToastConfig({ enableStacking: true })
   ui.setToastExpansion(true)
-  const id = ui.showToast({ description: '展开期间新建', duration: 200 })
-  assert.equal(state.toastTimers.size, 0, '展开时不能新建关闭计时')
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'open', '展开期间不得自动消失')
-  ui.setToastExpansion(false)
-  assert.equal(state.toastTimers.size, 1, '收起后按 expiresAt 重排')
-  await new Promise((resolve) => setTimeout(resolve, 120))
-  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '剩余时间到点后关闭')
+  const id = ui.showToast({ description: '展开期间新建', duration: 120 })
+  assert.equal(state.toastTimers.size, 1, '展开时也要建关闭计时')
+  await new Promise((resolve) => setTimeout(resolve, 160))
+  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '展开期间照样到点消失')
+})
+
+test('展开视图只归当前显示页，交接时计时跟着条目走、不跟视图走', async () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'page-a')
+  ui.markHostMounted('toast', 'page-a')
+  try {
+    ui.setToastConfig({ enableStacking: true })
+    const id = ui.showToast({ description: '跨页展开', duration: 120 })
+    const state = ui.uiState()
+    assert.equal(state.toastTimers.size, 1)
+    assert.equal(ui.setToastExpansion(true, 'page-a'), true)
+    assert.equal(state.toastExpansion.getState().expandedScope, 'page-a', '展开态属于发起页')
+    assert.equal(state.toastTimers.size, 1, '展开不清计时')
+    ui.retargetToasts('page-b')
+    assert.equal(ui.getToastExpansion(), false, '显示权交接后旧页展开视图自动收起')
+    assert.equal(state.toastTimers.size, 1, '交接不动计时')
+    await new Promise((resolve) => setTimeout(resolve, 160))
+    assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '交接后照样到点关闭')
+  } finally {
+    setPageKeyProvider(() => '')
+    resetKitForTests()
+  }
+})
+
+test('切回平铺只收起展开视图，计时不受影响', async () => {
+  resetKitForTests()
+  setPageKeyProvider(() => '')
+  mountAll()
+  ui.setToastConfig({ enableStacking: true })
+  const id = ui.showToast({ description: '切平铺', duration: 120 })
+  const state = ui.uiState()
+  assert.equal(ui.setToastExpansion(true), true)
+  assert.equal(state.toastTimers.size, 1, '展开不清计时')
+  ui.setToastConfig({ enableStacking: false })
+  assert.equal(ui.getToastExpansion(), false)
+  assert.equal(state.toastTimers.size, 1, '切形态不重排计时')
+  await new Promise((resolve) => setTimeout(resolve, 160))
+  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting')
+})
+
+test('释放展开只认自己的页面：别页 release 不误伤，计时全程不动', () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'page-a')
+  ui.markHostMounted('toast', 'page-a')
+  try {
+    ui.setToastConfig({ enableStacking: true })
+    ui.showToast({ description: 'owner-check', duration: 120 })
+    const state = ui.uiState()
+    ui.setToastExpansion(true, 'page-a')
+    assert.equal(state.toastTimers.size, 1)
+    ui.releaseToastExpansion('page-b')
+    assert.equal(ui.getToastExpansion(), true, '别页不能释放本页展开态')
+    assert.equal(state.toastTimers.size, 1)
+    ui.releaseToastExpansion('page-a')
+    assert.equal(ui.getToastExpansion(), false)
+    assert.equal(state.toastTimers.size, 1)
+  } finally {
+    setPageKeyProvider(() => '')
+    resetKitForTests()
+  }
 })
 
 test('resetUIForTests 复位展开态与冷却时间戳，用例之间不串状态', () => {
   resetKitForTests()
   assert.equal(ui.getToastExpansion(), false)
+  ui.setToastConfig({ enableStacking: true })
   assert.equal(ui.setToastExpansion(true), true)
   assert.equal(ui.getToastExpansion(), true)
   resetKitForTests()
   assert.equal(ui.getToastExpansion(), false, 'reset 必须把展开态落回 false')
+  ui.setToastConfig({ enableStacking: true })
   assert.equal(ui.setToastExpansion(true), true, 'reset 后冷却清零，应能立刻重新展开')
 })
 

@@ -1,8 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { View } from '@tarojs/components'
 import type { CommonEventFunction } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
-import { markHostMounted, markHostUnmounted, closeToast, retargetToasts, sweepExpiredToasts, subscribeToastExpansion, getToastExpansion, setToastExpansion, getToastConfig } from '../commands.js'
+import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
+import { markHostMounted, markHostUnmounted, closeToast, retargetToasts, sweepExpiredToasts, subscribeToastExpansion, isToastExpanded, releaseToastExpansion, setToastExpansion, getToastConfig } from '../commands.js'
 import { uiState } from '../state.js'
 import type { ToastPosition } from '../state.js'
 import { KitPageKeyContext } from './page-key-context.js'
@@ -47,7 +47,8 @@ export function ToastHost({ className }: ToastHostProps) {
   const getSnapshot = useCallback(() => lifecycle.getSnapshot(), [lifecycle])
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const mounted = useRef(true)
-  const isExpanded = useSyncExternalStore(subscribeToastExpansion, getToastExpansion, getToastExpansion)
+  const getExpanded = useCallback(() => scope !== null && isToastExpanded(scope), [scope])
+  const isExpanded = useSyncExternalStore(subscribeToastExpansion, getExpanded, getExpanded)
   const config = useSyncExternalStore(subscribeToastExpansion, getToastConfig, getToastConfig)
   const [screenWidth] = useState(() => Taro.getWindowInfo().windowWidth)
   const touches = useRef<Record<number, TouchPoint>>({})
@@ -71,6 +72,11 @@ export function ToastHost({ className }: ToastHostProps) {
     if (scope === null) return
     retargetToasts(scope)
     sweepExpiredToasts()
+  })
+
+  // 离开页面时收起本页的展开视图；纯显示层，条目照常按 expiresAt 计时。
+  useDidHide(() => {
+    if (scope !== null) releaseToastExpansion(scope)
   })
 
   const scoped = scope === null
@@ -113,7 +119,8 @@ export function ToastHost({ className }: ToastHostProps) {
   }, [measureKey])
 
   const toggle = (): void => {
-    setToastExpansion(!isExpanded)
+    if (scope === null) return
+    setToastExpansion(!isExpanded, scope)
   }
 
   const onAction = (id: number, seq: number, key: string): void => {

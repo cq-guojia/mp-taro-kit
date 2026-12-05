@@ -181,6 +181,61 @@ function clearToastFinishTimer(id: number): void {
   state.toastFinishTimers.delete(id)
 }
 
+/** 展开态是否属于这个显示 scope：旧页面的展开视图不能算到新页面头上。 */
+export function isToastExpanded(scope: string): boolean {
+  const snapshot = uiState().toastExpansion.getState()
+  return snapshot.expanded && snapshot.stacking && snapshot.expandedScope === scope
+}
+
+/** 收起展开态本身：纯视图操作，与计时无关。 */
+function collapseToastExpansion(): void {
+  const expansion = uiState().toastExpansion
+  if (!expansion.getState().expanded) return
+  expansion.setState({ expanded: false, expandedScope: null })
+}
+
+/** 关闭到只剩 1 条以内时自动收起，避免展开视图挂在没有交互入口的页面上。 */
+function collapseExpansionIfIdle(): void {
+  const state = uiState()
+  if (!state.toastExpansion.getState().expanded) return
+  const open = state.toastLifecycle.getSnapshot().filter((entry) => entry.phase === 'open').length
+  if (open > 1) return
+  state.toastCollapseAt = 0
+  collapseToastExpansion()
+}
+
+/**
+ * 唯一的计时同步器：按 expiresAt 补齐 timer，到期的关闭。
+ * 计时只认时间，与显示形态（平铺 / 折叠 / 折叠展开）无关：形态切换只改视图，不动 timer。
+ * 所有状态迁移都只改数据再调它；这样新增路由/宿主出口不需要各自补计时分支。
+ */
+function syncToastTimers(now = Date.now()): void {
+  const state = uiState()
+  if (state.toastSyncing) return
+  state.toastSyncing = true
+  try {
+    for (const entry of state.toastLifecycle.getSnapshot()) {
+      if (entry.phase !== 'open') continue
+      const expiresAt = entry.payload.expiresAt
+      if (!Number.isFinite(expiresAt)) {
+        clearToastTimers(entry.id)
+        continue
+      }
+      if (now >= expiresAt) {
+        closeToast(entry.id)
+        continue
+      }
+      if (!state.toastTimers.has(entry.id)) {
+        const timer = setTimeout(() => closeToast(entry.id), expiresAt - now)
+        ;(timer as { unref?: () => void }).unref?.()
+        state.toastTimers.set(entry.id, [timer])
+      }
+    }
+  } finally {
+    state.toastSyncing = false
+  }
+}
+
 /** 退场完成后物理移除。由「关闭成功」驱动，与关闭来源（到点 / 关闭叉 / swipe / action）无关。 */
 function scheduleToastFinish(id: number): void {
   const state = uiState()
@@ -202,11 +257,8 @@ export function closeToast(id: number): boolean {
   const closed = state.toastLifecycle.close(id)
   if (closed) {
     scheduleToastFinish(id)
-    const remaining = state.toastLifecycle.getSnapshot().filter((entry) => entry.phase === 'open').length
-    if (state.toastExpansion.getState().expanded && remaining <= 1) {
-      state.toastCollapseAt = 0
-      setToastExpansion(false)
-    }
+    collapseExpansionIfIdle()
+    syncToastTimers()
   }
   return closed
 }
@@ -219,6 +271,8 @@ export function hideToast(id: number): boolean {
   clearToastFinishTimer(id)
   state.toastCallbacks.delete(id)
   state.toastLifecycle.finish(id)
+  collapseExpansionIfIdle()
+  syncToastTimers()
   return true
 }
 
@@ -228,7 +282,7 @@ export function clearToasts(): void {
   for (const id of [...state.toastFinishTimers.keys()]) clearToastFinishTimer(id)
   state.toastCallbacks.clear()
   state.toastLifecycle.clear()
-  state.toastExpansion.setState({ expanded: false })
+  state.toastExpansion.setState({ expanded: false, expandedScope: null })
 }
 
 /** 订阅全局展开态；ToastHost 用它驱动 useSyncExternalStore。 */
@@ -236,19 +290,28 @@ export function subscribeToastExpansion(listener: () => void): () => void {
   return uiState().toastExpansion.subscribe(listener)
 }
 
-/** 当前是否展开（sonner-native 按 channel 存，本库无 channel 概念故全局一份）。 */
+/** 当前是否展开（原始全局态；某页真正是否展开用 isToastExpanded(scope)）。 */
 export function getToastExpansion(): boolean {
   return uiState().toastExpansion.getState().expanded
 }
 
 /** 全局配置折叠堆叠与最大可见条数（sonner-native 的 Toaster 级 props，不是每条 toast 字段）。 */
 export function setToastConfig(config: { enableStacking?: boolean; visibleToasts?: number }): void {
-  const expansion = uiState().toastExpansion
+  const state = uiState()
+  const expansion = state.toastExpansion
   const prev = expansion.getState()
   const nextStacking = config.enableStacking ?? prev.stacking
   const nextLimit = config.visibleToasts ?? prev.visibleToasts
-  if (nextStacking === prev.stacking && nextLimit === prev.visibleToasts) return
+  if (nextStacking === prev.stacking && nextLimit === prev.visibleToasts) {
+    // 配置没变但展开视图还挂着：关掉堆叠时把视图收回来，计时不受影响。
+    if (!nextStacking && prev.expanded) collapseToastExpansion()
+    return
+  }
+  // 堆叠开关切换时展开态重新开始：平铺下的残留展开不能在下次开堆叠时自动生效。
+  const keepExpansion = nextStacking && nextStacking === prev.stacking
   expansion.setState({
+    expanded: keepExpansion ? prev.expanded : false,
+    expandedScope: keepExpansion ? prev.expandedScope : null,
     stacking: nextStacking,
     visibleToasts: nextLimit,
     configSnapshot: { enableStacking: nextStacking, visibleToasts: nextLimit },
@@ -261,51 +324,53 @@ export function getToastConfig(): { enableStacking: boolean; visibleToasts: numb
 }
 
 /**
- * 展开时暂停所有 Toast 计时（sonner-native expand 的 pauseAllTimers）；
- * 收起时按 expiresAt 剩余时间重排，并加 100ms 冷却防误触即刻重展开。
+ * 展开态是「折叠」的第三种显示形态（折叠展开），只影响本页怎么画，不影响任何计时：
+ * 展开期间条目照样按各自的 expiresAt 到点消失。归属绑定当前显示 scope。
+ * 100ms 冷却防误触即刻重展开。
  */
-export function setToastExpansion(next: boolean): boolean {
+export function setToastExpansion(next: boolean, scope?: string): boolean {
   const state = uiState()
   const expansion = state.toastExpansion
-  if (expansion.getState().expanded === next) return false
+  const prev = expansion.getState()
+  if (next && !prev.stacking) return false
+  const owner = next ? (scope ?? currentPageKey()) : null
+  if (prev.expanded === next && prev.expandedScope === owner) return false
   const now = Date.now()
-  if (!next && now - state.toastCollapseAt < 100) return false
-  expansion.setState({ expanded: next })
-  if (next) {
-    for (const id of [...state.toastTimers.keys()]) clearToastTimers(id)
-  } else {
-    state.toastCollapseAt = now
-    for (const entry of state.toastLifecycle.getSnapshot()) {
-      if (entry.phase !== 'open' || !Number.isFinite(entry.payload.expiresAt)) continue
-      const remaining = entry.payload.expiresAt - now
-      if (remaining <= 0) {
-        closeToast(entry.id)
-        continue
-      }
-      const timer = setTimeout(() => closeToast(entry.id), remaining)
-      ;(timer as { unref?: () => void }).unref?.()
-      state.toastTimers.set(entry.id, [timer])
-    }
-  }
+  if (next && now - state.toastCollapseAt < 100) return false
+  expansion.setState({ expanded: next, expandedScope: owner })
+  if (!next) state.toastCollapseAt = now
   return true
+}
+
+/** 页面隐藏 / 切回平铺时收起展开视图；owner 不匹配说明已经被新页接管，不误伤。纯显示层，不碰计时。 */
+export function releaseToastExpansion(scope?: string): void {
+  const expansion = uiState().toastExpansion
+  const snapshot = expansion.getState()
+  if (!snapshot.expanded) return
+  if (scope !== undefined && snapshot.expandedScope !== scope) return
+  expansion.setState({ expanded: false, expandedScope: null })
 }
 
 /** 显示权交接：把仍有效的 Toast 交给当前栈顶页渲染，页面卸载不清。navigateTo / navigateBack / redirectTo / switchTab 同此语义。 */
 export function retargetToasts(scope: string): void {
   if (!scope) return
-  const lifecycle = uiState().toastLifecycle
+  const state = uiState()
+  const lifecycle = state.toastLifecycle
+  // 展开视图跟着显示权走：条目交给新页后，旧页的展开不再成立，直接收起（纯视图，不碰计时）。
+  const snapshot = state.toastExpansion.getState()
+  if (snapshot.expanded && snapshot.expandedScope !== scope) {
+    state.toastExpansion.setState({ expanded: false, expandedScope: null })
+  }
   for (const entry of lifecycle.getSnapshot()) {
     if (entry.phase === 'open') lifecycle.setScope(entry.id, scope)
   }
+  // 交接后统一按 expiresAt 补一次：页面隐藏期间到点的条目在这里收口。
+  syncToastTimers()
 }
 
 /** 绝对到期兜底；timer 只负责及时触发，切页 / 前台恢复也调它。 */
 export function sweepExpiredToasts(now = Date.now()): void {
-  if (uiState().toastExpansion.getState().expanded) return
-  const lifecycle = uiState().toastLifecycle
-  for (const entry of lifecycle.getSnapshot()) {
-    if (entry.phase === 'open' && now >= entry.payload.expiresAt) closeToast(entry.id)
-  }
+  syncToastTimers(now)
 }
 
 export function showToast(options: ToastOptions | string): number {
@@ -345,13 +410,8 @@ export function showToast(options: ToastOptions | string): number {
   }
   const id = state.toastLifecycle.open(payload, scope)
   if (opts.onAction !== undefined) state.toastCallbacks.set(id, opts.onAction)
-  // 展开态已 pauseAllTimers：此时新建的条目也不能单独起计时，否则会在展开阅读期间自动消失。
-  // 收起时 setToastExpansion(false) 会按 expiresAt 统一重排所有 open 条目。
-  if (duration > 0 && !state.toastExpansion.getState().expanded) {
-    const closeTimer = setTimeout(() => closeToast(id), duration)
-    ;(closeTimer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.()
-    state.toastTimers.set(id, [closeTimer])
-  }
+  // 新建条目也交给统一同步器：任何显示形态下都照常按 expiresAt 计时。
+  syncToastTimers()
   return id
 }
 
@@ -517,6 +577,7 @@ export function resetUIForTests(): void {
   clearToasts()
   state.toastExpansion.setState({
     expanded: false,
+    expandedScope: null,
     stacking: false,
     visibleToasts: 3,
     configSnapshot: { enableStacking: false, visibleToasts: 3 },

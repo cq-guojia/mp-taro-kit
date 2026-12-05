@@ -22,6 +22,7 @@ export {
   retargetToasts,
   sweepExpiredToasts,
   setToastExpansion,
+  releaseToastExpansion,
   getToastExpansion,
   subscribeToastExpansion,
   setToastConfig,
