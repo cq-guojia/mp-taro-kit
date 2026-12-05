@@ -121,6 +121,7 @@ const h = React.createElement
 const { Button } = await import('../dist/ui/actions/index.js')
 const { Card, CardContent, CardHead } = await import('../dist/ui/card/index.js')
 const { CellGroup, Cell } = await import('../dist/ui/display/cell/index.js')
+const { Badge } = await import('../dist/ui/display/badge/index.js')
 const { Popup, ImagePopup } = await import('../dist/ui/layout/index.js')
 const { ContentPopup } = await import('../dist/ui/layout/content-popup/index.js')
 const { resolveImageSize } = await import('../dist/ui/layout/image-size.js')
@@ -1293,4 +1294,28 @@ test('三个命令宿主都按页面身份登记挂载，命令侧才不会降�
       `${file} 的挂载登记没带页面身份：命令侧会误判本页没有宿主`,
     )
   }
+})
+
+test('Badge 角标：封顶、红点优先、换色与无 children 独立展示都落到真实节点', () => {
+  const child = h('span', null, '消息')
+  const capped = render(h(Badge, { count: 120, max: 99 }, child))
+  assert.match(capped, /class="mptk-badge"/)
+  assert.match(capped, /class="mptk-badge__count"/)
+  assert.match(capped, /99\+/, '超出 max 应显示封顶文案')
+  assert.doesNotMatch(capped, />120</, '封顶后不应再渲染原数字')
+
+  const plain = render(h(Badge, { count: 120 }, child))
+  assert.match(plain, />120</, '不给 max 时原样显示')
+
+  const dotted = render(h(Badge, { count: 5, dot: true, color: 'var(--mptk-business)' }, child))
+  assert.match(dotted, /class="mptk-badge__dot"/, 'dot 优先于 count')
+  assert.match(dotted, /background-color:var\(--mptk-business\)/, 'color 必须落到角标节点')
+  assert.doesNotMatch(dotted, /mptk-badge__count/, '红点形态不该同时出数字胶囊')
+
+  const standalone = render(h(Badge, { count: '99+' }))
+  assert.match(standalone, /class="mptk-badge mptk-badge--standalone mptk-badge__count"/)
+  assert.doesNotMatch(standalone, /<span>/, '独立展示不该留空壳结构')
+  const standaloneDot = render(h(Badge, { dot: true }))
+  assert.match(standaloneDot, /mptk-badge--standalone mptk-badge__dot/)
+  assert.equal(render(h(Badge)), '', '没有任何可显示角标时不渲染节点')
 })

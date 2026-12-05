@@ -229,6 +229,19 @@ page {
   width: var(--mptk-c-demo-swatch-size);
 }
 
+/* Badge 的被标记物：浅灰方块，不抢角标的视觉重点。自身外边距会撑大 Badge 根、把角标推离主体，清零。 */
+.demo-badge-swatch {
+  background-color: var(--mptk-surface-2);
+  border-color: transparent;
+  flex: none;
+  margin: var(--mptk-s-zero);
+}
+
+/* 横排间距挂在 Badge 根外层，不能放在被标记物上（会进入定位根内部，角标跟着偏移）。 */
+.demo-badge-item {
+  margin-right: var(--mptk-space-4);
+}
+
 /* 色块类名与 --mptk-* 一一对应，由 kit.config.mjs 生成；宿主只负责在原位置引入。 */
 @include sw.demo-swatches;
 

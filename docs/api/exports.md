@@ -43,7 +43,7 @@
 
 **引用单元是组件或图标包，不是子域**：小程序包体积受限，消费端用哪个就引哪个的 JS 与 `style` 出口。子域聚合出口仍在，但只作兼容过渡；`scripts/check.mjs` 会逐个对照 `src/ui` 下的 `index.ts` 与 `style/index.scss`，确保通配展开后的产物真实存在，避免解析成功却文件缺失的坏包。
 
-`mp-taro-kit/ui/display` 是兼容 barrel，转发 `Cell` / `CellGroup` 与 `Divider` / `Badge` / `Tag`，不再作为推荐引用口。组件级 JS 出口分别是 `mp-taro-kit/ui/display/cell`、`.../divider`、`.../badge`、`.../tag`；`Cell` 另有自己的 `.../cell/style`，Divider / Badge / Tag 三者共用 `mp-taro-kit/ui/display/style`。
+`mp-taro-kit/ui/display` 是兼容 barrel，转发 `Cell` / `CellGroup` 与 `Divider` / `Badge` / `Tag`，不再作为推荐引用口。组件级 JS 出口分别是 `mp-taro-kit/ui/display/cell`、`.../divider`、`.../badge`、`.../tag`；`Cell` 另有自己的 `.../cell/style`，Divider / Badge / Tag 三者共用 `mp-taro-kit/ui/display/style`。Badge 的 props 与压角契约见 [Badge 徽标](badge.md)。
 
 `mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-card-*` 变量；`ui` 顶层仍不 re-export 组件。
 
@@ -383,3 +383,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-04：`invoke` / `weapp.call` / `callSync` 参数改为按位置透传；`StorageResult<T>` 名称写全；`request` 非 2xx 时 `error` 为 `HTTP <statusCode>`
 - 2026-12-04：布尔判别字段统一为 `success`：`HttpResult.ok` / `RouteResult.ok` → `success`，storage 的 `status: 'ok'` → `'success'`，`Codec.encode` / `decode` 同步；新增 `WeappMethods` 类型映射小节
 - 2026-12-04 16:05:09：删除 mp-taro-kit/utils 出口，主出口改四域汇总
+- 2026-12-05 15:33:17：出口段补 Badge 徽标契约链接

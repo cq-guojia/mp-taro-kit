@@ -15,6 +15,7 @@ docs/                                               # 项目文档库入口
 ├── api/                                            # 对外承诺的契约与导出
 │   ├── app.md                                      # 应用级一条接入：createKitApp、按需命令宿主、KitPage 页面壳、登录窗注册口
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
+│   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
@@ -88,3 +89,5 @@ docs/                                               # 项目文档库入口
 - 2026-12-01：删冗余出口 `./storage/testing`（复位只留 `./testing`）；`storage` 升为独立能力域，前缀改由 `createStorage({ prefix })` 注入；loading 句柄按页归属、页面卸载回收；`UIState` 去掉只写不读的 `toasts`，storage 公开出口不再带测试钩子；loading 补 `withLoading` / `openLoading` / 幂等 key
 - 2026-12-03 16:10:45：索引补 api/platform.md 与 api/router.md
 - 2026-12-05：Toast 跨页改为显示权交接（`navigateBack` 保留），命令宿主样式统一走 `ui/infra/style`；展开视图按显示页归属、切页/平铺时自动收起，形态切换不影响计时；索引同步 toast.md / app.md
+- 2026-12-05 15:33:08：索引补 api/badge.md（压角定位、封顶、换色与独立展示）
+- 2026-12-05 16:25:27：徽标索引补字号

@@ -1085,6 +1085,41 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
     assert.ok(entry.examples.some((example) => example.id === id), `${id} 页缺自己的示例块`)
   }
 
+  const badgeIds = ['badge', 'badge-max', 'badge-color', 'badge-standalone']
+  const badgeEntry = catalogPages.find((item) => item.id === 'badge')
+  const badgePage = read('../demo/src/pages/badge/index.tsx')
+  for (const id of badgeIds) {
+    assert.ok(badgeEntry.examples.some((example) => example.id === id), `badge 页缺示例块 ${id}`)
+    assert.ok(badgePage.includes(`id === '${id}'`), `badge 页缺 ${id} 渲染分支`)
+  }
+  assert.equal((badgePage.match(/id === '/g) ?? []).length, badgeIds.length, 'badge 页分支数与 catalog 不一致')
+  assert.match(badgePage, /max=\{99\}/, '最大值示例必须传 max')
+  assert.match(badgePage, /color="var\(--mptk-/, '换色示例必须传 color')
+
+  const badgeCss = read('../dist/ui/display/style/index.css')
+  assert.match(badgeCss, /\.mptk-badge\s*\{[^}]*display:\s*inline-block/, '角标根要用 inline-block 收缩包裹被标记物')
+  const markRule = badgeCss.match(/\.mptk-badge__dot,\s*\.mptk-badge__count\s*\{([^}]*)\}/)
+  assert.ok(markRule, '缺角标定位规则')
+  assert.match(markRule[1], /transform:\s*translate\(var\(--mptk-s-half\),\s*var\(--mptk-s-half-neg\)\)/, '角标必须压在右上角并外探半个身位')
+  assert.doesNotMatch(markRule[1], /z-index/, '角标不参与层级比较，横排遮挡由调用方间距解决')
+  assert.match(
+    badgeCss,
+    /\.mptk-badge__count\s*\{[^}]*border:\s*var\(--mptk-c-border-w\)\s+solid\s+var\(--mptk-surface-2\)/,
+    '数字胶囊描边取页面底色，与 Vant 的 badge-border 同口径',
+  )
+  assert.match(
+    badgeCss,
+    /\.mptk-badge__count\s*\{[^}]*font-size:\s*var\(--mptk-font-3xs\)/,
+    '数字胶囊用 10px 超小档，与 16px 高配对',
+  )
+  const standaloneRule = badgeCss.match(/\.mptk-badge--standalone\.mptk-badge__dot,\s*\.mptk-badge--standalone\.mptk-badge__count\s*\{([^}]*)\}/)
+  assert.ok(standaloneRule, '独立展示缺复位规则')
+  assert.match(standaloneRule[1], /transform:\s*none/, '独立展示要撤掉压角偏移')
+
+  const badgeDemoStyle = read('../demo/src/app.scss')
+  assert.match(badgeDemoStyle, /\.demo-badge-swatch\s*\{[^}]*margin:\s*var\(--mptk-s-zero\)/, '被标记物的外边距必须清零，否则会撑大 Badge 根把角标推离主体')
+  assert.match(badgePage, /className="demo-badge-item"/, '横排间距要挂在 Badge 根外层')
+
   // 每个展示页都要接自己的页面配置：缺 disableScroll，Skyline 下整页就能跟着手指滚。
   for (const page of catalogPages) {
     assert.ok(exists(`../demo/src/pages/${page.id}/index.config.ts`), `${page.id} 页缺 disableScroll 配置`)
