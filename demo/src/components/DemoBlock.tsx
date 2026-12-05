@@ -68,8 +68,8 @@ export function DemoBlock({
       <View className="demo-block demo-block--bare">
         {example.title !== '' && (
           <View className="demo-block__head demo-block__head--bare">
-            <Text className="demo-block__title">{example.title}</Text>
-            <Text className="demo-block__hint">{example.hint}</Text>
+            <View className="demo-block__title">{example.title}</View>
+            <View className="demo-block__hint">{example.hint}</View>
           </View>
         )}
         <View className="demo-block__body">{children}</View>

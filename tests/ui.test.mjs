@@ -1206,7 +1206,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   }
 })
 
-test('Cell 展示页六块平铺、不设分组标题；Card 页仍按三组铺开', () => {
+test('Cell 与 Card 展示页都六块平铺、不设分组标题', () => {
   const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -1225,8 +1225,7 @@ test('Cell 展示页六块平铺、不设分组标题；Card 页仍按三组铺�
   }
   const card = mod.exports.catalogPages.find((page) => page.id === 'card')
   assert.ok(card, '缺 Card 展示页')
-  const cardGroups = [...new Set(card.examples.map((example) => example.section))]
-  assert.deepEqual(cardGroups, ['一 · 容器形态', '二 · 外观设置', '三 · 槽位与状态'], 'Card 页也按三组铺开')
+  assert.ok(card.examples.every((example) => example.section === undefined), 'Card 页也不设 section 分组')
   const shell = read('../demo/src/components/DemoBlock.tsx')
   assert.match(shell, /Divider[^>]*contentPosition="left"/, '页壳要用带文字的分隔线渲染分组标题')
   assert.match(shell, /example\.section/, '分组标题要由 catalog 的 section 驱动')

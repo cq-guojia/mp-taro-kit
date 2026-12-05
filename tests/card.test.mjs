@@ -295,30 +295,31 @@ test('Card 菜单指向自己的展示页，业务占位让出通用容器名', 
 
   const page = catalogPages.find((item) => item.id === 'card')
   const source = read('../demo/src/pages/card/index.tsx')
+  assert.deepEqual(
+    page.examples.map((example) => example.id),
+    ['card-basic', 'card-cover', 'card-style', 'card-state'],
+    'Card 页四块平铺',
+  )
   for (const example of page.examples) {
     assert.ok(source.includes(`id === '${example.id}'`), `Card 页缺 ${example.id} 的渲染分支`)
   }
-  assert.match(source, /color="#f0e6ff"/, '自定义色值口子要有演示')
+  assert.equal(page.bare, true, 'Card 页裸展示：卡片本身就是要演示的东西，外面不再套示例卡片')
+  assert.ok(page.examples.every((example) => example.section === undefined), 'Card 页不设 section：块标题已分界')
+  assert.match(source, /variant="filled" color="purple"/, '有面的形态要能染底')
   assert.match(source, /variant="outline" color="teal"/, '只有边的形态也要能染边')
-  assert.match(source, /radius=\{radius\}/, '圆角档位要逐档铺开')
-  assert.ok(source.includes("'none'"), 'radius 枚举要含直角档')
   assert.doesNotMatch(source, /ui\/display\/cell/, 'Card 页不许向下引用 Cell 子域')
-  const headExample = page.examples.find((example) => example.id === 'card-head')
-  assert.equal(headExample?.section, '三 · 槽位与状态', '多段标题示例归槽位组')
-  assert.match(headExample.usage, /<CardHead>/, '示例要展示 CardHead 组合写法')
-  assert.match(headExample.usage, /mptk-card__title/, '标题类名要明确给宿主')
+  const basic = page.examples.find((example) => example.id === 'card-basic')
+  assert.match(basic.usage, /<CardHead>/, '示例要展示 CardHead 组合写法')
+  assert.match(basic.usage, /mptk-card__title/, '标题类名要明确给宿主')
   assert.match(source, /<CardContent/, '正文必须走 CardContent 块')
-  assert.match(source, /<Icon name=/, '标题里塞图标的口子要有演示')
+  assert.match(source, /mptk-card__subtitle/, '副标题要按类名写法给宿主')
+  assert.match(source, /footer=/, '底部槽位要有演示')
+  assert.match(source, /<Image[^>]*mode="widthFix"/, '封面槽位要演示真实图片，高度随图片比例')
   assert.ok(
     page.examples.every((example) => example.imports.every((path) => !path.includes('display/cell'))),
     'Card 页示例不许把 Cell 列进 imports',
   )
   assert.ok(exists('../demo/src/pages/card/index.config.ts'), 'Card 页缺 disableScroll 配置')
-  assert.deepEqual(
-    [...new Set(page.examples.map((example) => example.section))],
-    ['一 · 容器形态', '二 · 外观设置', '三 · 槽位与状态'],
-    'Card 页按三组顺序铺开',
-  )
 })
 
 test('Cell 展示页演示与 Card 的零参数组合，旧形态参数全清', () => {
