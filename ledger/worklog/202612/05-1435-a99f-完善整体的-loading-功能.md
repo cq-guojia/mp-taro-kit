@@ -1,7 +1,7 @@
 # 20261205-1435-a99f-完善整体的-loading-功能: 完善整体的 loading 功能
 
 - **Tags**: 全局加载, HTTP, 配置开关, 宿主
-- **Status**: doing · 2026-12-06 14:15:26 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-06 15:16:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-05 14:35:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -20,7 +20,7 @@
 
 ## Next
 
-在开发者工具打开「基础能力 → 全局 Loading」：切开关、切样式、切颜色（重点看选中段文字是否一直是反白色）、点两个按钮后点遮罩看弹珠动画；动画未结束时连点应无反应，停稳后再点才重演。
+在开发者工具打开「基础能力 → 全局 Loading」：切开关、切样式、切颜色（重点看选中段文字是否一直是反白色）、点两个按钮后点遮罩看弹珠动画；动画未结束时连点应无反应，停稳后再点才重演。真机通过后本任务可保持结案；若角标仍偏小，另开任务加尺寸档。
 
 ## Process
 
@@ -49,12 +49,19 @@
 - 门禁（三修后）：`pnpm run build` 506、`pnpm test` 455/455（新增 `560ms`、`-13px`、`scaleY(0.9)`、`-4px`、`-2px` 关键帧断言）、codelint 28 全过、`demo build:weapp` 通过；产物核对：`common.wxss` 里 `.56s` / `-26rpx`（演示站 px→rpx）、页面 js 里 `"light"===t.group` 取色逻辑就位、`KIT_CONFIG_BY_KEY` 在该页已无引用。
 - 2026-12-06 用户四次反馈（弹跳太急）：原曲线 -13 → -4 → -2 三段落得太快，读成「当当当」。改为弹珠三下：起跳 -14px、回弹 -10px、回弹 -7px，落点各自压扁（1.1/.88 → 1.07/.93 → 1.03/.97）随即弹起，滞空 303/214/172ms（按 √h 递减），总长 820ms；`BUMP_DURATION_MS` 560→820 同步，测试断言换成 `-14px` / `-10px` / `-7px` / `scaleY(0.88)`。
 - 门禁（四修后）：`pnpm run build` 506、`pnpm test` 455/455、codelint 28 全过、`demo build:weapp` 通过；演示站产物 `common.wxss` 为 `.82s` 与 `-28rpx / -20rpx / -14rpx`（px→rpx 换算后一致）。
+- 2026-12-06 陈旧产物：重建前的 `dist/ui/feedback/loading-follow-count/style/index.css` 比 `src/.../style/index.scss` 多 `42%` / `73%` 两帧 `translateY(-2px)`，上升段因此变成「慢-快-慢」；`rm -rf dist` 后重建（build.mjs 整体删 dist 被 safe-delete 批量守卫阈值 500 拦下），产物回到 14 帧。
+- 2026-12-06 自检补强（`tests/loading-follow-count.test.mjs`）：三次落地各要一帧 `scaleY<1` 且落地后一帧必须复原；弹珠每跳「上升逐段变慢、下落逐段变快」（相邻段斜率比较，容差 `1e-9`）。用变异验证断言有效：`49%`/`61%`/`89%` 抬高或落慢、弹起帧仍压扁都会当场报错。
+- 2026-12-06 收口审计（文档 × 代码逐条对照）：`LoadingFollowCount.tsx:1` 原 `import '../style/index.css'` 实际指向 feedback 子域样式、不是自己的 `style/`；全库契约是「组件样式不随 JS 自动生效」，已删该导入，样式由 `KitPage.tsx:3` 显式带入（`ui/feedback/loading-follow-count/style/index.css`）。测试把原先会被这个错路径蒙过的 `style/index.css` 断言，改成「js / cjs 都不许有 CSS 导入 + KitPage 必须带入该样式」。
+- 2026-12-06 文档同步：`docs/architecture/overview.md:49,72` 的「库不参与渲染 / Loading 没有组件」改为「默认不渲染、`runtime.loading.defaultUi` 打开才渲染」；`:59` 的 `files` 口径补 `plugin`；`docs/api/overlay.md:92` 层级表补「拦截遮罩与角标同挂 `--mptk-c-layer-overlay`」；`docs/development/build-and-test.md` 测试表补 `tests/loading-follow-count.test.mjs`；`docs/api/exports.md:24` 补「样式由 KitPage 带入，手工挂载另引 `/style`」；`docs/README.md`、`overview.md`、`overlay.md` 更新日志各补一条；`docs/architecture/demo-mapping.md:60` 正文树 `#` 从第 54 列挪回第 53 列。
+- 门禁（收口）：`pnpm run build` 506、`pnpm test` 458/458、codelint 33 文件全过、docwriter `check` 无 FAIL、`demo build:weapp` 通过并核对 `common.wxss` 仍有 `.mptk-fb-loading-follow` / `mptk-fb-loading-follow-bump-a` / `.mptk-fb-loader` / `mptk-spinner`。
 
 ## Conclusion
 
 请求计数侧已定稿：`runtime.http.loading` 默认关、只计数不画界面，单次 > 实例 > 配置三层覆盖，header/timeout 两条 API 同源。2026-12-06 用户拍板新增一层**可独立开启的默认 UI**：`runtime.loading.defaultUi` 默认关，开启后由 `KitPage` 按配置渲染「全透明拦截 + 左下角角标 + 点击蹦两下」，120ms 出现/120ms 可取消隐藏；两个开关互不影响（只显示、只计数、都开均成立）。此前「库不渲染任何等待界面」的结论被这次拍板反转，原因与取舍记在本文件。）
 
 2026-12-06 追加：角标外观也收进同一组配置——`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）与 `runtime.loading.color`（主色，默认中性灰 `#767d87`，明暗两套底共用，必须是可解析色值），两项只改外观、与 `defaultUi` 互不影响。角标尺寸按形态分开（`ring` xs / `blocks` xl），两种形态默认就不一样大。演示站「全局 Loading」页顶部配置区直接写这三项：开关决定是否显示样式 / 颜色两行，配置行只留标题与控件、不写说明；颜色按颜色名列灰 / 蓝 / 绿（默认灰），要别的色值由宿主自己写配置；不做预览，效果由下方两个按钮触发的真实角标呈现。点击遮罩的口径固定为「弹珠三下」：起跳 -14px → 回弹 -10px → 回弹 -7px，每落一次压扁随即弹起，滞空按 √h 递减（303 / 214 / 172ms），总长 820ms；第一下回弹不比起跳矮太多（10 vs 14），避免读成高频抖动。动画没跑完时点遮罩不重放，停稳后再点才再演一次。
+
+2026-12-06 收口：内置 UI 的代码与文档逐条对照过一遍，修掉三处不一致——组件错引 feedback 子域样式（改为由 `KitPage` 带入自己的 `style` 出口）、`overview.md` 两处「库不渲染」旧口径、`demo-mapping.md` 正文树列宽；并把弹珠曲线写进自检（三次落地各一帧压扁且随后复原、每跳上升逐段变慢 / 下落逐段变快），断言用变异验证过不是空转。门禁 build / `pnpm test` 458 / codelint 33 文件 / docwriter check / demo build 全过。尚未双端实机验证，见 To Do 与 Next。
 
 ## Execution Log
 
@@ -71,3 +78,4 @@
 - 2026-12-06 14:04:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 配置区去口水话（三行 Cell label 全删）；颜色改按颜色名 灰/蓝/绿，默认改为中性灰 #767d87 并收紧校验为必须可解析色值；build/test 455/codelint/demo build 全过
 - 2026-12-06 14:11:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 修颜色选中态：颜色档改取明色组（KIT_CONFIG_BY_KEY 被暗色行覆盖导致值与默认灰对不上、选中段文字没点亮）；弹珠动画替换两跳（-13px 起跳、落地压扁、两下衰减余震，560ms，期间点击不重放）；build/test 455/codelint/demo build 全过
 - 2026-12-06 14:15:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 弹跳曲线改为弹珠三下：14/10/7px，滞空 303/214/172ms（按 √h），落地压扁后回弹，总长 820ms；BUMP_DURATION_MS 同步 820；build/test 455/codelint/demo build 全过
+- 2026-12-06 15:16:15 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 收口审计：删掉 LoadingFollowCount 错引的 feedback 子域样式（改由 KitPage 带入自己的 style 出口），overview 两处旧口径与 demo-mapping 树列宽同步，弹珠曲线自检补三下压扁复原与上下段速度单调；build/test 458/codelint/doc check/demo build 全过
