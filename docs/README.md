@@ -93,4 +93,5 @@ docs/                                               # 项目文档库入口
 - 2026-12-05 16:25:27：徽标索引补字号
 - 2026-12-05：demo-mapping 同步 Card 展示页重构（四块平铺、整页裸展示）；卡片页并入 `.demo-card` 与 `bare` 页示例，页壳与 dialog / popup 的源码行号引用改为函数名引用，避免改动后失效；divider.md 用途段同步现状并补「线属于内容之间」的演示口径；tag.md 补「跟在文字后面」行内用法与演示页六块重排
 - 2026-12-06：请求自动计数默认开关落到网络请求层 `runtime.http.loading`（默认关，只计数不画界面），app.md / exports.md / config.md 同步三级覆盖口径
+- 2026-12-06：新增配置门控的内置等待 UI `runtime.loading.defaultUi`（默认关；`KitPage` 挂载全透明拦截 + 左下角角标，点击演弹珠三下）与外观两项 `runtime.loading.variant` / `color`，细出口 `ui/feedback/loading-follow-count`；app.md / config.md / exports.md / overview.md / overlay.md / demo-mapping.md / build-and-test.md 同步
 - 2026-12-05：Loading 去宿主化：删命令式全屏界面 `LoadingHost`（声明式 `Loading` 保留），状态保留、界面归消费端；开启入口收敛为 `beginLoading()`（返回 `{ id, close() }`）；`createHttp` 增 `loading` 开关；app.md / exports.md / overview.md / overlay.md / platform.md / demo-mapping.md 同步

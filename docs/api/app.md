@@ -53,7 +53,7 @@ export default createKitApp(App, {
 | `DialogHost` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
 | `LoginDialogHost` | 渲染 `setLoginDialog` 注册的业务登录窗 | 由业务 UI 决定 |
 
-Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。库不参与渲染——画什么、画在哪、画不画，都由消费端决定。
+Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
 
 两件命令宿主（`ToastHost` / `DialogHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`；该入口已聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。
 
@@ -78,11 +78,13 @@ Loading 有两种写法，按「谁来保证关掉」选：
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
 | `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，在 `KitPage` 外退回全局快照；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
+句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
-**请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面仍由消费端订阅 `useLoadingState()` 自绘。
+**请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
 
 三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
+
+**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/ui/feedback/loading-follow-count`）：角标只在 `active` 持续 120ms 后出现，归零后再等 120ms 才消失，期间重开就取消隐藏（串行请求不闪）；角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给主色（默认中性灰 `#767d87`，明暗两套底共用同一个色值）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `xl`（三块只占盒高 25%，不补档会小一半），所以切样式时角标大小会变，这是预期。三项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上。
 
 header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: 'none'`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
@@ -297,4 +299,6 @@ async function submit() {
 - 2026-12-03 16:16:17：修正复核：更新日志不重复写数量
 - 2026-12-05：移除命令式全屏界面 `LoadingHost`（声明式 `Loading` 组件保留）；开启入口收敛为 `beginLoading()`（返回 `{ id, close() }`），`showLoading` / `hideLoading` / `openLoading` 删除；界面由消费端订阅 `useLoadingState()` 自绘，页面卸载清句柄的责任移到 `KitPage`；`useLoadingState(pageKey?)` 在 `KitPage` 子树内不传参即按本页读（不再要求宿主手动传 pageKey），子树外仍为全局快照；`createHttp({ loading: true })` 可按请求自动 ±1（默认关）
 
+- 2026-12-06：新增独立开关 `runtime.loading.defaultUi`（跟随计数槽的内置等待 UI：全透明拦截 + 左下角角标 + 点击弹一下，同日下条把动效扩为一次起跳 + 两次回弹，120ms 出现 / 120ms 可取消隐藏）；两开关互不影响
 - 2026-12-06：请求自动计数的默认开关落到网络请求层配置 `runtime.http.loading`（默认 false，只计数不画界面）；`createHttp({ loading })` 与单次请求 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；`createHttp` 超时按「app 入口 `core.timeout` > `runtime.core.timeout`」解析，不再无条件取 10000；两条请求 API 的 header 也统一到同一覆盖链
+- 2026-12-06：内置等待 UI 的角标外观可配：`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）、`runtime.loading.color`（主色，默认中性灰 `#767d87`）；两项只改外观，与 `defaultUi` 开关相互独立。角标尺寸随形态走（ring `xs` / blocks `xl`），点击动效为一次起跳 + 两次回弹（820ms，动画期间不重放）；三项都是入口注入值，运行期改需宿主自行触发重渲染

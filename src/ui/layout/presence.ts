@@ -50,6 +50,11 @@ export function usePresence(
       setMounted(true)
       wasOpenedRef.current = true
       exitPendingRef.current = false
+      // duration=0 没有过渡起点可等，立刻开放命中测试，避免透明拦截层首帧吞不到点击。
+      if (duration <= 0) {
+        setOpen(true)
+        return
+      }
       const timer = setTimeout(() => setOpen(true), 0)
       return () => clearTimeout(timer)
     }

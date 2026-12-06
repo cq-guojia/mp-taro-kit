@@ -89,7 +89,7 @@
 |---|---|---|
 | `--mptk-c-navbar-h` | 44px | 导航栏内容区高度（导航栏组件用；浮层让位不读它） |
 | `--mptk-c-layer-navbar` | 10 | 导航栏 |
-| `--mptk-c-layer-overlay` | 900 | 遮罩 |
+| `--mptk-c-layer-overlay` | 900 | 遮罩（内置等待 UI 的全透明拦截遮罩与左下角角标也挂这一档，角标靠 DOM 顺序压在遮罩上） |
 | `--mptk-c-layer-panel` | 910 | 面板 / Dialog 面板 |
 | `--mptk-c-layer-popover` | 920 | 下拉面板、锚定浮窗 |
 | `--mptk-c-layer-host` | 1000 | `OverlayHost` / `ToastHost` / `DialogHost`（命令宿主挂载点；Loading 已无宿主） |
@@ -166,3 +166,4 @@
 - 2026-11-26：层级表挂载点补 `ToastHost`/`DialogHost`/`LoadingHost`；`createOverlayLifecycle` 增 `scopeOf` / `setScope` 供 Toast 跨页交接（scope 变化不通知 stack 订阅者，另有独立 scope 订阅）
 - 2026-12-02：`PopupLockContext` 改跨副本单例：主包 Popup 广播的锁状态必须能被分包控件读到，否则忙碌期锁点击失效
 - 2026-12-05：层级表挂载点去掉 Loading 宿主（`--mptk-c-layer-host` 只剩 `OverlayHost` / `ToastHost` / `DialogHost`），Loading 只剩计数、界面归消费端
+- 2026-12-06：内置等待 UI 以配置门控形式回归（`runtime.loading.defaultUi`，默认关）：全透明拦截遮罩与左下角角标同挂 `--mptk-c-layer-overlay`，角标靠 DOM 顺序压在遮罩上；它不是 `LoadingHost`，也不进 `hosts`

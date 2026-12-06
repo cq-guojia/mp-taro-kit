@@ -47,7 +47,7 @@ function toPx(value: number): string {
  *
  * 两轴正交（不是 N×M 份样式）：
  * - `variant`：`ring` 圆环绕圈旋转（默认）/ `blocks` 三块脉动；
- * - `size`：`xs` 12 / `sm` 16 / `md` 24（默认）/ `lg` 32 / `xl` 48。
+ * - `size`：`xs` 20 / `sm` 22 / `md` 24（默认）/ `lg` 28 / `xl` 36（边长 px，见下方 `SIZE_PX`）。
  *
  * 两种形态共用同一个默认主色 `--mptk-spinner-active`，调用方传 `color` 覆盖；
  * ring 走 `Spinner`（TDesign circular 的圆锥渐变弧 + 环形遮罩），blocks 跟随 `currentColor`。

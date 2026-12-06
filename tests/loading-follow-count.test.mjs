@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+
+import {
+  createFollowState,
+  followOnActiveChange,
+  followOnTimer,
+  FOLLOW_DELAY_MS,
+} from '../dist/ui/feedback/loading-follow-count/state.js'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const read = (path) => readFileSync(resolve(root, path), 'utf8')
+
+/** 展开一个 effect 列表，模拟 React 的 useEffect 处理：计时身份由 token 决定。 */
+function apply(state, effects) {
+  let pending = state.pending
+  let visible = state.visible
+  for (const effect of effects) {
+    if (effect.type === 'cancel') pending = null
+    if (effect.type === 'arm') pending = { kind: effect.kind, token: effect.token }
+    if (effect.type === 'visible') visible = effect.value
+  }
+  return { ...state, pending, visible }
+}
+
+test('短请求不闪：出现延迟内结束，旧 show 回调不得点亮', () => {
+  assert.equal(FOLLOW_DELAY_MS, 120)
+  let state = createFollowState()
+  let step = followOnActiveChange(state, true)
+  assert.deepEqual(step.effects, [{ type: 'arm', kind: 'show', token: 1, delay: 120 }])
+  state = apply(step.state, step.effects)
+  assert.equal(state.visible, false)
+
+  step = followOnActiveChange(state, false)
+  assert.deepEqual(step.effects, [{ type: 'cancel' }])
+  state = apply(step.state, step.effects)
+  const stale = followOnTimer(state, 'show', 1, false)
+  assert.deepEqual(stale.effects, [{ type: 'none' }])
+  assert.equal(apply(stale.state, stale.effects).visible, false)
+})
+
+test('隐藏窗口内重开：旧 hide 被身份取消，不出现 120ms 后二次闪', () => {
+  let state = { ...createFollowState(), visible: true, seq: 4 }
+  let step = followOnActiveChange(state, false)
+  assert.deepEqual(step.effects, [{ type: 'arm', kind: 'hide', token: 5, delay: 120 }])
+  state = apply(step.state, step.effects)
+
+  step = followOnActiveChange(state, true)
+  assert.deepEqual(step.effects, [{ type: 'cancel' }])
+  state = apply(step.state, step.effects)
+  const stale = followOnTimer(state, 'hide', 5, true)
+  assert.deepEqual(stale.effects, [{ type: 'none' }])
+  assert.equal(apply(stale.state, stale.effects).visible, true, '角标保持显示，不闪')
+})
+
+test('hide 真的执行后重开：只走新的 show 延迟，不会复用旧 hide', () => {
+  let state = { ...createFollowState(), visible: true, seq: 9 }
+  let step = followOnActiveChange(state, false)
+  state = apply(step.state, step.effects)
+  const fired = followOnTimer(state, 'hide', 10, false)
+  assert.deepEqual(fired.effects, [{ type: 'visible', value: false }])
+  state = apply(fired.state, fired.effects)
+
+  step = followOnActiveChange(state, true)
+  assert.deepEqual(step.effects, [{ type: 'arm', kind: 'show', token: 11, delay: 120 }])
+  state = apply(step.state, step.effects)
+  assert.equal(state.visible, false, '新请求也要等 120ms 才亮')
+  const late = followOnTimer(state, 'hide', 10, true)
+  assert.deepEqual(late.effects, [{ type: 'none' }], '旧 hide 不能生效')
+})
+
+test('active 不变（count 2→1）不产生任何 effect', () => {
+  const state = { ...createFollowState(), visible: true, seq: 3 }
+  const step = followOnActiveChange(state, true)
+  assert.deepEqual(step.effects, [{ type: 'none' }])
+  assert.equal(step.state.visible, true)
+})
+
+test('token 命中但 active 已翻转时，到点回调也不能改变可见性', () => {
+  const state = { ...createFollowState(), seq: 3, pending: { kind: 'show', token: 4 } }
+  const stale = followOnTimer(state, 'show', 4, false)
+  assert.deepEqual(stale.effects, [{ type: 'none' }])
+  assert.equal(stale.state.visible, false)
+  const hide = { ...createFollowState(), visible: true, seq: 8, pending: { kind: 'hide', token: 9 } }
+  const revived = followOnTimer(hide, 'hide', 9, true)
+  assert.deepEqual(revived.effects, [{ type: 'none' }])
+  assert.equal(revived.state.visible, true)
+})
+
+/** 取某条规则（选择器到第一个 }）的声明体，用于把断言限定到具体规则。 */
+function ruleBody(style, selector) {
+  const start = style.indexOf(selector)
+  assert.ok(start >= 0, `产物里缺规则 ${selector}`)
+  const from = style.indexOf('{', start) + 1
+  const to = style.indexOf('}', from)
+  return style.slice(from, to)
+}
+
+/** 从产物 CSS 里按大括号配对切出某条 @keyframes 的块体（含逐帧规则），用于结构比对。 */
+function keyframesBody(style, name) {
+  const start = style.search(new RegExp(`@keyframes\\s+${name}\\s*\\{`))
+  assert.ok(start >= 0, `产物里缺 @keyframes ${name}`)
+  let index = style.indexOf('{', start)
+  const from = index + 1
+  let depth = 0
+  for (; index < style.length; index += 1) {
+    if (style[index] === '{') depth += 1
+    else if (style[index] === '}') {
+      depth -= 1
+      if (depth === 0) break
+    }
+  }
+  return style.slice(from, index).trim()
+}
+
+test('发布产物里：全透明拦截、角标样式、弹珠三下与零时长命中都在', () => {
+  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  for (const token of ['opacity: 0', 'color: "transparent"', 'closable: false', 'lockScroll: false', 'onClick: onBlockedClick']) {
+    assert.ok(js.includes(token), `发布产物缺 ${token}`)
+  }
+  assert.doesNotMatch(js, /=\s*800\b/, '不能再引入 800ms 门槛')
+  assert.match(js, /contextKey \?\? ''/, '页身份未就绪时不能退回全局快照')
+  /* 全库契约：组件样式不随 JS 自动生效，宿主显式引 style 出口；内置 UI 唯一的挂载点是 KitPage。 */
+  for (const file of ['LoadingFollowCount.js', 'LoadingFollowCount.cjs']) {
+    assert.doesNotMatch(read(`dist/ui/feedback/loading-follow-count/${file}`), /\.css['"]/, `${file} 不得自带样式导入`)
+  }
+  assert.match(
+    read('dist/app/KitPage.js'),
+    /\.\.\/ui\/feedback\/loading-follow-count\/style\/index\.css/,
+    'KitPage 必须带入内置等待 UI 的样式，否则角标与弹珠动画不会被加载',
+  )
+  assert.match(js, /bump === 0 \? '' :/, '首次显示不得自动蹦动')
+  assert.match(js, /mountedRef\.current/, 'timer 回调必须挡住卸载后更新')
+  assert.match(js, /stateRef\.current\.visible \|\| bumpingRef\.current/, '点击闸门必须读权威 visible，且动画期间不重放')
+  assert.equal((js.match(/onClick: onBlockedClick/g) ?? []).length, 2, '遮罩与角标各挂一份点击（Skyline 不保证认 pointer-events）')
+
+  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+  assert.match(style, /\.mptk-spinner/, '细出口样式必须带 Spinner 绘制')
+  assert.match(style, /mptk-spinner-rotate/, '细出口样式必须带 Spinner 旋转')
+  assert.match(style, /pointer-events: none/)
+  const bumpRule = ruleBody(style, '.mptk-fb-loading-follow__bump-a')
+  assert.match(bumpRule, /animation-timing-function:\s*linear/, 'ease-in-out 会让落地前悬停，重力感靠关键帧密度表达')
+  assert.match(bumpRule, /transform-origin:\s*50% 100%/, '压扁必须以底边为原点，否则底部离地')
+
+  /* 两条交替壳层必须逐字一致，否则奇偶次动画不一样。 */
+  const bodyA = keyframesBody(style, 'mptk-fb-loading-follow-bump-a')
+  const bodyB = keyframesBody(style, 'mptk-fb-loading-follow-bump-b')
+  assert.equal(bodyA, bodyB, 'bump-a / bump-b 两条关键帧必须完全一致')
+
+  /* 类名 ↔ 关键帧名一一对应：删了哪边都演不出来。 */
+  for (const suffix of ['a', 'b']) {
+    assert.ok(js.includes(`mptk-fb-loading-follow__bump-${suffix}`), `组件缺 bump-${suffix} 类名`)
+    assert.match(style, new RegExp(`\\.mptk-fb-loading-follow__bump-${suffix}\\s*\\{\\s*animation-name:\\s*mptk-fb-loading-follow-bump-${suffix}`), `bump-${suffix} 类必须绑定同名关键帧`)
+  }
+
+  /* 时间轴单调、三下峰值依次递减（14 → 10 → 7），且落点压扁。 */
+  const frames = [...bodyA.matchAll(/(\d+)%\s*\{([^}]*)\}/g)].map((m) => ({
+    pct: Number(m[1]),
+    y: Number(/translateY\((-?\d+)/.exec(m[2])?.[1]),
+    scaleY: Number(/scaleY\(([\d.]+)\)/.exec(m[2])?.[1] ?? 1),
+  }))
+  assert.ok(frames.length >= 10, '关键帧太少，重力曲线表达不出来')
+  const pcts = frames.map((frame) => frame.pct)
+  assert.deepEqual(pcts, [...pcts].sort((left, right) => left - right), '关键帧百分比必须递增，不能倒流')
+  assert.equal(pcts[0], 0, '起点必须是 0%')
+  assert.equal(pcts[pcts.length - 1], 100, '终点必须是 100%')
+  const ys = frames.map((frame) => frame.y)
+  const peaks = []
+  for (let index = 1; index < ys.length - 1; index += 1) {
+    if (ys[index] < 0 && ys[index] <= ys[index - 1] && ys[index] < ys[index + 1]) peaks.push(ys[index])
+  }
+  assert.deepEqual(peaks, [-14, -10, -7], '三下峰值必须是 14 → 10 → 7，且第一下与第二下不拉开')
+  /* 每个落地点（y=0 且不是首尾帧）都必须压扁：压扁必须发生在触地那一帧。 */
+  const landings = frames.filter((frame) => frame.y === 0 && frame.pct !== 0 && frame.pct !== 100)
+  assert.equal(landings.length, 3, '三次落地各要一帧压扁')
+  for (const frame of landings) assert.ok(frame.scaleY < 1, `${frame.pct}% 落地帧没有压扁`)
+
+  /* 压扁只许出现在触地那一帧：弹起前一帧必须复原，否则球会缩着往上升。 */
+  for (const frame of landings) {
+    const index = frames.indexOf(frame)
+    assert.ok(index + 1 < frames.length, `${frame.pct}% 落地帧后面必须还有弹起帧`)
+    assert.equal(frames[index + 1].scaleY, 1, `${frames[index + 1].pct}% 落地后没有复原形状`)
+  }
+
+  /* 速度单调：关键帧之间是 linear，两帧的斜率就是这段的速度。
+     上升必须逐段变慢、下落必须逐段变快，否则球会在空中抽一下（慢-快-慢）。 */
+  const peakIndexes = []
+  for (let index = 1; index < ys.length - 1; index += 1) {
+    if (ys[index] < 0 && ys[index] <= ys[index - 1] && ys[index] < ys[index + 1]) peakIndexes.push(index)
+  }
+  assert.equal(peakIndexes.length, 3, '应当正好三下')
+  const speedBetween = (from, to) => Math.abs(frames[to].y - frames[from].y) / (frames[to].pct - frames[from].pct)
+  let takeoff = 0
+  for (const peak of peakIndexes) {
+    for (let index = takeoff + 2; index <= peak; index += 1) {
+      assert.ok(
+        speedBetween(index - 1, index) <= speedBetween(index - 2, index - 1) + 1e-9,
+        `${frames[index].pct}% 上升段比上一段更快，球在空中抽了一下`,
+      )
+    }
+    const landing = frames.findIndex((frame, index) => index > peak && frame.y === 0)
+    assert.ok(landing > peak, `${frames[peak].pct}% 最高点之后缺落地帧`)
+    for (let index = peak + 2; index <= landing; index += 1) {
+      assert.ok(
+        speedBetween(index - 1, index) >= speedBetween(index - 2, index - 1) - 1e-9,
+        `${frames[index].pct}% 下落段比上一段更慢，球在空中抽了一下`,
+      )
+    }
+    takeoff = landing
+  }
+})
+
+test('动画时长单一真源：JS 节流窗口与 CSS animation-duration 同值', () => {
+  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+  const jsMs = Number(/BUMP_DURATION_MS = (\d+)/.exec(js)?.[1])
+  const cssMs = Number(/animation-duration:\s*(\d+)ms/.exec(style)?.[1])
+  assert.ok(Number.isFinite(jsMs) && Number.isFinite(cssMs), '两侧时长都必须能解析出来')
+  assert.equal(jsMs, cssMs, 'JS 复位时机与 CSS 动画时长必须同长，否则会出现「停稳了仍不重放」或动画尾部重启动')
+})
+
+test('拦截层必须真的吃点击：透明靠 opacity、拦截靠 --open 的 pointer-events', () => {
+  const overlay = read('dist/ui/layout/style/index.css')
+  assert.match(overlay, /\.mptk-overlay--open\s*\{[^}]*pointer-events:\s*auto/, '拦截层一旦丢了 pointer-events:auto，loading 期间用户就能点到下面的按钮')
+})
+
+test('角标外观走配置：形态与主色从 runtime.loading 读，形态自带尺寸档', () => {
+  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  assert.match(js, /getKitConfig\(\)\.runtime\.loading/, '形态与主色必须读运行时配置')
+  assert.match(js, /variant: variant/, 'Loader 形态不得写死 ring')
+  assert.match(js, /color: color\b/, '主色直接取配置值（空值由 Loader 样式回落主题）')
+  assert.match(js, /ring: 'xs', blocks: 'xl'/, '两种形态默认不同尺寸：圆环 xs 不动，三块放大两档')
+})
+
+test('内置 UI 按配置挂在 KitPage 内，命令入口不带界面', () => {
+  const kitPage = read('src/app/KitPage.tsx')
+  assert.match(kitPage, /runtime\.loading\.defaultUi \? <LoadingFollowCount \/>/)
+  assert.match(kitPage, /KitPageKeyContext\.Provider/)
+  const commands = read('src/ui/commands/loading/index.ts')
+  assert.doesNotMatch(commands, /LoadingFollowCount/, '计数命令不得连带 UI')
+})
+

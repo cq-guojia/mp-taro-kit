@@ -121,7 +121,7 @@ test('未挂载宿主时 toast / dialog 抛错；loading 只记状态、不依�
   ]) {
     assert.throws(call, /OverlayHost|挂载/)
   }
-  // 库不渲染 Loading：句柄照样能记，读取交给 useLoadingState。
+  // Loading 界面由 runtime.loading.defaultUi 单独控制：句柄照样能记，读取交给 useLoadingState。
   const handle = ui.beginLoading()
   assert.equal(ui.uiState().loading.getSnapshot().count, 1, 'loading 不需要宿主也能记句柄')
   assert.equal(handle.close(), true)

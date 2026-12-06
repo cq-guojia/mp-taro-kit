@@ -22,12 +22,23 @@ interface KitSlot {
   config: KitConfigDefaults
 }
 
-/** 字典按键覆盖；显式 undefined 是「没给」，不能抹掉默认键。 */
-function mergeDefined<T extends object>(base: T, override: object | undefined): T {
-  if (override === undefined) return base
-  const merged: Record<string, unknown> = { ...(base as Record<string, unknown>) }
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * 递归按键覆盖：显式 undefined 是「没给」，不能抹掉默认键。
+ * 不逐个 hand-write 子组——漏写一个子组就会整组被替换，且不报错；新增 runtime 子组自动纳管。
+ */
+function mergeDeep<T>(base: T, override: unknown): T {
+  if (!isPlainObject(base) || !isPlainObject(override)) {
+    // null 与 undefined 一样是「没给」：JSON 拼配置时给 null 不能把整组打成空值。
+    return (override === undefined || override === null ? base : override) as T
+  }
+  const merged: Record<string, unknown> = { ...base }
   for (const [key, value] of Object.entries(override)) {
-    if (value !== undefined) merged[key] = value
+    if (value === undefined) continue
+    merged[key] = mergeDeep((base as Record<string, unknown>)[key], value)
   }
   return merged as T
 }
@@ -44,35 +55,10 @@ function slot(): KitSlot {
 /** 消费方在 app 入口调一次；宿主差异由插件生成 `HOST_KIT_CONFIG`，导入后直接传入即可。 */
 export function setKitConfig(overrides: KitConfig = {}): KitConfigDefaults {
   const current = slot().config
-  const merged = {
+  const merged: KitConfigDefaults = {
     ...current,
-    runtime: {
-      ...current.runtime,
-      ...(overrides.runtime ?? {}),
-      buttonColor: {
-        ...current.runtime.buttonColor,
-        ...(overrides.runtime?.buttonColor ?? {}),
-        light: { ...current.runtime.buttonColor.light, ...(overrides.runtime?.buttonColor?.light ?? {}) },
-        dark: { ...current.runtime.buttonColor.dark, ...(overrides.runtime?.buttonColor?.dark ?? {}) },
-      },
-      core: {
-        ...mergeDefined(current.runtime.core, overrides.runtime?.core),
-        headers: mergeDefined(current.runtime.core.headers, overrides.runtime?.core?.headers),
-      },
-      http: {
-        ...mergeDefined(current.runtime.http, overrides.runtime?.http),
-      },
-      dialog: {
-        ...current.runtime.dialog,
-        ...(overrides.runtime?.dialog ?? {}),
-        confirm: { ...current.runtime.dialog.confirm, ...(overrides.runtime?.dialog?.confirm ?? {}) },
-        cancel: { ...current.runtime.dialog.cancel, ...(overrides.runtime?.dialog?.cancel ?? {}) },
-      },
-    },
-    window: {
-      light: mergeDefined(current.window.light, overrides.window?.light),
-      dark: mergeDefined(current.window.dark, overrides.window?.dark),
-    },
+    runtime: mergeDeep(current.runtime, overrides.runtime),
+    window: mergeDeep(current.window, overrides.window),
   }
   slot().config = merged
   return merged

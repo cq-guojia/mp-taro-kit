@@ -1,6 +1,9 @@
 import { KIT_CONFIG_BY_KEY, KIT_SIZE_TIERS } from './kit-config.generated'
 
-/** 说明文案里的尺寸取值同样来自生成表，改配置时不会与展示漂移。 */
+/**
+ * 说明文案里的尺寸取值同样来自生成表，改配置时不会与展示漂移。
+ * 只用于没有明暗重复的 token（尺寸/字号/间距）；取颜色这类明暗各一条的 token 要按 `group === 'light'` 查，别走这里。
+ */
 const configValue = (key: string) => KIT_CONFIG_BY_KEY[key]?.value ?? ''
 /** 高度刻度从生成表派生：`3xs` / `xxs` 只有展示类标签填，可点控件从 `xs` 起。 */
 const HEIGHT_TIERS = KIT_SIZE_TIERS
@@ -853,19 +856,33 @@ export const pages: CatalogPage[] = [
     id: 'global-loading',
     title: '全局 Loading',
     path: 'pages/global-loading/index',
-    summary: '全局等待计数：点击按钮后计数 +1，任务结束 -1；库不渲染界面',
+    summary: '全局等待计数 + 库内置等待 UI；开关与外观由 runtime.loading 三项配置决定',
     examples: [
+      {
+        id: 'global-loading-config',
+        title: '内置等待 UI 配置',
+        hint: '三项直接写运行时配置',
+        usage: 'getKitConfig().runtime.loading 读初值 / setKitConfig({ runtime: { loading: { … } } }) 写生效值',
+        imports: [
+          'mp-taro-kit/config',
+          'mp-taro-kit/ui/feedback',
+          'mp-taro-kit/ui/form/switch', 'mp-taro-kit/ui/form/switch/style',
+          'mp-taro-kit/ui/form/segmented', 'mp-taro-kit/ui/form/segmented/style',
+          'mp-taro-kit/ui/display/cell', 'mp-taro-kit/ui/display/cell/style',
+        ],
+        renderNotes: '最多三行：开关（defaultUi）/ 样式（variant：圆环 · 三块）/ 颜色（灰 · 蓝 · 绿，取自生成表明色组）；开关关闭时只剩开关那一行',
+      },
       {
         id: 'global-loading',
         title: '全局计数',
-        hint: '只展示全局计数，不演示任何弹出界面',
+        hint: '两个按钮实演计数；角标按上面的开关与样式显示。计数是全局口径，角标只跟本页等待',
         usage: 'withLoading(task) / beginLoading({ key }) → handle.close() / useLoadingState(null)',
         imports: [
           'mp-taro-kit/ui/commands/loading',
           'mp-taro-kit/ui/actions', 'mp-taro-kit/ui/actions/style',
           'mp-taro-kit/ui/infra',
         ],
-        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；界面只列全局计数',
+        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；打开内置等待 UI 后，等待期间出现左下角角标 + 全透明点击拦截',
       },
     ],
   },

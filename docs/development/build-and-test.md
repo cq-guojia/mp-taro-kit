@@ -47,6 +47,7 @@ pnpm pack --dry-run
 | `tests/icons.test.mjs` | 图标名解析、基础类前缀与生成物 |
 | `tests/kit-config-chain.test.mjs` | 配置真源全量锚点、别名与合并、库 / 宿主两模式产物、变异敏感性、运行时补丁与宿主入口注入 |
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
+| `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐 120ms 状态机的竞态（短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截与角标样式、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider 单点出口 |

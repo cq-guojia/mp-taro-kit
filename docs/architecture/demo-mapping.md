@@ -57,7 +57,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── popup/index.tsx                         # src/ui/layout/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
         ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座（含库内订阅）/ 主题设置
-        ├── global-loading/index.tsx                 # 全局 Loading：两个按钮实演计数 +1/-1，只列全局计数，不画界面
+        ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
         ├── foundation/index.tsx                    # design + core 两域合并：换肤、configure 注入
         ├── request/index.tsx                       # 网络请求：createHttp 实例（含 loading 自动等待计数）、鉴权、规则与 hook 短路
         ├── weapp/index.tsx                         # 微信能力：调用（异步 call / 同步 callSync）与返回值（success / data）两段
@@ -96,7 +96,7 @@ demo/                                               # 仓库内的 Taro 小程�
 
 - `dialog` / `popup` 是 `false` 的标准写法：`render()` 直接返回裸 `CellGroup`，自定义内容塞 `Cell` 的 `value`。`theme-config` 与 `card` 是 `true` 的标准写法：页面自己建 `Card`，示例块不再套第二层壳。
 - `Card` 内部 `mptk-card__body` 装着顶层块与块间线是组件固定 DOM，不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Card 与 Cell 组合](../api/card.md#与-cell-组合)，本篇不复制。
-- 分组判据按「使用者找组件时的场景」，不按 `src/ui/` 的目录；库侧路径仍是 `ui/feedback` / `ui/layout`，目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 取消，侧滑由 `Popup` 的左右档吸收，菜单不再有独立抽屉条目（Vant / antd-mobile / NutUI 均无独立 Drawer）。命令式 `alert` / `confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（只列计数，不画界面）；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
+- 分组判据按「使用者找组件时的场景」，不按 `src/ui/` 的目录；库侧路径仍是 `ui/feedback` / `ui/layout`，目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 取消，侧滑由 `Popup` 的左右档吸收，菜单不再有独立抽屉条目（Vant / antd-mobile / NutUI 均无独立 Drawer）。命令式 `alert` / `confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（顶部配置区改 `runtime.loading.defaultUi` / `variant` / `color`，开关关闭时样式与颜色两项不显示；下方只列计数并触发真实等待）；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
 - **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉归导航页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），不设独立演示页。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
 - 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
@@ -193,4 +193,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-04 23:51:40：Loader 并入 Loading 页，单卡先讲加载图标再讲用法，删除独立反馈页
 - 2026-12-05：Card 页重构为四块平铺、整页裸展示：基础卡片（两段标题 + 正文 + footer）/ 封面图（真实图片）/ 形态与颜色（surface / filled / outline 各一张）/ 交互状态（点击 / 禁用 / 等待）；取消 section 分组与示例外壳卡片，删掉 size、radius 与 footerDivider 的单独演示（并进说明），示例内容换成订单、活动卡这类真实数据，不再把 prop 名当卡片正文；补 Card 的 size 不按尺寸轴演
 - 2026-12-05：Loading 去宿主化同步：删 `commands` 演示页（`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归 runtime 并由演示站自绘），页数回到 25 展示页 / `pages` 26 项 / 菜单 9 组；`request` 页补 `loading` 自动等待计数，`runtime` 页「全局 Loading」改为可交互
-- 2026-12-06：全局 Loading 从运行时底座迁出，独立成「基础能力」末页；删除演示站手搓的全局转圈浮层，页面只列全局计数
+- 2026-12-06：全局 Loading 从运行时底座迁出，独立成「基础能力」末页；删除演示站手搓的全局转圈浮层，页面只列全局计数（同日下条补了顶部配置区，计数块保留）
+- 2026-12-06：全局 Loading 页补顶部配置区（内置等待 UI 开关 + 角标样式 + 颜色三档），三项直接写 `runtime.loading`；开关关闭时样式与颜色不渲染，颜色只按颜色名列灰 / 蓝 / 绿（默认灰，取色来自生成表），其它颜色也必须是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 之一，由宿主自己写配置

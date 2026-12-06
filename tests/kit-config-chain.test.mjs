@@ -179,3 +179,73 @@ test('宿主补丁带 runtime.http.loading：配置页显示的值与注入后�
   setKitConfig(hostConfig)
   assert.equal(getKitConfig().runtime.http.loading, true, '把补丁原样注入后，请求层读到同一值')
 })
+
+test('runtime.loading.defaultUi 是独立开关：校验、生成表、宿主补丁互不影响', async () => {
+  const mutate = (value) => {
+    const config = structuredClone(defaults)
+    config.runtime.loading.defaultUi = value
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate(false)))
+  assert.doesNotThrow(() => validateConfig(mutate(true)))
+  assert.throws(() => validateConfig(mutate('true')), /runtime\.loading\.defaultUi/)
+  const generated = read('demo/src/kit-config.generated.ts')
+  assert.match(generated, /"key": "runtime\.loading\.defaultUi"/)
+  assert.match(generated, /"label": "运行时默认 · loading\.defaultUi"/)
+  const patched = mergeConfig(defaults, { runtime: { loading: { defaultUi: true } } })
+  assert.equal(patched.runtime.http.loading, false, '显示开关不能顺手打开请求计数')
+  assert.match(renderRuntimePatchGenerated(patched), /"defaultUi": true/)
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  setKitConfig({ runtime: { http: { loading: true }, loading: { defaultUi: true } } })
+  assert.equal(getKitConfig().runtime.loading.defaultUi, true)
+  assert.equal(getKitConfig().runtime.http.loading, true, '显示开关不能关掉已有的请求计数')
+})
+
+test('runtime.loading 的角标形态与主色：校验、生成表、宿主补丁同源', async () => {
+  const mutate = (patch) => {
+    const config = structuredClone(defaults)
+    Object.assign(config.runtime.loading, patch)
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate({ variant: 'blocks', color: '#12a594' })))
+  assert.throws(() => validateConfig(mutate({ variant: 'dot' })), /runtime\.loading\.variant/)
+  assert.throws(() => validateConfig(mutate({ color: 12 })), /runtime\.loading\.color/)
+  assert.throws(() => validateConfig(mutate({ color: 'brand' })), /runtime\.loading\.color/)
+  assert.throws(() => validateConfig(mutate({ color: '' })), /runtime\.loading\.color/, '空串不算色值，没有跟随主题这一档')
+
+  const generated = read('demo/src/kit-config.generated.ts')
+  assert.match(generated, /"key": "runtime\.loading\.variant"/)
+  assert.match(generated, /"key": "runtime\.loading\.color"/)
+
+  const patched = mergeConfig(defaults, { runtime: { loading: { variant: 'blocks', color: '#12a594' } } })
+  assert.match(renderRuntimePatchGenerated(patched), /"variant": "blocks"/)
+  assert.match(renderRuntimePatchGenerated(patched), /"color": "#12a594"/)
+  assert.equal(patched.runtime.loading.defaultUi, false, '改外观不能顺手打开内置 UI')
+
+  /* 生成的 interface 少写一个联合成员时，tsc 才会炸；这里先一步挡住。 */
+  const declaration = read('src/runtime/kit-config.generated.ts')
+  assert.match(declaration, /variant: 'ring' \| 'blocks'/)
+  assert.match(declaration, /color: string/)
+
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  /* 显式把开关打开再只改颜色：断言不依赖上一条用例留下的槽状态。 */
+  setKitConfig({ runtime: { loading: { defaultUi: true } } })
+  setKitConfig({ runtime: { loading: { color: '#12a594' } } })
+  assert.equal(getKitConfig().runtime.loading.color, '#12a594')
+  assert.equal(getKitConfig().runtime.loading.variant, 'ring', '改颜色不能抹掉形态的生效值')
+  assert.equal(getKitConfig().runtime.loading.defaultUi, true, '改颜色不能关掉已打开的开关')
+})
+
+test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子组自动纳管）', async () => {
+  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  setKitConfig(DEFAULT_KIT_CONFIG)
+  for (const [group, value] of Object.entries(DEFAULT_KIT_CONFIG.runtime)) {
+    if (typeof value !== 'object' || value === null) continue
+    const before = JSON.parse(JSON.stringify(getKitConfig().runtime[group]))
+    setKitConfig({ runtime: { [group]: { probeOnly: 'probe' } } })
+    const after = getKitConfig().runtime[group]
+    for (const key of Object.keys(before)) {
+      assert.deepEqual(after[key], before[key], `runtime.${group}.${key} 被局部覆盖抹掉了`)
+    }
+  }
+})

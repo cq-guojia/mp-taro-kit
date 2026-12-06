@@ -22,6 +22,9 @@ export const CLICKABLE_SIZE_TIERS = CONTROL_SIZE_TIERS.filter((tier) => tier !==
 export const BUTTON_TYPES = ['default', 'primary', 'success', 'warning', 'danger']
 export const BUTTON_VARIANTS = ['solid', 'soft', 'outline', 'ghost']
 
+/** 内置等待 UI 角标里 Loader 的形态：与 LoaderVariant 同集合，配置值必须是其中之一。 */
+export const LOADER_VARIANTS = ['ring', 'blocks']
+
 export const SENTINEL = {
   base: ['// @mptk-generated:base:start', '// @mptk-generated:base:end'],
   surface: ['// @mptk-generated:surface:start', '// @mptk-generated:surface:end'],
@@ -152,6 +155,7 @@ export function validateConfig(config) {
   }
   if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
   if (typeof config.runtime?.http?.loading !== 'boolean') errors.push('runtime.http.loading 必须是 boolean')
+  if (typeof config.runtime?.loading?.defaultUi !== 'boolean') errors.push('runtime.loading.defaultUi 必须是 boolean')
 
   // buttonColor：任意品牌色派生明暗角色的策略校验。
   const bc = config.runtime?.buttonColor
@@ -194,6 +198,14 @@ export function validateConfig(config) {
     if (!BUTTON_VARIANTS.includes(button?.variant)) {
       errors.push(`runtime.dialog.${role}.variant 必须是 ${BUTTON_VARIANTS.join('/')}`)
     }
+  }
+  // 内置等待 UI 的角标外观：形态必须落在 Loader 的联合里；主色必须是一个能画出来的色值。
+  if (!LOADER_VARIANTS.includes(config.runtime?.loading?.variant)) {
+    errors.push(`runtime.loading.variant 必须是 ${LOADER_VARIANTS.join('/')}`)
+  }
+  const loadingColor = config.runtime?.loading?.color
+  if (typeof loadingColor !== 'string' || !COLOR_RE.test(loadingColor)) {
+    errors.push('runtime.loading.color 必须是可解析的 hex / rgb() 颜色')
   }
   if (errors.length > 0) throw new Error(`配置校验失败：\n  - ${errors.join('\n  - ')}`)
   return config
@@ -302,6 +314,11 @@ export function renderRuntimeGenerated(config) {
     `    }\n` +
     `    http: {\n` +
     `      loading: boolean\n` +
+    `    }\n` +
+    `    loading: {\n` +
+    `      defaultUi: boolean\n` +
+    `      variant: ${LOADER_VARIANTS.map((v) => `'${v}'`).join(' | ')}\n` +
+    `      color: string\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +

@@ -230,3 +230,22 @@ test('weapp 子入口只带自己的入口与注入读取，不连带路由 / �
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('内置等待 UI 是细粒度单元，计数命令不带它', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const ui = bundle(['LoadingFollowCount'], dir, join(root, 'dist/ui/feedback/loading-follow-count/index.js'))
+    assert.match(ui, /mptk-fb-loading-follow/, '细出口应能单独拿到内置 UI')
+    assert.match(ui, /mptk-overlay/, '拦截层复用全库唯一 Overlay')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  const cmdDir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const cmd = bundle(['withLoading'], cmdDir, join(root, 'dist/ui/commands/loading/index.js'))
+    assert.doesNotMatch(cmd, /mptk-fb-loading-follow/, '只引计数命令不能带进 UI')
+    assert.doesNotMatch(cmd, /mptk-overlay/, '只引计数命令不能带进遮罩')
+  } finally {
+    rmSync(cmdDir, { recursive: true, force: true })
+  }
+})

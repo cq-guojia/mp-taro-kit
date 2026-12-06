@@ -1,0 +1,129 @@
+import { View } from '@tarojs/components'
+import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { getKitConfig } from '../../../runtime/kit-config.js'
+import { Overlay } from '../../layout/Overlay.js'
+import { resolveBottomInset } from '../../layout/safe-inset.js'
+import { getSafeAreaSnapshot } from '../../../runtime/safe-area.js'
+import { KitPageKeyContext } from '../../infra/page-key-context.js'
+import { useLoadingState } from '../../infra/use-store.js'
+import { Loader } from '../Loader.js'
+import { createFollowState, followOnActiveChange, followOnTimer, type FollowTimerKind } from './state.js'
+
+/** 弹珠三下：起跳 14px → 回弹 10px / 7px，820ms 与 style 的关键帧同长；期间再点不重放。 */
+const BUMP_DURATION_MS = 820
+
+/**
+ * 角标尺寸按形态分开：ring 的占位就是圆本身，xs 正好；
+ * blocks 只有三根短条（占盒高 25%），同档看着小一半，所以往大补两档，两种形态默认就不一样大。
+ */
+const BADGE_SIZE = { ring: 'xs', blocks: 'xl' } as const
+
+interface PendingTimer {
+  kind: FollowTimerKind
+  token: number
+  id: ReturnType<typeof setTimeout>
+}
+
+/**
+ * 跟随计数的内置等待提示：全透明拦截点击 + 左下角低调角标；角标可见时被点击才蹦三下（起跳后连着两下高度接近的回弹）。
+ * 只读 useLoadingState() 的 active 边沿，显示/隐藏的 120ms 防抖是本地状态，不进计数槽。
+ */
+export function LoadingFollowCount() {
+  // null / undefined 都落到空 scope：页身份未就绪时不能退回全局快照，否则别页等待会点亮本页。
+  const contextKey = useContext(KitPageKeyContext)
+  const { active } = useLoadingState(contextKey ?? '')
+  const stateRef = useRef(createFollowState())
+  const timerRef = useRef<PendingTimer | null>(null)
+  const activeRef = useRef(active)
+  const mountedRef = useRef(true)
+  const bumpingRef = useRef(false)
+  const bumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [bump, setBump] = useState(0)
+  const [, forceRender] = useState(0)
+
+  /* 渲染期不写 ref：并发渲染被丢弃时不留「幽灵 active」；到点回调只认已提交的值。 */
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
+
+  useEffect(() => {
+    const { state: next, effects } = followOnActiveChange(stateRef.current, active)
+    stateRef.current = next
+    for (const effect of effects) {
+      if (effect.type === 'cancel') {
+        if (timerRef.current !== null) clearTimeout(timerRef.current.id)
+        timerRef.current = null
+      } else if (effect.type === 'arm') {
+        const id = setTimeout(() => {
+          if (!mountedRef.current) return
+          const fired = followOnTimer(stateRef.current, effect.kind, effect.token, activeRef.current)
+          stateRef.current = fired.state
+          // 只清自己那条；过期回调不得抹掉后来 arm 的新 timer。
+          if (timerRef.current?.token === effect.token) timerRef.current = null
+          const shown = fired.effects.find((item) => item.type === 'visible')
+          if (shown !== undefined) {
+            if (!shown.value) {
+              if (bumpTimerRef.current !== null) clearTimeout(bumpTimerRef.current)
+              bumpTimerRef.current = null
+              bumpingRef.current = false
+              setBump(0)
+            }
+            forceRender((value) => value + 1)
+          }
+        }, effect.delay)
+        timerRef.current = { kind: effect.kind, token: effect.token, id }
+      }
+    }
+  }, [active])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (timerRef.current !== null) clearTimeout(timerRef.current.id)
+      timerRef.current = null
+      if (bumpTimerRef.current !== null) clearTimeout(bumpTimerRef.current)
+      bumpTimerRef.current = null
+    }
+  }, [])
+
+  const visible = stateRef.current.visible
+  const onBlockedClick = (): void => {
+    // 读 ref 而不是这次渲染闭包里的 visible：隐藏到点后、提交前那一两帧点击不能触发动效。
+    // 动画没跑完时点遮罩什么都不做；只有角标停稳了再点才再演一次（这不是 loading 时长门槛）。
+    if (!stateRef.current.visible || bumpingRef.current) return
+    bumpingRef.current = true
+    setBump((value) => value + 1)
+    bumpTimerRef.current = setTimeout(() => {
+      bumpingRef.current = false
+      bumpTimerRef.current = null
+    }, BUMP_DURATION_MS)
+  }
+
+  const bottom = resolveBottomInset(getSafeAreaSnapshot()).paddingBottom
+  const badgeStyle: CSSProperties = bottom === 0 ? {} : { bottom: `${String(bottom)}px` }
+  /* 形态与主色来自配置：主色是具体色值，不跟随主题。 */
+  const { variant, color } = getKitConfig().runtime.loading
+  return (
+    <>
+      <Overlay
+        visible={visible}
+        opacity={0}
+        color="transparent"
+        closable={false}
+        duration={0}
+        lockScroll={false}
+        onClick={onBlockedClick}
+      />
+      {/* 角标必须画在 Overlay 之后：两者同层（--mptk-c-layer-overlay），靠 DOM 顺序压上去。
+          自己再挂一份点击：Skyline 不保证认 pointer-events，透不过去时也得能演动效。 */}
+      {visible ? (
+        <View className="mptk-fb-loading-follow" style={badgeStyle} aria-label="加载中" onClick={onBlockedClick}>
+          <View className={bump === 0 ? '' : bump % 2 === 1 ? 'mptk-fb-loading-follow__bump-a' : 'mptk-fb-loading-follow__bump-b'}>
+            <Loader size={BADGE_SIZE[variant]} variant={variant} color={color} />
+          </View>
+        </View>
+      ) : null}
+    </>
+  )
+}

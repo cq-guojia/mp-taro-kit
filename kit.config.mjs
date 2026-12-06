@@ -8,7 +8,7 @@
 //   配置层别名        '@blue' / '@light:gray-2' —— 生成时解析到字面量
 // component / structure 两组也全是可配项；structure 改了会影响布局，慎改但允许改。
 export default {
-  schemaVersion: 2,                                                 // 配置结构版本：生成器据此校验，结构变更需同步 bump（v2 增 runtime.buttonColor）
+  schemaVersion: 2,                                                 // 配置结构版本：只在校验规则本身变严时才改（v2 增 runtime.buttonColor 的取值约束）；新增键不 bump
 
   primitives: {                                                     // 基础色板：明暗各一套，语义色用 @name 引用，值只写一次
     light: {                                                        // 明色色板：浅底深字场景使用的 20 个基色
@@ -536,7 +536,7 @@ export default {
     "--mptk-s-kf-full": "100%",                                     // 关键帧终点百分比
   },
 
-  runtime: {                                                        // 运行时行为默认值：默认档位 / core / dialog / http
+  runtime: {                                                        // 运行时行为默认值：默认档位 / core / dialog / http / loading
     "controlSizeDefault": "sm",                                     // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
     "buttonColor": {                                                // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果
       "strategy": "tonal",                                          // 派生策略：tonal = 按色阶角色派生（当前唯一实现）
@@ -576,6 +576,11 @@ export default {
     },
     "http": {                                                       // 网络请求层：createHttp() 的默认行为
       "loading": false,                                             // 请求自动计入全局等待计数；只计数、不画界面（默认关）
+    },
+    "loading": {                                                    // 等待提示：跟随计数槽的库内置默认 UI
+      "defaultUi": false,                                           // 是否跟随 loading 计数显示内置角标 + 全透明点击拦截（默认关）
+      "variant": "ring",                                            // 角标里 Loader 的形态：ring 圆环旋转 / blocks 三块脉动
+      "color": "#767d87",                                           // 角标主色：写死字面量（刻意不跟 gray-7 漂移），明暗两套底共用；只认 #rgb / #rrggbb / rgb() / rgba()
     },
   },
 

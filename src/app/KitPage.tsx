@@ -1,8 +1,11 @@
 import '../ui/layout/floating-action/style/index.css'
+import '../ui/layout/style/index.css'
+import '../ui/feedback/loading-follow-count/style/index.css'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { ScrollView } from '@tarojs/components'
 import { getThemeSnapshot } from '../runtime/index.js'
+import { getKitConfig } from '../runtime/kit-config.js'
 import {
   BackToTop,
   FloatingAction,
@@ -12,6 +15,7 @@ import {
   type FloatingActionPosition,
 } from '../ui/layout/floating-action/index.js'
 import { KitPageKeyContext } from '../ui/infra/page-key-context.js'
+import { LoadingFollowCount } from '../ui/feedback/loading-follow-count/index.js'
 import { uiState } from '../ui/state.js'
 import { pageKeyOf } from './current-page.js'
 import { createSingleton, nextGlobalSeq } from '../store/singleton.js'
@@ -197,6 +201,7 @@ export function KitPage({
        */}
       <KitPageKeyContext.Provider value={pageKey}>
         {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
+        {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
       </KitPageKeyContext.Provider>
       {renderedChildren}
       {items.length === 0 ? null : (

@@ -14,4 +14,5 @@ export default {
   component: {
     '--mptk-c-spinner-rotate-dur': '.9s',
   },
+  runtime: { loading: { defaultUi: true } }, // 演示站打开内置等待 UI：跟随计数显示左下角角标
 }

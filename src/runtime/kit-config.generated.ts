@@ -1,4 +1,4 @@
-// @mptk-inputs:3178a904d2b0
+// @mptk-inputs:6d6dc5e6e617
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -28,6 +28,11 @@ export interface KitConfigDefaults {
     }
     http: {
       loading: boolean
+    }
+    loading: {
+      defaultUi: boolean
+      variant: 'ring' | 'blocks'
+      color: string
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -75,6 +80,11 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
       },
       "http": {
         "loading": false,
+      },
+      "loading": {
+        "defaultUi": false,
+        "variant": "ring",
+        "color": "#767d87",
       },
     },
     "window": {
