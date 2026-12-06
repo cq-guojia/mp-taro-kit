@@ -21,10 +21,10 @@ import { resetKitForTests } from '../dist/testing/index.js'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** 用宿主的 tsconfig 编译一段探针源码，返回诊断文本。 */
-function typeDiagnostics(probe, source) {
+function typeDiagnostics(probe, source, extraOptions = {}) {
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
-  const options = { ...parsed.options, noEmit: true }
+  const options = { ...parsed.options, noEmit: true, ...extraOptions }
   const host = ts.createCompilerHost(options)
   const original = host.getSourceFile.bind(host)
   host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
@@ -97,7 +97,7 @@ test('configure() 合并默认值与覆盖值，重复调用整体覆盖', () =>
   assert.equal(getConfig().timeout, 10_000)
 })
 
-test('request：合并 header、方法别名、URL 原样透传', async () => {
+test('request：合并 header（大小写归一）、方法别名、URL 原样透传', async () => {
   resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces, { headers: { 'X-Base': '1' } })
@@ -107,7 +107,7 @@ test('request：合并 header、方法别名、URL 原样透传', async () => {
   assert.deepEqual(res.data, { ok: true })
   assert.equal(calls[0].options.url, '/user')
   assert.equal(calls[0].options.method, 'GET')
-  assert.deepEqual(calls[0].options.header, { 'X-Base': '1', 'X-One': '2' })
+  assert.deepEqual(calls[0].options.header, { 'x-base': '1', 'x-one': '2' })
   await post('/user', { data: { a: 1 } })
   assert.equal(calls[1].options.method, 'POST')
   await request({ url: 'https://other.example.com/x' })
@@ -349,4 +349,20 @@ export async function probe() {
 }
 `)
   assert.deepEqual(diagnostics, [], '从 mp-taro-kit/core 引入时增强应同样生效')
+})
+
+test('configure 的 timeout:0 / debug:false 是显式覆盖，不被 ?? 吞掉', () => {
+  const { faces } = makeFaces()
+  configure(faces, { timeout: 0, debug: false })
+  assert.equal(getConfig().timeout, 0)
+  assert.equal(getConfig().debug, false)
+})
+
+test('发布产物类型允许请求级 loading 显式 undefined（strict）', () => {
+  const probe = resolve(root, 'src/__probe-loading-optional.ts')
+  const diagnostics = typeDiagnostics(probe, `import type { HttpInstanceOptions, RequestOverrides } from '../dist/core/http/types.js';
+export const instance: HttpInstanceOptions = { baseURL: '', loading: undefined };
+export const once: RequestOverrides = { loading: undefined };
+`, { exactOptionalPropertyTypes: true, skipLibCheck: true })
+  assert.deepEqual(diagnostics, [], '消费方读的是 dist 声明，严格模式下传 undefined 必须可赋值')
 })

@@ -902,7 +902,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'http-basic',
         title: '请求使用',
-        hint: 'createHttp({ baseURL }) → get/post；params 序列化、header 大小写归一',
+        hint: 'createHttp({ baseURL }) → get/post；params 序列化、loading 可在配置/实例/单次三层开关',
         usage: '',
         imports: ['mp-taro-kit/core/http'],
         renderNotes: '说明 createHttp 的参数与结果字段',

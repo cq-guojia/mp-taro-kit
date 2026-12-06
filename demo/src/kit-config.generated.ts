@@ -1,4 +1,4 @@
-// @mptk-inputs:0c94b2f7be4c
+// @mptk-inputs:a8d815f6dac3
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4346,7 +4346,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.strategy",
-      "label": "运行时默认 · strategy",
+      "label": "运行时默认 · buttonColor.strategy",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "tonal",
@@ -4356,7 +4356,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.minTextContrast",
-      "label": "运行时默认 · minTextContrast",
+      "label": "运行时默认 · buttonColor.minTextContrast",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "4.5",
@@ -4366,7 +4366,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.minNonTextContrast",
-      "label": "运行时默认 · minNonTextContrast",
+      "label": "运行时默认 · buttonColor.minNonTextContrast",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "3",
@@ -4376,7 +4376,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.light",
-      "label": "运行时默认 · light",
+      "label": "运行时默认 · buttonColor.light",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "{\"softContainerTone\":94,\"onSoftContainerTone\":10,\"borderTone\":55}",
@@ -4386,7 +4386,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.dark",
-      "label": "运行时默认 · dark",
+      "label": "运行时默认 · buttonColor.dark",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "{\"softContainerTone\":30,\"onSoftContainerTone\":90,\"borderTone\":70}",
@@ -4396,7 +4396,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.buttonColor.inkOnBrightAccent",
-      "label": "运行时默认 · inkOnBrightAccent",
+      "label": "运行时默认 · buttonColor.inkOnBrightAccent",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "#1f2328",
@@ -4406,7 +4406,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.dialog.confirmText",
-      "label": "运行时默认 · confirmText",
+      "label": "运行时默认 · dialog.confirmText",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "确定",
@@ -4416,7 +4416,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.dialog.cancelText",
-      "label": "运行时默认 · cancelText",
+      "label": "运行时默认 · dialog.cancelText",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "取消",
@@ -4426,7 +4426,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.dialog.confirm",
-      "label": "运行时默认 · confirm",
+      "label": "运行时默认 · dialog.confirm",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "{\"type\":\"primary\",\"variant\":\"solid\"}",
@@ -4436,7 +4436,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.dialog.cancel",
-      "label": "运行时默认 · cancel",
+      "label": "运行时默认 · dialog.cancel",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "{\"type\":\"default\",\"variant\":\"soft\"}",
@@ -4446,7 +4446,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.core.timeout",
-      "label": "运行时默认 · timeout",
+      "label": "运行时默认 · core.timeout",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "10000",
@@ -4456,7 +4456,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.core.storagePrefix",
-      "label": "运行时默认 · storagePrefix",
+      "label": "运行时默认 · core.storagePrefix",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "mptk:",
@@ -4466,7 +4466,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.core.debug",
-      "label": "运行时默认 · debug",
+      "label": "运行时默认 · core.debug",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "false",
@@ -4476,13 +4476,23 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     },
     {
       "key": "runtime.core.headers",
-      "label": "运行时默认 · headers",
+      "label": "运行时默认 · core.headers",
       "group": "runtime",
       "groupLabel": "运行时默认",
       "value": "{}",
       "alias": "",
       "unit": "",
       "note": "core.headers",
+    },
+    {
+      "key": "runtime.http.loading",
+      "label": "运行时默认 · http.loading",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "false",
+      "alias": "",
+      "unit": "",
+      "note": "http.loading",
     },
     {
       "key": "window.light.bgColor",

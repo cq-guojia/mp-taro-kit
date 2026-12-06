@@ -9,7 +9,7 @@ export interface CoreConfig {
 }
 
 interface CoreSlot {
-  state: { faces: PlatformFaces; config: CoreConfig } | null
+  state: { faces: PlatformFaces; config: CoreConfig; timeoutOverride: boolean; headersOverride: boolean } | null
 }
 
 const REQUIRED_FACES: readonly (keyof PlatformFaces)[] = [
@@ -52,7 +52,21 @@ export function configure(faces: PlatformFaces, options: Partial<CoreConfig> = {
       debug: options.debug ?? defaults.debug,
       headers: options.headers ?? defaults.headers,
     },
+    timeoutOverride: options.timeout !== undefined,
+    headersOverride: options.headers !== undefined,
   }
+}
+
+/** @internal configure() 显式传入的 timeout 覆盖；没传就返回 undefined，回退 kit 配置真源。 */
+export function getConfigureTimeoutOverride(): number | undefined {
+  const state = slot().state
+  return state?.timeoutOverride === true ? state.config.timeout : undefined
+}
+
+/** @internal configure() 显式传入的 headers 覆盖；没传就返回 undefined。 */
+export function getConfigureHeadersOverride(): Record<string, string> | undefined {
+  const state = slot().state
+  return state?.headersOverride === true ? state.config.headers : undefined
 }
 
 /** 未配置时每次调用都抛，消息直接给修复动作。 */

@@ -151,6 +151,7 @@ export function validateConfig(config) {
     }
   }
   if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
+  if (typeof config.runtime?.http?.loading !== 'boolean') errors.push('runtime.http.loading 必须是 boolean')
 
   // buttonColor：任意品牌色派生明暗角色的策略校验。
   const bc = config.runtime?.buttonColor
@@ -299,6 +300,9 @@ export function renderRuntimeGenerated(config) {
     `      debug: boolean\n` +
     `      headers: Record<string, string>\n` +
     `    }\n` +
+    `    http: {\n` +
+    `      loading: boolean\n` +
+    `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +
     `}\n` +
@@ -431,7 +435,7 @@ export function renderHostGenerated(config) {
   for (const [key, value] of Object.entries(config.runtime)) {
     if (isPlainObject(value)) {
       for (const [sub, item] of Object.entries(value)) {
-        rows.push({ key: `runtime.${key}.${sub}`, label: `${GROUP_LABELS.runtime} · ${sub}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: isPlainObject(item) ? JSON.stringify(item) : String(item), alias: '', unit: '', note: `${key}.${sub}` })
+        rows.push({ key: `runtime.${key}.${sub}`, label: `${GROUP_LABELS.runtime} · ${key}.${sub}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: isPlainObject(item) ? JSON.stringify(item) : String(item), alias: '', unit: '', note: `${key}.${sub}` })
         }
         } else {
         rows.push({ key: `runtime.${key}`, label: `${GROUP_LABELS.runtime} · ${key}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: String(value), alias: '', unit: /duration|timeout/i.test(key) ? 'ms' : '', note: key })

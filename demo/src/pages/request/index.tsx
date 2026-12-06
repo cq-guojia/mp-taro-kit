@@ -29,10 +29,10 @@ export default function RequestPage() {
           <CellGroup>
             <Cell title="baseURL" value="实例基础地址；绝对 URL 不参与拼接" />
             <Cell title="auth" value="鉴权配置（bearerAuth 或自定义）" />
-            <Cell title="timeout" value="实例超时时间，覆盖全局配置" />
+            <Cell title="timeout" value="实例超时；未传取 app 入口 core.timeout，再取 runtime.core.timeout" />
             <Cell title="header" value="实例默认请求头" />
             <Cell title="hooks" value="四类生命周期钩子" />
-            <Cell title="loading" value="每个请求自动持有全局等待计数；默认关闭" />
+            <Cell title="loading" value="实例默认；不写取配置 runtime.http.loading（默认关）；只计数，界面需自己订阅" />
           </CellGroup>
           <View className="mptk-card__title">使用</View>
           <CellGroup>
@@ -45,6 +45,7 @@ export default function RequestPage() {
             <Cell title="options.signal" value="取消信号" />
             <Cell title="options.responseType" value="text / arraybuffer" />
             <Cell title="options.dataType" value="json / text" />
+            <Cell title="options.loading" value="单次开关；false 给轮询/埋点，true 单独打开；只有不传才跟随上层" />
             <Cell title="返回值" value="await api.get(...) 返回响应数据本体" />
           </CellGroup>
           <View className="mptk-card__title">失败：HttpError</View>

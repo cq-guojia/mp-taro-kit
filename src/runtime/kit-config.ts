@@ -10,10 +10,10 @@ import type { KitConfigDefaults } from './kit-config.generated.js'
  */
 export type DeepPartial<T> = {
   [K in keyof T]?: string extends keyof T[K]
-    ? T[K]
+    ? T[K] | undefined
     : T[K] extends object
-      ? DeepPartial<T[K]>
-      : T[K]
+      ? DeepPartial<T[K]> | undefined
+      : T[K] | undefined
 }
 
 export type KitConfig = DeepPartial<KitConfigDefaults>
@@ -58,6 +58,9 @@ export function setKitConfig(overrides: KitConfig = {}): KitConfigDefaults {
       core: {
         ...mergeDefined(current.runtime.core, overrides.runtime?.core),
         headers: mergeDefined(current.runtime.core.headers, overrides.runtime?.core?.headers),
+      },
+      http: {
+        ...mergeDefined(current.runtime.http, overrides.runtime?.http),
       },
       dialog: {
         ...current.runtime.dialog,

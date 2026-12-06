@@ -78,9 +78,15 @@ Loading 有两种写法，按「谁来保证关掉」选：
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
 | `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页（拿不到页面身份的无主句柄也在此时清掉）。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，在 `KitPage` 外退回全局快照；返回 `active` 与 `count`。`count` 按句柄计——开启 `createHttp({ loading: true })` 后，单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
+句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，在 `KitPage` 外退回全局快照；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
-请求层可以直接打开自动计数：`createHttp({ baseURL, loading: true })`，默认 `false`。打开后每个请求发出前 +1、结束时（成功 / 失败 / 取消 / hook 短路）−1，并发累加、全部结束才归零；重试与鉴权重发只算一个请求。登录、刷新 token、埋点这类不该转圈的后台请求不要放在这个实例里。
+**请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面仍由消费端订阅 `useLoadingState()` 自绘。
+
+三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
+
+header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: 'none'`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
+
+打开后每个请求发出前 +1、结束时（成功 / 失败 / 取消 / hook 短路）在 `finally` 里 −1，并发累加、全部结束才归零；重试与鉴权重发只算一个请求。计数记在请求发出那一刻的**栈顶页**名下，切页返回不迁移；页面卸载会回收本页句柄，全局快照可能早于请求结束归零，当前页的 `useLoadingState()` 也看不到这次请求的等待（要读全局快照）。拿不到页面身份时记在空 scope：它不随页面卸载回收，只由 `finally` 在请求结束时关掉，读全局快照可见、按页读不可见。
 
 `beginLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
 
@@ -290,3 +296,5 @@ async function submit() {
 - 2026-12-03 16:10:45：旧口径「9 个平台方法」改为引用 PlatformFaces 单一真源（清单见 platform.md）
 - 2026-12-03 16:16:17：修正复核：更新日志不重复写数量
 - 2026-12-05：移除命令式全屏界面 `LoadingHost`（声明式 `Loading` 组件保留）；开启入口收敛为 `beginLoading()`（返回 `{ id, close() }`），`showLoading` / `hideLoading` / `openLoading` 删除；界面由消费端订阅 `useLoadingState()` 自绘，页面卸载清句柄的责任移到 `KitPage`；`useLoadingState(pageKey?)` 在 `KitPage` 子树内不传参即按本页读（不再要求宿主手动传 pageKey），子树外仍为全局快照；`createHttp({ loading: true })` 可按请求自动 ±1（默认关）
+
+- 2026-12-06：请求自动计数的默认开关落到网络请求层配置 `runtime.http.loading`（默认 false，只计数不画界面）；`createHttp({ loading })` 与单次请求 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；`createHttp` 超时按「app 入口 `core.timeout` > `runtime.core.timeout`」解析，不再无条件取 10000；两条请求 API 的 header 也统一到同一覆盖链

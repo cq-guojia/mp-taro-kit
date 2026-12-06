@@ -1,7 +1,8 @@
 import { createSingleton } from '../../runtime/singleton.js'
 import { sharedLoadingSlot } from '../../runtime/loading-slot.js'
 import { currentPageKey } from '../../runtime/page-route.js'
-import { getFaces } from '../configure.js'
+import { getConfigureHeadersOverride, getConfigureTimeoutOverride, getFaces } from '../configure.js'
+import { getKitConfig } from '../../runtime/kit-config.js'
 import type { HttpMethod, PlatformResponse } from '../faces.js'
 import { joinUrl, mergeHeaders, withQuery } from '../url.js'
 import { HttpError, normalizeError } from './error.js'
@@ -137,29 +138,26 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   const authFlight: AuthFlight = { 'before-send': null, expired: null }
   const defaults = s.defaults
   const auth = options.auth
-  const baseHeader = mergeHeaders(defaults.header, options.header)
   const baseHooks: Hooks = {
     beforeRequest: [...(defaults.hooks?.beforeRequest ?? [])],
     onResponse: [...(defaults.hooks?.onResponse ?? [])],
     onError: [...(defaults.hooks?.onError ?? [])],
     onComplete: [...(defaults.hooks?.onComplete ?? [])],
   }
-  const timeout = options.timeout ?? defaults.timeout ?? 10_000
-  /** 实例级开关：默认关；打开后一次业务请求只持一个句柄（重试 / 鉴权重发不重复计数）。 */
-  const autoLoading = options.loading === true
 
   async function sendOnce(
     url: string,
     method: HttpMethod,
     overrides: RequestOverrides,
-    authHeader: Record<string, string>,
+    timeout: number,
   ): Promise<PlatformResponse<unknown>> {
     const faces = getFaces()
     const outgoing = {
       url: withQuery(joinUrl(options.baseURL, url), overrides.params),
       method,
       data: overrides.data,
-      header: mergeHeaders(baseHeader, authHeader, overrides.header),
+      // effective.header 是最终链：base/app/实例/单次/hook/鉴权，调用方不再二次合并。
+    header: mergeHeaders(overrides.header),
       timeout: overrides.timeout === null ? undefined : overrides.timeout ?? timeout,
       signal: overrides.signal,
       responseType: overrides.responseType,
@@ -172,6 +170,12 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const method = config.method ?? 'GET'
     const requestId = nextRequestId()
     const hooks = mergeHooks(baseHooks, options.hooks, config.hooks)
+    // 配置在 app 入口注入，而实例常在模块顶层先建好：默认值必须到请求时才读。
+    // 一次请求只判定一次，句柄开关与收口共用同一个结论，配置在飞行中被改也不会漏减。
+    const kit = getKitConfig().runtime
+    const timeout = options.timeout ?? getConfigureTimeoutOverride() ?? kit.core.timeout ?? defaults.timeout ?? 10_000
+    const autoLoading = config.loading ?? options.loading ?? kit.http.loading
+    const baseHeader = mergeHeaders(defaults.header, getConfigureHeadersOverride() ?? kit.core.headers, options.header)
     let ctxData: unknown = config.data
     const state: Record<string, unknown> = {}
     let invalidHook = false
@@ -231,7 +235,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         return failWith(makeError('hook', invalidHook ? 'invalid-hook-return' : 'hook-stopped', 0))
       }
       ctxData = sharedCtx.data
-      const effective: RequestOverrides = { ...config, data: ctxData }
+      // beforeRequest 可改 ctx.header：写回 effective，否则签名/时间戳头永远发不出去。
+      const effective: RequestOverrides = { ...config, data: ctxData, header: sharedCtx.header }
 
       let authHeader: Record<string, string>
       try {
@@ -239,10 +244,12 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       } catch (err) {
         return failWith(normalizeError(err, { url: config.url, method }))
       }
+      // 鉴权头由库注入，优先级最高：避免手配的 Authorization 盖掉刷新后的 token。
+      effective.header = mergeHeaders(sharedCtx.header, authHeader)
 
       let response: PlatformResponse<unknown>
       try {
-        response = await sendOnce(config.url, method, effective, authHeader)
+        response = await sendOnce(config.url, method, effective, timeout)
       } catch (err) {
         return failWith(normalizeError(err, { url: config.url, method }))
       }
@@ -279,8 +286,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
             }))
           }
           attemptNo = 2
+          effective.header = mergeHeaders(effective.header, refreshed)
           try {
-            response = await sendOnce(config.url, method, effective, refreshed)
+            response = await sendOnce(config.url, method, effective, timeout)
           } catch (err) {
             return failWith(normalizeError(err, { url: config.url, method }))
           }

@@ -1,4 +1,6 @@
-import { getConfig, getFaces } from './configure.js'
+import { getConfigureHeadersOverride, getConfigureTimeoutOverride, getFaces } from './configure.js'
+import { mergeHeaders } from './url.js'
+import { getKitConfig } from '../runtime/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions } from './faces.js'
 
 export interface RequestOptions {
@@ -22,14 +24,14 @@ export interface HttpResult<T> {
  * 未 configure() 属于「开发者在场」⇒ getConfig / getFaces 直接抛。
  */
 export async function request<T = unknown>(options: RequestOptions): Promise<HttpResult<T>> {
-  const config = getConfig()
   const faces = getFaces()
+  const kit = getKitConfig().runtime.core
   const outgoing: PlatformRequestOptions = {
     url: options.url,
     method: options.method ?? 'GET',
     data: options.data,
-    header: { ...config.headers, ...options.header },
-    timeout: options.timeout ?? config.timeout,
+    header: mergeHeaders(getConfigureHeadersOverride() ?? kit.headers, options.header),
+    timeout: options.timeout ?? getConfigureTimeoutOverride() ?? kit.timeout,
   }
   try {
     const response = await faces.request<T>(outgoing)

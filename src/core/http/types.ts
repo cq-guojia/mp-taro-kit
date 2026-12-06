@@ -66,6 +66,11 @@ export interface RequestOverrides {
   auth?: 'none'
   /** token 失效后是否允许重发（默认按方法白名单）。 */
   retryOnAuth?: boolean
+  /**
+   * 这一条请求是否自动计入全局等待计数；不写则跟随实例配置。
+   * `false` 给轮询 / 埋点 / 静默刷新，`true` 让全局关闭下的单条请求计数。
+   */
+  loading?: boolean | undefined
   hooks?: { beforeRequest?: HookPatch; onResponse?: HookPatch; onError?: HookPatch; onComplete?: HookPatch }
 }
 
@@ -76,10 +81,11 @@ export interface HttpInstanceOptions {
   header?: Record<string, string>
   hooks?: Hooks
   /**
-   * 自动挂全局 Loading：默认关闭。开启后每个请求在发出前 +1、结束（成功 / 失败 / 取消 / hook 短路）时 −1，
-   * 计数并发累加、全部结束才归零。界面由消费端自己订阅 `useLoadingState()` 渲染，库不提供默认 UI。
+   * 自动挂全局 Loading：每个请求在发出前 +1、结束（成功 / 失败 / 取消 / hook 短路）时 −1，
+   * 计数并发累加、全部结束才归零。不传时取配置真源 `runtime.http.loading`（默认关），
+   * 单次请求还能用 `RequestOverrides.loading` 覆盖。界面由消费端自己订阅 `useLoadingState()` 渲染，库不提供默认 UI。
    */
-  loading?: boolean
+  loading?: boolean | undefined
 }
 
 export interface HttpInstance {

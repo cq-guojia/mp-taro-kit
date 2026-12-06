@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  generate, mergeConfig, validateConfig, resolveAlias, readTokensTemplate,
+  generate, mergeConfig, validateConfig, resolveAlias, readTokensTemplate, renderRuntimePatchGenerated,
 } from '../scripts/lib/kit-config.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -154,3 +154,28 @@ test('运行时契约：默认表、core 默认值与命令式 API 都读同一�
   assert.equal(config.getKitConfig().runtime.core.timeout, defaults.runtime.core.timeout)
 })
 
+test('runtime.http.loading：生成器校验 boolean，生成表带父层路径与真实值', () => {
+  const mutate = (value) => {
+    const config = structuredClone(defaults)
+    config.runtime.http.loading = value
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate(false)))
+  assert.doesNotThrow(() => validateConfig(mutate(true)))
+  assert.throws(() => validateConfig(mutate('true')), /runtime\.http\.loading/)
+  assert.match(read('demo/src/kit-config.generated.ts'), /"key": "runtime\.http\.loading"/)
+  assert.match(read('demo/src/kit-config.generated.ts'), /"label": "运行时默认 · http\.loading"/)
+  assert.match(read('demo/src/kit-config.generated.ts'), /"key": "runtime\.http\.loading",\s*"label": "运行时默认 · http\.loading",[\s\S]*?"value": "false"/)
+})
+
+test('宿主补丁带 runtime.http.loading：配置页显示的值与注入后的生效值一致', async () => {
+  const patched = mergeConfig(defaults, { runtime: { http: { loading: true } } })
+  const patch = renderRuntimePatchGenerated(patched)
+  const literal = patch.match(/export const HOST_KIT_CONFIG = (\{[\s\S]*?\}) as const/)?.[1]
+  assert.ok(literal, '补丁必须导出 HOST_KIT_CONFIG')
+  const hostConfig = JSON.parse(literal.replace(/,\s*([}\]])/g, '$1'))
+  assert.equal(hostConfig.runtime.http.loading, true, '补丁文本里的值必须是 true')
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  setKitConfig(hostConfig)
+  assert.equal(getKitConfig().runtime.http.loading, true, '把补丁原样注入后，请求层读到同一值')
+})

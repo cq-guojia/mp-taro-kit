@@ -23,7 +23,7 @@ export interface ThemeConfig {
 export interface CreateKitAppOptions {
   /** 业务覆盖的 faces；未给的走 Taro 默认实现。 */
   faces?: Partial<PlatformFaces>
-  /** core 配置（baseURL / timeout 等），透传 configure。 */
+  /** core 配置（timeout / debug / headers），透传 configure。 */
   core?: Partial<CoreConfig>
   /** storage driver；不传用 Taro 默认实现。只注册默认 driver，不进指纹。 */
   storage?: { driver?: import('../storage/driver.js').StorageDriver }

@@ -536,7 +536,7 @@ export default {
     "--mptk-s-kf-full": "100%",                                     // 关键帧终点百分比
   },
 
-  runtime: {                                                        // 运行时行为默认值：默认档位 / core
+  runtime: {                                                        // 运行时行为默认值：默认档位 / core / dialog / http
     "controlSizeDefault": "sm",                                     // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
     "buttonColor": {                                                // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果
       "strategy": "tonal",                                          // 派生策略：tonal = 按色阶角色派生（当前唯一实现）
@@ -573,6 +573,9 @@ export default {
       "headers": {                                                  // core 默认请求头：整表覆盖，不是逐键合并
 
       },
+    },
+    "http": {                                                       // 网络请求层：createHttp() 的默认行为
+      "loading": false,                                             // 请求自动计入全局等待计数；只计数、不画界面（默认关）
     },
   },
 
