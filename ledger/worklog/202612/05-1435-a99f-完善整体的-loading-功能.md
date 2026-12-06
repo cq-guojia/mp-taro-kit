@@ -1,8 +1,9 @@
 # 20261205-1435-a99f-完善整体的-loading-功能: 完善整体的 loading 功能
 
-- **Tags**: 全局加载, HTTP, 配置开关, 宿主
-- **Status**: doing · 2026-12-06 15:16:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Tags**: 全局加载, HTTP, 配置开关, 等待提示, 动画自检
+- **Status**: done · 2026-12-06 15:16:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-05 14:35:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-06 15:16:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -79,3 +80,4 @@
 - 2026-12-06 14:11:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 修颜色选中态：颜色档改取明色组（KIT_CONFIG_BY_KEY 被暗色行覆盖导致值与默认灰对不上、选中段文字没点亮）；弹珠动画替换两跳（-13px 起跳、落地压扁、两下衰减余震，560ms，期间点击不重放）；build/test 455/codelint/demo build 全过
 - 2026-12-06 14:15:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 弹跳曲线改为弹珠三下：14/10/7px，滞空 303/214/172ms（按 √h），落地压扁后回弹，总长 820ms；BUMP_DURATION_MS 同步 820；build/test 455/codelint/demo build 全过
 - 2026-12-06 15:16:15 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 收口审计：删掉 LoadingFollowCount 错引的 feedback 子域样式（改由 KitPage 带入自己的 style 出口），overview 两处旧口径与 demo-mapping 树列宽同步，弹珠曲线自检补三下压扁复原与上下段速度单调；build/test 458/codelint/doc check/demo build 全过
+- 2026-12-06 15:16:44 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: loading 两个独立开关落地（runtime.http.loading 请求计数 / runtime.loading.defaultUi 内置等待 UI）加外观两项（variant / color）；内置 UI = 全透明拦截 + 左下角角标 + 点击弹珠三下（820ms，动画期间不重放），120ms 出现 / 120ms 可取消隐藏，样式出口归宿主；build / test 458 / codelint / doc check / demo build 全过，双端实机验证未做
