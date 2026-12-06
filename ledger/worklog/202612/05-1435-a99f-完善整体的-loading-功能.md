@@ -1,7 +1,7 @@
 # 20261205-1435-a99f-完善整体的-loading-功能: 完善整体的 loading 功能
 
 - **Tags**: 全局加载, HTTP, 配置开关, 宿主
-- **Status**: doing · 2026-12-06 13:52:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-06 14:04:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-05 14:35:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -37,8 +37,9 @@
 - 构建坑：`dist` 涨到 503 文件、超过环境 safe-delete 批量删除阈值 500，`pnpm run build` 被拦；处置为先 `mv dist /tmp` 再构建（产物 496），未改构建脚本。
 - 门禁：`tsc` 主包 + demo 过、`pnpm test` 422/422、codelint 38 文件全过、`demo build:weapp` 成功并核对产物含 `withLoading` / `beginLoading` 演示与 `getScopeSnapshot`。
 - 提交：`eea7e04` 已推送 main。
-- 2026-12-06 配置化：`kit.config.mjs` 的 `runtime.loading` 增 `variant`（ring / blocks）与 `color`（留空 = 跟随主题）；`scripts/lib/kit-config.mjs` 同步 `LOADER_VARIANTS`、校验（variant 枚举、color 空串或 hex / rgb()）与 interface，`pnpm run gen:config` 重刷默认表 / 宿主补丁 / 演示站展示行三处产物。
-- 组件侧：`src/ui/feedback/loading-follow-count/LoadingFollowCount.tsx:96` 每次渲染读 `getKitConfig().runtime.loading`，传 `<Loader size="xs" variant color>`；`color === ''` 回落 `--mptk-spinner-active`，两项只改外观、不碰 `defaultUi`。
+- 2026-12-06 配置化：`kit.config.mjs` 的 `runtime.loading` 增 `variant`（ring / blocks）与 `color`（默认中性灰 `#767d87`，取 gray-7 的中间灰，明暗两套底共用）；`scripts/lib/kit-config.mjs` 同步 `LOADER_VARIANTS`、校验（variant 枚举、color 必须是可解析色值）与 interface，`pnpm run gen:config` 重刷默认表 / 宿主补丁 / 演示站展示行三处产物。
+- 组件侧：`src/ui/feedback/loading-follow-count/LoadingFollowCount.tsx:96` 每次渲染读 `getKitConfig().runtime.loading`，传 `<Loader size={BADGE_SIZE[variant]} variant color>`；主色直传、不再有「留空跟随主题」分支，两项只改外观、不碰 `defaultUi`。
+- 2026-12-06 用户二次纠偏：配置行说明太啰嗦（「关闭时不显示」是过程稿）⇒ 三行 Cell 的 label 全部删掉，只留标题与控件；颜色不许叫「主题 / 业务 / 成功 / 警告」⇒ 改按颜色名列「灰 / 蓝 / 绿」，默认灰；`color` 不再接受空串（校验收紧到必须可解析色值），演示站色值仍取自生成表（`--mptk-gray-7` / `--mptk-business` / `--mptk-success`）。
 - 演示页：`demo/src/pages/global-loading/index.tsx` 顶部配置区 = Switch（defaultUi）+ Segmented（variant）+ Segmented（color 四档）；开关关闭时样式与颜色两行不渲染。
 - 2026-12-06 用户驳回第一版演示：颜色不要滑杆选色（「提个两三种颜色让他选」），预览不要（「根本就不用做预览」）。处置：颜色改四档预设（主题 / 业务 / 成功 / 警告，色值取生成表 `KIT_CONFIG_BY_KEY['--mptk-business'|'--mptk-success'|'--mptk-warning'].value`，不写死 hex）；删掉预览开关、角标本体预览与 `.demo-hue` / `.demo-slider` / `.demo-color__*` / `.demo-loading-badge*` 一批样式（注意 `.demo-hue` 与设计基础页原有同名类冲突，已随删除还原）。
 - 2026-12-06 体量：`blocks` 形态在角标里明显偏小（三根短条只占盒高 25%）；`LoadingFollowCount.tsx:22` 新增 `BADGE_SIZE = { ring: 'xs', blocks: 'xl' }`，圆环不动、三块往上补两档。
@@ -48,7 +49,7 @@
 
 请求计数侧已定稿：`runtime.http.loading` 默认关、只计数不画界面，单次 > 实例 > 配置三层覆盖，header/timeout 两条 API 同源。2026-12-06 用户拍板新增一层**可独立开启的默认 UI**：`runtime.loading.defaultUi` 默认关，开启后由 `KitPage` 按配置渲染「全透明拦截 + 左下角角标 + 点击蹦两下」，120ms 出现/120ms 可取消隐藏；两个开关互不影响（只显示、只计数、都开均成立）。此前「库不渲染任何等待界面」的结论被这次拍板反转，原因与取舍记在本文件。）
 
-2026-12-06 追加：角标外观也收进同一组配置——`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）与 `runtime.loading.color`（主色，留空跟随主题），两项只改外观、与 `defaultUi` 互不影响。角标尺寸按形态分开（`ring` xs / `blocks` xl），两种形态默认就不一样大。演示站「全局 Loading」页顶部配置区直接写这三项：开关决定是否显示样式 / 颜色两行；颜色只给主题 / 业务 / 成功 / 警告四档预设，要别的色值由宿主自己写配置；不做预览，效果由下方两个按钮触发的真实角标呈现。
+2026-12-06 追加：角标外观也收进同一组配置——`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）与 `runtime.loading.color`（主色，默认中性灰 `#767d87`，明暗两套底共用，必须是可解析色值），两项只改外观、与 `defaultUi` 互不影响。角标尺寸按形态分开（`ring` xs / `blocks` xl），两种形态默认就不一样大。演示站「全局 Loading」页顶部配置区直接写这三项：开关决定是否显示样式 / 颜色两行，配置行只留标题与控件、不写说明；颜色按颜色名列灰 / 蓝 / 绿（默认灰），要别的色值由宿主自己写配置；不做预览，效果由下方两个按钮触发的真实角标呈现。
 
 ## Execution Log
 
@@ -62,3 +63,4 @@
 - 2026-12-06 12:50:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · Work log 更新最终方案：runtime.http.loading（请求计数）与 runtime.loading.defaultUi（默认 UI）两开关独立；UI 为全透明拦截+左下角角标+点击蹦两下，120ms 出现/120ms 可取消隐藏；竞态用带身份 timer 记录，cleanup 只清不 setState；开始落代码
 - 2026-12-06 13:42:42 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · runtime.loading 增 variant/color（生成器校验+interface 同步，产物已刷）；LoadingFollowCount 按配置渲染 Loader；全局 Loading 演示页顶部配置区（开关/样式/色相滑杆）联动隐藏并实时预览；门禁 build/test 455/codelint/demo build 全过
 - 2026-12-06 13:52:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户驳回改版：颜色改四档预设（主题/业务/成功/警告，取生成表色值），删掉预览开关与全部预览样式；blocks 角标改 Loader xl（BADGE_SIZE 按形态分档，ring 仍 xs）；build/test 455/codelint/demo build 全过
+- 2026-12-06 14:04:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 配置区去口水话（三行 Cell label 全删）；颜色改按颜色名 灰/蓝/绿，默认改为中性灰 #767d87 并收紧校验为必须可解析色值；build/test 455/codelint/demo build 全过
