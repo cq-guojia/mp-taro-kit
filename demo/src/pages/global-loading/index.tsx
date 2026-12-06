@@ -23,7 +23,7 @@ export default function GlobalLoadingPage() {
         <View className="demo-stack">
           <View className="demo-row">
             <Button className="demo-item" onClick={() => void withLoading(() => wait(1200))}>
-              withLoading（1.2s）
+              withLoading
             </Button>
             <Button
               className="demo-item"
@@ -32,7 +32,7 @@ export default function GlobalLoadingPage() {
                 setTimeout(handle.close, 1200)
               }}
             >
-              同 key 连点（1.2s）
+              同 key 连点
             </Button>
           </View>
         </View>
