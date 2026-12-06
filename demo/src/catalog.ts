@@ -813,7 +813,7 @@ export const pages: CatalogPage[] = [
     id: 'runtime',
     title: '运行时底座',
     path: 'pages/runtime/index',
-    summary: '运行时底座：平台底座、本地存储、状态底座、全局 Loading、主题设置',
+    summary: '运行时底座：平台底座、本地存储、状态底座、主题设置',
     examples: [
       {
         id: 'platform-base',
@@ -840,24 +840,32 @@ export const pages: CatalogPage[] = [
         renderNotes: '一张卡里接三段标题：包介绍、定义/使用与库内状态订阅，CellGroup 键值行',
       },
       {
-        id: 'cap-loading',
-        title: '全局 Loading',
-        hint: '命令式全屏等待：withLoading 自动收口，同 key 连点不叠加',
-        usage: 'withLoading(task) / beginLoading({ key }) → handle.close()',
-        imports: [
-          'mp-taro-kit/ui/commands/loading',
-          'mp-taro-kit/ui/actions', 'mp-taro-kit/ui/actions/style',
-          'mp-taro-kit/ui/infra', 'mp-taro-kit/ui/infra/style',
-        ],
-        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；转圈界面由演示站自绘（库只提供计数，不给默认 UI）',
-      },
-      {
         id: 'cap-theme',
         title: '主题设置',
         hint: '',
         usage: "setThemeMode('light' | 'dark' | 'auto')",
         imports: ['mp-taro-kit/runtime'],
         renderNotes: 'CellGroup 键值行：设置与默认值',
+      },
+    ],
+  },
+  {
+    id: 'global-loading',
+    title: '全局 Loading',
+    path: 'pages/global-loading/index',
+    summary: '全局等待计数：点击按钮后计数 +1，任务结束 -1；库不渲染界面',
+    examples: [
+      {
+        id: 'global-loading',
+        title: '全局计数',
+        hint: '只展示全局计数，不演示任何弹出界面',
+        usage: 'withLoading(task) / beginLoading({ key }) → handle.close() / useLoadingState(null)',
+        imports: [
+          'mp-taro-kit/ui/commands/loading',
+          'mp-taro-kit/ui/actions', 'mp-taro-kit/ui/actions/style',
+          'mp-taro-kit/ui/infra',
+        ],
+        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；界面只列全局计数',
       },
     ],
   },
@@ -1180,6 +1188,7 @@ export const menu: MenuGroup[] = [
       { id: 'http', label: '网络请求', status: 'ready', pageId: 'request' },
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'router' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'weapp' },
+      { id: 'global-loading', label: '全局 Loading', status: 'ready', pageId: 'global-loading' },
       { id: 'utils', label: '常用函数', status: 'planned' },
     ],
   },

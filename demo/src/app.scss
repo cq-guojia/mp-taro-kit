@@ -35,39 +35,6 @@ page {
    不设定位 / 层级 / display，免得给内部 fixed 浮层造出包含块或抹掉节点。
    内部浮层脱离文档流，容器自身高度 0，既是稳定的节点分支又不占布局。 */
 
-/* 演示站自绘的全局等待层：库只给计数与句柄，界面归消费端。
-   容器不吃点击（与库「不带遮罩」的口径一致），只有卡片本体恢复命中。 */
-.demo-loading {
-  position: fixed;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
-  z-index: var(--mptk-c-layer-host);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.demo-loading__panel {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  padding: var(--mptk-space-3) var(--mptk-space-4);
-  background-color: var(--mptk-surface-3);
-  border: var(--mptk-border-hairline) solid var(--mptk-border);
-  border-radius: var(--mptk-radius-md);
-  pointer-events: auto;
-}
-
-.demo-loading__text {
-  margin-left: var(--mptk-space-2);
-  color: var(--mptk-fg);
-  font-size: var(--mptk-font-md);
-  line-height: var(--mptk-line-md);
-}
-
 /* 页面不再统一加左右内边距：普通示例块自己留 16，裸展示的组件才能真正通到底。 */
 /* 演示站纵向节奏只由四层决定，每层只管自己那一道，不再互相叠加：
    页 16（顶部给、底部由最后一个块的尾距承担）→ 页头 16 → 块间距 12 → 卡内项间距 12。
