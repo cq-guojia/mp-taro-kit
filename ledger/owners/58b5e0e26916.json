@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261205-1435-a99f-完善整体的-loading-功能": {"category": null, "created": "2026-12-05 14:35:57", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-05 14:46:38", "status": "doing", "tags": ["全局加载", "HTTP", "配置开关", "宿主"], "title": "完善整体的 loading 功能", "updated": "2026-12-06 13:42:42", "worklog": "worklog/202612/05-1435-a99f-完善整体的-loading-功能.md"}
+    "20261205-1435-a99f-完善整体的-loading-功能": {"category": null, "created": "2026-12-05 14:35:57", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-05 14:46:38", "status": "doing", "tags": ["全局加载", "HTTP", "配置开关", "宿主"], "title": "完善整体的 loading 功能", "updated": "2026-12-06 13:52:41", "worklog": "worklog/202612/05-1435-a99f-完善整体的-loading-功能.md"}
   },
   "version": "20261022000000"
 }
