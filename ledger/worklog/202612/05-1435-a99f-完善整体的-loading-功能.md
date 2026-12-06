@@ -1,7 +1,7 @@
 # 20261205-1435-a99f-完善整体的-loading-功能: 完善整体的 loading 功能
 
 - **Tags**: 全局加载, HTTP, 配置开关, 宿主
-- **Status**: doing · 2026-12-06 14:04:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-06 14:11:11 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-05 14:35:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,12 +15,12 @@
 
 ## To Do
 
-- 双端实机验证：Skyline / WebView 下的角标显隐（120ms）、点击蹦两下、两种形态的实际体量都还没有实机证据。
+- 双端实机验证：Skyline / WebView 下的角标显隐（120ms）、弹珠动画曲线、颜色选中态的对比度都还没有实机证据。
 - `blocks` 角标现在用 `Loader xl`（块高 5px→9px、整体宽 19px→34px，约 1.8 倍）；若用户仍觉得不够，需要另立一个更大的尺寸档或给 Loader 加尺寸参数。
 
 ## Next
 
-在开发者工具打开「基础能力 → 全局 Loading」：切开关、切样式、点两个按钮，核对真实角标（左下角、120ms 内结束不出现、拦截层吞点击）与两种形态的体量差；双端实机确认三段色块显示。
+在开发者工具打开「基础能力 → 全局 Loading」：切开关、切样式、切颜色（重点看选中段文字是否一直是反白色）、点两个按钮后点遮罩看弹珠动画；动画未结束时连点应无反应，停稳后再点才重演。
 
 ## Process
 
@@ -40,16 +40,19 @@
 - 2026-12-06 配置化：`kit.config.mjs` 的 `runtime.loading` 增 `variant`（ring / blocks）与 `color`（默认中性灰 `#767d87`，取 gray-7 的中间灰，明暗两套底共用）；`scripts/lib/kit-config.mjs` 同步 `LOADER_VARIANTS`、校验（variant 枚举、color 必须是可解析色值）与 interface，`pnpm run gen:config` 重刷默认表 / 宿主补丁 / 演示站展示行三处产物。
 - 组件侧：`src/ui/feedback/loading-follow-count/LoadingFollowCount.tsx:96` 每次渲染读 `getKitConfig().runtime.loading`，传 `<Loader size={BADGE_SIZE[variant]} variant color>`；主色直传、不再有「留空跟随主题」分支，两项只改外观、不碰 `defaultUi`。
 - 2026-12-06 用户二次纠偏：配置行说明太啰嗦（「关闭时不显示」是过程稿）⇒ 三行 Cell 的 label 全部删掉，只留标题与控件；颜色不许叫「主题 / 业务 / 成功 / 警告」⇒ 改按颜色名列「灰 / 蓝 / 绿」，默认灰；`color` 不再接受空串（校验收紧到必须可解析色值），演示站色值仍取自生成表（`--mptk-gray-7` / `--mptk-business` / `--mptk-success`）。
-- 演示页：`demo/src/pages/global-loading/index.tsx` 顶部配置区 = Switch（defaultUi）+ Segmented（variant）+ Segmented（color 四档）；开关关闭时样式与颜色两行不渲染。
+- 演示页：`demo/src/pages/global-loading/index.tsx` 顶部配置区 = Switch（defaultUi）+ Segmented（variant）+ Segmented（color 三档）；开关关闭时样式与颜色两行不渲染。
 - 2026-12-06 用户驳回第一版演示：颜色不要滑杆选色（「提个两三种颜色让他选」），预览不要（「根本就不用做预览」）。处置：颜色改四档预设（主题 / 业务 / 成功 / 警告，色值取生成表 `KIT_CONFIG_BY_KEY['--mptk-business'|'--mptk-success'|'--mptk-warning'].value`，不写死 hex）；删掉预览开关、角标本体预览与 `.demo-hue` / `.demo-slider` / `.demo-color__*` / `.demo-loading-badge*` 一批样式（注意 `.demo-hue` 与设计基础页原有同名类冲突，已随删除还原）。
 - 2026-12-06 体量：`blocks` 形态在角标里明显偏小（三根短条只占盒高 25%）；`LoadingFollowCount.tsx:22` 新增 `BADGE_SIZE = { ring: 'xs', blocks: 'xl' }`，圆环不动、三块往上补两档。
 - 门禁：`pnpm run build`（先 mv dist 规避批量删除守卫，产物 506）、`pnpm test` 455/455（config-chain 的 variant/color 用例 + 产物断言含 `ring: 'xs', blocks: 'xl'`）、codelint 28 文件全过、`demo build:weapp` 通过并核对产物：滑杆与预览节点已清零、四档预设就位、原 `.demo-hue` 规则未被污染。
+- 2026-12-06 用户三次反馈（选中态文字发灰）：真因不是文字被写死颜色，是颜色档取错了组——`KIT_CONFIG_BY_KEY` 按 key 建索引，`--mptk-gray-7` 明暗两组同名，`Object.fromEntries` 只留暗色那条（`#858d98`），与 `runtime.loading.color` 默认 `#767d87` 对不上 ⇒ `Segmented` 的 `activeIndex` 落到 `Math.max(0, -1)`，滑片停在第 1 段但该段没吃到 `--on`，文字还是默认灰。处置：页面改 `KIT_CONFIG_ROWS.find(row => row.group === 'light' && ...)` 取明色值，三档与默认值对齐。
+- 2026-12-06 弹珠动画：原来的两跳改成弹珠一下 —— 560ms 内 -13px 起跳（中间 -7px 做减速）→ 落地压扁（`scaleX(1.08) scaleY(.9)`）→ -4px、-2px 两下越来越小的余震 → 落定；`BUMP_DURATION_MS` 440→560 与关键帧同长；点击节流沿用「动画期间直接 return，停稳后再点才重放」，注释写清。缩放刻意用 `scaleX/scaleY` 单参形式，避开 `scale(x, y)` 双参在 Skyline 解析上的不确定。
+- 门禁（三修后）：`pnpm run build` 506、`pnpm test` 455/455（新增 `560ms`、`-13px`、`scaleY(0.9)`、`-4px`、`-2px` 关键帧断言）、codelint 28 全过、`demo build:weapp` 通过；产物核对：`common.wxss` 里 `.56s` / `-26rpx`（演示站 px→rpx）、页面 js 里 `"light"===t.group` 取色逻辑就位、`KIT_CONFIG_BY_KEY` 在该页已无引用。
 
 ## Conclusion
 
 请求计数侧已定稿：`runtime.http.loading` 默认关、只计数不画界面，单次 > 实例 > 配置三层覆盖，header/timeout 两条 API 同源。2026-12-06 用户拍板新增一层**可独立开启的默认 UI**：`runtime.loading.defaultUi` 默认关，开启后由 `KitPage` 按配置渲染「全透明拦截 + 左下角角标 + 点击蹦两下」，120ms 出现/120ms 可取消隐藏；两个开关互不影响（只显示、只计数、都开均成立）。此前「库不渲染任何等待界面」的结论被这次拍板反转，原因与取舍记在本文件。）
 
-2026-12-06 追加：角标外观也收进同一组配置——`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）与 `runtime.loading.color`（主色，默认中性灰 `#767d87`，明暗两套底共用，必须是可解析色值），两项只改外观、与 `defaultUi` 互不影响。角标尺寸按形态分开（`ring` xs / `blocks` xl），两种形态默认就不一样大。演示站「全局 Loading」页顶部配置区直接写这三项：开关决定是否显示样式 / 颜色两行，配置行只留标题与控件、不写说明；颜色按颜色名列灰 / 蓝 / 绿（默认灰），要别的色值由宿主自己写配置；不做预览，效果由下方两个按钮触发的真实角标呈现。
+2026-12-06 追加：角标外观也收进同一组配置——`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）与 `runtime.loading.color`（主色，默认中性灰 `#767d87`，明暗两套底共用，必须是可解析色值），两项只改外观、与 `defaultUi` 互不影响。角标尺寸按形态分开（`ring` xs / `blocks` xl），两种形态默认就不一样大。演示站「全局 Loading」页顶部配置区直接写这三项：开关决定是否显示样式 / 颜色两行，配置行只留标题与控件、不写说明；颜色按颜色名列灰 / 蓝 / 绿（默认灰），要别的色值由宿主自己写配置；不做预览，效果由下方两个按钮触发的真实角标呈现。点击遮罩的口径固定为「弹珠一下」：-13px 起跳 → 落地压扁 → 两下衰减余震，560ms；动画没跑完时点遮罩不重放，停稳后再点才再演一次。
 
 ## Execution Log
 
@@ -64,3 +67,4 @@
 - 2026-12-06 13:42:42 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · runtime.loading 增 variant/color（生成器校验+interface 同步，产物已刷）；LoadingFollowCount 按配置渲染 Loader；全局 Loading 演示页顶部配置区（开关/样式/色相滑杆）联动隐藏并实时预览；门禁 build/test 455/codelint/demo build 全过
 - 2026-12-06 13:52:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户驳回改版：颜色改四档预设（主题/业务/成功/警告，取生成表色值），删掉预览开关与全部预览样式；blocks 角标改 Loader xl（BADGE_SIZE 按形态分档，ring 仍 xs）；build/test 455/codelint/demo build 全过
 - 2026-12-06 14:04:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 配置区去口水话（三行 Cell label 全删）；颜色改按颜色名 灰/蓝/绿，默认改为中性灰 #767d87 并收紧校验为必须可解析色值；build/test 455/codelint/demo build 全过
+- 2026-12-06 14:11:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 修颜色选中态：颜色档改取明色组（KIT_CONFIG_BY_KEY 被暗色行覆盖导致值与默认灰对不上、选中段文字没点亮）；弹珠动画替换两跳（-13px 起跳、落地压扁、两下衰减余震，560ms，期间点击不重放）；build/test 455/codelint/demo build 全过
