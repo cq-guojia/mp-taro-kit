@@ -2,6 +2,7 @@
 @use 'tokens' as t;
 
 page {
+  @include t.page;
   @include t.base;
   @include t.light;
   @include t.surface;

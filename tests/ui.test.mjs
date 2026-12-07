@@ -10,6 +10,8 @@ import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
 import * as ui from '../dist/ui/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 import { setPageKeyProvider } from '../dist/runtime/page-route.js'
+import { setKitConfig } from '../dist/runtime/kit-config.js'
+import { DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.generated.js'
 import * as cellState from '../dist/ui/display/cell/state.js'
 import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
 
@@ -330,10 +332,27 @@ test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效�
   assert.equal(ui.closeToast(sizedId), true)
   const defaultId = ui.showToast({ description: '默认时长' })
   const defaultEntry = lifecycle.getSnapshot().find((item) => item.id === defaultId)
-  assert.equal(defaultEntry?.payload.duration, 4000, '默认时长对齐 sonner-native 的 4 秒')
+  assert.equal(
+    defaultEntry?.payload.duration,
+    DEFAULT_KIT_CONFIG.runtime.toast.duration,
+    '不传时长时必须取运行时配置里的默认值，不能在代码里另写一份常量',
+  )
   assert.equal(ui.closeToast(defaultId), true)
   await new Promise((resolve) => setTimeout(resolve, 360))
   assert.equal(lifecycle.getSnapshot().length, 0, '退场结束后必须物理移除，否则透明节点会永久拦截点击、折叠层不会回位')
+})
+
+test('Toast 基线取自运行时配置：宿主补丁改时长与堆叠后，新会话按新值走', async () => {
+  resetKitForTests()
+  setKitConfig({ runtime: { toast: { duration: 1234, enableStacking: true, visibleToasts: 5 } } })
+  mountAll()
+  const id = ui.showToast({ description: '按配置的基线' })
+  const entry = ui.uiState().toastLifecycle.getSnapshot().find((item) => item.id === id)
+  assert.equal(entry?.payload.duration, 1234, '时长没跟配置走')
+  assert.equal(entry?.payload.enableStacking, true, '堆叠开关没跟配置走')
+  assert.equal(entry?.payload.visibleToasts, 5, '最大可见条数没跟配置走')
+  assert.equal(ui.closeToast(id), true)
+  resetKitForTests()
 })
 
 test('Toast 关掉上面一条后，下面一条必须补位（退场条目不占位）', async () => {
@@ -940,22 +959,22 @@ test('cell 右侧值 / extra / rightIcon 共用一档，valueSize="sm" 整组回
   const css = read('../dist/ui/display/cell/style/index.css')
   const root = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
   assert.ok(root, '缺 .mptk-cell 基础规则')
-  assert.match(root[1], /--mptk-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
-  assert.match(root[1], /--mptk-cell-trailing-font:\s*var\(--mptk-font-xs\)/, '右侧内容默认与 label 同档')
-  assert.match(root[1], /--mptk-cell-trailing-line:\s*var\(--mptk-line-xs\)/, '行高同档')
+  assert.match(root[1], /--mptk-c-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
+  assert.match(root[1], /--mptk-c-cell-trailing-font:\s*var\(--mptk-font-xs\)/, '右侧内容默认与 label 同档')
+  assert.match(root[1], /--mptk-c-cell-trailing-line:\s*var\(--mptk-line-xs\)/, '行高同档')
   const shared = css.match(/\.mptk-cell__value,\s*\.mptk-cell__extra,\s*\.mptk-cell__right-icon\s*\{([^}]*)\}/m)
   assert.ok(shared, '值 / extra / rightIcon 必须共用一档规则，不许某一位漏设')
-  assert.match(shared[1], /color:\s*var\(--mptk-cell-trailing-color\)/)
-  assert.match(shared[1], /font-size:\s*var\(--mptk-cell-trailing-font\)/)
-  assert.match(shared[1], /line-height:\s*var\(--mptk-cell-trailing-line\)/)
+  assert.match(shared[1], /color:\s*var\(--mptk-c-cell-trailing-color\)/)
+  assert.match(shared[1], /font-size:\s*var\(--mptk-c-cell-trailing-font\)/)
+  assert.match(shared[1], /line-height:\s*var\(--mptk-c-cell-trailing-line\)/)
   const value = css.match(/(?:^|\n)\.mptk-cell__value\s*\{([^}]*)\}/m)
   assert.ok(value, '缺 .mptk-cell__value 规则')
   assert.match(value[1], /display:\s*flex/, '右侧值要用 flex 定位，text-align 管不到块级插槽')
   assert.match(value[1], /justify-content:\s*flex-end/, '插槽内容（含段控件）也要贴右，和箭头前的文字同一口径')
   const sm = css.match(/(?:^|\n)\.mptk-cell--value-sm\s*\{([^}]*)\}/m)
   assert.ok(sm, '缺 .mptk-cell--value-sm 规则')
-  assert.match(sm[1], /--mptk-cell-trailing-font:\s*var\(--mptk-font-sm\)/, 'sm 档整组取标题字号')
-  assert.match(sm[1], /--mptk-cell-trailing-line:\s*var\(--mptk-line-sm\)/, 'sm 档行高同档')
+  assert.match(sm[1], /--mptk-c-cell-trailing-font:\s*var\(--mptk-font-sm\)/, 'sm 档整组取标题字号')
+  assert.match(sm[1], /--mptk-c-cell-trailing-line:\s*var\(--mptk-line-sm\)/, 'sm 档行高同档')
 })
 
 test('cell 垂直对齐两态：根容器统一驱动，装饰位不各自写 align-self', () => {
@@ -1131,7 +1150,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
 
   const dividerCss = read('../dist/ui/display/style/index.css')
   assert.match(dividerCss, /\.mptk-divider--text\s*\{[^}]*background-color:\s*var\(--mptk-s-transparent\)/, '带文字的分隔线要横排')
-  assert.match(dividerCss, /\.mptk-divider__text\s*\{[^}]*padding-left:\s*var\(--mptk-divider-content-gap\)/, '文字间距走语义变量')
+  assert.match(dividerCss, /\.mptk-divider__text\s*\{[^}]*padding-left:\s*var\(--mptk-c-divider-content-gap\)/, '文字间距走语义变量')
   assert.match(read('../demo/src/pages/divider/index.tsx'), /contentPosition="left"/, 'divider 页缺带文字形态示例')
 
   const css = read('../dist/ui/display/cell/style/index.css')
@@ -1149,13 +1168,13 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   const divider = css.match(/(?:^|\n)\.mptk-cell__divider\s*\{([^}]*)\}/m)
   assert.ok(divider, '缺分隔线样式')
   assert.match(resolveCssVars(divider[1]), /height:\s*1px/, '分隔线宽度要与外框一致')
-  assert.match(divider[1], /background-color:\s*var\(--mptk-cell-divider\)/, '组内分隔线走语义变量')
+  assert.match(divider[1], /background-color:\s*var\(--mptk-c-cell-divider\)/, '组内分隔线走语义变量')
   const insetDivider = /\.mptk-cell-group--divider-inset \.mptk-cell__divider\s*\{([^}]*)\}/.exec(css)
   assert.ok(insetDivider, '缺默认内缩档样式')
   assert.match(insetDivider[1], /margin-left:\s*var\(--mptk-block-inset\)/, '默认内缩档左端点跟随通用变量')
   assert.match(insetDivider[1], /margin-right:\s*var\(--mptk-block-inset\)/, '默认内缩档右端点跟随通用变量')
   assert.doesNotMatch(divider[1], /position:/, '行间线是流内元素')
-  assert.match(css, /\.mptk-cell-group--divider-match\s*\{[^}]*--mptk-cell-divider:\s*var\(--mptk-border\)/, 'match 档要把内线切回外框色')
+  assert.match(css, /\.mptk-cell-group--divider-match\s*\{[^}]*--mptk-c-cell-divider:\s*var\(--mptk-border\)/, 'match 档要把内线切回外框色')
   assert.match(
     resolveCssVars(css),
     /\.mptk-cell-group--divider-flush \.mptk-cell__divider\s*\{[^}]*margin-left:\s*0[^}]*margin-right:\s*0/,
@@ -1168,35 +1187,35 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   )
 
   /* 组自成一块：独立使用时组根铺一级面，页面底色透不进来；卡片 / 弹窗把
-     --mptk-cell-group-bg 覆盖成透明，透出环境面。组体与行始终透明，面只在组根上。 */
+     --mptk-c-cell-group-bg 覆盖成透明，透出环境面。组体与行始终透明，面只在组根上。 */
   const group = css.match(/(?:^|\n)\.mptk-cell-group\s*\{([^}]*)\}/m)
   const body = css.match(/(?:^|\n)\.mptk-cell-group__body\s*\{([^}]*)\}/m)
   const row = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
   assert.ok(group, '缺组根样式')
   assert.ok(body, '缺组体样式')
   assert.ok(row, '缺行样式')
-  assert.match(group[1], /background-color:\s*var\(--mptk-cell-group-bg\)/, '组根默认铺一级面')
+  assert.match(group[1], /background-color:\s*var\(--mptk-c-cell-group-bg\)/, '组根默认铺一级面')
   assert.match(body[1], /background-color:\s*var\(--mptk-s-transparent\)/, '组体透明，面只在组根')
   assert.match(row[1], /background-color:\s*var\(--mptk-s-transparent\)/, '行默认透明，不铺面')
   assert.doesNotMatch(row[1], /background-color:\s*var\(--mptk-surface/, '行不许把 surface 当默认底色')
   const cardCss = read('../dist/ui/card/style/index.css')
-  assert.match(cardCss, /--mptk-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '卡片内组底色必须归卡面')
+  assert.match(cardCss, /--mptk-c-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '卡片内组底色必须归卡面')
   const popupCss = read('../dist/ui/layout/style/index.css')
-  assert.match(popupCss, /--mptk-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '弹窗内组底色必须归面板面')
+  assert.match(popupCss, /--mptk-c-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '弹窗内组底色必须归面板面')
   /* 按压走半透明叠加层，不换底色：换色会盖掉调用方给的面，反馈与真实底色脱节。 */
   const clickable = css.match(/(?:^|\n)\.mptk-cell--clickable\s*\{([^}]*)\}/m)
   assert.ok(clickable, '缺按压态样式')
-  assert.match(clickable[1], /background-image:\s*linear-gradient\(var\(--mptk-cell-press\),\s*var\(--mptk-cell-press\)\)/, '按压态要叠 --mptk-cell-press 半透明层')
+  assert.match(clickable[1], /background-image:\s*linear-gradient\(var\(--mptk-c-cell-press\),\s*var\(--mptk-c-cell-press\)\)/, '按压态要叠 --mptk-c-cell-press 半透明层')
   assert.doesNotMatch(clickable[1], /background-color:/, '按压不许换底色')
 
   for (const mode of ['light', 'dark']) {
     const theme = read(`../dist/styles/theme-${mode}.css`)
-    const tone = theme.match(/--mptk-cell-divider:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
+    const tone = theme.match(/--mptk-c-cell-divider:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
     const frame = theme.match(/--mptk-border:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
-    const press = theme.match(/--mptk-cell-press:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
-    assert.ok(tone, `${mode} 缺 --mptk-cell-divider`)
+    const press = theme.match(/--mptk-c-cell-press:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
+    assert.ok(tone, `${mode} 缺 --mptk-c-cell-divider`)
     assert.ok(frame, `${mode} 缺 --mptk-border`)
-    assert.ok(press, `${mode} 缺 --mptk-cell-press`)
+    assert.ok(press, `${mode} 缺 --mptk-c-cell-press`)
     assert.ok(Number(tone[1]) < Number(frame[1]), `${mode} 组内分隔线默认必须比外框浅`)
   }
 

@@ -5,7 +5,7 @@
    - chase：SpinKit sk-chase（六点追逐）。
    两者都不给单边 border 上色：Skyline 下给某一条边单独上色会让 `border-radius`
    整个失效、圆环退化成旋转方框（微信开放社区：单边 border + border-radius 暂不支持）。
-   颜色统一取 currentColor，容器默认挂 --mptk-spinner-active，调用方传 color 时内联覆盖。 */
+   颜色统一取 currentColor，容器默认挂 --mptk-c-spinner-active，调用方传 color 时内联覆盖。 */
 
 .mptk-spinner {
   position: relative;
@@ -14,7 +14,7 @@
   flex-shrink: var(--mptk-s-flex-none);
   flex-basis: var(--mptk-s-margin-auto);
   box-sizing: border-box;
-  color: var(--mptk-spinner-active);
+  color: var(--mptk-c-spinner-active);
 }
 
 /* ── circular：一条渐隐弧绕中心转，环形遮罩把中间挖空 ── */
@@ -25,6 +25,11 @@
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+
+/* TDesign 原版用 radial-gradient 挖空，Skyline 的 mask 只认 url()，改用等效环形 SVG：
+   r=45、stroke=10，环宽占边长 10%，等比吃所有尺寸档。
+   遮罩是组件私有资源、不是可配的设计决策，按惯例留在组件内（不上配置表）。 */
+$mptk-spinner-ring-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='41.5' fill='none' stroke='%23fff' stroke-width='17'/%3E%3C/svg%3E");
 
 .mptk-spinner__ring {
   box-sizing: border-box;
@@ -38,10 +43,8 @@
     currentColor 330deg,
     rgba(255, 255, 255, 0) 360deg
   );
-  /* TDesign 原版用 radial-gradient 挖空，Skyline 的 mask 只认 url()，改用等效环形 SVG：
-     r=45、stroke=10，环宽占边长 10%，等比吃所有尺寸档。 */
-  -webkit-mask-image: var(--mptk-c-spinner-mask);
-  mask-image: var(--mptk-c-spinner-mask);
+  -webkit-mask-image: $mptk-spinner-ring-mask;
+  mask-image: $mptk-spinner-ring-mask;
   -webkit-mask-repeat: var(--mptk-s-mask-repeat);
   mask-repeat: var(--mptk-s-mask-repeat);
   -webkit-mask-size: var(--mptk-s-mask-size);

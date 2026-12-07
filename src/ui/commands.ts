@@ -1,4 +1,4 @@
-import { getKitConfig } from '../runtime/kit-config.js'
+import { DEFAULT_KIT_CONFIG, getKitConfig } from '../runtime/kit-config.js'
 import { currentPageKey } from '../runtime/page-route.js'
 import { uiState } from './state.js'
 import type {
@@ -377,8 +377,9 @@ export function showToast(options: ToastOptions | string): number {
   // setTimeout 的延时上限是 2^31-1：超了会被平台按 1ms 触发，和「常驻」语义直接冲突。
   // NaN 走默认时长而不是变成「常驻」；负数按文档约定归 0（0 = 常驻，由调用方显式关闭）。
   const MAX_TIMER = 2_147_483_647
-  const requested = opts.duration ?? 4000
-  const duration = Number.isNaN(requested) ? 4000 : Math.min(Math.max(requested, 0), MAX_TIMER)
+  const fallbackDuration = getKitConfig().runtime.toast.duration
+  const requested = opts.duration ?? fallbackDuration
+  const duration = Number.isNaN(requested) ? fallbackDuration : Math.min(Math.max(requested, 0), MAX_TIMER)
   // sonner-native 的 enableStacking / visibleToasts 是 Toaster 级配置：显式传了就更新全局，
   // 之后所有 Toast 都按这份配置显示，不再由「第一条」决定。
   if (opts.enableStacking !== undefined || opts.visibleToasts !== undefined) {
@@ -569,12 +570,18 @@ export function resetUIForTests(): void {
   state.loading.clear()
   state.dialogLifecycle.clear((payload) => payload.resolve(false))
   clearToasts()
+  // 复位读编译期默认值而不是 live 槽：resetUIForTests 跑在 deleteSingleton('kit-config') 之前，
+  // 读 live 会把上一个用例注入过的宿主补丁当成基线。
+  const toastDefaults = DEFAULT_KIT_CONFIG.runtime.toast
   state.toastExpansion.setState({
     expanded: false,
     expandedScope: null,
-    stacking: false,
-    visibleToasts: 3,
-    configSnapshot: { enableStacking: false, visibleToasts: 3 },
+    stacking: toastDefaults.enableStacking,
+    visibleToasts: toastDefaults.visibleToasts,
+    configSnapshot: {
+      enableStacking: toastDefaults.enableStacking,
+      visibleToasts: toastDefaults.visibleToasts,
+    },
   })
   state.toastCollapseAt = 0
   state.hostScopes.clear()

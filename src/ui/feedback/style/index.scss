@@ -22,7 +22,7 @@
 
 /* 只做盒子与居中；两种形态共用一个默认主色，调用方传 color 时内联覆盖。 */
 .mptk-fb-loader {
-  color: var(--mptk-spinner-active);
+  color: var(--mptk-c-spinner-active);
   display: inline-block;
   flex-grow: var(--mptk-s-flex-none);
   flex-shrink: var(--mptk-s-flex-none);

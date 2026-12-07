@@ -19,7 +19,7 @@
 | Vant Weapp | `CellGroup inset` 自带卡壳 | 不取：本库已有通用 Card，列表不自带第二套壳 |
 | MUI Paper / Chakra / Radix | 面与边做成一支形态轴 | 取 2×2 四形态，不引阴影轴 |
 
-不开放 `*-style` / `*-ClassName` 逃生口：颜色与尺寸只在 `kit.config.mjs` 写一次，宿主改变量或加业务类名。不开放阴影轴：全库平面，卡片浮起由宿主覆盖 `--mptk-card-border`。
+不开放 `*-style` / `*-ClassName` 逃生口：颜色与尺寸只在 `kit.config.mjs` 写一次，宿主改变量或加业务类名。不开放阴影轴：全库平面，卡片浮起由宿主覆盖 `--mptk-c-card-border`。
 
 ## 形态矩阵
 
@@ -38,10 +38,10 @@
 | `footer` | ReactNode | — | 底部操作区，不参与块间线 |
 | `children` | ReactNode | — | 顶层块序列：`CardHead` / `CardContent` / `CellGroup`；字符串 / 数字自动包进 `CardContent` |
 | `variant` | `CardVariant` | `'surface'` | 面与边的四种组合 |
-| `radius` | `CardRadius` | `--mptk-card-radius` | `none` / `xs` / `sm` / `md` / `lg` / `xl` |
-| `size` | `CardSize` | `'md'` | 只换分区间距 `--mptk-card-spacing` |
+| `radius` | `CardRadius` | `--mptk-c-card-radius` | `none` / `xs` / `sm` / `md` / `lg` / `xl` |
+| `size` | `CardSize` | `'md'` | 只换分区间距 `--mptk-c-card-spacing` |
 | `footerDivider` | boolean | 有 footer 则 true | 底部线；块间线不受它影响 |
-| `color` | `CardColor` | `--mptk-card-bg` | 内置色名或任意 CSS 色值；按形态落通道 |
+| `color` | `CardColor` | `--mptk-c-card-bg` | 内置色名或任意 CSS 色值；按形态落通道 |
 | `onClick` | `() => void` | — | 给了才派生按压态 |
 | `disabled` | boolean | `false` | 短路 `onClick` 与按压反馈 |
 | `loading` | boolean | `false` | 等待态，不短路点击 |
@@ -50,12 +50,12 @@
 
 ## 行为约定
 
-- 壳四向 padding 恒 0；`CardHead` / `CardContent` / `mptk-card__footer` 各自四向 `var(--mptk-card-spacing)`；`CellGroup` 的行自带水平留白。
+- 壳四向 padding 恒 0；`CardHead` / `CardContent` / `mptk-card__footer` 各自四向 `var(--mptk-c-card-spacing)`；`CellGroup` 的行自带水平留白。
 - 顶层节点的数组与 `Fragment` 摊平后参与计数；一个顶层节点是一块，函数组件返回多个块时仍算一块。字符串与数字自动包进 `CardContent`。
 - 相邻块之间恰好一条 `mptk-card__divider`，通到卡片边；线只占 1px，不产生额外间距。首块前、末块后不插线。
 - `CardHead` 不画线，只承载标题内容；标题文字由宿主写 `mptk-card__title` / `mptk-card__subtitle` 取字号档。
-- 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-card-spacing)`、`--mptk-block-edge-w: 0` 与 `--mptk-cell-group-bg: transparent`；Cell 行缩进、CellGroup 组级外框与组底色继承这三个变量，不再有 Card 上下文、贴边识别或边界提示。
-- 圆角默认 `--mptk-card-radius`；按压反馈是叠在根底上的半透明层 `--mptk-card-press`，四种形态都能看到。
+- 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-c-card-spacing)`、`--mptk-block-edge-w: 0` 与 `--mptk-c-cell-group-bg: transparent`；Cell 行缩进、CellGroup 组级外框与组底色继承这三个变量，不再有 Card 上下文、贴边识别或边界提示。
+- 圆角默认 `--mptk-c-card-radius`；按压反馈是叠在根底上的半透明层 `--mptk-c-card-press`，四种形态都能看到。
 - 颜色：内置色名走修饰类切 `--mptk-<name>-soft`，任意 CSS 色值走内联；有面染底、只有边染线、`plain` 不参与。
 - 样式必须显式引入 `mp-taro-kit/ui/card/style`。
 
@@ -87,7 +87,7 @@ import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 </Card>
 ```
 
-`CellGroup` 没有 `inset` / `frame` / `border`；要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，组底色由 `--mptk-cell-group-bg: transparent` 归卡面，块间线由 Card 生成，不存在两道缩进、两条线或第二层底色。
+`CellGroup` 没有 `inset` / `frame` / `border`；要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，组底色由 `--mptk-c-cell-group-bg: transparent` 归卡面，块间线由 Card 生成，不存在两道缩进、两条线或第二层底色。
 
 ## 示例
 

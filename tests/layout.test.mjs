@@ -610,11 +610,11 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.doesNotMatch(src, /<Icon name=/, '叉不许走字体 Icon，按钮反馈要靠 Button')
   // 外框 26px 走 popup 私有 token，只覆盖高度轴；叉边长单独给 12.8px，两轴分开。
   assert.equal(tokensOf()['--mptk-c-popup-close-size'], '26px', '关闭按钮外框 30 → 26px（缩 4px）')
-  // 自绘叉：SVG path 几何居中，token + 组件出口 + 按钮槽位取色齐全。
-  const closeMask = tokensOf()['--mptk-c-close-mask']
-  assert.ok(closeMask?.includes('data:image/svg+xml'), '叉遮罩走 SVG data URI（Skyline 的 mask 只认 url()）')
-  assert.match(closeMask ?? '', /path d='M22 22L78 78M78 22L22 78'/, '叉两条线关于中心对称，几何中心 = viewBox 中心')
-  assert.match(closeMask ?? '', /viewBox='0 0 100 100'/, 'viewBox 正方形，缩放不变形')
+  // 自绘叉：SVG path 几何居中；遮罩是组件私有资源，留在组件样式里而不进配置表。
+  const closeStyle = read('src/ui/feedback/close/style/index.scss')
+  assert.ok(closeStyle.includes('data:image/svg+xml'), '叉遮罩走 SVG data URI（Skyline 的 mask 只认 url()）')
+  assert.match(closeStyle, /path d='M22 22L78 78M78 22L22 78'/, '叉两条线关于中心对称，几何中心 = viewBox 中心')
+  assert.match(closeStyle, /viewBox='0 0 100 100'/, 'viewBox 正方形，缩放不变形')
   for (const file of [
     'dist/ui/feedback/close/index.js',
     'dist/ui/feedback/close/index.d.ts',
@@ -655,16 +655,16 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /--mptk-btn-fg/,
     '半透明档不许改叉色',
   )
-  // 描边与叉同色：default soft 档原本 fg=fg-2、border=gray-5 两色分叉，是「描边和叉不是同一色」的根因。
+  // 描边与叉同色：default soft 档原本 fg=fg-2、border=不透明灰两色分叉，是「描边和叉不是同一色」的根因。
   const actionsCss = read('dist/ui/actions/style/index.css')
   const defaultSoft = /\.mptk-btn--default\.mptk-btn--soft\s*\{([^}]*)\}/.exec(actionsCss)?.[1] ?? ''
   assert.equal(declOf(defaultSoft, '--mptk-btn-fg'), 'var(--mptk-fg-2)', 'default soft 叉色取 fg-2')
-  assert.equal(declOf(defaultSoft, '--mptk-btn-border'), 'var(--mptk-gray-5)', 'default soft 描边取 gray-5，与叉不同色')
+  assert.equal(declOf(defaultSoft, '--mptk-btn-border'), 'var(--mptk-border-opaque)', 'default soft 描边取不透明描边色，与叉不同色')
   const theme = resolveCssVars(read('dist/styles/theme-light.css'))
   assert.notStrictEqual(
     /--mptk-fg-2:\s*([^;]+);/.exec(theme)?.[1],
-    /--mptk-gray-5:\s*([^;]+);/.exec(theme)?.[1],
-    'fg-2 与 gray-5 解析后确实是两个色值，归一不是无的放矢',
+    /--mptk-border-opaque:\s*([^;]+);/.exec(theme)?.[1],
+    'fg-2 与 border-opaque 解析后确实是两个色值，归一不是无的放矢',
   )
   assert.match(
     read(LAYOUT_CSS),
@@ -1075,8 +1075,8 @@ test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入
   const actionsRule = /\.mptk-image-popup__actions\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.ok(actionsRule.length > 0, '缺按钮行 .mptk-image-popup__actions')
   assert.equal(declOf(actionsRule, 'flex-wrap'), 'wrap', '按钮行要能换行，避免图片按钮占满时挤掉文字按钮')
-  assert.match(declOf(actionsRule, 'column-gap') ?? '', /--mptk-image-popup-action-gap/, '按钮横向间距走 token')
-  assert.match(declOf(actionsRule, 'row-gap') ?? '', /--mptk-image-popup-action-gap/, '换行后的行间距走同一 token')
+  assert.match(declOf(actionsRule, 'column-gap') ?? '', /--mptk-c-image-popup-action-gap/, '按钮横向间距走 token')
+  assert.match(declOf(actionsRule, 'row-gap') ?? '', /--mptk-c-image-popup-action-gap/, '换行后的行间距走同一 token')
 
   // 回归②：尺寸引擎区分显示宽 / 显示高，定高 widthPx 用 height×ratio。
   const resolver = read('src/ui/layout/image-size.ts')

@@ -97,7 +97,7 @@ test('CellGroup 在相邻行之间画线，数组与 Fragment 都算行', () => 
 test('CSS 用通用块变量收敛缩进与组级外框', () => {
   const cardCss = readFileSync(join(root, 'dist/ui/card/style/index.css'), 'utf8')
   const cellCss = readFileSync(join(root, 'dist/ui/display/cell/style/index.css'), 'utf8')
-  assert.match(cardCss, /--mptk-block-inset:\s*var\(--mptk-card-spacing\)/)
+  assert.match(cardCss, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/)
   assert.match(cardCss, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/)
   assert.match(cellCss, /\.mptk-cell\s*\{[^}]*padding-left:\s*var\(--mptk-block-inset\)/)
   assert.match(cellCss, /\.mptk-cell-group__border\s*\{[^}]*height:\s*var\(--mptk-block-edge-w\)/)

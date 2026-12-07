@@ -12,7 +12,7 @@ import {
   contrastRatio,
   DEFAULT_BUTTON_COLOR_POLICY,
 } from '../dist/ui/actions/color-roles.js'
-import { resolveCssVars } from './helpers/kit-config.mjs'
+import { resolveCssVars, tokensOf } from './helpers/kit-config.mjs'
 
 function read(relative) {
   return readFileSync(new URL(relative, import.meta.url), 'utf8')
@@ -524,8 +524,11 @@ test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩�
   const settledVeil = resolveCssVars(veil[1])
   assert.match(settledVeil, /top:\s*2px/, '内衬要比轨道内缩 2px，圆角处露出的是轨道自己的颜色')
   assert.match(settledVeil, /left:\s*2px/)
-  assert.match(settledVeil, /width:\s*calc\(100% - 4px\)/, '内衬必须写 width')
-  assert.match(settledVeil, /height:\s*calc\(100% - 4px\)/, '内衬必须写 height')
+  // 宽高 = 轨道满幅减去左右（上下）两道内缩；小程序不保证 calc 乘法，只能连续相减。
+  const inset = tokensOf()['--mptk-c-switch-inset']
+  const inner = `calc(100% - ${inset} - ${inset})`
+  assert.ok(settledVeil.includes(`width: ${inner}`), `内衬宽度必须是 ${inner}，实得 ${settledVeil}`)
+  assert.ok(settledVeil.includes(`height: ${inner}`), `内衬高度必须是 ${inner}，实得 ${settledVeil}`)
   assert.match(veil[1], /background-color:\s*var\(--mptk-surface-base\)/, '内衬取页面底色，不取轨道色')
   assert.match(settledVeil, /transform:\s*scale\(1\)/)
   assert.match(veil[1], /transition-property:\s*transform/, '内衬的过渡只做缩放')
@@ -605,8 +608,8 @@ test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token
   const css = read('../dist/ui/display/style/index.css')
   const root = /\.mptk-tag\s*\{([^}]*)\}/.exec(css)
   assert.ok(root, '缺 .mptk-tag 根规则')
-  assert.match(root[1], /--mptk-tag-h:\s*var\(--mptk-control-h-xs\)/, '标签默认档必须是 xs（24）')
-  assert.match(root[1], /min-height:\s*var\(--mptk-tag-h\)/, '高度统一从 --mptk-tag-h 出，别再各处直接引刻度')
+  assert.match(root[1], /--mptk-c-tag-h:\s*var\(--mptk-control-h-xs\)/, '标签默认档必须是 xs（24）')
+  assert.match(root[1], /min-height:\s*var\(--mptk-c-tag-h\)/, '高度统一从 --mptk-c-tag-h 出，别再各处直接引刻度')
   assert.match(root[1], /line-height:\s*var\(--mptk-s-line-flat\)/, '靠 min-height 定高，行高必须压平')
   assert.doesNotMatch(root[1], /padding-(top|bottom)/, '标签高度不许由上下内边距叠加')
   /* 16px 档的字必须再降一档，否则 12px 的字在 16px 里顶满上下。 */
@@ -620,10 +623,10 @@ test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token
     assert.ok(rule, `缺 .mptk-tag--${tier}`)
     assert.match(
       rule[1],
-      new RegExp(`--mptk-tag-h:\\s*var\\(--mptk-control-h-${tier}\\)`),
+      new RegExp(`--mptk-c-tag-h:\\s*var\\(--mptk-control-h-${tier}\\)`),
       `${tier} 档没吃对应刻度 token`,
     )
-    assert.match(rule[1], /min-height:\s*var\(--mptk-tag-h\)/, `${tier} 档高度要跟着 --mptk-tag-h 走`)
+    assert.match(rule[1], /min-height:\s*var\(--mptk-c-tag-h\)/, `${tier} 档高度要跟着 --mptk-c-tag-h 走`)
   }
 })
 
@@ -651,36 +654,36 @@ test('半圆端按半径退让左右留白：弧端取高度一半，直角侧�
   const css = read('../dist/ui/display/style/index.css')
   const pill = /\.mptk-tag--radius-pill:not\([^{]*\)\s*\{([^}]*)\}/.exec(css)
   assert.ok(pill, 'pill 形态缺弧端留白规则')
-  assert.match(pill[1], /padding-right:\s*calc\(var\(--mptk-tag-h\)\s*\/\s*2\)/, 'pill 右端是半圆，要按半径退让')
-  assert.match(pill[1], /padding-left:\s*calc\(var\(--mptk-tag-h\)\s*\/\s*2\)/, 'pill 左端是半圆，要按半径退让')
+  assert.match(pill[1], /padding-right:\s*calc\(var\(--mptk-c-tag-h\)\s*\/\s*2\)/, 'pill 右端是半圆，要按半径退让')
+  assert.match(pill[1], /padding-left:\s*calc\(var\(--mptk-c-tag-h\)\s*\/\s*2\)/, 'pill 左端是半圆，要按半径退让')
   assert.match(pill[0], /:not\(\.mptk-tag--icon-only\)/, '纯图标标签是正方形，不能被弧端留白撑宽')
   assert.match(pill[0], /:not\(\.mptk-tag--mark\)/, 'mark 只有右端是弧，左端不能按半径退让')
 
   const mark = /\.mptk-tag--mark:not\([^{]*\)\s*\{([^}]*)\}/.exec(css)
   assert.ok(mark, 'mark 形态缺弧端留白规则')
-  assert.match(mark[1], /padding-right:\s*calc\(var\(--mptk-tag-h\)\s*\/\s*2\)/, 'mark 右端是半圆，要按半径退让')
+  assert.match(mark[1], /padding-right:\s*calc\(var\(--mptk-c-tag-h\)\s*\/\s*2\)/, 'mark 右端是半圆，要按半径退让')
   assert.doesNotMatch(mark[1], /padding-left/, 'mark 左侧是直角，留白仍归档位自己定')
 
-  const sizes = /\{[^}]*--mptk-tag-h:\s*(var\(--mptk-control-h-[\w-]+\))[^}]*\}/.exec(css)
-  assert.ok(sizes, '档位类要把自己的高度写进 --mptk-tag-h，弧端留白才能跟着档位走')
+  const sizes = /\{[^}]*--mptk-c-tag-h:\s*(var\(--mptk-control-h-[\w-]+\))[^}]*\}/.exec(css)
+  assert.ok(sizes, '档位类要把自己的高度写进 --mptk-c-tag-h，弧端留白才能跟着档位走')
 })
 
-test('默认标签实心：深灰底 + 反白字，与页面底色分得开', () => {
+test('默认标签实心：深灰底 + 按底色派生的字，与页面底色分得开', () => {
   const css = read('../dist/ui/display/style/index.css')
   const root = /\.mptk-tag\s*\{([^}]*)\}/.exec(css)
   assert.ok(root, '缺 .mptk-tag 根规则')
-  assert.match(root[1], /background-color:\s*var\(--mptk-tag-bg\)/, '默认底色必须走语义变量，不能硬引灰阶')
-  assert.match(root[1], /color:\s*var\(--mptk-tag-fg\)/, '实心深底必须反白，不能跟着全局 --mptk-fg 走')
+  assert.match(root[1], /background-color:\s*var\(--mptk-c-tag-bg\)/, '默认底色必须走语义变量，不能硬引灰阶')
+  assert.match(root[1], /color:\s*var\(--mptk-c-tag-fg\)/, '实心底上的字必须走 tag-fg，不能跟着全局 --mptk-fg 走')
   assert.doesNotMatch(root[1], /color:\s*var\(--mptk-fg\)/, '根规则的文字色不许是全局正文色，深底上会变成深底黑字')
   const light = read('../dist/styles/theme-light.css')
   const dark = read('../dist/styles/theme-dark.css')
-  assert.match(light, /--mptk-tag-bg:\s*#969799/, '明色取 gray-6：页面底是 gray-2，浅灰档在浅底上分不出块')
-  assert.match(dark, /--mptk-tag-bg:\s*#626a75/, '暗色取 gray-6：页面底是 gray-2，浅灰档同侧会陷进背景')
-  /* tag-fg 只是引用反白键，断言要看解析后的最终值，不能把 var() 当结论。 */
-  assert.match(resolveCssVars(light, 'light'), /--mptk-tag-fg:\s*#fff/, '明色反白字')
-  assert.match(resolveCssVars(dark, 'dark'), /--mptk-tag-fg:\s*#fff/, '暗色反白字')
+  assert.match(light, /--mptk-c-tag-bg:\s*#969799/, '明色取 gray-6：页面底是 gray-2，浅灰档在浅底上分不出块')
+  assert.match(dark, /--mptk-c-tag-bg:\s*#626a75/, '暗色取 gray-6：页面底是 gray-2，浅灰档同侧会陷进背景')
+  /* tag-fg 是构建期按 tag-bg 对比度派生的结果：CSS 算不了对比度，产物里必须是字面量。 */
+  assert.match(light, /--mptk-c-tag-fg:\s*#1f2328/i, '明色浅灰底要配深字，白字只有 2.8:1')
+  assert.match(dark, /--mptk-c-tag-fg:\s*#ffffff/i, '暗色灰底要配白字')
   for (const [mode, css] of [['明色', light], ['暗色', dark]]) {
-    assert.doesNotMatch(css, /--mptk-tag-fg:\s*#[0-9a-f]{3,8}/i, `${mode} tag-fg 不许另写一份字面量：反白字只维护一处`)
+    assert.doesNotMatch(css, /--mptk-c-tag-fg:\s*var\(/i, `${mode} tag-fg 必须已派生为字面量，不能留 var() 让运行时算`)
   }
 })
 
@@ -689,8 +692,8 @@ test('Tag 三种底色形态：soft 的边比底深，底色取语义浅色档',
   const soft = /\.mptk-tag--soft\s*\{([^}]*)\}/.exec(css)
   assert.ok(soft, '缺 soft 形态')
   assert.match(soft[1], /background-color:\s*var\(--mptk-default-soft\)/, 'soft 默认浅底')
-  assert.match(soft[1], /border:\s*var\(--mptk-c-border-w\) solid var\(--mptk-gray-5\)/, 'soft 需要有描边')
-  assert.doesNotMatch(soft[1], /color:\s*var\(--mptk-tag-fg\)/, 'soft 是浅底，反白字用不上，必须沿用正文色')
+  assert.match(soft[1], /border:\s*var\(--mptk-c-border-w\) solid var\(--mptk-border-opaque\)/, 'soft 需要有描边，且用不透明描边色')
+  assert.doesNotMatch(soft[1], /color:\s*var\(--mptk-c-tag-fg\)/, 'soft 是浅底，反白字用不上，必须沿用正文色')
   for (const tone of ['primary', 'success', 'warning', 'danger']) {
     const rule = new RegExp(`\\.mptk-tag--soft\\.mptk-tag--${tone}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(rule, `缺 soft ${tone}`)
@@ -753,7 +756,7 @@ test('Button 四轴：形态档只填局部变量，纯图标锁成正方形，�
   assert.match(css, /\.mptk-btn--spin-circle \.mptk-btn__label\s*\{[^}]*visibility:\s*hidden/, 'circle 模式靠隐形文字占位')
   assert.match(
     css,
-    /\.mptk-btn__spinner\s*\{[^}]*--mptk-spinner-active:\s*var\(--mptk-btn-fg\)/,
+    /\.mptk-btn__spinner\s*\{[^}]*--mptk-c-spinner-active:\s*var\(--mptk-btn-fg\)/,
     '转圈要取按钮字色，且不能停在 currentColor 关键字上（Skyline 下 conic-gradient 画不出它）',
   )
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'Button 不许硬编码颜色')
@@ -939,19 +942,31 @@ test('字色只许取字色类键：面 / 底 / 浅底 / 边框一律不得用�
   assert.deepEqual(hits, [], `字色引用了面/底类键：${hits.join('；')}`)
 })
 
-test('强调底上的字走 fg-on-accent：明暗两套都是白', () => {
-  for (const file of ['../dist/ui/display/style/index.css', '../dist/ui/actions/style/index.css']) {
+test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', () => {
+  // 绿 / 橙实心底上的白字只有 2.28 / 2.15:1，按色相派生后各取各的深墨或白，
+  // 所以断言的是「每个 tone 都指向自己的键」，不是「都指向同一个 accent 键」。
+  const display = read('../dist/ui/display/style/index.css')
+  for (const tone of ['business', 'success', 'warning', 'danger']) {
     assert.match(
-      read(file),
-      /(?:--mptk-btn-fg|color):\s*var\(--mptk-fg-on-accent\)/,
-      `${file} 实心块没走反白字键`,
+      display,
+      new RegExp(`color:\\s*var\\(--mptk-fg-on-${tone}\\)`),
+      `Tag 的 ${tone} 实心底没取 --mptk-fg-on-${tone}`,
     )
   }
+  const actions = read('../dist/ui/actions/style/index.css')
+  for (const tone of ['business', 'success', 'warning', 'danger']) {
+    assert.match(
+      actions,
+      new RegExp(`--mptk-btn-fg:\\s*var\\(--mptk-fg-on-${tone}\\)`),
+      `Button 的 ${tone} 实心底没取 --mptk-fg-on-${tone}`,
+    )
+  }
+  // accent 是冻结的稳定名（深渐变头这类固定反白场合要用），值跟随业务派生结果。
   for (const mode of ['light', 'dark']) {
     assert.match(
       read(`../dist/styles/theme-${mode}.css`),
-      /--mptk-fg-on-accent:\s*#fff/,
-      `${mode} 主题缺反白字键或缺回白值`,
+      /--mptk-fg-on-accent:\s*var\(--mptk-fg-on-business\)/,
+      `${mode} 主题里 fg-on-accent 必须引用业务派生的结果，值只维护一处`,
     )
   }
 })

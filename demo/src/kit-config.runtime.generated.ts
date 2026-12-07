@@ -1,14 +1,20 @@
-// @mptk-inputs:0afe88609855
+// @mptk-inputs:9db907919175
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（宿主运行时配置补丁）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
 export const HOST_KIT_CONFIG = {
   "runtime": {
     "controlSizeDefault": "sm",
+    "toast": {
+      "duration": 4000,
+      "enableStacking": false,
+      "visibleToasts": 3,
+    },
     "buttonColor": {
       "strategy": "tonal",
       "minTextContrast": 4.5,
       "minNonTextContrast": 3,
+      "inkOnBrightAccent": "#1f2328",
       "light": {
         "softContainerTone": 94,
         "onSoftContainerTone": 10,
@@ -19,7 +25,6 @@ export const HOST_KIT_CONFIG = {
         "onSoftContainerTone": 90,
         "borderTone": 70,
       },
-      "inkOnBrightAccent": "#1f2328",
     },
     "dialog": {
       "confirmText": "确定",

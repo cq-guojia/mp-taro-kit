@@ -2,7 +2,7 @@
 
 图标不画在本库里：矢量与字形由 iconfont 平台托管，本库只承诺「字体在线加载 + 类名」这一层，**字体文件不进包**。图标按命名空间分库，消费方引哪个库，才把哪个库的样式打进产物；跨框架通用的 `common.*` 与本框架自有的 `mp-taro-kit.*` 对外，`mp-taro-kit.demo*` 只服务本演示站。
 
-例外是转圈：内容位没被占住的等待态（`Loader` 的 `ring`、`Loading`、光板 `Switch`）走组件级单元 `ui/feedback/spinner` 自绘（`circular` 圆环 / `chase` 六点追逐），不占图标码位，也不受字体在线加载影响。有内容位的控件不盖转圈，改由选中滑块呼吸（`Segmented` 走 `opacity`，白滑块 `Switch` 走灰白换色），见[对外契约](exports.md)。颜色由 `--mptk-spinner-active` 给明暗两套。
+例外是转圈：内容位没被占住的等待态（`Loader` 的 `ring`、`Loading`、光板 `Switch`）走组件级单元 `ui/feedback/spinner` 自绘（`circular` 圆环 / `chase` 六点追逐），不占图标码位，也不受字体在线加载影响。有内容位的控件不盖转圈，改由选中滑块呼吸（`Segmented` 走 `opacity`，白滑块 `Switch` 走灰白换色），见[对外契约](exports.md)。颜色由 `--mptk-c-spinner-active` 给明暗两套。
 
 ## Icon 组件
 

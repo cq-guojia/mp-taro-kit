@@ -57,7 +57,7 @@
   overflow: hidden;
   background-color: var(--mptk-surface-elevated);
   /* 弹窗里组透出面板面，不铺第二层。 */
-  --mptk-cell-group-bg: var(--mptk-s-transparent);
+  --mptk-c-cell-group-bg: var(--mptk-s-transparent);
   padding-top: var(--mptk-space-4);
   padding-right: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);
@@ -453,8 +453,8 @@
   align-items: center;
   width: 100%;
   padding-top: var(--mptk-space-3);
-  column-gap: var(--mptk-image-popup-action-gap, var(--mptk-space-2));
-  row-gap: var(--mptk-image-popup-action-gap, var(--mptk-space-2));
+  column-gap: var(--mptk-c-image-popup-action-gap, var(--mptk-space-2));
+  row-gap: var(--mptk-c-image-popup-action-gap, var(--mptk-space-2));
 }
 
 /* 图片按钮复用图片尺寸模型，宽 / 高由 resolveImageSize 内联给出，这里只管可点击与间距。 */

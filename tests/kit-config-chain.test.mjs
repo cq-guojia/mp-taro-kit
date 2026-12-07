@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
-  generate, mergeConfig, validateConfig, resolveAlias, readTokensTemplate, renderRuntimePatchGenerated,
+  generate, mergeConfig, validateConfig, resolveAlias, readTokensTemplate, renderRuntimePatchGenerated, resolveConfig,
 } from '../scripts/lib/kit-config.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -15,7 +15,8 @@ const read = (relative) => readFileSync(path.join(root, relative), 'utf8')
 const exists = (relative) => existsSync(path.join(root, relative))
 const stripStamp = (text) => text.replace(/^\/\/ @mptk-inputs:[0-9a-f]+\r?\n/m, '')
 
-const defaults = (await import(pathToFileURL(path.join(root, 'kit.config.mjs')).href)).default
+const authorTree = (await import(pathToFileURL(path.join(root, 'kit.config.mjs')).href)).default
+const defaults = resolveConfig(authorTree)
 const overrides = (await import(pathToFileURL(path.join(root, 'demo/kit.config.mjs')).href)).default
 const pkg = JSON.parse(read('package.json'))
 
@@ -24,7 +25,7 @@ const GROUPS = ['primitives', 'base', 'surface', 'light', 'dark', 'component', '
 test('配置真源全量可配：九组齐备、明暗同名同数、键数有锚点', () => {
   assert.doesNotThrow(() => validateConfig(defaults))
   for (const group of GROUPS) assert.equal(typeof defaults[group], 'object', `缺分组 ${group}`)
-  assert.equal(defaults.schemaVersion, 2)
+  assert.equal(defaults.schemaVersion, 3)
   assert.deepEqual(Object.keys(defaults.light).sort(), Object.keys(defaults.dark).sort())
   assert.deepEqual(Object.keys(defaults.primitives.light).sort(), Object.keys(defaults.primitives.dark).sort())
   const total = ['base', 'light', 'dark', 'component', 'structure']
@@ -79,25 +80,26 @@ test('别名与合并：CSS 运行时别名原样保留，配置层别名解析�
 })
 
 test('库模式产物与落盘一致，且绝不读宿主差异', () => {
-  const { files, config } = generate(defaults, {}, {
+  const { files, config } = generate(authorTree, {}, {
     mode: 'lib', tokensTemplate: readTokensTemplate(root),
   })
   for (const [relative, content] of Object.entries(files)) {
     assert.ok(exists(relative), `缺生成物 ${relative}`)
     assert.equal(stripStamp(read(relative)), content, `${relative} 与配置不一致`)
   }
+  const overrideValue = overrides.component.spinner.geometry['--mptk-c-spinner-rotate-dur']
   assert.equal(config.component['--mptk-c-spinner-rotate-dur'], defaults.component['--mptk-c-spinner-rotate-dur'])
-  assert.notEqual(config.component['--mptk-c-spinner-rotate-dur'], overrides.component['--mptk-c-spinner-rotate-dur'])
+  assert.notEqual(config.component['--mptk-c-spinner-rotate-dur'], overrideValue)
 })
 
 test('宿主模式产物与落盘一致：差异真的进覆盖层与配置表', () => {
-  const { files, config } = generate(defaults, overrides, { mode: 'host', outDir: 'demo/src' })
+  const { files, config } = generate(authorTree, overrides, { mode: 'host', outDir: 'demo/src' })
   for (const [relative, content] of Object.entries(files)) {
     assert.ok(exists(relative), `缺生成物 ${relative}`)
     assert.equal(stripStamp(read(relative)), content, `${relative} 与配置不一致`)
   }
-  const changed = Object.entries(overrides.component)[0]
-  const applied = overrides.component[changed[0]]
+  const changed = Object.entries(overrides.component.spinner.geometry)[0]
+  const applied = changed[1]
   assert.ok(files['demo/src/app-theme.scss'].includes(`${changed[0]}: ${applied};`), '差异没进宿主覆盖层')
   assert.ok(files['demo/src/kit-config.generated.ts'].includes(`"value": "${applied}"`), '差异没进配置页数据')
   const theme = JSON.parse(files['demo/src/theme.json'])
@@ -116,10 +118,12 @@ test('宿主模式产物与落盘一致：差异真的进覆盖层与配置表',
 
 test('变异：改一个键只 diff 目标声明，生成器不能退化成恒等函数', () => {
   const target = '--mptk-radius-md'
-  const variant = generate(mergeConfig(defaults, { base: { [target]: '13px' } }), {}, {
+  const mutated = structuredClone(authorTree)
+  mutated.foundation.radius[target] = '13px'
+  const variant = generate(mutated, {}, {
     mode: 'lib', tokensTemplate: readTokensTemplate(root),
   })
-  const baseline = generate(defaults, {}, { mode: 'lib', tokensTemplate: readTokensTemplate(root) })
+  const baseline = generate(authorTree, {}, { mode: 'lib', tokensTemplate: readTokensTemplate(root) })
   const declarations = (text) => Object.fromEntries(
     [...text.matchAll(/^\s*([\w-]+):\s*([^;]+);/gm)].map((hit) => [hit[1], hit[2].trim()]),
   )
@@ -134,6 +138,8 @@ test('发布链：CLI / 纯函数 / 默认表与源码逐字一致，两个出�
   for (const [source, published] of [
     ['scripts/gen-kit-config.mjs', 'dist/config/cli.mjs'],
     ['scripts/lib/kit-config.mjs', 'dist/config/lib/kit-config.mjs'],
+    ['scripts/lib/kit-config-shape.mjs', 'dist/config/lib/kit-config-shape.mjs'],
+    ['scripts/lib/derive-color.mjs', 'dist/config/lib/derive-color.mjs'],
     ['kit.config.mjs', 'dist/config/defaults.mjs'],
   ]) {
     assert.ok(exists(published), `发布产物缺 ${published}`)

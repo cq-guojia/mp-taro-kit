@@ -12,7 +12,7 @@ export interface SpinnerProps {
    * 换字号档时圈自动跟上，不用维护第二份 px 表。
    */
   size?: number | string
-  /** 主色；不给则由主题给（`--mptk-spinner-active`）。 */
+  /** 主色；不给则由主题给（`--mptk-c-spinner-active`）。 */
   color?: string
   /** 追加 class，只允许补布局，不许覆盖外观。 */
   className?: string

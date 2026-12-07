@@ -4,9 +4,9 @@
 /* 组自身不带外边距：卡片形态由 Card 提供，独立列表就是通栏。 */
 
 /* 组自成一块：独立使用时铺一级面，和页面底色分开；卡片 / 弹窗里由环境把
-   --mptk-cell-group-bg 覆盖成透明，透出环境面，不顶出第二层底色。 */
+   --mptk-c-cell-group-bg 覆盖成透明，透出环境面，不顶出第二层底色。 */
 .mptk-cell-group {
-  background-color: var(--mptk-cell-group-bg);
+  background-color: var(--mptk-c-cell-group-bg);
 }
 
 .mptk-cell-group__title {
@@ -26,7 +26,7 @@
 
 /* dividerTone="match" 把行间线调回与组级线同色。 */
 .mptk-cell-group--divider-match {
-  --mptk-cell-divider: var(--mptk-border);
+  --mptk-c-cell-divider: var(--mptk-border);
 }
 
 /* 行间线由 CellGroup 插在相邻行之间：默认端点随 --mptk-block-inset，flush 档通到容器边。 */
@@ -48,9 +48,9 @@
 .mptk-cell {
   /* 右侧内容（值 / extra / rightIcon）共用一档，档位定义在行根上由三位继承，
      避免其中一位漏设颜色或字号后出现「灰小字 + 黑大字」。 */
-  --mptk-cell-trailing-color: var(--mptk-fg-2);
-  --mptk-cell-trailing-font: var(--mptk-font-xs);
-  --mptk-cell-trailing-line: var(--mptk-line-xs);
+  --mptk-c-cell-trailing-color: var(--mptk-fg-2);
+  --mptk-c-cell-trailing-font: var(--mptk-font-xs);
+  --mptk-c-cell-trailing-line: var(--mptk-line-xs);
   position: relative;
   display: flex;
   flex-direction: row;
@@ -83,8 +83,8 @@
 
 /* valueSize="sm" 调整整组右侧内容档，不只放大值。 */
 .mptk-cell--value-sm {
-  --mptk-cell-trailing-font: var(--mptk-font-sm);
-  --mptk-cell-trailing-line: var(--mptk-line-sm);
+  --mptk-c-cell-trailing-font: var(--mptk-font-sm);
+  --mptk-c-cell-trailing-line: var(--mptk-line-sm);
 }
 
 .mptk-cell--disabled {
@@ -95,7 +95,7 @@
    用半透明层叠加、不换 background-color：这样 Cell 透出的环境底色（含调用方显式给的）
    在按压时仍然可见，换色只会盖掉调用方的面、让反馈与真实底色脱节。 */
 .mptk-cell--clickable {
-  background-image: linear-gradient(var(--mptk-cell-press), var(--mptk-cell-press));
+  background-image: linear-gradient(var(--mptk-c-cell-press), var(--mptk-c-cell-press));
 }
 
 .mptk-cell__icon {
@@ -126,14 +126,14 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 右侧内容位同档：值 / extra / rightIcon 都吃行根上的 --mptk-cell-trailing-*，
+/* 右侧内容位同档：值 / extra / rightIcon 都吃行根上的 --mptk-c-cell-trailing-*，
    颜色与字号由一处决定，不再出现灰小字旁挂黑大字。 */
 .mptk-cell__value,
 .mptk-cell__extra,
 .mptk-cell__right-icon {
-  color: var(--mptk-cell-trailing-color);
-  font-size: var(--mptk-cell-trailing-font);
-  line-height: var(--mptk-cell-trailing-line);
+  color: var(--mptk-c-cell-trailing-color);
+  font-size: var(--mptk-c-cell-trailing-font);
+  line-height: var(--mptk-c-cell-trailing-line);
 }
 
 /* 居右由 flex 负责，不只靠 text-align：value 也能塞段控件这类块级插槽，
@@ -188,7 +188,7 @@
    Card 内由继承变量自动切到 card-spacing，不再需要按环境写两套规则。 */
 .mptk-cell__divider {
   height: var(--mptk-c-border-w);
-  background-color: var(--mptk-cell-divider);
+  background-color: var(--mptk-c-cell-divider);
 }
 
 /* 默认档显式落在类名上：端点跟随通用块变量，卡片内自动切到 card-spacing。 */

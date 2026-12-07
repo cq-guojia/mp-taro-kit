@@ -16,7 +16,7 @@
   /* 指示器内缩：滑块四边各让一个内缩 token（细分视觉值，不是间距档）。上下两条读这里的
      变量，左右两条在组件内联里读同一个 --mptk-seg-inset，不再各写一份数值。
      下划线左右各缩 one step。 */
-  --mptk-seg-inset: var(--mptk-c-seg-inset);
+  --mptk-seg-inset: var(--mptk-c-segmented-inset);
   --mptk-seg-line-inset: var(--mptk-space-3);
   --mptk-seg-item-pad: var(--mptk-space-3);
   --mptk-seg-item-min: var(--mptk-control-h-sm);
@@ -262,7 +262,7 @@
 .mptk-seg__line {
   position: absolute;
   bottom: var(--mptk-s-zero);
-  height: var(--mptk-c-seg-line-h);
+  height: var(--mptk-c-segmented-line-h);
   background-color: var(--mptk-control-active);
   transition-property: left, width;
   transition-duration: var(--mptk-dur);
@@ -276,7 +276,7 @@
   bottom: var(--mptk-s-zero);
   right: var(--mptk-seg-line-inset);
   left: var(--mptk-seg-line-inset);
-  height: var(--mptk-c-seg-line-h);
+  height: var(--mptk-c-segmented-line-h);
   background-color: var(--mptk-control-active);
 }
 

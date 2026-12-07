@@ -19,7 +19,7 @@ export interface CardProps {
   children?: ReactNode
   /** 形态：surface 面 + 边（默认）/ filled 只有面 / outline 只有边 / plain 都没有。 */
   variant?: CardVariant
-  /** 圆角枚举；不给走 --mptk-card-radius（容器级默认档）。 */
+  /** 圆角枚举；不给走 --mptk-c-card-radius（容器级默认档）。 */
   radius?: CardRadius
   /** 内容密度枚举，只换分区间距；默认 md。 */
   size?: CardSize

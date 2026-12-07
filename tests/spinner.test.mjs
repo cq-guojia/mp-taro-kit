@@ -52,7 +52,7 @@ test('自绘 Spinner 组件级出口与样式齐全，颜色只吃主题变量',
   }
   assert.match(read('dist/ui/feedback/spinner/index.d.ts'), /SpinnerVariant/, '形态类型要一起导出')
   const css = read(SPINNER_CSS)
-  assert.match(css, /--mptk-spinner-active/)
+  assert.match(css, /--mptk-c-spinner-active/)
   assert.match(css, /mptk-spinner-rotate/)
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, '自绘转圈不许硬编码色值')
 })
@@ -172,12 +172,12 @@ test('白滑块呼吸靠灰白换色：明暗各给一支灰，都不等于滑�
 test('两种形态共用一个默认主色，且都能被 color 覆盖', () => {
   assert.match(
     read('dist/ui/feedback/style/index.css'),
-    /\.mptk-fb-loader\s*\{[^}]*color:\s*var\(--mptk-spinner-active\)/,
+    /\.mptk-fb-loader\s*\{[^}]*color:\s*var\(--mptk-c-spinner-active\)/,
     'blocks 必须吃与圆环同一支默认主色，不许继承页面文字色',
   )
   assert.match(
     read(SPINNER_CSS),
-    /\.mptk-spinner\s*\{[^}]*color:\s*var\(--mptk-spinner-active\)/,
+    /\.mptk-spinner\s*\{[^}]*color:\s*var\(--mptk-c-spinner-active\)/,
     '圆环默认主色',
   )
   const loader = read('src/ui/feedback/Loader.tsx')
@@ -205,7 +205,7 @@ test('尺寸档跟着字号走：圈径约是字号的 1.6 倍', () => {
 test('明暗两套给全转圈主色，取值不相同', () => {
   const pick = (mode) => {
     const css = read(`dist/styles/${mode}.css`)
-    return /--mptk-spinner-active:\s*([^;]+);/.exec(css)?.[1]?.trim()
+    return /--mptk-c-spinner-active:\s*([^;]+);/.exec(css)?.[1]?.trim()
   }
   const light = pick('theme-light')
   const dark = pick('theme-dark')
@@ -213,6 +213,6 @@ test('明暗两套给全转圈主色，取值不相同', () => {
   assert.ok(dark, '暗色缺转圈主色')
   assert.notEqual(light, dark, '明暗主色必须分开给')
   for (const mode of ['theme-auto', 'theme-runtime']) {
-    assert.match(read(`dist/styles/${mode}.css`), /--mptk-spinner-active:/, `${mode} 缺主色键`)
+    assert.match(read(`dist/styles/${mode}.css`), /--mptk-c-spinner-active:/, `${mode} 缺主色键`)
   }
 })

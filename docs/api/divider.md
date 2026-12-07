@@ -31,8 +31,8 @@
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
-| `--mptk-divider-content-gap` | `var(--mptk-space-3)` | 文字左右间距 |
-| `--mptk-s-divider-stub` | `10%` | `left` / `right` 时靠边一侧的短线长度 |
+| `--mptk-c-divider-content-gap` | `var(--mptk-space-3)` | 文字左右间距 |
+| `--mptk-c-divider-stub` | `10%` | `left` / `right` 时靠边一侧的短线长度 |
 
 线色取 `--mptk-border`，文字取 `--mptk-fg-3`，字号与行高取 `--mptk-font-xs` / `--mptk-line-xs`。
 

@@ -34,6 +34,7 @@ pnpm pack --dry-run
 | `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
+| `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路 |
@@ -91,3 +92,4 @@ pnpm pack --dry-run
 - 2026-12-01：测试表补 `tests/storage.test.mjs`；新增页面前缀域隔离、非法 TTL、批量单条失败、编码抛错折 Result、LoadingHost 组件层归属等断言
 - 2026-12-01：补 storage 与宿主身份回归：不可序列化值报 `encode`、driver 晚注册、Date 标记单键、批量失败保留精确错误码、三件宿主身份口径与 `ToastHost` 兜底认领边界
 - 2026-12-04 16:05:09：删 tests/utils.test.mjs 说明
+- 2026-12-07 22:40:08：测试清单补 config-golden（生成物 golden、派生与形状拒绝）

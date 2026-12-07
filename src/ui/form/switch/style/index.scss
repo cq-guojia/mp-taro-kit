@@ -72,8 +72,8 @@
   z-index: var(--mptk-s-z-base);
   top: var(--mptk-c-switch-inset);
   left: var(--mptk-c-switch-inset);
-  width: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset-2x));
-  height: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset-2x));
+  width: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
+  height: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
   background-color: var(--mptk-surface-base);
   transform: var(--mptk-s-scale-full);
   transition-property: transform;

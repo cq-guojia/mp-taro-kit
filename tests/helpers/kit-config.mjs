@@ -1,7 +1,9 @@
 // 测试辅助：把编译产物里的 var(--mptk-*) 递归解析回配置真源的字面量。
 // 组件样式改成只读变量后，断言仍应验证「最终生效的值」，而不是把 var() 当结论。
-import defaults from '../../kit.config.mjs'
-import { CONTROL_SIZE_TIERS, resolveAlias } from '../../scripts/lib/kit-config.mjs'
+import authorTree from '../../kit.config.mjs'
+import { CONTROL_SIZE_TIERS, resolveAlias, resolveConfig } from '../../scripts/lib/kit-config.mjs'
+
+const defaults = resolveConfig(authorTree)
 
 export function tokensOf(mode = 'light') {
   return {

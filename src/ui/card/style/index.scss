@@ -4,23 +4,23 @@
 /* 壳只画边与裁圆角，不持有留白；间距一律由 head / content / footer 各自内边距给。 */
 .mptk-card {
   position: relative;
-  background-color: var(--mptk-card-bg);
+  background-color: var(--mptk-c-card-bg);
   border-top-width: var(--mptk-c-border-w);
   border-top-style: solid;
-  border-top-color: var(--mptk-card-border);
+  border-top-color: var(--mptk-c-card-border);
   border-right-width: var(--mptk-c-border-w);
   border-right-style: solid;
-  border-right-color: var(--mptk-card-border);
+  border-right-color: var(--mptk-c-card-border);
   border-bottom-width: var(--mptk-c-border-w);
   border-bottom-style: solid;
-  border-bottom-color: var(--mptk-card-border);
+  border-bottom-color: var(--mptk-c-card-border);
   border-left-width: var(--mptk-c-border-w);
   border-left-style: solid;
-  border-left-color: var(--mptk-card-border);
-  border-top-left-radius: var(--mptk-card-radius);
-  border-top-right-radius: var(--mptk-card-radius);
-  border-bottom-left-radius: var(--mptk-card-radius);
-  border-bottom-right-radius: var(--mptk-card-radius);
+  border-left-color: var(--mptk-c-card-border);
+  border-top-left-radius: var(--mptk-c-card-radius);
+  border-top-right-radius: var(--mptk-c-card-radius);
+  border-bottom-left-radius: var(--mptk-c-card-radius);
+  border-bottom-right-radius: var(--mptk-c-card-radius);
   padding-top: var(--mptk-s-zero);
   padding-right: var(--mptk-s-zero);
   padding-bottom: var(--mptk-s-zero);
@@ -30,12 +30,12 @@
   font-size: var(--mptk-font-md);
   line-height: var(--mptk-line-md);
   /* 无色时的边色：默认跟卡片描边走；色名只在「只有边」的形态上改这一支。 */
-  --mptk-card-accent: var(--mptk-card-border);
+  --mptk-c-card-accent: var(--mptk-c-card-border);
   /* 组合契约：块自带留白，组级外框在卡片内归零。 */
-  --mptk-block-inset: var(--mptk-card-spacing);
+  --mptk-block-inset: var(--mptk-c-card-spacing);
   --mptk-block-edge-w: var(--mptk-s-zero);
   /* 组底色归环境：卡片内透出卡面（含自定义色），不铺第二层。 */
-  --mptk-cell-group-bg: var(--mptk-s-transparent);
+  --mptk-c-cell-group-bg: var(--mptk-s-transparent);
 }
 
 /* variant 轴：面与边的四种组合。surface 就是基线的「面 + 边」，不另写规则。
@@ -50,10 +50,10 @@
 /* outline 有边没面：底透给页面，边框仍画；色名 / 色值染的就是这条边。 */
 .mptk-card--outline {
   background-color: transparent;
-  border-top-color: var(--mptk-card-accent);
-  border-right-color: var(--mptk-card-accent);
-  border-bottom-color: var(--mptk-card-accent);
-  border-left-color: var(--mptk-card-accent);
+  border-top-color: var(--mptk-c-card-accent);
+  border-right-color: var(--mptk-c-card-accent);
+  border-bottom-color: var(--mptk-c-card-accent);
+  border-left-color: var(--mptk-c-card-accent);
 }
 
 /* plain 没面没边：只保留分区间距与圆角裁切的排版容器，颜色无处可落。 */
@@ -66,35 +66,35 @@
 }
 
 /* radius 枚举：修饰类只把语义键换到另一档，取值仍只在配置层写一次。 */
-.mptk-card--radius-none { --mptk-card-radius: var(--mptk-radius-none); }
-.mptk-card--radius-xs { --mptk-card-radius: var(--mptk-radius-xs); }
-.mptk-card--radius-sm { --mptk-card-radius: var(--mptk-radius-sm); }
-.mptk-card--radius-md { --mptk-card-radius: var(--mptk-radius-md); }
-.mptk-card--radius-lg { --mptk-card-radius: var(--mptk-radius-lg); }
-.mptk-card--radius-xl { --mptk-card-radius: var(--mptk-radius-xl); }
+.mptk-card--radius-none { --mptk-c-card-radius: var(--mptk-radius-none); }
+.mptk-card--radius-xs { --mptk-c-card-radius: var(--mptk-radius-xs); }
+.mptk-card--radius-sm { --mptk-c-card-radius: var(--mptk-radius-sm); }
+.mptk-card--radius-md { --mptk-c-card-radius: var(--mptk-radius-md); }
+.mptk-card--radius-lg { --mptk-c-card-radius: var(--mptk-radius-lg); }
+.mptk-card--radius-xl { --mptk-c-card-radius: var(--mptk-radius-xl); }
 
 /* size 枚举：只换分区间距，不动字号与圆角。 */
-.mptk-card--size-sm { --mptk-card-spacing: var(--mptk-space-2); }
-.mptk-card--size-md { --mptk-card-spacing: var(--mptk-space-3); }
-.mptk-card--size-lg { --mptk-card-spacing: var(--mptk-space-4); }
+.mptk-card--size-sm { --mptk-c-card-spacing: var(--mptk-space-2); }
+.mptk-card--size-md { --mptk-c-card-spacing: var(--mptk-space-3); }
+.mptk-card--size-lg { --mptk-c-card-spacing: var(--mptk-space-4); }
 
 /* 内置色名一律映射到已有的淡色面，色名只换变量、不新增色值；neutral 回到中性面。
    accent 是同一支色相的实色，只在 outline 形态上作为边色出现。 */
-.mptk-card--neutral { --mptk-card-bg: var(--mptk-surface-1); }
-.mptk-card--blue { --mptk-card-bg: var(--mptk-blue-soft); --mptk-card-accent: var(--mptk-blue); }
-.mptk-card--green { --mptk-card-bg: var(--mptk-green-soft); --mptk-card-accent: var(--mptk-green); }
-.mptk-card--orange { --mptk-card-bg: var(--mptk-orange-soft); --mptk-card-accent: var(--mptk-orange); }
-.mptk-card--red { --mptk-card-bg: var(--mptk-red-soft); --mptk-card-accent: var(--mptk-red); }
-.mptk-card--purple { --mptk-card-bg: var(--mptk-purple-soft); --mptk-card-accent: var(--mptk-purple); }
-.mptk-card--cyan { --mptk-card-bg: var(--mptk-cyan-soft); --mptk-card-accent: var(--mptk-cyan); }
-.mptk-card--pink { --mptk-card-bg: var(--mptk-pink-soft); --mptk-card-accent: var(--mptk-pink); }
-.mptk-card--teal { --mptk-card-bg: var(--mptk-teal-soft); --mptk-card-accent: var(--mptk-teal); }
+.mptk-card--neutral { --mptk-c-card-bg: var(--mptk-surface-1); }
+.mptk-card--blue { --mptk-c-card-bg: var(--mptk-blue-soft); --mptk-c-card-accent: var(--mptk-blue); }
+.mptk-card--green { --mptk-c-card-bg: var(--mptk-green-soft); --mptk-c-card-accent: var(--mptk-green); }
+.mptk-card--orange { --mptk-c-card-bg: var(--mptk-orange-soft); --mptk-c-card-accent: var(--mptk-orange); }
+.mptk-card--red { --mptk-c-card-bg: var(--mptk-red-soft); --mptk-c-card-accent: var(--mptk-red); }
+.mptk-card--purple { --mptk-c-card-bg: var(--mptk-purple-soft); --mptk-c-card-accent: var(--mptk-purple); }
+.mptk-card--cyan { --mptk-c-card-bg: var(--mptk-cyan-soft); --mptk-c-card-accent: var(--mptk-cyan); }
+.mptk-card--pink { --mptk-c-card-bg: var(--mptk-pink-soft); --mptk-c-card-accent: var(--mptk-pink); }
+.mptk-card--teal { --mptk-c-card-bg: var(--mptk-teal-soft); --mptk-c-card-accent: var(--mptk-teal); }
 
 /* 按压态由 onClick 派生；disabled 不挂反馈。
    用一层半透明底叠在自身上，而不是换 background-color：
    自定义色值走内联 backgroundColor，类名换底色会被内联样式压住、按压时看不到任何反馈。 */
 .mptk-card--pressed {
-  background-image: linear-gradient(var(--mptk-card-press), var(--mptk-card-press));
+  background-image: linear-gradient(var(--mptk-c-card-press), var(--mptk-c-card-press));
 }
 
 .mptk-card--disabled { color: var(--mptk-fg-4); }
@@ -123,10 +123,10 @@
 
 /* 标题块：四向留白常驻，与有没有线无关；线只画在边框上，不吃掉也不产生间距。 */
 .mptk-card-head {
-  padding-top: var(--mptk-card-spacing);
-  padding-right: var(--mptk-card-spacing);
-  padding-bottom: var(--mptk-card-spacing);
-  padding-left: var(--mptk-card-spacing);
+  padding-top: var(--mptk-c-card-spacing);
+  padding-right: var(--mptk-c-card-spacing);
+  padding-bottom: var(--mptk-c-card-spacing);
+  padding-left: var(--mptk-c-card-spacing);
 }
 
 /* 块间线由 Card 按顶层顺序插入：通到卡片边，自身不产生间距。 */
@@ -143,20 +143,20 @@
 
 /* 普通内容四向留白自己给，无边框；列表仍由 Cell 行自己给留白。 */
 .mptk-card__content {
-  padding-top: var(--mptk-card-spacing);
-  padding-right: var(--mptk-card-spacing);
-  padding-bottom: var(--mptk-card-spacing);
-  padding-left: var(--mptk-card-spacing);
+  padding-top: var(--mptk-c-card-spacing);
+  padding-right: var(--mptk-c-card-spacing);
+  padding-bottom: var(--mptk-c-card-spacing);
+  padding-left: var(--mptk-c-card-spacing);
 }
 
 .mptk-card__footer {
   align-items: center;
   display: flex;
   flex-direction: row;
-  padding-top: var(--mptk-card-spacing);
-  padding-right: var(--mptk-card-spacing);
-  padding-bottom: var(--mptk-card-spacing);
-  padding-left: var(--mptk-card-spacing);
+  padding-top: var(--mptk-c-card-spacing);
+  padding-right: var(--mptk-c-card-spacing);
+  padding-bottom: var(--mptk-c-card-spacing);
+  padding-left: var(--mptk-c-card-spacing);
 }
 
 /* 底部分区线只画在边框上，与标题同口径：有无线都不改变留白。 */

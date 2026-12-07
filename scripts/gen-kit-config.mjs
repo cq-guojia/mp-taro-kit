@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  generate, loadConfigFile, readTokensTemplate, mergeConfig, validateConfig,
+  generate, loadConfigFile, readTokensTemplate, renderKitFiles, resolveConfig, validateConfig,
   resolveAlias, SENTINEL,
 } from './lib/kit-config.mjs'
 
@@ -90,14 +90,17 @@ function declarationsOf(text, name) {
 }
 
 function expectedTokenDeclarations(config) {
-  const expand = (group, modeName) => Object.fromEntries(
-    Object.entries(group).map(([key, raw]) => [key, String(resolveAlias(raw, config, modeName))]),
+  const expand = (group, modeName, skip = () => false) => Object.fromEntries(
+    Object.entries(group)
+      .filter(([key]) => !skip(key))
+      .map(([key, raw]) => [key, String(resolveAlias(raw, config, modeName))]),
   )
   return {
     base: {
       ...expand(config.base, 'light'),
       ...expand(config.component, 'light'),
-      ...expand(config.structure, 'light'),
+      // 关键帧停靠点是选择器语法（百分比），只出 Sass 变量，不进 CSS 自定义属性。
+      ...expand(config.structure, 'light', (key) => key.startsWith('--mptk-s-kf-')),
     },
     surface: expand(config.surface, 'light'),
     light: expand(config.light, 'light'),
@@ -117,13 +120,20 @@ function hostRowKeys(config) {
   for (const group of ['base', 'light', 'dark', 'component', 'structure']) {
     for (const key of Object.keys(config[group])) keys.push(key)
   }
-  for (const [key, value] of Object.entries(config.runtime)) {
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      for (const sub of Object.keys(value)) keys.push(`runtime.${key}.${sub}`)
-    } else {
-      keys.push(`runtime.${key}`)
+  // runtime 逐叶展开，与配置页一致；空对象同样占一个键（如默认 headers: {}）。
+  const walkRuntime = (node, trail) => {
+    const entries = Object.entries(node)
+    if (entries.length === 0 && trail.length > 0) {
+      keys.push(`runtime.${trail.join('.')}`)
+      return
+    }
+    for (const [key, value] of entries) {
+      const path = [...trail, key]
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) walkRuntime(value, path)
+      else keys.push(`runtime.${path.join('.')}`)
     }
   }
+  walkRuntime(config.runtime, [])
   for (const modeName of ['light', 'dark']) {
     for (const key of Object.keys(config.window[modeName])) keys.push(`window.${modeName}.${key}`)
   }
@@ -233,10 +243,13 @@ function verifyIndependently(config, rootDir) {
 
 /** 变异测试：改一个键，产物里必须且只能 diff 那一个键。 */
 function verifyMutation(defaults, files) {
+  // 变异作用在已归一化 / 派生 / 校验过的 IR 上，再交给渲染阶段：
+  // 这样测的是「渲染真的跟着配置走」，而不是解析链有没有把变异吃掉。
+  const resolved = resolveConfig(defaults)
   const mutated = mode === 'lib'
-    ? { base: { '--mptk-radius-md': '13px' } }
-    : { window: { light: { bgColor: '#123456' } } }
-  const variant = generate(mergeConfig(defaults, mutated), {}, {
+    ? { ...resolved, base: { ...resolved.base, '--mptk-radius-md': '13px' } }
+    : { ...resolved, window: { ...resolved.window, light: { ...resolved.window.light, bgColor: '#123456' } } }
+  const variant = renderKitFiles(mutated, {}, {
     mode,
     outDir,
     tokensTemplate: mode === 'lib' ? readTokensTemplate(root) : '',
@@ -250,7 +263,7 @@ function verifyMutation(defaults, files) {
   } else {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
     const name = `${prefix}/theme.json`
-    assert.deepEqual(JSON.parse(variant.files[name]), expectedThemeJson(mergeConfig(defaults, mutated)))
+    assert.deepEqual(JSON.parse(variant.files[name]), expectedThemeJson(mutated))
     assert.notDeepEqual(variant.files[name], files[name], '改了窗口底色，theme.json 却没变')
     const patchName = `${prefix}/kit-config.runtime.generated.ts`
     assert.notDeepEqual(variant.files[patchName], files[patchName], '改了窗口底色，运行时补丁却没变')

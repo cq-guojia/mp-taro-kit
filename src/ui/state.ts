@@ -1,4 +1,5 @@
 import { createSingleton } from '../runtime/singleton.js'
+import { getKitConfig } from '../runtime/kit-config.js'
 import { createKitStore } from '../store/index.js'
 import type { KitStore } from '../store/index.js'
 import { createOverlayStack } from '../runtime/overlay-stack.js'
@@ -146,6 +147,8 @@ export function uiState(): UIState {
   return createSingleton<UIState>('ui', () => {
     const overlays = createOverlayStack<DialogPayload>()
     const toasts = createOverlayStack<ToastPayload>()
+    // Toast 的基线配置来自运行时配置（库默认 ⊕ 宿主补丁），不在代码里再写一份常量。
+    const toastDefaults = getKitConfig().runtime.toast
     return {
       overlays,
       dialogLifecycle: createOverlayLifecycle(overlays),
@@ -159,9 +162,12 @@ export function uiState(): UIState {
         () => ({
           expanded: false,
           expandedScope: null,
-          stacking: false,
-          visibleToasts: 3,
-          configSnapshot: { enableStacking: false, visibleToasts: 3 },
+          stacking: toastDefaults.enableStacking,
+          visibleToasts: toastDefaults.visibleToasts,
+          configSnapshot: {
+            enableStacking: toastDefaults.enableStacking,
+            visibleToasts: toastDefaults.visibleToasts,
+          },
         }),
         { id: 'toast.expansion' },
       ),

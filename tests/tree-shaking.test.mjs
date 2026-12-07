@@ -207,9 +207,11 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
     const output = bundle(['withLoading'], dir, join(root, 'dist/ui/commands/loading/index.js'))
     assert.match(output, /\bwithLoading\b/)
     assert.match(output, /\bbeginLoading\b/, '开启入口必须一起带出')
-    for (const gone of ['DialogHost', 'ToastHost', 'showToast', 'confirm', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
+    for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 withLoading 却带进了 ${gone}`)
     }
+    // 配置表里有 dialog.confirm 这个键，裸词 confirm 会差到它；只查命令实现本身。
+    assert.doesNotMatch(output, /\bfunction (?:confirm|showToast)\b/, '只引 withLoading 却带进了命令实现')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

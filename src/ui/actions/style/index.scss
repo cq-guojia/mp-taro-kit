@@ -12,14 +12,16 @@
    本文件用 .mptk-dark / .mptk-light 容器选择器决定吃哪组 —— JS 不猜主题，
    同一屏明暗并排也各自正确。档位类不感知颜色来源，也不新增皮肤。
 
-   loading 的圈复用全库自绘 Spinner：这里只把 --mptk-spinner-active 指向 currentColor，
+   loading 的圈复用全库自绘 Spinner：这里只把 --mptk-c-spinner-active 指向 currentColor，
    深底白字与浅底彩字都不用另配颜色。 */
 
+/* 每档三元组：实心底 / 浅底 / 实心底上的字。第三项不是恒白 —— 绿、橙实心底必须配深字，
+   白字只有 2.2:1，低于库自己的 AA 阈值；派生结果由生成器按对比度算好。 */
 $button-tones: (
-  primary: (var(--mptk-business), var(--mptk-business-soft)),
-  success: (var(--mptk-success), var(--mptk-success-soft)),
-  warning: (var(--mptk-warning), var(--mptk-warning-soft)),
-  danger: (var(--mptk-danger), var(--mptk-danger-soft)),
+  primary: (var(--mptk-business), var(--mptk-business-soft), var(--mptk-fg-on-business)),
+  success: (var(--mptk-success), var(--mptk-success-soft), var(--mptk-fg-on-success)),
+  warning: (var(--mptk-warning), var(--mptk-warning-soft), var(--mptk-fg-on-warning)),
+  danger: (var(--mptk-danger), var(--mptk-danger-soft), var(--mptk-fg-on-danger)),
 );
 
 .mptk-btn {
@@ -28,7 +30,7 @@ $button-tones: (
   --mptk-btn-font: var(--mptk-font-sm);
   --mptk-btn-line: var(--mptk-line-sm);
   --mptk-btn-bg: var(--mptk-business);
-  --mptk-btn-fg: var(--mptk-fg-on-accent);
+  --mptk-btn-fg: var(--mptk-fg-on-business);
   --mptk-btn-border: transparent;
   box-sizing: border-box;
   display: inline-flex;
@@ -103,7 +105,7 @@ $button-tones: (
 .mptk-btn--default.mptk-btn--soft {
   --mptk-btn-bg: var(--mptk-default-soft);
   --mptk-btn-fg: var(--mptk-fg-2);
-  --mptk-btn-border: var(--mptk-gray-5);
+  --mptk-btn-border: var(--mptk-border-opaque);
 }
 
 .mptk-btn--default.mptk-btn--outline {
@@ -120,7 +122,7 @@ $button-tones: (
 @each $tone, $pair in $button-tones {
   .mptk-btn--#{$tone} {
     --mptk-btn-bg: #{list.nth($pair, 1)};
-    --mptk-btn-fg: var(--mptk-fg-on-accent);
+    --mptk-btn-fg: #{list.nth($pair, 3)};
     --mptk-btn-border: transparent;
   }
 
@@ -216,12 +218,12 @@ $button-tones: (
 }
 
 /* loading：圈色取按钮字色。
-   ⚠️ 不能写成 `--mptk-spinner-active: currentColor` —— 变量里存的是关键字而不是真色，
+   ⚠️ 不能写成 `--mptk-c-spinner-active: currentColor` —— 变量里存的是关键字而不是真色，
    Skyline 下 conic-gradient 拿到它画不出弧，圈直接消失；而 --mptk-btn-fg 是真色。
    自定义 color 时字色也走 --mptk-btn-fg（由 .mptk-btn--custom 按主题切换），圈自动跟随。 */
 
 .mptk-btn__spinner {
-  --mptk-spinner-active: var(--mptk-btn-fg);
+  --mptk-c-spinner-active: var(--mptk-btn-fg);
 }
 
 /* circle 模式：文字隐形占位保持宽度，圈盖在它上面 —— 按钮尺寸一点都不动。

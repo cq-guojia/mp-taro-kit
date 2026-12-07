@@ -1,81 +1,9 @@
-// @mptk-inputs:0afe88609855
+// @mptk-inputs:9db907919175
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（演示站色板类名与颜色 token 的对应）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
 // 类名与取值都从 kit.config.mjs 的 light 组派生；新增色相 / 档位 / 灰阶无需改样式或页面。
 @mixin demo-swatches {
-  .demo-swatch--fg {
-    --mptk-swatch: var(--mptk-fg);
-    background-color: var(--mptk-fg);
-  }
-  .demo-swatch--fg-2 {
-    --mptk-swatch: var(--mptk-fg-2);
-    background-color: var(--mptk-fg-2);
-  }
-  .demo-swatch--fg-3 {
-    --mptk-swatch: var(--mptk-fg-3);
-    background-color: var(--mptk-fg-3);
-  }
-  .demo-swatch--fg-4 {
-    --mptk-swatch: var(--mptk-fg-4);
-    background-color: var(--mptk-fg-4);
-  }
-  .demo-swatch--surface-1 {
-    --mptk-swatch: var(--mptk-surface-1);
-    background-color: var(--mptk-surface-1);
-  }
-  .demo-swatch--surface-elevated {
-    --mptk-swatch: var(--mptk-surface-elevated);
-    background-color: var(--mptk-surface-elevated);
-  }
-  .demo-swatch--surface-2 {
-    --mptk-swatch: var(--mptk-surface-2);
-    background-color: var(--mptk-surface-2);
-  }
-  .demo-swatch--surface-3 {
-    --mptk-swatch: var(--mptk-surface-3);
-    background-color: var(--mptk-surface-3);
-  }
-  .demo-swatch--surface-base {
-    --mptk-swatch: var(--mptk-surface-base);
-    background-color: var(--mptk-surface-base);
-  }
-  .demo-swatch--border-faint {
-    --mptk-swatch: var(--mptk-border-faint);
-    background-color: var(--mptk-border-faint);
-  }
-  .demo-swatch--border {
-    --mptk-swatch: var(--mptk-border);
-    background-color: var(--mptk-border);
-  }
-  .demo-swatch--border-strong {
-    --mptk-swatch: var(--mptk-border-strong);
-    background-color: var(--mptk-border-strong);
-  }
-  .demo-swatch--cell-divider {
-    --mptk-swatch: var(--mptk-cell-divider);
-    background-color: var(--mptk-cell-divider);
-  }
-  .demo-swatch--cell-press {
-    --mptk-swatch: var(--mptk-cell-press);
-    background-color: var(--mptk-cell-press);
-  }
-  .demo-swatch--cell-group-bg {
-    --mptk-swatch: var(--mptk-cell-group-bg);
-    background-color: var(--mptk-cell-group-bg);
-  }
-  .demo-swatch--card-bg {
-    --mptk-swatch: var(--mptk-card-bg);
-    background-color: var(--mptk-card-bg);
-  }
-  .demo-swatch--card-border {
-    --mptk-swatch: var(--mptk-card-border);
-    background-color: var(--mptk-card-border);
-  }
-  .demo-swatch--card-press {
-    --mptk-swatch: var(--mptk-card-press);
-    background-color: var(--mptk-card-press);
-  }
   .demo-swatch--gray-1 {
     --mptk-swatch: var(--mptk-gray-1);
     background-color: var(--mptk-gray-1);
@@ -123,30 +51,6 @@
   .demo-swatch--blue-soft {
     --mptk-swatch: var(--mptk-blue-soft);
     background-color: var(--mptk-blue-soft);
-  }
-  .demo-swatch--c-fab-bg {
-    --mptk-swatch: var(--mptk-c-fab-bg);
-    background-color: var(--mptk-c-fab-bg);
-  }
-  .demo-swatch--c-popup-close-bg-translucent {
-    --mptk-swatch: var(--mptk-c-popup-close-bg-translucent);
-    background-color: var(--mptk-c-popup-close-bg-translucent);
-  }
-  .demo-swatch--c-popup-close-fg {
-    --mptk-swatch: var(--mptk-c-popup-close-fg);
-    background-color: var(--mptk-c-popup-close-fg);
-  }
-  .demo-swatch--c-overlay-opacity-thin {
-    --mptk-swatch: var(--mptk-c-overlay-opacity-thin);
-    background-color: var(--mptk-c-overlay-opacity-thin);
-  }
-  .demo-swatch--c-overlay-opacity {
-    --mptk-swatch: var(--mptk-c-overlay-opacity);
-    background-color: var(--mptk-c-overlay-opacity);
-  }
-  .demo-swatch--c-overlay-opacity-thick {
-    --mptk-swatch: var(--mptk-c-overlay-opacity-thick);
-    background-color: var(--mptk-c-overlay-opacity-thick);
   }
   .demo-swatch--green {
     --mptk-swatch: var(--mptk-green);
@@ -260,6 +164,54 @@
     --mptk-swatch: var(--mptk-teal-soft);
     background-color: var(--mptk-teal-soft);
   }
+  .demo-swatch--fg {
+    --mptk-swatch: var(--mptk-fg);
+    background-color: var(--mptk-fg);
+  }
+  .demo-swatch--fg-2 {
+    --mptk-swatch: var(--mptk-fg-2);
+    background-color: var(--mptk-fg-2);
+  }
+  .demo-swatch--fg-3 {
+    --mptk-swatch: var(--mptk-fg-3);
+    background-color: var(--mptk-fg-3);
+  }
+  .demo-swatch--fg-4 {
+    --mptk-swatch: var(--mptk-fg-4);
+    background-color: var(--mptk-fg-4);
+  }
+  .demo-swatch--surface-1 {
+    --mptk-swatch: var(--mptk-surface-1);
+    background-color: var(--mptk-surface-1);
+  }
+  .demo-swatch--surface-elevated {
+    --mptk-swatch: var(--mptk-surface-elevated);
+    background-color: var(--mptk-surface-elevated);
+  }
+  .demo-swatch--surface-2 {
+    --mptk-swatch: var(--mptk-surface-2);
+    background-color: var(--mptk-surface-2);
+  }
+  .demo-swatch--surface-3 {
+    --mptk-swatch: var(--mptk-surface-3);
+    background-color: var(--mptk-surface-3);
+  }
+  .demo-swatch--surface-base {
+    --mptk-swatch: var(--mptk-surface-base);
+    background-color: var(--mptk-surface-base);
+  }
+  .demo-swatch--border-faint {
+    --mptk-swatch: var(--mptk-border-faint);
+    background-color: var(--mptk-border-faint);
+  }
+  .demo-swatch--border {
+    --mptk-swatch: var(--mptk-border);
+    background-color: var(--mptk-border);
+  }
+  .demo-swatch--border-strong {
+    --mptk-swatch: var(--mptk-border-strong);
+    background-color: var(--mptk-border-strong);
+  }
   .demo-swatch--business {
     --mptk-swatch: var(--mptk-business);
     background-color: var(--mptk-business);
@@ -296,17 +248,113 @@
     --mptk-swatch: var(--mptk-default-soft);
     background-color: var(--mptk-default-soft);
   }
-  .demo-swatch--tag-bg {
-    --mptk-swatch: var(--mptk-tag-bg);
-    background-color: var(--mptk-tag-bg);
-  }
-  .demo-swatch--tag-fg {
-    --mptk-swatch: var(--mptk-tag-fg);
-    background-color: var(--mptk-tag-fg);
-  }
   .demo-swatch--fg-on-accent {
     --mptk-swatch: var(--mptk-fg-on-accent);
     background-color: var(--mptk-fg-on-accent);
+  }
+  .demo-swatch--fg-on-business {
+    --mptk-swatch: var(--mptk-fg-on-business);
+    background-color: var(--mptk-fg-on-business);
+  }
+  .demo-swatch--fg-on-success {
+    --mptk-swatch: var(--mptk-fg-on-success);
+    background-color: var(--mptk-fg-on-success);
+  }
+  .demo-swatch--fg-on-warning {
+    --mptk-swatch: var(--mptk-fg-on-warning);
+    background-color: var(--mptk-fg-on-warning);
+  }
+  .demo-swatch--fg-on-danger {
+    --mptk-swatch: var(--mptk-fg-on-danger);
+    background-color: var(--mptk-fg-on-danger);
+  }
+  .demo-swatch--border-opaque {
+    --mptk-swatch: var(--mptk-border-opaque);
+    background-color: var(--mptk-border-opaque);
+  }
+  .demo-swatch--icon-fg {
+    --mptk-swatch: var(--mptk-icon-fg);
+    background-color: var(--mptk-icon-fg);
+  }
+  .demo-swatch--control-blue {
+    --mptk-swatch: var(--mptk-control-blue);
+    background-color: var(--mptk-control-blue);
+  }
+  .demo-swatch--control-green {
+    --mptk-swatch: var(--mptk-control-green);
+    background-color: var(--mptk-control-green);
+  }
+  .demo-swatch--control-orange {
+    --mptk-swatch: var(--mptk-control-orange);
+    background-color: var(--mptk-control-orange);
+  }
+  .demo-swatch--control-red {
+    --mptk-swatch: var(--mptk-control-red);
+    background-color: var(--mptk-control-red);
+  }
+  .demo-swatch--control-on-blue {
+    --mptk-swatch: var(--mptk-control-on-blue);
+    background-color: var(--mptk-control-on-blue);
+  }
+  .demo-swatch--control-on-green {
+    --mptk-swatch: var(--mptk-control-on-green);
+    background-color: var(--mptk-control-on-green);
+  }
+  .demo-swatch--control-on-orange {
+    --mptk-swatch: var(--mptk-control-on-orange);
+    background-color: var(--mptk-control-on-orange);
+  }
+  .demo-swatch--control-on-red {
+    --mptk-swatch: var(--mptk-control-on-red);
+    background-color: var(--mptk-control-on-red);
+  }
+  .demo-swatch--control-active {
+    --mptk-swatch: var(--mptk-control-active);
+    background-color: var(--mptk-control-active);
+  }
+  .demo-swatch--control-track {
+    --mptk-swatch: var(--mptk-control-track);
+    background-color: var(--mptk-control-track);
+  }
+  .demo-swatch--control-thumb {
+    --mptk-swatch: var(--mptk-control-thumb);
+    background-color: var(--mptk-control-thumb);
+  }
+  .demo-swatch--control-thumb-dim {
+    --mptk-swatch: var(--mptk-control-thumb-dim);
+    background-color: var(--mptk-control-thumb-dim);
+  }
+  .demo-swatch--control-on {
+    --mptk-swatch: var(--mptk-control-on);
+    background-color: var(--mptk-control-on);
+  }
+  .demo-swatch--control-thumb-fg {
+    --mptk-swatch: var(--mptk-control-thumb-fg);
+    background-color: var(--mptk-control-thumb-fg);
+  }
+  .demo-swatch--c-card-bg {
+    --mptk-swatch: var(--mptk-c-card-bg);
+    background-color: var(--mptk-c-card-bg);
+  }
+  .demo-swatch--c-card-border {
+    --mptk-swatch: var(--mptk-c-card-border);
+    background-color: var(--mptk-c-card-border);
+  }
+  .demo-swatch--c-card-press {
+    --mptk-swatch: var(--mptk-c-card-press);
+    background-color: var(--mptk-c-card-press);
+  }
+  .demo-swatch--c-cell-divider {
+    --mptk-swatch: var(--mptk-c-cell-divider);
+    background-color: var(--mptk-c-cell-divider);
+  }
+  .demo-swatch--c-cell-press {
+    --mptk-swatch: var(--mptk-c-cell-press);
+    background-color: var(--mptk-c-cell-press);
+  }
+  .demo-swatch--c-cell-group-bg {
+    --mptk-swatch: var(--mptk-c-cell-group-bg);
+    background-color: var(--mptk-c-cell-group-bg);
   }
   .demo-swatch--c-content-popup-head-ink {
     --mptk-swatch: var(--mptk-c-content-popup-head-ink);
@@ -363,6 +411,42 @@
   .demo-swatch--c-dialog-type-fg-info {
     --mptk-swatch: var(--mptk-c-dialog-type-fg-info);
     background-color: var(--mptk-c-dialog-type-fg-info);
+  }
+  .demo-swatch--c-fab-bg {
+    --mptk-swatch: var(--mptk-c-fab-bg);
+    background-color: var(--mptk-c-fab-bg);
+  }
+  .demo-swatch--c-overlay-opacity-thin {
+    --mptk-swatch: var(--mptk-c-overlay-opacity-thin);
+    background-color: var(--mptk-c-overlay-opacity-thin);
+  }
+  .demo-swatch--c-overlay-opacity {
+    --mptk-swatch: var(--mptk-c-overlay-opacity);
+    background-color: var(--mptk-c-overlay-opacity);
+  }
+  .demo-swatch--c-overlay-opacity-thick {
+    --mptk-swatch: var(--mptk-c-overlay-opacity-thick);
+    background-color: var(--mptk-c-overlay-opacity-thick);
+  }
+  .demo-swatch--c-popup-close-bg-translucent {
+    --mptk-swatch: var(--mptk-c-popup-close-bg-translucent);
+    background-color: var(--mptk-c-popup-close-bg-translucent);
+  }
+  .demo-swatch--c-popup-close-fg {
+    --mptk-swatch: var(--mptk-c-popup-close-fg);
+    background-color: var(--mptk-c-popup-close-fg);
+  }
+  .demo-swatch--c-spinner-active {
+    --mptk-swatch: var(--mptk-c-spinner-active);
+    background-color: var(--mptk-c-spinner-active);
+  }
+  .demo-swatch--c-tag-bg {
+    --mptk-swatch: var(--mptk-c-tag-bg);
+    background-color: var(--mptk-c-tag-bg);
+  }
+  .demo-swatch--c-tag-fg {
+    --mptk-swatch: var(--mptk-c-tag-fg);
+    background-color: var(--mptk-c-tag-fg);
   }
   .demo-swatch--c-toast-bg {
     --mptk-swatch: var(--mptk-c-toast-bg);
@@ -435,49 +519,5 @@
   .demo-swatch--c-toast-stripe {
     --mptk-swatch: var(--mptk-c-toast-stripe);
     background-color: var(--mptk-c-toast-stripe);
-  }
-  .demo-swatch--control-blue {
-    --mptk-swatch: var(--mptk-control-blue);
-    background-color: var(--mptk-control-blue);
-  }
-  .demo-swatch--control-green {
-    --mptk-swatch: var(--mptk-control-green);
-    background-color: var(--mptk-control-green);
-  }
-  .demo-swatch--control-orange {
-    --mptk-swatch: var(--mptk-control-orange);
-    background-color: var(--mptk-control-orange);
-  }
-  .demo-swatch--control-red {
-    --mptk-swatch: var(--mptk-control-red);
-    background-color: var(--mptk-control-red);
-  }
-  .demo-swatch--control-active {
-    --mptk-swatch: var(--mptk-control-active);
-    background-color: var(--mptk-control-active);
-  }
-  .demo-swatch--control-track {
-    --mptk-swatch: var(--mptk-control-track);
-    background-color: var(--mptk-control-track);
-  }
-  .demo-swatch--control-thumb {
-    --mptk-swatch: var(--mptk-control-thumb);
-    background-color: var(--mptk-control-thumb);
-  }
-  .demo-swatch--control-thumb-dim {
-    --mptk-swatch: var(--mptk-control-thumb-dim);
-    background-color: var(--mptk-control-thumb-dim);
-  }
-  .demo-swatch--control-on {
-    --mptk-swatch: var(--mptk-control-on);
-    background-color: var(--mptk-control-on);
-  }
-  .demo-swatch--control-thumb-fg {
-    --mptk-swatch: var(--mptk-control-thumb-fg);
-    background-color: var(--mptk-control-thumb-fg);
-  }
-  .demo-swatch--spinner-active {
-    --mptk-swatch: var(--mptk-spinner-active);
-    background-color: var(--mptk-spinner-active);
   }
 }

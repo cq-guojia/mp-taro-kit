@@ -47,12 +47,12 @@
 
 | variant | 底 | 描边 | 字 |
 |---|---|---|---|
-| `solid`（默认） | 语义色本身 | 同色（实心块上加同色边，有边 / 无边同高） | `--mptk-fg-on-accent`（强调底反白，明暗都是白） |
+| `solid`（默认） | 语义色本身 | 同色（实心块上加同色边，有边 / 无边同高） | 逐色相取 `--mptk-fg-on-<type>`：构建期按底色算 WCAG 对比度，绿 / 橙实心底取深墨，蓝 / 红取白 |
 | `soft` | 语义色自带的浅色档（`--mptk-*-soft`，明 8% / 暗 12%） | 语义色本身 | 语义色本身 |
 | `outline` | `--mptk-surface-1` | 语义色本身 | 语义色本身 |
 | `ghost` | 透明 | 透明 | 语义色本身 |
 
-`default` 走中性色：`solid` 底 `--mptk-surface-3`、字 `--mptk-fg`；`soft` 底 `--mptk-default-soft`、边 `--mptk-gray-5`；`outline` / `ghost` 一律 `--mptk-fg-2` 字。
+`default` 走中性色：`solid` 底 `--mptk-surface-3`、字 `--mptk-fg`；`soft` 底 `--mptk-default-soft`、边 `--mptk-border-opaque`；`outline` / `ghost` 一律 `--mptk-fg-2` 字。
 
 ## 品牌色 `color`
 
@@ -109,7 +109,7 @@
 
 圈居中**不能**用 `transform: translate(-50%, -50%)`：Spinner 自己带旋转动画，动画帧的 `transform` 会盖掉静态位移，圈会跑到按钮右下角、看着还在漂。实现是铺满按钮的定位层（`.mptk-btn__spin-layer`）+ `flex` 居中。
 
-⚠️ 圈色**不能**用 `--mptk-spinner-active: currentColor` 中转：变量里存的是关键字而不是真色，Skyline 的 `conic-gradient` 拿它画不出弧，圈会整个消失（实测表现就是「点了没反应」）。
+⚠️ 圈色**不能**用 `--mptk-c-spinner-active: currentColor` 中转：变量里存的是关键字而不是真色，Skyline 的 `conic-gradient` 拿它画不出弧，圈会整个消失（实测表现就是「点了没反应」）。
 
 ## 参数 / 输入
 
@@ -171,3 +171,4 @@
 - 2026-11-30：参数表补 `glyph`（自绘前置图标，与 `icon` 互斥且优先）
 - 2026-12-02：`onClick` 返回 rejected Promise 时走 `onFailed` + 错误日志，不再把错误重抛成未捕获拒绝（与 Switch / Segmented 口径一致）
 - 2026-12-04：`hoverClass` 固定为 `mptk-btn--pressed`，不再在 loading / disabled 时切 `none` —— 按压中换值会让小程序漏掉抬手移除，按压态永久残留；禁用态按压仍锁在锁定透明度
+- 2026-12-07 22:40:08：solid 字色改逐色相 fg-on-<type>，default soft 描边改取 --mptk-border-opaque

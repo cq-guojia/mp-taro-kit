@@ -81,7 +81,7 @@ export function resolveCardState(input: CardStateInput): CardState {
   const names = ['mptk-card']
   /* 形态始终显式派生：四个值各有一种面 / 边组合，宿主不必自己拼开关。 */
   names.push(`mptk-card--${variant}`)
-  /* 不给 radius 就走 --mptk-card-radius，宿主不必知道变量名单。 */
+  /* 不给 radius 就走 --mptk-c-card-radius，宿主不必知道变量名单。 */
   if (input.radius !== undefined) names.push(`mptk-card--radius-${input.radius}`)
   names.push(`mptk-card--size-${input.size ?? 'md'}`)
   /* 底部操作区：有 footer 就默认画线，显式 footerDivider={false} 才关。

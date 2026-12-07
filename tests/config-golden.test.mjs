@@ -1,0 +1,282 @@
+// P0 基线：把当前生成物与公共名注册表冻结成 golden。
+// 目的是让后续每一轮结构重构都有「逐字节等价」这把尺子：改写前后产物必须一字不差，
+// 任何差异都只能来自显式声明的变更（新增/删除/改值），不能用「大概没变」交差。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { generate, readTokensTemplate, resolveAlias } from '../scripts/lib/kit-config.mjs'
+import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
+import { channelsOf, contrastRatio, relativeLuminance } from '../scripts/lib/derive-color.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const fixtureDir = path.join(root, 'tests/fixtures/config-v1')
+const REGISTRY_FILE = 'public-names.json'
+
+const authorTree = (await import(pathToFileURL(path.join(root, 'kit.config.mjs')).href)).default
+const overrides = (await import(pathToFileURL(path.join(root, 'demo/kit.config.mjs')).href)).default
+
+/** 有意变更配置时用 `UPDATE_GOLDEN=1` 重铺基线；铺完必须看 git diff 确认只有声明过的差异。 */
+const UPDATE = process.env.UPDATE_GOLDEN === '1'
+
+/** 走与构建完全相同的入口，产出全部 9 个生成物文本；入参与生产一致，都是作者树。 */
+function build(author = authorTree) {
+  const tokensTemplate = readTokensTemplate(root)
+  const lib = generate(author, {}, { mode: 'lib', tokensTemplate })
+  const host = generate(author, overrides, { mode: 'host', tokensTemplate, outDir: 'demo/src' })
+  return { files: { ...lib.files, ...host.files }, config: lib.config }
+}
+
+/** 递归列出 golden 里的生成物相对路径（注册表不是生成物，单独放）。 */
+function listGoldens(dir = fixtureDir, prefix = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) return listGoldens(path.join(dir, entry.name), relative)
+    return relative === REGISTRY_FILE ? [] : [relative]
+  })
+}
+
+/**
+ * 公共名注册表：一个名字可能同时出现在明暗两个 mixin（119 个颜色键），
+ * 所以值必须按 mixin 分开存，不能压平成一个字符串。
+ */
+function buildRegistry(config) {
+  const registry = {}
+  const add = (name, mixin, raw, mode) => {
+    let entry = registry[name]
+    if (entry === undefined) {
+      entry = { mixins: [], valueByMixin: {} }
+      registry[name] = entry
+    }
+    if (!entry.mixins.includes(mixin)) entry.mixins.push(mixin)
+    entry.valueByMixin[mixin] = String(resolveAlias(raw, config, mode))
+  }
+  for (const group of ['base', 'component', 'structure']) {
+    for (const [name, raw] of Object.entries(config[group])) {
+      // 关键帧百分比只出 Sass 变量（选择器语法不能写 var()），不是公共 CSS 名。
+      if (name.startsWith('--mptk-') && !name.startsWith('--mptk-s-kf-')) add(name, 'base', raw, 'light')
+    }
+  }
+  for (const [name, raw] of Object.entries(config.surface)) {
+    if (name.startsWith('--mptk-')) add(name, 'surface', raw, 'light')
+  }
+  for (const [name, raw] of Object.entries(config.light)) {
+    if (name.startsWith('--mptk-')) add(name, 'light', raw, 'light')
+  }
+  for (const [name, raw] of Object.entries(config.dark)) {
+    if (name.startsWith('--mptk-')) add(name, 'dark', raw, 'dark')
+  }
+  return Object.fromEntries(Object.keys(registry).sort().map((name) => {
+    const entry = registry[name]
+    const valueByMixin = Object.fromEntries(Object.keys(entry.valueByMixin).sort().map(
+      (mixin) => [mixin, entry.valueByMixin[mixin]],
+    ))
+    return [name, { mixins: [...entry.mixins].sort(), valueByMixin }]
+  }))
+}
+
+test('生成物与 golden 逐字节一致（9 个产物）', () => {
+  const { files } = build()
+  if (UPDATE) {
+    for (const [relative, content] of Object.entries(files)) {
+      const target = path.join(fixtureDir, relative)
+      mkdirSync(path.dirname(target), { recursive: true })
+      writeFileSync(target, content)
+    }
+    return
+  }
+  const goldens = listGoldens().sort()
+  assert.deepEqual(Object.keys(files).sort(), goldens, 'golden 清单与实际生成物清单不一致')
+  for (const relative of goldens) {
+    assert.equal(files[relative], readFileSync(path.join(fixtureDir, relative), 'utf8'), `${relative} 与 golden 不一致`)
+  }
+})
+
+test('公共名注册表：415 条声明 / 286 个去重名 / 明暗同名 129', () => {
+  const { config } = build()
+  const registry = buildRegistry(config)
+  if (UPDATE) {
+    writeFileSync(path.join(fixtureDir, REGISTRY_FILE), `${JSON.stringify(registry, null, 2)}\n`)
+    return
+  }
+  assert.deepEqual(registry, JSON.parse(readFileSync(path.join(fixtureDir, REGISTRY_FILE), 'utf8')))
+
+  const names = Object.keys(registry)
+  const count = (mixin) => names.filter((name) => registry[name].mixins.includes(mixin)).length
+  assert.equal(names.length, 286, '去重公共名数量漂了')
+  assert.equal(count('base'), 157, 'base mixin 声明数漂了')
+  assert.equal(count('light'), 129, 'light mixin 声明数漂了')
+  assert.equal(count('dark'), 129, 'dark mixin 声明数漂了')
+  assert.equal(count('base') + count('light') + count('dark'), 415, '声明总数漂了')
+  assert.equal(count('surface'), 0, 'surface mixin 不该有自定义属性（页面底色是普通 CSS 属性）')
+})
+
+test('变异自检：改一个叶子值必须让产物变化，证明比对不是空转', () => {
+  const before = build()
+  const mutated = structuredClone(authorTree)
+  const target = '--mptk-dur-fast'
+  assert.ok(target in mutated.foundation.motion, `变异自检找不到样本键 ${target}`)
+  assert.equal(mutated.foundation.motion[target], '.12s')
+  mutated.foundation.motion[target] = '.13s'
+
+  const after = build(mutated)
+  const changed = Object.keys(before.files).filter((relative) => before.files[relative] !== after.files[relative])
+  assert.ok(changed.length > 0, '改了配置但没有任何生成物变化，说明 golden 比对是空转')
+  assert.ok(
+    changed.some((relative) => relative.endsWith('_tokens.scss')),
+    `改动的键没进 _tokens.scss：${changed.join(', ')}`,
+  )
+  assert.ok(
+    changed.every((relative) => relative !== 'demo/src/theme.json'),
+    'theme.json 只该随窗口字段变化，普通设计令牌不该动它',
+  )
+})
+
+/** 列出源码（组件样式 / 逻辑 / 演示站）里的文件；生成物不算「消费方」。 */
+function sourceFiles(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name !== 'node_modules' && entry.name !== 'dist') sourceFiles(full, out)
+    } else if (/\.(scss|tsx?)$/.test(entry.name)) {
+      out.push(full)
+    }
+  }
+  return out
+}
+
+test('样式与逻辑里引用的每个 --mptk-* 都能溯源：配置公共名，或组件自己声明', () => {
+  const sources = [...sourceFiles(path.join(root, 'src')), ...sourceFiles(path.join(root, 'demo/src'))]
+  const declared = new Set()
+  const refs = []
+  for (const file of sources) {
+    const text = readFileSync(file, 'utf8')
+    const relative = path.relative(root, file)
+    // 声明：SCSS 自定义属性定义、TSX 内联 style 的键；生成物里的定义同样算数。
+    for (const hit of text.matchAll(/(--mptk-[a-z0-9-]+)['"]?\s*:/g)) declared.add(hit[1])
+    for (const hit of text.matchAll(/var\((--mptk-[a-z0-9-]+)/g)) refs.push({ name: hit[1], relative })
+  }
+
+  const { config } = build()
+  const known = new Set([...Object.keys(buildRegistry(config)), ...declared])
+  const unknown = new Map()
+  const dynamic = []
+  for (const { name, relative } of refs) {
+    if (known.has(name)) continue
+    // `var(--mptk-btn-custom-bg-${mode})` 这类模板拼接：只能校验前缀有归属。
+    if (name.endsWith('-')) {
+      dynamic.push({ name, relative })
+      continue
+    }
+    if (!unknown.has(name)) unknown.set(name, relative)
+  }
+
+  for (const { name, relative } of dynamic) {
+    assert.ok(
+      [...known].some((candidate) => candidate.startsWith(name)),
+      `${relative} 拼出的变量前缀 ${name} 在配置和组件里都没有归属`,
+    )
+  }
+  assert.deepEqual(
+    [...unknown],
+    [],
+    `这些变量既不在配置里、也没人声明，var() 会静默失效：${[...unknown].map(([name, where]) => `${name} (${where})`).join('，')}`,
+  )
+})
+
+test('实心底上的派生字色：明暗两套都达到配置的最低对比度', () => {
+  const { config } = build()
+  const min = config.runtime.buttonColor.minTextContrast
+  const pairs = []
+  for (const mode of ['light', 'dark']) {
+    for (const [key, value] of Object.entries(config[mode])) {
+      // 点名规则：fg-on-<角色> 对 --mptk-<角色>，control-on-<色相> 对 --mptk-<色相>。
+      const role = /^--mptk-fg-on-(.+)$/.exec(key)?.[1]
+      const hue = /^--mptk-control-on-(.+)$/.exec(key)?.[1]
+      const solidKey = role ? `--mptk-${role}` : hue ? `--mptk-${hue}` : null
+      if (solidKey !== null && solidKey in config[mode]) pairs.push([mode, key, value, solidKey])
+    }
+    if ('--mptk-c-tag-fg' in config[mode]) {
+      pairs.push([mode, '--mptk-c-tag-fg', config[mode]['--mptk-c-tag-fg'], '--mptk-c-tag-bg'])
+    }
+  }
+  assert.ok(pairs.length >= 18, `派生字色组数偏少：${pairs.length}`)
+  for (const [mode, key, ink, solidKey] of pairs) {
+    const fg = channelsOf(String(ink))
+    const bg = channelsOf(String(resolveAlias(config[mode][solidKey], config, mode)))
+    assert.ok(fg && bg, `${mode} ${key} 或 ${solidKey} 不是可解析的不透明色`)
+    const ratio = contrastRatio(fg, bg)
+    assert.ok(
+      ratio >= min - 0.01,
+      `${mode} ${key} 在 ${solidKey} 上只有 ${ratio.toFixed(2)}:1，低于 ${min}:1`,
+    )
+  }
+})
+
+/** 八个色相：主色之外的三档（悬停 / 按下 / 浅底）都必须由主色算出来，不许各写一份。 */
+const HUE_NAMES = ['blue', 'green', 'orange', 'red', 'purple', 'cyan', 'pink', 'teal']
+
+test('色相档由主色派生：浅底与主色同通道，悬停 / 按下单向单调', () => {
+  const { config } = build()
+  for (const mode of ['light', 'dark']) {
+    const alpha = mode === 'light' ? '.08' : '.12'
+    // 明档越按越暗、暗档越按越亮：方向反了说明派生规则写反，字会糊在底上。
+    const darker = mode === 'light'
+    for (const hue of HUE_NAMES) {
+      const base = channelsOf(String(resolveAlias(config[mode][`--mptk-${hue}`], config, mode)))
+      const hover = channelsOf(String(config[mode][`--mptk-${hue}-hover`]))
+      const active = channelsOf(String(config[mode][`--mptk-${hue}-active`]))
+      assert.ok(base && hover && active, `${mode} ${hue} 的色相档里有没有解析成色值的`)
+      const soft = new RegExp(`^rgba\\(${base.join(', ')}, (\\.[\\d]+)\\)$`).exec(
+        String(config[mode][`--mptk-${hue}-soft`]),
+      )
+      assert.ok(
+        soft !== null,
+        `${mode} ${hue}-soft 必须是主色 ${base.join(',')} 加透明度的结果，实际 ${config[mode][`--mptk-${hue}-soft`]}`,
+      )
+      assert.equal(soft[1], alpha, `${mode} ${hue}-soft 的透明度漂了`)
+
+      const l = [base, hover, active].map((rgb) => relativeLuminance(rgb))
+      const ordered = darker ? l[0] > l[1] && l[1] > l[2] : l[0] < l[1] && l[1] < l[2]
+      assert.ok(
+        ordered,
+        `${mode} ${hue} 的悬停 / 按下没朝${darker ? '暗' : '亮'}单调推进：${l.map((v) => v.toFixed(3)).join(' → ')}`,
+      )
+    }
+  }
+})
+
+test('只接受作者树：旧九组形状的配置当场报错，不静默按别的意思生效', () => {
+  // 开发期未发布、无接入方，所以不做双读；把 IR 形状当配置传进来必须响亮地失败。
+  assert.throws(
+    () => toCanonicalIR({ base: {}, light: {}, dark: {} }),
+    /未识别的顶层键：base/,
+    '旧九组形状被当成了合法配置',
+  )
+  assert.throws(
+    () => toCanonicalIR({ component: {}, runtime: {}, base: { '--mptk-dur': '.2s' } }),
+    /未识别的顶层键：base/,
+    '宿主差异文件混进旧分组键时必须报错',
+  )
+})
+
+test('Switch 五档几何：宽度由高度按 52:32 派生，比例与递增关系都不跑偏', () => {
+  const { config } = build()
+  const px = (value, what) => {
+    const hit = /^(\d+)px$/.exec(String(value))
+    assert.ok(hit !== null, `${what} 必须是整数 px，实际 ${value}`)
+    return Number(hit[1])
+  }
+  let previous = 0
+  for (const tier of ['xs', 'sm', 'md', 'lg', 'xl']) {
+    const h = px(config.component[`--mptk-c-switch-h-${tier}`], `switch-h-${tier}`)
+    const w = px(config.component[`--mptk-c-switch-w-${tier}`], `switch-w-${tier}`)
+    assert.ok(
+      Math.abs(w - h * 1.625) <= 0.5,
+      `switch ${tier} 档 ${w}×${h} 偏离 52:32（应是 ${(h * 1.625).toFixed(3)}）`,
+    )
+    assert.ok(w > previous, `switch 五档宽度没有严格递增：${tier} 档 ${w}px`)
+    previous = w
+  }
+})

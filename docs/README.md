@@ -95,3 +95,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-06：请求自动计数默认开关落到网络请求层 `runtime.http.loading`（默认关，只计数不画界面），app.md / exports.md / config.md 同步三级覆盖口径
 - 2026-12-06：新增配置门控的内置等待 UI `runtime.loading.defaultUi`（默认关；`KitPage` 挂载全透明拦截 + 左下角角标，点击演弹珠三下）与外观两项 `runtime.loading.variant` / `color`，细出口 `ui/feedback/loading-follow-count`；app.md / config.md / exports.md / overview.md / overlay.md / demo-mapping.md / build-and-test.md 同步
 - 2026-12-05：Loading 去宿主化：删命令式全屏界面 `LoadingHost`（声明式 `Loading` 保留），状态保留、界面归消费端；开启入口收敛为 `beginLoading()`（返回 `{ id, close() }`）；`createHttp` 增 `loading` 开关；app.md / exports.md / overview.md / overlay.md / platform.md / demo-mapping.md 同步
+- 2026-12-07 22:40:12：配置体系收口：config.md 重写为七键作者树与派生规则，design-foundation 同步五 mixin 与逐色相字色；exports / overview / popup / overlay / tag / button / badge / build-and-test 同步新公共名、分组路径与测试清单

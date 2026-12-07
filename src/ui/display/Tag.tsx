@@ -18,7 +18,7 @@ export interface TagProps {
   /** 默认 `xs`(24)：与控件同名档必然等高。 */
   size?: TagSize
   variant?: TagVariant
-  /** 圆角档；不传取 `--mptk-tag-radius`。 */
+  /** 圆角档；不传取 `--mptk-c-tag-radius`。 */
   radius?: TagRadius
   /** 单侧半圆（左直角、右半圆）；给了它就接管四角。 */
   mark?: boolean

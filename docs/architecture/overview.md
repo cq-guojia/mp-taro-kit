@@ -64,7 +64,7 @@
 
 - 禁止把 `react`、`@tarojs/taro`、`@tarojs/components` 打进产物：它们是 `peerDependencies`，由宿主提供，否则同页会出现两份运行时实例。
 - `devDependencies` 里的类型包必须只服务编译期；`files` 只能是 `dist`、`plugin` 与 README，否则发布包会混入开发依赖（`plugin` 是 Taro `resolve.sync` 的物理入口，不能删）。
-- 组件样式必须只写 `var(--mptk-*)` 且不自带兜底值；默认值唯一真源是项目根 `kit.config.mjs`（见[统一配置](../api/config.md)），`_tokens.scss` 的 `base` / `surface` / `light` / `dark` 四个 mixin 是构建期生成物；关键帧百分比是 CSS 选择器，由生成器写成 `_keyframes.scss` 的 Sass 变量再插值。改前缀会让所有已接入宿主的换肤同时失效。
+- 组件样式必须只写 `var(--mptk-*)` 且不自带兜底值；默认值唯一真源是项目根 `kit.config.mjs`（见[统一配置](../api/config.md)），`_tokens.scss` 的 `page` / `base` / `surface` / `light` / `dark` 五个 mixin 是构建期生成物；关键帧百分比是 CSS 选择器，由生成器写成 `_keyframes.scss` 的 Sass 变量再插值。改前缀会让所有已接入宿主的换肤同时失效。
 - 禁止组件 import 宿主的 router / store / constants；内容一律走 `children`、props 与回调注入。
 - `core` 与 `ui` 必须平级互不 import，依赖方向不得反向。
 - 样式必须用长写属性、不得依赖 Skyline 独占手势 API：Skyline 是主路径，WebView 必须可用，简写属性内的 `var()` 不生效。
@@ -101,3 +101,4 @@
 - 2026-12-04 16:05:09：utils 域收敛为内部单例基建，删日期 / 字符串 / 数值 / 路径 / i18n 纯函数与公开出口
 - 2026-12-05：Loading 去掉界面宿主，改为纯计数（`beginLoading` / `useLoadingState(pageKey)`），`KitPage` 卸载回收本页句柄；`createHttp` 增 `loading` 开关（默认关）
 - 2026-12-06：新增配置门控的内置等待 UI（`runtime.loading.defaultUi`，由 `KitPage` 挂载，不进 `hosts`）；3.3 节与约束节的「Loading 不渲染」改为「默认不渲染、显式打开才渲染」；`files` 口径补 `plugin`
+- 2026-12-07 22:40:05：tokens 落点补 page mixin（共五个）

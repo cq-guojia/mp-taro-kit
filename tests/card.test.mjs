@@ -48,12 +48,12 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   const css = read('../dist/ui/card/style/index.css')
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, '组件 CSS 不许硬编码颜色')
   assert.doesNotMatch(css, /--mp-/, '不许出现旧前缀')
-  assert.match(css, /border-top-left-radius:\s*var\(--mptk-card-radius\)/, '四角圆角走语义键')
+  assert.match(css, /border-top-left-radius:\s*var\(--mptk-c-card-radius\)/, '四角圆角走语义键')
 
   for (const radius of ['none', 'xs', 'sm', 'md', 'lg', 'xl']) {
     assert.match(
       css,
-      new RegExp(`\\.mptk-card--radius-${radius}\\s*\\{[^}]*--mptk-card-radius:\\s*var\\(--mptk-radius-${radius}\\)`),
+      new RegExp(`\\.mptk-card--radius-${radius}\\s*\\{[^}]*--mptk-c-card-radius:\\s*var\\(--mptk-radius-${radius}\\)`),
       `radius=${radius} 修饰类必须只换档位指向`,
     )
   }
@@ -64,7 +64,7 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   assert.equal(resolveCssVars(declOf(ruleOf(css, '.mptk-card--filled'), 'border-top-width')), '0', 'filled 只有面')
   const outline = ruleOf(css, '.mptk-card--outline')
   assert.equal(declOf(outline, 'background-color'), 'transparent', 'outline 只有边')
-  assert.equal(declOf(outline, 'border-top-color'), 'var(--mptk-card-accent)', 'outline 的边色取 accent')
+  assert.equal(declOf(outline, 'border-top-color'), 'var(--mptk-c-card-accent)', 'outline 的边色取 accent')
   const plain = ruleOf(css, '.mptk-card--plain')
   assert.equal(declOf(plain, 'background-color'), 'transparent', 'plain 没有面')
   assert.equal(resolveCssVars(declOf(plain, 'border-top-width')), '0', 'plain 也没有边')
@@ -77,13 +77,13 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   assert.doesNotMatch(cellTypes, /\b(inset|frame|border)\??:/, 'CellGroup / Cell 的旧形态参数已删')
 
   const blue = ruleOf(css, '.mptk-card--blue')
-  assert.equal(declOf(blue, '--mptk-card-bg'), 'var(--mptk-blue-soft)', '内置色走淡色面')
-  assert.equal(declOf(blue, '--mptk-card-accent'), 'var(--mptk-blue)', '只有边的形态拿到实色')
+  assert.equal(declOf(blue, '--mptk-c-card-bg'), 'var(--mptk-blue-soft)', '内置色走淡色面')
+  assert.equal(declOf(blue, '--mptk-c-card-accent'), 'var(--mptk-blue)', '只有边的形态拿到实色')
   assert.doesNotMatch(css, /\.mptk-card__header/, 'Card 不再提供 header 结构类名')
 
   const footerRule = ruleOf(css, '.mptk-card--footer-divider .mptk-card__footer')
   assert.equal(declOf(footerRule, 'border-top-color'), 'var(--mptk-border)', '底部线与块间线同档')
-  assert.equal(declOf(ruleOf(css, '.mptk-card__footer'), 'padding-top'), 'var(--mptk-card-spacing)', 'footer 四向内边距自持')
+  assert.equal(declOf(ruleOf(css, '.mptk-card__footer'), 'padding-top'), 'var(--mptk-c-card-spacing)', 'footer 四向内边距自持')
   assert.equal(declOf(ruleOf(css, '.mptk-card__title'), 'font-size'), 'var(--mptk-font-lg)', '标题取字号档 lg')
   const subtitle = ruleOf(css, '.mptk-card__subtitle')
   assert.equal(declOf(subtitle, 'font-size'), 'var(--mptk-font-xs)', '说明比正文低一档')
@@ -91,34 +91,34 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
 
   const headRule = ruleOf(css, '.mptk-card-head')
   for (const prop of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']) {
-    assert.equal(declOf(headRule, prop), 'var(--mptk-card-spacing)', `${prop} 四向常驻`)
+    assert.equal(declOf(headRule, prop), 'var(--mptk-c-card-spacing)', `${prop} 四向常驻`)
   }
   assert.equal(declOf(ruleOf(css, '.mptk-card__body'), 'padding-left'), 'var(--mptk-s-zero)', 'body 恒满宽')
   const contentRule = ruleOf(css, '.mptk-card__content')
   for (const prop of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']) {
-    assert.equal(declOf(contentRule, prop), 'var(--mptk-card-spacing)', `普通内容 ${prop} 自己给`)
+    assert.equal(declOf(contentRule, prop), 'var(--mptk-c-card-spacing)', `普通内容 ${prop} 自己给`)
   }
   assert.doesNotMatch(resolveCssVars(contentRule), /border-(?:top|right|bottom|left)-width:\s*[1-9]/, 'content 无边框')
 
   const pressed = ruleOf(css, '.mptk-card--pressed')
   assert.match(
     declOf(pressed, 'background-image'),
-    /^linear-gradient\(var\(--mptk-card-press\), var\(--mptk-card-press\)\)$/,
+    /^linear-gradient\(var\(--mptk-c-card-press\), var\(--mptk-c-card-press\)\)$/,
     '按压反馈叠半透明层',
   )
   assert.equal(declOf(pressed, 'background-color'), '', '按压不改底色')
 
   const tokens = read('../src/design/_tokens.scss')
-  assert.match(tokens, /--mptk-card-radius:\s*var\(--mptk-radius-md\)/, '默认圆角与控件同档')
-  assert.match(tokens, /--mptk-card-spacing:\s*var\(--mptk-space-3\)/, '分区间距只写一次')
+  assert.match(tokens, /--mptk-c-card-radius:\s*var\(--mptk-radius-md\)/, '默认圆角与控件同档')
+  assert.match(tokens, /--mptk-c-card-spacing:\s*var\(--mptk-space-3\)/, '分区间距只写一次')
   for (const mode of ['light', 'dark', 'runtime']) {
     const theme = read(`../dist/styles/theme-${mode}.css`)
-    assert.match(theme, /--mptk-card-bg:\s*var\(--mptk-surface-1\)/, `${mode} 缺卡片面色键`)
-    assert.match(theme, /--mptk-card-border:\s*var\(--mptk-border\)/, `${mode} 缺卡片描边键`)
+    assert.match(theme, /--mptk-c-card-bg:\s*var\(--mptk-surface-1\)/, `${mode} 缺卡片面色键`)
+    assert.match(theme, /--mptk-c-card-border:\s*var\(--mptk-border\)/, `${mode} 缺卡片描边键`)
     assert.match(theme, /--mptk-block-inset:\s*var\(--mptk-space-4\)/, `${mode} 缺通用块内缩键`)
     assert.match(theme, /--mptk-block-edge-w:\s*var\(--mptk-c-border-w\)/, `${mode} 缺组级外框键`)
   }
-  const darkPress = read('../dist/styles/theme-dark.css').match(/--mptk-card-press:\s*([^;]+);/)
+  const darkPress = read('../dist/styles/theme-dark.css').match(/--mptk-c-card-press:\s*([^;]+);/)
   assert.ok(darkPress && /rgba\(255, 255, 255/.test(darkPress[1]), '暗色下按压层改为提亮')
 })
 
@@ -181,7 +181,7 @@ test('Card 状态：形态派生、颜色双路、点击与等待态', () => {
 test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫描与贴边声明', () => {
   const css = read('../dist/ui/card/style/index.css')
   const cellCss = read('../dist/ui/display/cell/style/index.css')
-  assert.match(css, /--mptk-block-inset:\s*var\(--mptk-card-spacing\)/, '卡片内切到 card-spacing')
+  assert.match(css, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/, '卡片内切到 card-spacing')
   assert.match(css, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/, '卡片内组级外框归零')
   assert.match(css, /\.mptk-card__divider\s*\{[^}]*background-color:\s*var\(--mptk-border\)/)
   assert.doesNotMatch(css, /mptk-card-head--divider/, 'CardHead 不再自己画线')

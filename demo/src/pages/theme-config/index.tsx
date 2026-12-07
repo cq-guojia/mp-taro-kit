@@ -28,9 +28,14 @@ const COLOR_TOKENS = [
   { token: 'danger', name: '错误色' },
 ]
 
-/** 从生成表按「分组 + CSS 变量名」取当前生效值。 */
+/** 从生成表按「分组 + CSS 变量名」取当前生效值；同名键在明暗两组各有一份时靠分组区分。 */
 function configValue(group: string, token: string) {
   return KIT_CONFIG_ROWS.find((row) => row.group === group && row.key === `--mptk-${token}`)?.value ?? ''
+}
+
+/** 按公共名直接取当前生效值：组件键带 `-c-` 命名空间，不跨组反查不到。 */
+function tokenValue(key: string) {
+  return KIT_CONFIG_BY_KEY[key]?.value ?? ''
 }
 
 /** 别名来自生成表，没有别名的 token 回落到键名。 */
@@ -40,9 +45,9 @@ function aliasOf(group: string, token: string) {
     : token
 }
 
-/** 语义圆角键的值是 var(--mptk-radius-xx)：反查档位名，页面不写死默认档。 */
-function radiusTierOf(semantic: string) {
-  const value = configValue('base', semantic)
+/** 语义圆角键的值形如 var(--mptk-radius-sm)：反查档位名，页面不写死默认档。 */
+function radiusTierOf(key: string) {
+  const value = tokenValue(key)
   const tier = /var\(--mptk-radius-(xs|sm|md|lg|xl|pill|none)\)/.exec(value)?.[1]
   return tier ? `${tier}（${configValue('base', `radius-${tier}`)}）` : value
 }
@@ -50,8 +55,8 @@ function radiusTierOf(semantic: string) {
 /** 只列「不传时有默认值」的项；必须传的一律不列。 */
 const DEFAULT_ROWS = [
   { name: '控件尺寸', label: 'Button / Switch / Segmented', value: `${CONTROL_SIZE_DEFAULT}（${configValue('base', `control-h-${CONTROL_SIZE_DEFAULT}`)}）` },
-  { name: '控件圆角', label: 'Button / Segmented', value: radiusTierOf('control-radius') },
-  { name: '卡片圆角', label: 'Card', value: radiusTierOf('card-radius') },
+  { name: '控件圆角', label: 'Button / Segmented', value: radiusTierOf('--mptk-control-radius') },
+  { name: '卡片圆角', label: 'Card', value: radiusTierOf('--mptk-c-card-radius') },
   { name: '图标字号', label: 'Icon', value: '跟随所在文字' },
 ]
 

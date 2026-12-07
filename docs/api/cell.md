@@ -52,13 +52,13 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 
 ## 行为约定
 
-- 行间线由 `CellGroup` 在相邻行之间插入，是流内元素，不占绝对定位；颜色取 `--mptk-cell-divider`，通栏默认比组级线浅一档。
+- 行间线由 `CellGroup` 在相邻行之间插入，是流内元素，不占绝对定位；颜色取 `--mptk-c-cell-divider`，通栏默认比组级线浅一档。
 - `dividerInset` 默认 `true`：行间线端点跟随 `--mptk-block-inset`（独立列表 16px，卡片内 12px）；显式 `false` 时通到容器边。该参数只改线，不改行内边距、不改点击热区。
 - 组级上下线是结构线，通到容器边；上下线宽度走 `--mptk-block-edge-w`，卡片内由继承变量归零，块间线由 Card 画。组标题只渲染标题块，不再画标题线。
-- 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
+- 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-c-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
 - 行高由 `min-height` 保底，内容真超过才按上下 padding 撑开；`box-sizing` 为 `border-box`。
 - 点击态来自根节点的 `hoverClass`，按压底色覆盖整行含左右留白；`disabled` 与浮层锁定时置灰且无按压态，但 `isLink` 箭头仍由该 prop 独立控制。
-- 右侧内容（值 / extra / rightIcon）共用一档：颜色与字号由行根上的 `--mptk-cell-trailing-color` / `--mptk-cell-trailing-font` / `--mptk-cell-trailing-line` 决定，`valueSize="sm"` 整组放大，避免某一位漏设后出现灰小字旁挂黑大字。左侧 `icon` 是图形识别位，保留大字。
+- 右侧内容（值 / extra / rightIcon）共用一档：颜色与字号由行根上的 `--mptk-c-cell-trailing-color` / `--mptk-c-cell-trailing-font` / `--mptk-c-cell-trailing-line` 决定，`valueSize="sm"` 整组放大，避免某一位漏设后出现灰小字旁挂黑大字。左侧 `icon` 是图形识别位，保留大字。
 - 线由容器画：Cell 没有 `border` prop；Card 与 Cell 无 React context、无 symbol 标记、无 cloneElement。
 
 ## 结构类名
@@ -91,7 +91,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 <Cell icon={<Text className={iconClass('home')} />} title={<View><Text>首页</Text><Text className="my-badge">NEW</Text></View>} />
 ```
 
-明色下页面底取 `--mptk-surface-base`，卡片面取 `--mptk-surface-1`，组级线取 `--mptk-border`，行间线取 `--mptk-cell-divider`，正文取 `--mptk-fg`。卡片内行文字左右 12px，与 CardHead 对齐；独立列表 16px。
+明色下页面底取 `--mptk-surface-base`，卡片面取 `--mptk-surface-1`，组级线取 `--mptk-border`，行间线取 `--mptk-c-cell-divider`，正文取 `--mptk-fg`。卡片内行文字左右 12px，与 CardHead 对齐；独立列表 16px。
 
 ## 更新日志
 

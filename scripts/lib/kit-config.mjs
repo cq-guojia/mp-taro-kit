@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { toCanonicalIR } from './kit-config-shape.mjs'
+import { mixColor, onSolidInk, scaleLength, softOver } from './derive-color.mjs'
 
 export const GENERATED_HEADER = (what) =>
   `// 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（${what}）。\n` +
@@ -27,6 +29,7 @@ export const LOADER_VARIANTS = ['ring', 'blocks']
 
 export const SENTINEL = {
   base: ['// @mptk-generated:base:start', '// @mptk-generated:base:end'],
+  page: ['// @mptk-generated:page:start', '// @mptk-generated:page:end'],
   surface: ['// @mptk-generated:surface:start', '// @mptk-generated:surface:end'],
   light: ['// @mptk-generated:light:start', '// @mptk-generated:light:end'],
   dark: ['// @mptk-generated:dark:start', '// @mptk-generated:dark:end'],
@@ -34,7 +37,7 @@ export const SENTINEL = {
 
 /** 允许覆盖的路径：每个顶层组都可整体给子键，runtime.core 也允许逐项。 */
 export const MERGEABLE_GROUPS = [
-  'primitives', 'base', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window',
+  'primitives', 'base', 'page', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window',
 ]
 
 export function isPlainObject(value) {
@@ -97,13 +100,81 @@ function pxOf(value) {
   return hit ? Number(hit[1]) : null
 }
 
+/**
+ * 构建期派生规则表：一条规则 = 一个名字 + 适用范围 + 一个纯函数。
+ * 派生只做「算一次、写死成字面量」的事（CSS 算不了对比度、WXSS 也没有 color-mix），
+ * 所以颜色类规则只允许出现在 light / dark 两张主题表里，尺寸类规则任何组都能用。
+ */
+const DERIVE_RULES = {
+  // 实心底上的字：按 WCAG 相对亮度在白与深墨之间取更清楚的那个。
+  onSolid: { colors: true, apply: (source, _value, options) => onSolidInk(source, options) },
+  // 浅色档：主色 + 固定透明度（明 .08 / 暗 .12）。
+  soft: { colors: true, apply: (source, value) => softOver(source, value.alpha) },
+  // 悬停 / 按下：朝黑或朝白插值一档。
+  mix: { colors: true, apply: (source, value) => mixColor(source, value.toward, value.amount) },
+  // 比例锁：按倍数缩放数值长度（px 取整），用来锁死同一组几何的固定比例。
+  ratio: { colors: false, apply: (source, value) => scaleLength(source, value.times) },
+}
+
+/**
+ * 把一组里的派生叶子算成字面量。源值必须是同组已解析出的字面量：
+ * 允许引用别名（`@blue`），但不允许引用另一个派生叶子——串联会让「改一处」变成猜顺序。
+ */
+function resolveDerives(group, config, mode, options, where) {
+  const next = { ...group }
+  for (const [key, value] of Object.entries(group)) {
+    if (!isPlainObject(value)) continue
+    const rule = value.derive
+    const definition = DERIVE_RULES[rule]
+    if (definition === undefined) throw new Error(`${where}.${key} 的派生规则「${String(rule)}」不认识`)
+    if (definition.colors && mode !== 'light' && mode !== 'dark') {
+      throw new Error(`${where}.${key} 用了颜色派生「${String(rule)}」，颜色派生只允许写在 light / dark 里`)
+    }
+    if (!(value.from in group)) {
+      throw new Error(`${where}.${key} 派生引用的 ${String(value.from)} 在同组里不存在`)
+    }
+    const source = resolveAlias(group[value.from], config, mode)
+    if (typeof source !== 'string') {
+      throw new Error(`${where}.${key} 派生引用的 ${value.from} 自己还没解析成字面量，派生不能串联`)
+    }
+    try {
+      next[key] = definition.apply(source, value, options)
+    } catch (error) {
+      throw new Error(`${where}.${key} ${error.message}`)
+    }
+  }
+  return next
+}
+
+/**
+ * 构建期派生总入口：base 的尺寸派生 + light / dark 的颜色派生。
+ * 结果全部是字面量，后面 validateConfig 才按「必须是字符串」统一校验。
+ */
+export function deriveValues(config) {
+  const policy = config.runtime?.buttonColor ?? {}
+  const options = {
+    ink: policy.inkOnBrightAccent ?? '#1f2328',
+    minContrast: Number(policy.minTextContrast ?? 4.5),
+  }
+  const out = { ...config }
+  if (isPlainObject(config.base)) out.base = resolveDerives(config.base, config, 'light', options, 'base')
+  if (isPlainObject(config.component)) {
+    out.component = resolveDerives(config.component, config, 'light', options, 'component')
+  }
+  for (const mode of ['light', 'dark']) {
+    if (!isPlainObject(config[mode])) continue
+    out[mode] = resolveDerives(config[mode], config, mode, options, mode)
+  }
+  return out
+}
+
 /** 生成前校验：结构、别名、单位、档位单调递增、运行时取值。 */
 export function validateConfig(config) {
   const errors = []
   for (const group of MERGEABLE_GROUPS) {
     if (!isPlainObject(config[group])) errors.push(`缺分组 ${group}`)
   }
-  if (config.schemaVersion !== 2) errors.push(`schemaVersion 只支持 2，收到 ${config.schemaVersion}`)
+  if (config.schemaVersion !== 3) errors.push(`schemaVersion 只支持 3，收到 ${config.schemaVersion}`)
 
   const keys = (group) => Object.keys(config[group] ?? {}).sort()
   const lightKeys = keys('light')
@@ -115,7 +186,7 @@ export function validateConfig(config) {
     errors.push(`明暗键不同名同数：light 独有 [${onlyLight}]，dark 独有 [${onlyDark}]`)
   }
 
-  for (const [group, mode] of [['light', 'light'], ['dark', 'dark'], ['base', 'light'], ['component', 'light'], ['structure', 'light']]) {
+  for (const [group, mode] of [['light', 'light'], ['dark', 'dark'], ['base', 'light'], ['component', 'light'], ['structure', 'light'], ['page', 'light']]) {
     for (const [key, value] of Object.entries(config[group] ?? {})) {
       try {
         resolveAlias(value, config, mode)
@@ -156,6 +227,15 @@ export function validateConfig(config) {
   if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
   if (typeof config.runtime?.http?.loading !== 'boolean') errors.push('runtime.http.loading 必须是 boolean')
   if (typeof config.runtime?.loading?.defaultUi !== 'boolean') errors.push('runtime.loading.defaultUi 必须是 boolean')
+  // Toast 基线：duration 可为 0（常驻），但不能是负数或非数；条数必须正整数，否则折叠堆叠算不出高度。
+  const toast = config.runtime?.toast
+  if (!(Number.isFinite(toast?.duration) && toast.duration >= 0)) {
+    errors.push('runtime.toast.duration 必须是 >= 0 的毫秒数（0 = 常驻）')
+  }
+  if (typeof toast?.enableStacking !== 'boolean') errors.push('runtime.toast.enableStacking 必须是 boolean')
+  if (!Number.isInteger(toast?.visibleToasts) || toast.visibleToasts < 1) {
+    errors.push('runtime.toast.visibleToasts 必须是 >= 1 的整数')
+  }
 
   // buttonColor：任意品牌色派生明暗角色的策略校验。
   const bc = config.runtime?.buttonColor
@@ -218,15 +298,22 @@ function declarationLines(group, config, mode) {
   })
 }
 
+/** 关键帧百分比是 CSS 选择器的一部分，语法上不能写 var()，只出 Sass 变量，不进 CSS 自定义属性。 */
+const KEYFRAME_PREFIX = '--mptk-s-kf-'
+
 /** 只替换 _tokens.scss 里四个 mixin 的声明体；出口文件一行不动。 */
 export function renderTokensScss(config, template) {
   let out = template
+  const structure = Object.fromEntries(
+    Object.entries(config.structure).filter(([key]) => !key.startsWith(KEYFRAME_PREFIX)),
+  )
   const bodies = {
     base: [
       ...declarationLines(config.base, config, 'light'),
       ...declarationLines(config.component, config, 'light'),
-      ...declarationLines(config.structure, config, 'light'),
+      ...declarationLines(structure, config, 'light'),
     ],
+    page: declarationLines(config.page, config, 'light'),
     surface: declarationLines(config.surface, config, 'light'),
     light: declarationLines(config.light, config, 'light'),
     dark: declarationLines(config.dark, config, 'dark'),
@@ -292,6 +379,7 @@ export function renderRuntimeGenerated(config) {
     `  schemaVersion: number\n` +
     `  runtime: {\n` +
     `    controlSizeDefault: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')}\n` +
+    `    toast: { duration: number; enableStacking: boolean; visibleToasts: number }\n` +
     `    buttonColor: {\n` +
     `      strategy: string\n` +
     `      minTextContrast: number\n` +
@@ -340,7 +428,7 @@ const LABELS = {
   '--mptk-radius-xs': '圆角 XS', '--mptk-radius-sm': '圆角 SM', '--mptk-radius-md': '圆角 MD',
   '--mptk-radius-lg': '圆角 LG', '--mptk-radius-xl': '圆角 XL', '--mptk-radius-pill': '药丸圆角',
   '--mptk-radius-none': '无圆角', '--mptk-control-radius': '控件圆角',
-  '--mptk-card-radius': '卡片圆角', '--mptk-card-spacing': '卡片分区间距',
+  '--mptk-c-card-radius': '卡片圆角', '--mptk-c-card-spacing': '卡片分区间距',
   '--mptk-space-0': '间距 0', '--mptk-space-1': '间距 1', '--mptk-space-2': '间距 2',
   '--mptk-space-3': '间距 3', '--mptk-space-4': '间距 4',
   '--mptk-control-h-3xs': '高度 3XS', '--mptk-control-h-xxs': '高度 XXS',
@@ -354,17 +442,26 @@ const LABELS = {
   '--mptk-fg': '主要文字', '--mptk-fg-2': '次要文字', '--mptk-fg-3': '弱化文字', '--mptk-fg-4': '禁用文字',
   '--mptk-surface-1': '卡片面', '--mptk-surface-2': '次级面', '--mptk-surface-3': '下沉面',
   '--mptk-surface-base': '页面底色', '--mptk-border': '边框', '--mptk-border-faint': '浅边框',
-  '--mptk-border-strong': '重边框', '--mptk-cell-divider': '组内分隔线',
-  '--mptk-card-bg': '卡片底色', '--mptk-card-border': '卡片描边', '--mptk-card-press': '卡片按压层',
+  '--mptk-border-strong': '重边框', '--mptk-border-opaque': '不透明描边',
+  '--mptk-icon-fg': '纯色图标', '--mptk-c-cell-divider': '组内分隔线',
+  '--mptk-c-card-bg': '卡片底色', '--mptk-c-card-border': '卡片描边', '--mptk-c-card-press': '卡片按压层',
   '--mptk-business': '业务色', '--mptk-success': '成功色', '--mptk-warning': '警告色',
-  '--mptk-danger': '错误色', '--mptk-spinner-active': '等待主色',
+  '--mptk-danger': '错误色', '--mptk-c-spinner-active': '等待主色',
+  '--mptk-fg-on-accent': '强调底字色', '--mptk-fg-on-business': '业务底字色',
+  '--mptk-fg-on-success': '成功底字色', '--mptk-fg-on-warning': '警告底字色',
+  '--mptk-fg-on-danger': '危险底字色',
   '--mptk-opacity-busy': '等待态透明度', '--mptk-dur': '标准动效时长',
   '--mptk-dur-fast': '快速动效时长', '--mptk-dur-run': '运行动效时长',
   '--mptk-dur-breathe': '呼吸动效周期', '--mptk-ease': '缓动曲线',
 }
 const GROUP_LABELS = {
-  base: '基础尺寸', light: '明色', dark: '暗色', component: '组件视觉值',
-  structure: '结构常量', runtime: '运行时默认', window: '窗口主题',
+  base: '基线与刻度', light: '明色', dark: '暗色', component: '组件（不随主题）',
+  structure: '内部常量', runtime: '运行时默认', window: '窗口主题',
+}
+
+/** 公共名去掉前缀后的英文键：`--mptk-c-card-bg` → `card-bg`，`--mptk-fg` → `fg`。 */
+export function publicNameOf(key) {
+  return key.replace(/^--mptk-(?:c-)?/, '')
 }
 
 function unitOf(value) {
@@ -439,25 +536,52 @@ export function renderHostGenerated(config) {
       const value = resolveAlias(raw, config, mode)
       rows.push({
         key,
-        label: LABELS[key] ?? key.replace(/^--mptk-/, ''),
+        label: LABELS[key] ?? publicNameOf(key),
         group,
         groupLabel: GROUP_LABELS[group],
         value,
         alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '',
         unit: unitOf(value),
-        note: key.replace(/^--mptk-/, ''),
+        note: publicNameOf(key),
       })
     }
   }
-  for (const [key, value] of Object.entries(config.runtime)) {
-    if (isPlainObject(value)) {
-      for (const [sub, item] of Object.entries(value)) {
-        rows.push({ key: `runtime.${key}.${sub}`, label: `${GROUP_LABELS.runtime} · ${key}.${sub}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: isPlainObject(item) ? JSON.stringify(item) : String(item), alias: '', unit: '', note: `${key}.${sub}` })
-        }
-        } else {
-        rows.push({ key: `runtime.${key}`, label: `${GROUP_LABELS.runtime} · ${key}`, group: 'runtime', groupLabel: GROUP_LABELS.runtime, value: String(value), alias: '', unit: /duration|timeout/i.test(key) ? 'ms' : '', note: key })
-        }
+  // runtime 逐叶展开：子组可深可浅，配置页要能直接看到 / 覆盖每一个叶子。
+  // 空对象（如默认 headers: {}）也算一个键，否则页面上会整块消失、看不出它可配。
+  const addRuntimeRow = (node, trail) => {
+    const entries = Object.entries(node)
+    if (entries.length === 0 && trail.length > 0) {
+      rows.push({
+        key: `runtime.${trail.join('.')}`,
+        label: `${GROUP_LABELS.runtime} · ${trail.join('.')}`,
+        group: 'runtime',
+        groupLabel: GROUP_LABELS.runtime,
+        value: '{}',
+        alias: '',
+        unit: '',
+        note: trail.join('.'),
+      })
+      return
+    }
+    for (const [key, value] of entries) {
+      const path = [...trail, key]
+      if (isPlainObject(value)) {
+        addRuntimeRow(value, path)
+        continue
+      }
+      rows.push({
+        key: `runtime.${path.join('.')}`,
+        label: `${GROUP_LABELS.runtime} · ${path.join('.')}`,
+        group: 'runtime',
+        groupLabel: GROUP_LABELS.runtime,
+        value: String(value),
+        alias: '',
+        unit: /duration|timeout/i.test(path[path.length - 1]) ? 'ms' : '',
+        note: path.join('.'),
+      })
+    }
   }
+  addRuntimeRow(config.runtime, [])
   for (const mode of ['light', 'dark']) {
     for (const [key, raw] of Object.entries(config.window[mode])) {
       rows.push({ key: `window.${mode}.${key}`, label: `窗口主题 · ${mode} · ${key}`, group: 'window', groupLabel: GROUP_LABELS.window, value: resolveAlias(raw, config, mode), alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '', unit: /Color/i.test(key) ? 'color' : '', note: `${mode}.${key}` })
@@ -523,13 +647,20 @@ export function renderRuntimePatchGenerated(config) {
 }
 
 /**
- * 纯函数：给默认表与差异，算出全部产物文本。
+ * 归一化 → 深合并 → 构建期派生 → 校验，生成器与测试共用同一条入口，
+ * 免得哪一侧漏掉派生步骤、拿带指令的对象去断言。
+ */
+export function resolveConfig(defaults, overrides = {}) {
+  return validateConfig(deriveValues(mergeConfig(toCanonicalIR(defaults), toCanonicalIR(overrides))))
+}
+
+/**
+ * 渲染阶段：入参是已经归一化 / 派生 / 校验过的 IR，只产文本、不再解析配置。
  * mode='lib' 只产库侧；mode='host' 只产宿主侧；两者都不读对方的配置。
  * outDir 是宿主生成物相对项目根的目录：本仓库 demo 传 'demo/src'，
  * 真实消费方（Taro 插件）传 'src'，生成器不假设宿主目录结构。
  */
-export function generate(defaults, overrides, { mode, tokensTemplate, outDir = 'demo/src' }) {
-  const config = validateConfig(mergeConfig(defaults, overrides))
+export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplate, outDir = 'demo/src' }) {
   const files = {}
   if (mode === 'lib') {
     files['src/design/_tokens.scss'] = renderTokensScss(config, tokensTemplate)
@@ -538,7 +669,7 @@ export function generate(defaults, overrides, { mode, tokensTemplate, outDir = '
     files['src/runtime/kit-config.generated.ts'] = renderRuntimeGenerated(config)
   } else if (mode === 'host') {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
-    files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, overrides)
+    files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, canonicalOverrides)
     files[`${prefix}/theme.json`] = renderThemeJson(config)
     files[`${prefix}/kit-config.generated.ts`] = renderHostGenerated(config)
     files[`${prefix}/kit-config.runtime.generated.ts`] = renderRuntimePatchGenerated(config)
@@ -547,6 +678,15 @@ export function generate(defaults, overrides, { mode, tokensTemplate, outDir = '
     throw new Error(`未知生成模式 ${mode}`)
   }
   return { files, config }
+}
+
+/**
+ * 收口入口：归一化 → 深合并 → 构建期派生 → 校验 → 渲染。
+ * 库默认表与宿主差异文件都写作作者树；宿主覆盖层要展示差异清单，
+ * 所以这里单独留一份归一化后的差异一起传给渲染阶段。
+ */
+export function generate(defaults, overrides, options) {
+  return renderKitFiles(resolveConfig(defaults, overrides), toCanonicalIR(overrides), options)
 }
 
 /** 独立读盘：库默认表与宿主差异文件都通过原生 ESM 动态 import，无需转译、无新依赖。 */

@@ -151,6 +151,8 @@ const configOut = path.join(distDir, 'config')
 await mkdir(path.join(configOut, 'lib'), { recursive: true })
 await cp(path.join(root, 'scripts/gen-kit-config.mjs'), path.join(configOut, 'cli.mjs'))
 await cp(path.join(root, 'scripts/lib/kit-config.mjs'), path.join(configOut, 'lib/kit-config.mjs'))
+await cp(path.join(root, 'scripts/lib/kit-config-shape.mjs'), path.join(configOut, 'lib/kit-config-shape.mjs'))
+await cp(path.join(root, 'scripts/lib/derive-color.mjs'), path.join(configOut, 'lib/derive-color.mjs'))
 await cp(path.join(root, 'kit.config.mjs'), path.join(configOut, 'defaults.mjs'))
 
 // Taro 插件：CJS 是唯一真源（@tarojs/service 用 require 加载），ESM 只是同步包装。

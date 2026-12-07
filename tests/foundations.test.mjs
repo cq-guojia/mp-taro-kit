@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tokensOf } from './helpers/kit-config.mjs'
+import { resolveConfig } from '../scripts/lib/kit-config.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 
 function read(relative) {
@@ -14,7 +15,7 @@ function exists(relative) {
 const HUES = ['blue', 'green', 'orange', 'red', 'purple', 'cyan', 'pink', 'teal']
 const TIERS = ['', '-hover', '-active', '-soft']
 const MODES = ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']
-const config = (await import(new URL('../kit.config.mjs', import.meta.url))).default
+const config = resolveConfig((await import(new URL('../kit.config.mjs', import.meta.url))).default)
 
 function cssValue(css, key) {
   return new RegExp(`--mptk-${key}:\\s*([^;]+);`).exec(css)?.[1]?.trim()
@@ -192,7 +193,8 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
   assert.match(page, /from 'mp-taro-kit\/ui\/display\/cell'/, '列表用现成的 Cell，不手搓')
   assert.match(page, /mptk-\$\{[^}]*mode[^}]*\}/, '必须展示明暗两条色块')
   assert.match(page, /CONTROL_SIZE_DEFAULT/, '默认尺寸取常量，不硬编码')
-  assert.match(page, /radiusTierOf\('control-radius'\)/, '默认圆角档从语义键反查，改配置时页面自己跟随')
+  assert.match(page, /radiusTierOf\('--mptk-control-radius'\)/, '默认圆角档从语义键反查，改配置时页面自己跟随')
+  assert.match(page, /radiusTierOf\('--mptk-c-card-radius'\)/, '卡片圆角也按公共名反查，组件键带 -c- 命名空间')
   /* 别名从生成表读，不再写死在页面里；改真源时色条标签自动跟随。 */
   assert.match(page, /KIT_CONFIG_BY_KEY/, '色条标签必须从生成表读别名，不许写死')
   assert.doesNotMatch(page, /lightName:|darkName:/, '页面不许再手写明暗别名')

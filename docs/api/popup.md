@@ -32,7 +32,7 @@
 
 外框走 `--mptk-c-popup-close-size`（26px），叉是自绘 `CloseGlyph`（边长固定 12.8px），两轴互不联动。有边 → `soft`，无边 → `solid`；背景轴只换底色，不改叉色——**默认透明底**（`closeBackground={false}`，底色 `--mptk-c-popup-close-bg-translucent` 明暗同为 `transparent`：遮罩已按主题加深，不再靠按钮底色补偿），传 `true` 才是实底。非实底类 `.mptk-popup__close--translucent` 是三类名，压过 Button 自己的 `.mptk-btn--default.mptk-btn--soft` 双类名，默认档不会吃回实底。`soft` 档再用三类名让描边跟随 `--mptk-btn-fg`（与库内 tone 档 soft 同色约定一致）。叉色按按钮落点分两套：面板内档（`top-*` / `edge-top-*`）取组件私有 token `--mptk-c-popup-close-fg`，明色 `gray-8`（白面板上的深叉）、暗色 `--mptk-fg`（深面板上的亮叉，解析为色板 `ink-1`），与面板底色对称；面板上方 / 下方的全外置档由 `isOnOverlayClosePosition()` 加挂 `.mptk-popup__close--on-overlay`，四类名取 `--mptk-c-popup-close-fg-on-overlay`（白 82%，亮而不纯白、明暗同值，因为遮罩在两套主题下都是黑）。跨半档一半压着面板，不算全在遮罩上。**有背景档（`closeBackground={true}`）同样按落点分两套底色**：面板内档沿用 Button default 的主题实底（明色近白、暗色深灰），配上面的主题叉色；全外置档改取 `--mptk-c-popup-close-bg-solid-on-overlay`（`#262b32`，明暗同值）配亮灰叉——底色必须跟着容器走，若沿用明色主题的近白实底，亮灰叉叠上去只有 1.29:1、等于消失。`solid-bg` 与 `translucent` 两类互斥，四类名压过 Button 的双类名。这样白面板上不会出现看不见的亮叉，黑遮罩上也不会仍是深色看不清。关闭按钮尺寸不随这个改，外框与叉仍是 26 / 12.8px。演示站自己的「背景」开关是应用态，不影响库默认值。
 
-叉不用字体图标：字形墨迹相对行盒偏上，且 iOS / Android 基线度量不同，固定位移无法跨端根治。自绘叉把两笔 SVG path 画在 viewBox 正中（`--mptk-c-close-mask`），几何中心即容器中心；颜色取 `currentColor`，经 Button 的 `glyph` 槽位由 `--mptk-btn-fg` 注入。
+叉不用字体图标：字形墨迹相对行盒偏上，且 iOS / Android 基线度量不同，固定位移无法跨端根治。自绘叉把两笔 SVG path 画在 viewBox 正中（组件私有 Sass 变量 `$mptk-close-glyph-mask`，遮罩是资源不是设计决策，不进配置），几何中心即容器中心；颜色取 `currentColor`，经 Button 的 `glyph` 槽位由 `--mptk-btn-fg` 注入。
 
 `closePosition` 只能用当前形态支持的值，不支持则回落到该形态默认值；`left` / `right` 档不渲染关闭按钮：
 
@@ -136,7 +136,7 @@ configureSafeArea({
 
 ### 样式契约
 
-默认值在 `kit.config.mjs` 的 `component` 段，组件样式只读 `var()`：
+默认值在 `kit.config.mjs` 的 `component.popup` 命名空间（颜色在 `color.light` / `color.dark`，几何在 `geometry`），组件样式只读 `var()`：
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -145,9 +145,8 @@ configureSafeArea({
 | `--mptk-c-popup-center-rise` | `48px` | 居中档进场起始偏移：从目标位置下方 48px 上浮渐显 |
 | `--mptk-c-popup-radius` | `var(--mptk-radius-md)` | 圆角尺寸，改一处换全库 |
 | `--mptk-c-popup-close-size` | `26px` | 关闭按钮外框；叉固定 12.8px |
-| `--mptk-c-close-mask` | SVG data URI | 自绘关闭叉遮罩，几何居中 |
 | `--mptk-c-popup-close-bg-translucent` | `transparent` | 关闭按钮非实底档底色，明暗同值；叉色不动 |
-| `--mptk-c-popup-close-fg` | 明 `var(--mptk-gray-8)` / 暗 `var(--mptk-fg)` | 面板内档与跨半档叉/描边色，按主题与面板底色取对称档 |
+| `--mptk-c-popup-close-fg` | `var(--mptk-icon-fg)` | 面板内档与跨半档叉/描边色，取纯色图标角色：明 `gray-8`、暗跟随主文字 |
 | `--mptk-c-popup-close-fg-on-overlay` | `rgba(255, 255, 255, .82)` | 全外置档叉与描边色，明暗同值（遮罩同为黑） |
 | `--mptk-c-popup-close-bg-solid-on-overlay` | `#262b32` | 全外置档「有背景」实底色，明暗同值；配亮灰叉约 10:1 |
 | `--mptk-c-drawer-w` | `240px` | 抽屉宽度；滑入滑出按自身宽度算 |
@@ -199,7 +198,7 @@ import 'mp-taro-kit/ui/layout/style'
 | `closeable` | boolean | `true` | 显示关闭叉（**默认与 Popup 的 `false` 不同**）；底部弹出的徽标头默认 `false`，显式传 `true` 可覆盖 |
 | `closeShape` / `closeBorder` / `closeBackground` / `overlayTone` / `overlayOpacity` / `closable` | 同 Popup | — | 透传给底层 Popup；`closeable` 显示叉、`closable` 点遮罩关闭，两者正交 |
 
-`actions` 支持两类、可混排，共用默认间距（token `--mptk-image-popup-action-gap`，默认 `--mptk-space-2`，站点可覆盖）：
+`actions` 支持两类、可混排，共用默认间距（token `--mptk-c-image-popup-action-gap`，默认 `--mptk-space-2`，站点可覆盖）：
 
 - **文字按钮**：`{ text }` + 现成 `ButtonProps`（`type` / `variant` / `color` / `size` / `radius` / `onClick` …），样式全交给 Button；判别式：有 `text`。
 - **图片按钮**：`{ src, width?, height?, alt?, onClick? }`，复用同一套尺寸模型（宽 / 高 / 比例 / 原宽高 / 上界，另一边按原图比例自适应），`fit` 不适用（按钮图没有滚动视口）。未给宽时按原图尺寸（`'auto'`，不放大、不超按钮容器宽 200px），与文字按钮混排不会独占整行。判别式：有 `src`。
@@ -236,7 +235,7 @@ import 'mp-taro-kit/ui/layout/style'
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
-| `--mptk-image-popup-action-gap` | `var(--mptk-space-2)` | 图片弹窗按钮之间（含换行后的行间距）的间距兜底；站点可覆盖 |
+| `--mptk-c-image-popup-action-gap` | `var(--mptk-space-2)` | 图片弹窗按钮之间（含换行后的行间距）的间距兜底；站点可覆盖 |
 
 ## 行为契约
 
@@ -272,3 +271,4 @@ import 'mp-taro-kit/ui/layout/style'
 - 2026-11-24 11:22:04：关闭偏移改由 CSS 变量驱动：档位 calc 算最终定位，零基线写 0px 修无效 calc
 - 2026-11-24 23:20:36：补完全自定义的形式说明：直接用 Popup 传 surface='none' 并自行写 children；列清保留的遮罩/关闭叉全档与偏移、让位仅限 top/left/right 且依赖宿主注入真值、高度由内容撑开
 - 2026-11-25 11:56:19：登记底座整框交互锁并指向 ContentPopup 的唯一说明
+- 2026-12-07 22:40:08：关闭叉遮罩改指组件私有 Sass 变量，close-fg 改取 --mptk-icon-fg，默认值位置改指 component.popup

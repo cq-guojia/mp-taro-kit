@@ -46,19 +46,19 @@
 
 `mp-taro-kit/ui/display` 是兼容 barrel，转发 `Cell` / `CellGroup` 与 `Divider` / `Badge` / `Tag`，不再作为推荐引用口。组件级 JS 出口分别是 `mp-taro-kit/ui/display/cell`、`.../divider`、`.../badge`、`.../tag`；`Cell` 另有自己的 `.../cell/style`，Divider / Badge / Tag 三者共用 `mp-taro-kit/ui/display/style`。Badge 的 props 与压角契约见 [Badge 徽标](badge.md)。
 
-`mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-card-*` 变量；`ui` 顶层仍不 re-export 组件。
+`mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-c-card-*` 变量；`ui` 顶层仍不 re-export 组件。
 
 `Switch` 与 `Segmented` 同为组件级单元：`mp-taro-kit/ui/form/switch` + `/style`、`mp-taro-kit/ui/form/segmented` + `/style`；`mp-taro-kit/ui/form` 只作兼容 barrel。两个组件互不 import，共用 `src/ui/form/useAsyncChange.ts`；引其中一个不会把另一个组件的代码与样式打进产物。
 
 `mp-taro-kit/ui/layout/content-popup` + `/style` 是内容弹窗的组件级单元，导出 `ContentPopup` 及形态 / 位置 / 背景 / 按钮 / 徽标相关类型，见 [ContentPopup](content-popup.md)。它与 `mp-taro-kit/ui/layout` 下的 `ImagePopup` 是兄弟：都基于 `Popup` 底座，前者管通用内容组合，后者只管图片；`ui/layout` 同时转发 ContentPopup 出口作兼容。
 
-自绘转圈是另一个组件级单元：`mp-taro-kit/ui/feedback/spinner` + `/style` 导出 `Spinner`，`variant` 两档 —— `circular`（默认，TDesign `t-loading theme="circular"` 的圆锥渐变弧 + 环形遮罩）与 `chase`（SpinKit `sk-chase` 的六点追逐）。转圈只用在「没有被内容占住」的等待态：`Loader` 的 `ring`、`Loading`、光板 `Switch`（`round` 且没给 `offContent` / `onContent`）共用这一份绘制，不用图标字体，也不给单边边框上色（Skyline 下单边边框上色会让 `border-radius` 失效，见[Skyline 渲染引擎](../dependencies/skyline-rendering.md)）。有内容位的控件不盖转圈，只让「选中那块滑块」呼吸（周期 `--mptk-dur-breathe`），轨道整块与文字不跟着闪，也不挤宽、不遮字。两支关键帧同在 `src/ui/form/_busy.scss`：`Segmented` 的彩色滑块走 `mptk-control-breathe`（`opacity 1 → .2 → 1`）；`Switch` 的白滑块走 `mptk-thumb-breathe`，在 `--mptk-control-thumb` 与 `--mptk-control-thumb-dim` 之间灰白换色 —— 明色下内衬也是白的，白滑块再淡也看不出来。颜色只取 `--mptk-spinner-active`，`light` / `dark` 各给一套；`Loader` / `Spinner` / `Loading` 都接受 `color`，不给时三种形态统一用这支主色（`blocks` 不再继承页面文字色），给了就内联覆盖容器 `color`、通过 `currentColor` 生效。圆环粗细对齐 TDesign 实测：原版 `mask: radial-gradient(transparent calc(50% - 1rpx), #fff 50%)` 的径向渐变默认 `farthest-corner`，环带约占直径 17%，这里用同一比例的环形 SVG 遮罩复刻。尺寸档跟字号一一对应，取字号的 1.6 倍（20 / 22 / 24 / 28 / 36），「圈 + 文字」并排时重心才对得上；比例同样来自 TDesign（它默认 20px 圈配 12px 文案）。
+自绘转圈是另一个组件级单元：`mp-taro-kit/ui/feedback/spinner` + `/style` 导出 `Spinner`，`variant` 两档 —— `circular`（默认，TDesign `t-loading theme="circular"` 的圆锥渐变弧 + 环形遮罩）与 `chase`（SpinKit `sk-chase` 的六点追逐）。转圈只用在「没有被内容占住」的等待态：`Loader` 的 `ring`、`Loading`、光板 `Switch`（`round` 且没给 `offContent` / `onContent`）共用这一份绘制，不用图标字体，也不给单边边框上色（Skyline 下单边边框上色会让 `border-radius` 失效，见[Skyline 渲染引擎](../dependencies/skyline-rendering.md)）。有内容位的控件不盖转圈，只让「选中那块滑块」呼吸（周期 `--mptk-dur-breathe`），轨道整块与文字不跟着闪，也不挤宽、不遮字。两支关键帧同在 `src/ui/form/_busy.scss`：`Segmented` 的彩色滑块走 `mptk-control-breathe`（`opacity 1 → .2 → 1`）；`Switch` 的白滑块走 `mptk-thumb-breathe`，在 `--mptk-control-thumb` 与 `--mptk-control-thumb-dim` 之间灰白换色 —— 明色下内衬也是白的，白滑块再淡也看不出来。颜色只取 `--mptk-c-spinner-active`，`light` / `dark` 各给一套；`Loader` / `Spinner` / `Loading` 都接受 `color`，不给时三种形态统一用这支主色（`blocks` 不再继承页面文字色），给了就内联覆盖容器 `color`、通过 `currentColor` 生效。圆环粗细对齐 TDesign 实测：原版 `mask: radial-gradient(transparent calc(50% - 1rpx), #fff 50%)` 的径向渐变默认 `farthest-corner`，环带约占直径 17%，这里用同一比例的环形 SVG 遮罩复刻。尺寸档跟字号一一对应，取字号的 1.6 倍（20 / 22 / 24 / 28 / 36），「圈 + 文字」并排时重心才对得上；比例同样来自 TDesign（它默认 20px 圈配 12px 文案）。
 
 组件样式不随 JS 自动生效：宿主需显式引入对应单元的 `style` 出口。`sideEffects` 白名单为 `**/*.css`，保证 CSS 副作用导入不被摇掉。CJS 路径下 `require()` 不做摇树，必须用组件级细路径，不要 `require` 子域 barrel。
 
-`styles/theme-*` 的字号与行高成对，档位值全部取自[统一配置](config.md)的 `base` 组；生成器会校验档位严格递增，宿主可在差异文件里逐档覆盖，没有「不许整体覆盖」的限制。演示站沿用库默认，不另立一套。
+`styles/theme-*` 的字号与行高成对，档位值全部取自[统一配置](config.md)的 `foundation.typography`；生成器会校验档位严格递增，宿主可在差异文件里逐档覆盖，没有「不许整体覆盖」的限制。演示站沿用库默认，不另立一套。
 
-高度刻度七档（16 / 20 / 24 / 32 / 40 / 48 / 56）与默认档同样取自配置的 `base` / `runtime.controlSizeDefault`；可点控件用 `size="xs|sm|md|lg|xl"` 选档（不开放 `3xs` / `xxs`），Tag 用 `size="3xs|xxs|xs|sm|md"`，同名档同高，调用点不自定义高度。`tests/controls.test.mjs` 断言 Switch 与 Segmented 可点五档总高逐档等于生效值，并锁住「可点控件不含 3xs / xxs、标签不含 lg / xl」这条子集契约。不传 `size` 时取 `mp-taro-kit/design` 导出的 `CONTROL_SIZE_DEFAULT`（由生成器写成字面量），Button / Switch / Segmented 与将来的输入类控件共用它。
+高度刻度七档（16 / 20 / 24 / 32 / 40 / 48 / 56）与默认档同样取自配置的 `foundation.size` / `runtime.ui.controlSizeDefault`；可点控件用 `size="xs|sm|md|lg|xl"` 选档（不开放 `3xs` / `xxs`），Tag 用 `size="3xs|xxs|xs|sm|md"`，同名档同高，调用点不自定义高度。`tests/controls.test.mjs` 断言 Switch 与 Segmented 可点五档总高逐档等于生效值，并锁住「可点控件不含 3xs / xxs、标签不含 lg / xl」这条子集契约。不传 `size` 时取 `mp-taro-kit/design` 导出的 `CONTROL_SIZE_DEFAULT`（由生成器写成字面量），Button / Switch / Segmented 与将来的输入类控件共用它。
 
 控件主色轴默认指向 `--mptk-control-blue`，内置蓝 / 绿 / 橙 / 红四色；`Switch` 在组件样式里把默认值覆盖成绿（对齐微信原生开关），`Segmented` 仍用蓝；滑轨、滑块、选中文字各有独立颜色键。这组变量写在 `light` / `dark` mixin，与 `--mptk-business` 等语义色解耦：宿主定制业务色不会改变控件默认外观，明色下滑轨与滑块也不会双双为白。组件的 `color` 可传内置色名（走类名切变量）或任意 CSS 色值（走显式内联上色，不依赖 WXML 行内自定义属性）；`tests/controls.test.mjs` 核对四份主题产物都带全这组键，并断言组件不引用业务色。
 
@@ -150,13 +150,13 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 
 ### 样式基线（必需）
 
-本库的值**只有一处真源**：项目根 `kit.config.mjs`（见[统一配置](config.md)）。构建前生成器把 `base` / `surface` / `light` / `dark` 四组声明写进 `src/design/_tokens.scss` 的四个 mixin（哨兵注释定位），再由 Sass 编成 `dist/styles/theme-*.css` 与 `dist/styles/tokens.css`。这两层都是生成物，头上带输入指纹，勿手改；改皮肤改配置。`ui/*/style` 只放控件自身样式，不放页面级规则；页面基线也不为它另开出口。
+本库的值**只有一处真源**：项目根 `kit.config.mjs`（见[统一配置](config.md)）。构建前生成器把 `page` / `base` / `surface` / `light` / `dark` 五组声明写进 `src/design/_tokens.scss` 的五个 mixin（哨兵注释定位），再由 Sass 编成 `dist/styles/theme-*.css` 与 `dist/styles/tokens.css`。这两层都是生成物，头上带输入指纹，勿手改；改皮肤改配置。`ui/*/style` 只放控件自身样式，不放页面级规则；页面基线也不为它另开出口。
 
 `base` 只承载布局基线与非颜色变量，**不含任何主题相关声明**：
 
 | 内容 | 作用 |
 |---|---|
-| `page { height: 100% }` | 页面满屏底框，接入方页面不必再写高度 |
+| `page` mixin：`page { height: 100% }` + 页面默认正文 | 页面满屏底框与默认色 / 字号，接入方页面不必再写；由 `platform.page` 独占，不进 `base` |
 | `--mptk-*` 变量 | 组件样式取值来源，取值由 `kit.config.mjs` 在构建期写入 |
 | `surface` mixin | `page { background-color: var(--mptk-surface-base) }`，是否由 WXSS 画页面底色的出口策略 |
 
@@ -387,3 +387,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-04 16:05:09：删除 mp-taro-kit/utils 出口，主出口改四域汇总
 - 2026-12-05 15:33:17：出口段补 Badge 徽标契约链接
 - 2026-12-06：请求自动计数的默认开关落到 `runtime.http.loading`（默认关）；新增 `runtime.loading.defaultUi` 与细出口 `ui/feedback/loading-follow-count`（跟随计数槽的内置等待 UI）
+- 2026-12-07 22:40:05：同步配置真源改七键作者树：档位与默认档改指 foundation / runtime.ui，tokens 落点补 page mixin

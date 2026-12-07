@@ -98,7 +98,7 @@
 
 ## 样式契约
 
-默认值全部在 `kit.config.mjs`：底色在 `component` 段（主题无关），三档浓度在 `light` / `dark` 段（按主题取），组件样式只读 `var()`，不在别处写死。
+默认值全部在 `kit.config.mjs`：底色在 `component.overlay.geometry`（主题无关），三档浓度在 `component.overlay.color.light` / `.dark`（按主题取），组件样式只读 `var()`，不在别处写死。
 
 同一张黑遮罩压在浅底上比压在深底上显淡，所以明色三档各比暗色深一档，两套主题拉出来观感才接近；暗色档保留 Vant / antd 的基线值。
 
@@ -147,7 +147,7 @@
 - 2026-11-19：新增 `Popup` 的 `surface: 'panel' | 'none'` 裸壳档（面板不画底色 / 内边距 / 圆角、min-height 归零，遮罩 / 浮起 / 关闭按钮全留）；新增 `ImagePopup` 图片弹窗——一张图配一组按钮，单图直出、多图 Swiper 翻页带红点，按钮复用现成 Button、`actionsAlign` 控排布，图片尺寸走四级优先级解析（`src/ui/layout/image-size.ts`）。不新建底层，`ImagePopup` 就是 `surface="none"` 的居中 Popup；演示站 popup 页加单图 / 多图示例。
 - 2026-11-19：内容容器随 `surface` 走——`panel` 档保持 `ScrollView`（长内容自滚），`none` 档改 `View` 直出并撤掉面板 `max-height` / `overflow`（内容自己定高）；不新增滚动开关，与 Vant / NutUI / antd-mobile 的收敛路线一致。修掉此前「裸壳档用 ScrollView 导致面板无固定高时塌成 0、图片全空」的回归；两路都保留让位注入，关闭按钮仍排在内容容器之后。
 - 2026-11-19：修 ImagePopup 一批回归——① 索引无条件钳到 `[0, slides.length-1]`，修「多图滑到末页后切单图，`slides[old]` 为 undefined 导致组件返回 null、单图再也打不开」；② 单图 / 多图共用 `renderSlideImage`，尺寸四级优先级对每一屏独立生效，多图不再统一写死兜底宽 + `aspectFit`；③ Swiper 注入各屏解析高度最大值、每屏包 `.mptk-image-popup__slide` 双轴居中，修「原生 swiper 默认高度把高图裁一半、图片不居中、panel 高度错导致关闭叉贴图片」；④ demo 三个尺寸按钮分别演示外下中 / 外下右 / 外右上，多图三图各用 fit / ratio / natural 一屏一档。
-- 2026-11-19：ImagePopup 尺寸模型整体重构（breaking）——弃用 `displayWidth/displayHeight/aspectRatio`，改 `width(number|'100%'|'auto')` / `height(number|'auto')` / `ratio`(宽/高，对齐 CSS) / `maxWidth/maxHeight`(px；scroll 视口高可用 vh/%) / `fit('contain'|'scroll')`；单图 / 多图每屏 / 图片按钮共用 `resolveImageSize`，`onLoad` 回灌真实尺寸在组件内消化首帧跳变。新增「图片按钮」(`{src,width,height}`) 与文字按钮混排、默认间距走 token `--mptk-image-popup-action-gap`；scroll 档用只开 `scroll-y` 的 ScrollView（零 X 滚动）；面板宽度贴合定宽图片修「叉超出图片右缘」；红点去掉 `var()` 自定义色改回原生默认。demo 换三张真实图，图片弹窗示例收敛为三类三个 Cell：图片（单图 / 多图翻页用两张正常高度图）、带按钮（库按钮 / 图片按钮两类、图片按钮用指定 lottery-center 图）、图片尺寸（定宽 / 定高 / 长图只 Y 滚动）；长图不参与翻页、只在尺寸档演示。`closeable`(显示叉) / `closable`(点遮罩关) 正交不变。
+- 2026-11-19：ImagePopup 尺寸模型整体重构（breaking）——弃用 `displayWidth/displayHeight/aspectRatio`，改 `width(number|'100%'|'auto')` / `height(number|'auto')` / `ratio`(宽/高，对齐 CSS) / `maxWidth/maxHeight`(px；scroll 视口高可用 vh/%) / `fit('contain'|'scroll')`；单图 / 多图每屏 / 图片按钮共用 `resolveImageSize`，`onLoad` 回灌真实尺寸在组件内消化首帧跳变。新增「图片按钮」(`{src,width,height}`) 与文字按钮混排、默认间距走 token `--mptk-c-image-popup-action-gap`；scroll 档用只开 `scroll-y` 的 ScrollView（零 X 滚动）；面板宽度贴合定宽图片修「叉超出图片右缘」；红点去掉 `var()` 自定义色改回原生默认。demo 换三张真实图，图片弹窗示例收敛为三类三个 Cell：图片（单图 / 多图翻页用两张正常高度图）、带按钮（库按钮 / 图片按钮两类、图片按钮用指定 lottery-center 图）、图片尺寸（定宽 / 定高 / 长图只 Y 滚动）；长图不参与翻页、只在尺寸档演示。`closeable`(显示叉) / `closable`(点遮罩关) 正交不变。
 - 2026-11-19：演示站图片弹窗按你给的三类重排为三个 Cell（图片 / 带按钮 / 图片尺寸）；单图与多图翻页改用两张正常高度图，超长图只留给「长图滚动」尺寸档；带按钮分库按钮与图片按钮两类、默认居中，图片按钮换用指定的 lottery-center 图；三个尺寸按钮分别演示外下中 / 外下右 / 外右上。
 - 2026-11-19：修 ImagePopup 几何一批回归——① 面板宽度改由 `resolveImageSize().widthPx` 驱动、经 `Popup.panelStyle` 内联，修「`typeof width==='number'` 判断在 width 变 CSS 字符串后恒假 → 面板退回固定宽 → 左右留白、外下右叉比图片更靠右」；② Swiper 高度从「取所有页最大」改为「跟随当前页」，切高图框变高、关闭叉随之下移，切矮图框变矮；③ 长图档 demo 改确定宽 `width:240` + `maxHeight:320` + `fit:'scroll'`、关闭位回默认外下中，滚动区域贴图片右缘、视口不再顶满屏；④ `'100%'` 档不再按宽估值换 `aspectFit`，保持 `widthFix` 避免滚动视口高于图片。
 - 2026-11-19：尺寸引擎根治图片变形——铁律改为「Image 只锁一个维度」：定宽 `widthFix`、定高 `heightFix`、废除 `aspectFit` 盒子；解析结果拆出 `widthPx`（显示的确定像素宽）/ `displayHeight`。修三处：① 定高档面板贴合「显示宽 = 高 × 比例」而非原图像素宽，按钮回到图片右下角内；② 长图 scroll 档不再把 `height`+`maxHeight` 写到 Image（旧版把它压成竖细条），改由固定宽高视口承载、`widthFix` 保持真实比例在 Y 轴滚；③ 多图每屏给确定宽、不锁高，高度按各图比例自适应（矮图矮高图高），Swiper 取当前页 `displayHeight`；图片与视口 CSS `flex:none` 防被压。contain 的 max 折算进宽度上限，不拉伸。
@@ -155,7 +155,7 @@
 - 2026-11-19：多图切页加高度过渡动画——`.mptk-image-popup__swiper` 对 `height` 做 CSS transition（`--mptk-dur` / `--mptk-ease`，`0s` 可关），JS 仍只在 `onChange` 改内联高度；移植自笔记浏览页 swiper 的 160ms 过渡，消除矮图/高图切换时图片与关闭按钮的上下瞬跳。
 - 2026-11-19：图片弹窗关闭按钮左右档贴边——`.mptk-image-popup__panel` 作用域内把 `top-*` / `edge-top-*` / `above-right` / `below-right` 的 `left` / `right` 归零，与图片左右缘齐平（面板已贴合图片宽，再留 12px / 16px 内侧间距看着怪）；基础 Popup 各档间距与其它形态不变。
 - 2026-11-19：`width` 默认值从 `'100%'` 改为「内容区可用宽的确定像素」（单图 320px）——`'100%'` 的宽度由容器决定、`widthPx` 恒 `null`，面板拿不到像素宽无法贴合、小图还被拉满内容区；改后未给宽的图默认按面板宽显示、面板同步贴合。`'100%'` 仍可显式传。
-- 2026-11-19：尺寸引擎与图片弹窗收口一批——① 上界全档生效：`maxWidth` 不再依赖比例（原来比例未知时整段跳过）、定高档折算 `maxHeight`/`maxWidth`、scroll 档 `maxWidth` 约束视口宽（contain 档只认数字与 `px`，vh/% 折不了）；② `'100%'` 档比例已知时按内容区宽折算 `displayHeight`，多图不再拿兜底 320 硬定高；③ `'auto'` 按原图宽但不超内容区，宽图不出面板；④ `onLoad` 回灌改按 `src` 索引（换图不串比例），加 `onError` 把加载失败/0×0 标为「已定论」，图片不再永久隐藏；⑤ scroll 屏 Swiper 高度改用 `maxHeight` 原值（px / vh 都能用）、未给时 `80vh`，撤掉写死的 3×320；⑥ 图片按钮默认宽从 `'100%'` 改 `'auto'`（容器宽 200 兜底、具名常量），按钮组加 `flex-wrap` 防混排挤行；⑦ `ui/layout` 出口补 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize` / `ResolvedImageSize` 类型。文档同步：删掉已废弃的 `displayWidth` 措辞、补 `open` / `onClose` 与 `closeable` 默认 `true`、说明 `contain` 档不内置高度天花板（`80vh` 只是 scroll 档视口兜底）、「滚动条」改「滚动区域」（微信默认不显示滚动条）、样式表补 `--mptk-image-popup-action-gap`。
+- 2026-11-19：尺寸引擎与图片弹窗收口一批——① 上界全档生效：`maxWidth` 不再依赖比例（原来比例未知时整段跳过）、定高档折算 `maxHeight`/`maxWidth`、scroll 档 `maxWidth` 约束视口宽（contain 档只认数字与 `px`，vh/% 折不了）；② `'100%'` 档比例已知时按内容区宽折算 `displayHeight`，多图不再拿兜底 320 硬定高；③ `'auto'` 按原图宽但不超内容区，宽图不出面板；④ `onLoad` 回灌改按 `src` 索引（换图不串比例），加 `onError` 把加载失败/0×0 标为「已定论」，图片不再永久隐藏；⑤ scroll 屏 Swiper 高度改用 `maxHeight` 原值（px / vh 都能用）、未给时 `80vh`，撤掉写死的 3×320；⑥ 图片按钮默认宽从 `'100%'` 改 `'auto'`（容器宽 200 兜底、具名常量），按钮组加 `flex-wrap` 防混排挤行；⑦ `ui/layout` 出口补 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize` / `ResolvedImageSize` 类型。文档同步：删掉已废弃的 `displayWidth` 措辞、补 `open` / `onClose` 与 `closeable` 默认 `true`、说明 `contain` 档不内置高度天花板（`80vh` 只是 scroll 档视口兜底）、「滚动条」改「滚动区域」（微信默认不显示滚动条）、样式表补 `--mptk-c-image-popup-action-gap`。
 - 2026-11-19：Popup / ImagePopup 组件契约拆到 api/popup.md；本文只保留遮罩本体、层级链与安全区底座，历史条目留在本篇可追溯。
 - 2026-11-21 17:51:14：三档浓度从 component 移到 light/dark，明色各深一档，使明暗遮罩观感接近
 - 2026-11-21：`lockScroll` 在 KitPage 子树内自动保存/恢复滚动偏移，关闭浮层不再把用户带回顶部
@@ -167,3 +167,4 @@
 - 2026-12-02：`PopupLockContext` 改跨副本单例：主包 Popup 广播的锁状态必须能被分包控件读到，否则忙碌期锁点击失效
 - 2026-12-05：层级表挂载点去掉 Loading 宿主（`--mptk-c-layer-host` 只剩 `OverlayHost` / `ToastHost` / `DialogHost`），Loading 只剩计数、界面归消费端
 - 2026-12-06：内置等待 UI 以配置门控形式回归（`runtime.loading.defaultUi`，默认关）：全透明拦截遮罩与左下角角标同挂 `--mptk-c-layer-overlay`，角标靠 DOM 顺序压在遮罩上；它不是 `LoadingHost`，也不进 `hosts`
+- 2026-12-07 22:40:05：遮罩默认值改指 component.overlay 命名空间
