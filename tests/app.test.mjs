@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import ts from '@typescript/typescript6'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -275,7 +275,7 @@ function loadCurrentPageWith(taroStub) {
   const mod = { exports: {} }
   const requireDist = createRequire(import.meta.url)
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, (id) => {
-    if (id === '@tarojs/taro') return { default: taroStub }
+    if (id === '@tarojs/taro') return { __esModule: true, default: taroStub }
     // current-page 依赖跨副本单例：用真实产物，避免测试里另造一套 id 生成逻辑。
     if (id.endsWith('/singleton.js')) return requireDist('../dist/utils/singleton.cjs')
     throw new Error(`意外的 require: ${id}`)

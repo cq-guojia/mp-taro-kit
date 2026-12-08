@@ -53,7 +53,7 @@ for (const [key, value] of Object.entries(exportsMap)) {
   if (key === './package.json') continue
   const targets = typeof value === 'string'
     ? [value]
-    : [value.types, value.import, value.require].filter(Boolean)
+    : [value.types, value.import, value.require, value.default].filter(Boolean)
   const distBuilt = existsSync(path.join(root, 'dist'))
   for (const target of targets) {
     if (!target.startsWith('./dist/')) errors.push(`exports ${key} 的目标 ${target} 不在 dist/ 下`)
@@ -62,10 +62,11 @@ for (const [key, value] of Object.entries(exportsMap)) {
       errors.push(`exports ${key} 的目标 ${target} 在 dist/ 里不存在`)
     }
   }
-  const cssOnly = typeof value === 'string' && value.endsWith('.css')
+  const cssTarget = typeof value === 'string' ? value : value.default
+  const isCssExport = typeof cssTarget === 'string' && cssTarget.endsWith('.css')
   const hasTypes = typeof value === 'object' && Boolean(value.types)
-  if (!cssOnly && !hasTypes) errors.push(`exports ${key} 缺少 types 条件`)
-  if (typeof value === 'object' && (!value.import || !value.require)) {
+  if (!isCssExport && !hasTypes) errors.push(`exports ${key} 缺少 types 条件`)
+  if (!isCssExport && typeof value === 'object' && (!value.import || !value.require)) {
     errors.push(`exports ${key} 缺少 import/require 条件`)
   }
 }

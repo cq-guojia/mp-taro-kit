@@ -260,3 +260,20 @@ test('内置等待 UI 是细粒度单元，计数命令不带它', () => {
     rmSync(cmdDir, { recursive: true, force: true })
   }
 })
+
+test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecations', () => {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const cssExports = Object.entries(pkg.exports).filter(([, target]) => {
+    const resolved = typeof target === 'string' ? target : target?.default
+    return typeof resolved === 'string' && resolved.endsWith('.css')
+  })
+  assert.ok(cssExports.length > 0, '没有发现 CSS 副作用出口')
+  for (const [name, target] of cssExports) {
+    const types = typeof target === 'string' ? undefined : target.types
+    assert.ok(types, `${name} 缺 types 条件`)
+    const probe = String(types).replace(/\*/g, 'card')
+    const declaration = join(root, probe)
+    assert.ok(existsSync(declaration), `${name} 的声明文件不存在：${probe}`)
+    assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
+  }
+})

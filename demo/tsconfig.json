@@ -12,7 +12,6 @@
     "resolveJsonModule": true,
     "allowJs": true,
     "noEmit": true,
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     },

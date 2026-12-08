@@ -3,7 +3,7 @@ import { cp, mkdir, readdir, rm } from 'node:fs/promises'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as ts from 'typescript'
+import ts from '@typescript/typescript6'
 import * as sass from 'sass'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -29,6 +29,11 @@ function fail(...lines) {
 function write(target, text) {
   mkdirSync(path.dirname(target), { recursive: true })
   writeFileSync(target, text)
+}
+
+// TS 7 的 TS2882 要求副作用 CSS 导入也有类型声明；每个 CSS 产物旁落一份空模块声明。
+function writeCssTypeDeclaration(cssTarget) {
+  write(cssTarget.replace(/\.css$/, '.d.ts'), 'export {}\n')
 }
 
 function emit(options, fileNames) {
@@ -103,7 +108,7 @@ for (const { fileName, text } of emit({
 for (const { fileName, text } of emit({
   ...base,
   module: ts.ModuleKind.CommonJS,
-  moduleResolution: ts.ModuleResolutionKind.Node10,
+  moduleResolution: ts.ModuleResolutionKind.Bundler,
   declaration: false,
 }, fileNames)) {
   if (!fileName.endsWith('.js')) continue
@@ -119,6 +124,7 @@ for (const file of files.filter((entry) => entry.endsWith('.css'))) {
   const target = path.join(distDir, path.relative(srcDir, file))
   await mkdir(path.dirname(target), { recursive: true })
   await cp(file, target)
+  writeCssTypeDeclaration(target)
 }
 for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const name = path.basename(file)
@@ -127,6 +133,7 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir] })
   const target = path.join(distDir, path.relative(srcDir, file).replace(/\.scss$/, '.css'))
   write(target, result.css)
+  writeCssTypeDeclaration(target)
 }
 
 // 主题出口：唯一真源是 design/_tokens.scss 里的 page / base / surface / light / dark 五个 mixin。
@@ -141,9 +148,12 @@ const themeSources = files
   .sort()
 for (const source of themeSources) {
   const result = sass.compile(source, { style: 'expanded', loadPaths: [srcDir] })
-  writeFileSync(path.join(stylesDir, path.basename(source).replace(/\.scss$/, '.css')), result.css)
+  const target = path.join(stylesDir, path.basename(source).replace(/\.scss$/, '.css'))
+  writeFileSync(target, result.css)
+  writeCssTypeDeclaration(target)
 }
 await cp(path.join(stylesDir, 'theme-light.css'), path.join(stylesDir, 'tokens.css'))
+writeCssTypeDeclaration(path.join(stylesDir, 'tokens.css'))
 
 // 发布生成器：CLI 与它的纯函数依赖、库默认表都要进包，否则消费方侧 ERR_MODULE_NOT_FOUND。
 // cli.mjs 用 './lib/kit-config.mjs' 相对定位，复制时保持这一层目录结构。

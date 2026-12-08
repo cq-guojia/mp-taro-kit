@@ -31,7 +31,7 @@
     "react-refresh": "^0.14.2",
     "sass": "^1.107.1",
     "terser": "^5.51.2",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vite": "^4.5.14"
   }
 }

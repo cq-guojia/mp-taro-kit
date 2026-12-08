@@ -51,7 +51,9 @@ test('运行时主题出口：三选一原样保留，第四份只覆盖颜色�
   )
 
   const pkg = JSON.parse(read('../package.json'))
-  assert.equal(pkg.exports['./styles/theme-runtime'], './dist/styles/theme-runtime.css')
+  assert.equal(pkg.exports['./styles/theme-runtime'].default, './dist/styles/theme-runtime.css')
+  assert.equal(pkg.exports['./styles/theme-runtime'].types, './dist/styles/theme-runtime.d.ts')
+  assert.ok(exists('../dist/styles/theme-runtime.d.ts'), '运行时样式出口缺类型声明')
   for (const name of ['theme-light', 'theme-dark', 'theme-auto']) {
     assert.ok(exists(`../dist/styles/${name}.css`), `${name} 必须仍在生产物里`)
   }

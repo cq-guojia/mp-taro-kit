@@ -8,7 +8,7 @@
 |---|---|---|
 | Node.js | 24（CI 固定） | 运行构建脚本与 Node 内置 test runner |
 | pnpm | 12.3.4（`pnpm/action-setup` 固定） | 安装依赖、执行脚本、打包预览与发布 |
-| TypeScript | 5.9.x | 两遍编译产出 ESM / CJS / `.d.ts` |
+| TypeScript | 7.0.x CLI + `@typescript/typescript6` 6.0.x API | CLI 做类型检查，API 兼容包两遍编译产出 ESM / CJS / `.d.ts` |
 | Sass | 1.x | 把 `.scss` 编译为 `.css` |
 | 微信开发者工具 | 随宿主环境 | Skyline 与 WebView 双端实机验证 |
 
@@ -71,7 +71,7 @@ pnpm pack --dry-run
 
 - 禁止使用 npm、npx、yarn；锁文件只保留 `pnpm-lock.yaml`，CI 安装必须带 `--frozen-lockfile`。
 - 禁止把 `dist/` 提交进仓库；发布包的 `files` 包含 `dist`、`plugin` 与 README——包根 `plugin/index.js` 是 Taro `resolve.sync` 的物理入口，不能删。
-- 新增能力域出口时，必须同步 `package.json#exports`、`scripts/check.mjs` 的必需出口清单与 `dist/` 产物，并保证 CSS 以外出口具备 `types` / `import` / `require` 三条件。
+- 新增能力域出口时，必须同步 `package.json#exports`、`scripts/check.mjs` 的必需出口清单与 `dist/` 产物；JS 出口具备 `types` / `import` / `require` 三条件，CSS 副作用出口也要有 `types` 条件指向同目录空模块声明，保证 TypeScript 7 下可直接 import。
 - 构建遇到任一 TypeScript 错误即中止，不得绕过 `noEmitOnError`。
 - 发版只由 `v*` tag 触发 CI；普通 push 不发版。
 - 文档只建在 `docs/` 下，按固定槽位组织；`docs/` 只维护设计、契约与工程约定，控件的使用方法由 `demo/` 小程序演示站承载，`docs/` 只给出指向。
@@ -97,3 +97,4 @@ pnpm pack --dry-run
 - 2026-12-07 22:40:08：测试清单补 config-golden（生成物 golden、派生与形状拒绝）
 - 2026-12-08 11:36:11：区分 UPDATE_GOLDEN 重铺与正式验证
 - 2026-12-08 11:54:15：golden 正式验证口径改为 13/13 并说明重铺模式
+- 2026-12-08 12:25:07：工具链版本改为 TS 7 CLI 加 TS6 API，CSS 出口也要求 types 条件

@@ -21,7 +21,7 @@
 | `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` / `HttpError` 与类型；一站点一实例，token/hooks 归实例；请求自动 ±1 全局等待计数：默认关，在网络请求层配置 `runtime.http.loading` 打开；实例 `createHttp({ loading })` 与单次 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；本身只计数不画界面（显示由独立的 `runtime.loading.defaultUi` 控制），成功直接返回响应数据，失败抛 `HttpError`（对齐 ofetch / ky） |
 | `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
 | `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入（按 ESM 导出粒度摇树；`tsc` 产出的 CJS 是整文件粒度，用 `require` 的宿主会带进同文件其余命令）；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口。`loading` 导出 `beginLoading({ key? })`（返回 `{ id, close() }`）/ `withLoading(task)`（自动收口）及 `BeginLoadingOptions` / `LoadingHandle` 类型 |
-| `mp-taro-kit/ui/feedback/loading-follow-count` / `.../style` | 有 / 无 | 有 / 无 | 有 / 无 | 配置门控的内置等待 UI 细出口：`LoadingFollowCount` 与显隐状态机（`createFollowState` / `followOnActiveChange` / `followOnTimer` / `FOLLOW_DELAY_MS`）；由 `KitPage` 按 `runtime.loading.defaultUi` 自动挂载（样式也由 `KitPage` 带入），消费端不需要引；真要手工挂载就按全库契约另引 `/style` |
+| `mp-taro-kit/ui/feedback/loading-follow-count` / `.../style` | 有 / 有 | 有 / 无 | 有 / 无 | 配置门控的内置等待 UI 细出口：`LoadingFollowCount` 与显隐状态机（`createFollowState` / `followOnActiveChange` / `followOnTimer` / `FOLLOW_DELAY_MS`）；由 `KitPage` 按 `runtime.loading.defaultUi` 自动挂载（样式也由 `KitPage` 带入），消费端不需要引；真要手工挂载就按全库契约另引 `/style` |
 | `mp-taro-kit/ui/*` | `dist/ui/*/index.d.ts` | `dist/ui/*/index.js` | `dist/ui/*/index.cjs` | 子域出口；`*` 可穿透多段，组件级与图标包级细路径同走这条 |
 | `mp-taro-kit/ui/infra/popup-lock` | 有 | 有 | 有 | 浮层闸门：`decideGate` 唯一判定、`mergeNestedLock` 嵌套例外合并、`useControlGate` 控件接入协议、`PopupLockContext` / `usePopupLock` 状态广播与兼容别名；`decide.ts` 为零平台依赖的纯判定，Node 自检可直接加载 |
 | `mp-taro-kit/app` | `dist/app/index.d.ts` | `dist/app/index.js` | `dist/app/index.cjs` | `createKitApp` 装配入口，宿主唯一 Taro-aware 装配点；见 [createKitApp](app.md) |
@@ -29,17 +29,17 @@
 | `mp-taro-kit/app/kit-page` | `dist/app/kit-page.d.ts` | `dist/app/kit-page.js` | `dist/app/kit-page.cjs` | KitPage 精确出口，浮动列样式随它自带；ESM 摇树后只从 `./app` 引 `createKitApp` 不带这份样式，CJS 不会摇树须走 `./app/create-kit-app` |
 | `mp-taro-kit/ui/actions/color-roles` | `dist/ui/actions/color-roles.d.ts` | `dist/ui/actions/color-roles.js` | `dist/ui/actions/color-roles.cjs` | 品牌色明暗角色纯函数：`deriveButtonRoles` / `onSolidInk` / `buttonColorPolicyFromKitConfig` / `channelsOf` / `relativeLuminance` / `contrastRatio` / `assertColorValue` / `isConcreteColor` / `knownColorHue` / `KNOWN_COLOR_VAR_HUES` / `DEFAULT_BUTTON_COLOR_POLICY` 与 `ButtonColorPolicy` / `ButtonColorRoles` / `SolidInkPolicy` / `KnownColorHue` 类型 |
 | `mp-taro-kit/ui/actions/button-color` | `dist/ui/actions/button-color.d.ts` | `dist/ui/actions/button-color.js` | `dist/ui/actions/button-color.cjs` | 按钮色到行内 CSS 变量的派生与色变量归一：`resolveButtonColor` / `resolveButtonTypeOverride` / `ButtonColorStyle` / `ButtonType` / `ButtonVariant` |
-| `mp-taro-kit/ui/*/style` | 无 | 无 | 无 | 字符串出口，`*` 可穿透多段，指向对应单元的 `style/index.css` |
+| `mp-taro-kit/ui/*/style` | 有 | 无 | 无 | 字符串出口，`*` 可穿透多段，指向对应单元的 `style/index.css`；同目录另给空模块 `.d.ts`，供 TypeScript 7 的副作用导入解析 |
 | `mp-taro-kit/ui/display/icon` | 有 | 有 | 有 | `Icon` 组件；出口同时带全量图标样式（`@font-face` 只声明不下载，字体按使用懒加载） |
-| `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 无 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；`iconPacks` / `iconNamesByPack` / `iconClassNamesByPack`（含 `-dark` 变体）/ `iconClass`；组件出口用的就是它 |
-| `mp-taro-kit/ui/icon/common/base` / `.../common/base/style` | 有 / 无 | 有 / 无 | 有 / 无 | 跨框架通用基础图标包的清单与样式；按需只引基础包时用 |
-| `mp-taro-kit/ui/icon/<命名空间>/<库名>` / `.../style` | 有 / 无 | 有 / 无 | 有 / 无 | 每个对外图标包各自的清单与样式，用哪个引哪个；`*` 可穿透多段 |
-| `mp-taro-kit/ui/icon` / `.../icon/style` | 有 / 无 | 有 / 无 | 有 / 无 | 旧出口，只转发到 `common.base`，保留兼容 |
-| `mp-taro-kit/styles/theme-light` | 无 | 无 | 无 | **固定明**：只有明色值；宿主定制配色覆盖的都是明色，没有暗色变体 |
-| `mp-taro-kit/styles/theme-dark` | 无 | 无 | 无 | **固定暗**：只写基线与暗色值，不铺明色、不做覆盖，不随系统变化 |
-| `mp-taro-kit/styles/theme-auto` | 无 | 无 | 无 | **跟随系统**：暗色值包在 `prefers-color-scheme: dark` 媒体查询里 |
-| `mp-taro-kit/styles/theme-runtime` | 无 | 无 | 无 | **运行时热切换**：明色为默认，`.mptk-dark` / `.mptk-light` 只覆盖颜色键，由 `setThemeMode` 随时切 |
-| `mp-taro-kit/styles/tokens` | 无 | 无 | 无 | 旧出口，等价于固定明；新代码从上面几项里选一 |
+| `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 有 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；`iconPacks` / `iconNamesByPack` / `iconClassNamesByPack`（含 `-dark` 变体）/ `iconClass`；组件出口用的就是它 |
+| `mp-taro-kit/ui/icon/common/base` / `.../common/base/style` | 有 / 有 | 有 / 无 | 有 / 无 | 跨框架通用基础图标包的清单与样式；按需只引基础包时用 |
+| `mp-taro-kit/ui/icon/<命名空间>/<库名>` / `.../style` | 有 / 有 | 有 / 无 | 有 / 无 | 每个对外图标包各自的清单与样式，用哪个引哪个；`*` 可穿透多段 |
+| `mp-taro-kit/ui/icon` / `.../icon/style` | 有 / 有 | 有 / 无 | 有 / 无 | 旧出口，只转发到 `common.base`，保留兼容 |
+| `mp-taro-kit/styles/theme-light` | 有 | 无 | 无 | **固定明**：只有明色值；宿主定制配色覆盖的都是明色，没有暗色变体 |
+| `mp-taro-kit/styles/theme-dark` | 有 | 无 | 无 | **固定暗**：只写基线与暗色值，不铺明色、不做覆盖，不随系统变化 |
+| `mp-taro-kit/styles/theme-auto` | 有 | 无 | 无 | **跟随系统**：暗色值包在 `prefers-color-scheme: dark` 媒体查询里 |
+| `mp-taro-kit/styles/theme-runtime` | 有 | 无 | 无 | **运行时热切换**：明色为默认，`.mptk-dark` / `.mptk-light` 只覆盖颜色键，由 `setThemeMode` 随时切 |
+| `mp-taro-kit/styles/tokens` | 有 | 无 | 无 | 旧出口，等价于固定明；新代码从上面几项里选一 |
 | `mp-taro-kit/package.json` | 无 | 无 | 无 | 指向包清单自身 |
 
 **引用单元是组件或图标包，不是子域**：小程序包体积受限，消费端用哪个就引哪个的 JS 与 `style` 出口。子域聚合出口仍在，但只作兼容过渡；`scripts/check.mjs` 会逐个对照 `src/ui` 下的 `index.ts` 与 `style/index.scss`，确保通配展开后的产物真实存在，避免解析成功却文件缺失的坏包。
@@ -54,7 +54,7 @@
 
 自绘转圈是另一个组件级单元：`mp-taro-kit/ui/feedback/spinner` + `/style` 导出 `Spinner`，`variant` 两档 —— `circular`（默认，TDesign `t-loading theme="circular"` 的圆锥渐变弧 + 环形遮罩）与 `chase`（SpinKit `sk-chase` 的六点追逐）。转圈只用在「没有被内容占住」的等待态：`Loader` 的 `ring`、`Loading`、光板 `Switch`（`round` 且没给 `offContent` / `onContent`）共用这一份绘制，不用图标字体，也不给单边边框上色（Skyline 下单边边框上色会让 `border-radius` 失效，见[Skyline 渲染引擎](../dependencies/skyline-rendering.md)）。有内容位的控件不盖转圈，只让「选中那块滑块」呼吸（周期 `--mptk-dur-breathe`），轨道整块与文字不跟着闪，也不挤宽、不遮字。两支关键帧同在 `src/ui/form/_busy.scss`：`Segmented` 的彩色滑块走 `mptk-control-breathe`（`opacity 1 → .2 → 1`）；`Switch` 的白滑块走 `mptk-thumb-breathe`，在 `--mptk-control-thumb` 与 `--mptk-control-thumb-dim` 之间灰白换色 —— 明色下内衬也是白的，白滑块再淡也看不出来。颜色只取 `--mptk-c-spinner-active`，`light` / `dark` 各给一套；`Loader` / `Spinner` / `Loading` 都接受 `color`，不给时三种形态统一用这支主色（`blocks` 不再继承页面文字色），给了就内联覆盖容器 `color`、通过 `currentColor` 生效。圆环粗细对齐 TDesign 实测：原版 `mask: radial-gradient(transparent calc(50% - 1rpx), #fff 50%)` 的径向渐变默认 `farthest-corner`，环带约占直径 17%，这里用同一比例的环形 SVG 遮罩复刻。尺寸档跟字号一一对应，取字号的 1.6 倍（20 / 22 / 24 / 28 / 36），「圈 + 文字」并排时重心才对得上；比例同样来自 TDesign（它默认 20px 圈配 12px 文案）。
 
-组件样式不随 JS 自动生效：宿主需显式引入对应单元的 `style` 出口。`sideEffects` 白名单为 `**/*.css`，保证 CSS 副作用导入不被摇掉。CJS 路径下 `require()` 不做摇树，必须用组件级细路径，不要 `require` 子域 barrel。
+组件样式不随 JS 自动生效：宿主需显式引入对应单元的 `style` 出口。`sideEffects` 白名单为 `**/*.css`，保证 CSS 副作用导入不被摇掉。所有 CSS 出口都带一份空模块 `.d.ts`（`export {}`），`exports` 的 `types` 条件指向它，供 TypeScript 7 的副作用导入解析，不需要 `ignoreDeprecations`。CJS 路径下 `require()` 不做摇树，必须用组件级细路径，不要 `require` 子域 barrel。
 
 `styles/theme-*` 的字号与行高成对，档位值全部取自[统一配置](config.md)的 `foundation.typography`；生成器会校验档位严格递增，宿主可在差异文件里逐档覆盖，没有「不许整体覆盖」的限制。演示站沿用库默认，不另立一套。
 
@@ -391,3 +391,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-08 10:51:36：登记色值边界 helper 与 Button 语义色映射出口
 - 2026-12-08 11:36:10：登记 control-color 细路径并修正 Cell 用法数量
 - 2026-12-08 11:46:55：新增 buttonColorPolicyFromKitConfig，统一控件字色派生的页面底来源
+- 2026-12-08 12:25:07：CSS 副作用出口补 types 条件与空模块声明，适配 TypeScript 7
