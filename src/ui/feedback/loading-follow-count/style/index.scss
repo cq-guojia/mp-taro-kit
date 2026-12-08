@@ -12,6 +12,39 @@
   pointer-events: none;
 }
 
+/* 角标：外层管形状与弹跳，内层只铺半透明主色底，图标单独保持纯白。
+   明档被浅底冲淡、暗档被深底压深；opacity 绝不能挂在外层，否则图标一起淡掉。
+   形状按形态分两档——ring 圆形包住转圈，blocks 横向圆角条包住三块。 */
+.mptk-fb-loading-follow__badge {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+.mptk-fb-loading-follow__badge-bg {
+  left: 0;
+  position: absolute;
+  top: 0;
+}
+
+.mptk-fb-loading-follow__ink {
+  position: relative;
+  z-index: 1;
+}
+
+.mptk-fb-loading-follow__badge--ring {
+  border-radius: var(--mptk-s-radius-full);
+  height: 36px;
+  width: 36px;
+}
+
+.mptk-fb-loading-follow__badge--blocks {
+  border-radius: var(--mptk-radius-xs);
+  height: 24px;
+  width: 36px;
+}
+
 /* 两个壳层交替使用同一条关键帧：重放动画不重挂 Loader，转圈相位不会被重置。 */
 .mptk-fb-loading-follow__bump-a,
 .mptk-fb-loading-follow__bump-b {

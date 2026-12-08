@@ -1018,6 +1018,19 @@ test('cell 分组形态：容器画线，行间线内缩是唯一档位开关', 
   assert.equal(base.outerBorder, true)
   assert.equal(base.borderTop, true)
   assert.equal(base.borderBottom, true)
+  // border 四档：默认 both 保形，none 关两条，top/bottom 只留单边。
+  assert.deepEqual(
+    ['none', 'top', 'bottom', 'both'].map((border) => {
+      const s = cellState.resolveCellGroupState({ border })
+      return [s.outerBorder, s.borderTop, s.borderBottom]
+    }),
+    [
+      [false, false, false],
+      [true, true, false],
+      [true, false, true],
+      [true, true, true],
+    ],
+  )
   assert.match(cellState.resolveCellGroupState({ dividerTone: 'match' }).className, /mptk-cell-group--divider-match/)
   assert.doesNotMatch(cellState.resolveCellGroupState({ dividerTone: 'soft' }).className, /--divider-match/)
   assert.match(cellState.resolveCellGroupState({ dividerInset: true }).className, /mptk-cell-group--divider-inset/)
@@ -1701,7 +1714,8 @@ test('演示站页面外壳：非 bare 页 render 不自建 Card；文档正例�
   const cellDoc = read('../docs/api/cell.md')
   assert.match(cardDoc, /<Card>[\s\S]*<CellGroup>[\s\S]*<\/CellGroup>[\s\S]*<\/Card>/, 'card.md 缺 Card 套 CellGroup 正例')
   assert.doesNotMatch(cardDoc, /<CellGroup inset>/, 'card.md 不留旧 inset 反例')
-  assert.match(cardDoc, /没有 `inset` \/ `frame` \/ `border`/, 'card.md 要写清新契约')
+  assert.match(cardDoc, /没有 `inset` \/ `frame`/, 'card.md 要写清新契约')
+  assert.match(cardDoc, /`border` 只管组级上下外框线/, 'card.md 要说清 border 不管卡片外观')
   assert.match(cellDoc, /<CellGroup>/, 'cell.md 要给独立列表示例')
   assert.match(cellDoc, /value.*children|children.*value/, 'cell.md 要写 value/children 互斥说明')
 })

@@ -734,7 +734,7 @@ export default {
     "loading": {  // 等待提示：跟随计数槽的库内置默认 UI
       "defaultUi": false, // 是否跟随 loading 计数显示内置角标 + 全透明点击拦截（默认关）
       "variant": "ring",  // 角标里 Loader 的形态：ring 圆环旋转 / blocks 三块脉动
-      "color": "#767d87", // 角标主色：写死字面量（刻意不跟 gray-7 漂移），明暗两套底共用；只认 #rgb / #rrggbb / rgb() / rgba()
+      "color": "#767d87", // 角标底衬色：写死字面量（刻意不跟 gray-7 漂移），明暗两套底共用；图标固定反白；只认 #rgb / #rrggbb / rgb() / rgba()
     },
   },
 

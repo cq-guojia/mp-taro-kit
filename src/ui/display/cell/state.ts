@@ -5,7 +5,7 @@ export type CellSize = 'normal' | 'large'
 export type CellValueSize = 'xs' | 'sm'
 export type CellArrowDirection = 'right' | 'left' | 'up' | 'down'
 export type CellDividerTone = 'soft' | 'match'
-/** 保留为出口兼容类型；卡片形态现在由 Card 提供。 */
+/** 组级上下外框线画法：none 不画、top/bottom 只画单边、both（默认）两边都画。卡片形态仍由 Card 提供。 */
 export type CellGroupBorder = 'none' | 'top' | 'bottom' | 'both'
 
 export interface CellStateInput {
@@ -52,6 +52,8 @@ export interface CellGroupStateInput {
   dividerTone?: CellDividerTone
   /** 行间线左右是否留白；默认 true（与行文字对齐），false 通到容器边。 */
   dividerInset?: boolean
+  /** 组级上下外框线；默认 both 两条都画，none 由消费方显式关掉。 */
+  border?: CellGroupBorder
   className?: string
 }
 
@@ -65,7 +67,8 @@ export interface CellGroupState {
 
 /**
  * 容器画线、块不画线：组级上下线由 CellGroup 画，行间线由 CellGroup 在相邻行之间插。
- * 上下线在 Card 内由继承的 --mptk-block-edge-w 归零，因此这里不再需要上下文或边界提示。
+ * 上下线的画法由 border 决定（默认 both 保持独立列表通栏形态）；Card 内另由继承的
+ * --mptk-block-edge-w 归零，两条线实际高度为 0，与这里的开关互不冲突。
  */
 export function resolveCellGroupState(input: CellGroupStateInput): CellGroupState {
   const names = ['mptk-cell-group']
@@ -73,11 +76,14 @@ export function resolveCellGroupState(input: CellGroupStateInput): CellGroupStat
   /* 行间线内缩默认开：即使不传也派生类名，让「默认内缩」成为可见的组件状态。 */
   names.push(input.dividerInset === false ? 'mptk-cell-group--divider-flush' : 'mptk-cell-group--divider-inset')
   if (input.className) names.push(input.className)
+  const border = input.border ?? 'both'
+  const borderTop = border === 'both' || border === 'top'
+  const borderBottom = border === 'both' || border === 'bottom'
   return {
     className: names.join(' '),
     bodyClassName: 'mptk-cell-group__body',
-    outerBorder: true,
-    borderTop: true,
-    borderBottom: true,
+    outerBorder: borderTop || borderBottom,
+    borderTop,
+    borderBottom,
   }
 }

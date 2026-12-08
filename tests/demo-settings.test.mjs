@@ -71,7 +71,8 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   assert.equal((panel.match(/<CellGroup/g) ?? []).length, 1, '应该只有一组 CellGroup')
   assert.doesNotMatch(panel, /<CellGroup[^>]*\btitle=/, 'CellGroup 不该带标题')
   assert.doesNotMatch(panel, /\blabel=/, '不该写副标题')
-  assert.doesNotMatch(panel, /<CellGroup[^>]*(?:border|inset|frame)=/, 'CellGroup 不再有形态参数')
+  assert.doesNotMatch(panel, /<CellGroup[^>]*(?:inset|frame)=/, 'inset / frame 不在 CellGroup 契约里')
+  assert.match(panel, /<CellGroup[^>]*border="none"/, 'CellGroup 用 border="none" 关掉组级上下外框线')
   assert.match(panel, /dividerInset=\{false\}/, 'Cell 分隔线不要内缩那种 border')
 
   // 三处分段控件走库默认档（CONTROL_SIZE_DEFAULT = sm），不写死 xs：滑块比原来大一档。

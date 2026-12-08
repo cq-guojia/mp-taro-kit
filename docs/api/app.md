@@ -84,7 +84,7 @@ Loading 有两种写法，按「谁来保证关掉」选：
 
 三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
 
-**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/ui/feedback/loading-follow-count`）：角标只在 `active` 持续 120ms 后出现，归零后再等 120ms 才消失，期间重开就取消隐藏（串行请求不闪）；角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给主色（默认中性灰 `#767d87`，明暗两套底共用同一个色值）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `xl`（三块只占盒高 25%，不补档会小一半），所以切样式时角标大小会变，这是预期。三项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上。
+**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/ui/feedback/loading-follow-count`）：角标只在 `active` 持续 120ms 后出现，归零后再等 120ms 才消失，期间重开就取消隐藏（串行请求不闪）；角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。三项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上。
 
 header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: 'none'`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
@@ -301,4 +301,7 @@ async function submit() {
 
 - 2026-12-06：新增独立开关 `runtime.loading.defaultUi`（跟随计数槽的内置等待 UI：全透明拦截 + 左下角角标 + 点击弹一下，同日下条把动效扩为一次起跳 + 两次回弹，120ms 出现 / 120ms 可取消隐藏）；两开关互不影响
 - 2026-12-06：请求自动计数的默认开关落到网络请求层配置 `runtime.http.loading`（默认 false，只计数不画界面）；`createHttp({ loading })` 与单次请求 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；`createHttp` 超时按「app 入口 `core.timeout` > `runtime.core.timeout`」解析，不再无条件取 10000；两条请求 API 的 header 也统一到同一覆盖链
-- 2026-12-06：内置等待 UI 的角标外观可配：`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）、`runtime.loading.color`（主色，默认中性灰 `#767d87`）；两项只改外观，与 `defaultUi` 开关相互独立。角标尺寸随形态走（ring `xs` / blocks `xl`），点击动效为一次起跳 + 两次回弹（820ms，动画期间不重放）；三项都是入口注入值，运行期改需宿主自行触发重渲染
+- 2026-12-06：内置等待 UI 的角标外观可配：`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）、`runtime.loading.color`（底衬色，默认中性灰 `#767d87`，图标固定反白）；两项只改外观，与 `defaultUi` 开关相互独立。角标尺寸随形态走（ring `xs` / blocks `xl`），点击动效为一次起跳 + 两次回弹（820ms，动画期间不重放）；三项都是入口注入值，运行期改需宿主自行触发重渲染
+- 2026-12-08：角标加底衬（`ring` 正圆 36×36 / `blocks` 横向圆角条 36×24），底色取 `runtime.loading.color`、图标反白，避免裸图标压在页面文字图片上；弹跳类挂到底衬节点，底衬与图标一体跳动。旧「color 给主色」口径作废
+- 2026-12-08：用户反馈三块档太大，`blocks` 从 Loader `xl`（36px）缩到 `md`（24px），底衬同步 56×36 → 36×24，两个维度各缩 1/3；`ring` 档不变
+- 2026-12-08：用户反馈底衬在明暗两端都过于显眼，底衬改 80% 不透明度（明档变浅、暗档变深），图标仍纯白；`blocks` 圆角从 `sm` 收到 `xs`（4px）

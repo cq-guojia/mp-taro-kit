@@ -2,7 +2,7 @@
 
 TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` 编成 `dist/`；`@types/react` 与 `@tarojs/components` 给 TS 与 JSX 提供真类型。这些依赖只在本机与 CI 的编译期可见，不进入运行时与发布包。
 
-- 用途：TypeScript 7 CLI 做类型检查，`@typescript/typescript6` 提供两遍 emit 所需编译器 API，Sass 做 SCSS 编译与真类型下的组件声明生成。
+- 用途：TypeScript 7 CLI 做类型检查，`@typescript/typescript6` 提供两遍 emit 所需编译器 API 并生成组件 `.d.ts`；CSS 旁空模块声明由 `scripts/build.mjs` 直接写出，Sass 只做 SCSS 编译。
 - 适用版本：`typescript` 7.0.x、`@typescript/typescript6` 6.0.x、`sass` 1.x、`@types/react` 18.x、`@tarojs/components` 4.3.x；运行时 peer 为 `react >=18.0.0`、`@tarojs/taro >=4.0.0`、`@tarojs/components >=4.0.0`。
 - 版本真源：`package.json` 的 `devDependencies` 与 `peerDependencies`、`pnpm-lock.yaml`、`.github/workflows/publish.yml` 的 `pnpm/action-setup`。
 - 复核日期：2026-12-08
@@ -37,3 +37,5 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - 2026-11-11 22:50:04：同步 font-md 档位为 15px
 - 2026-11-12 11:39:43：主题产物改为按文件名自动发现编译
 - 2026-12-08 12:25:07：TypeScript 7 CLI 配合官方 TS6 API 兼容包，替代旧 5.x 约束
+- 2026-12-08 15:07:14：声明生成归属改为 TypeScript 6 API，Sass 只负责 SCSS 编译
+- 2026-12-08 15:39:14：CSS 旁空模块声明归属改为构建脚本直接写出，非 TS6 API 生成

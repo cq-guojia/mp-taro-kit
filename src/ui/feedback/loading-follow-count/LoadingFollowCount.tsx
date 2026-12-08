@@ -13,10 +13,18 @@ import { createFollowState, followOnActiveChange, followOnTimer, type FollowTime
 const BUMP_DURATION_MS = 820
 
 /**
- * 角标尺寸按形态分开：ring 的占位就是圆本身，xs 正好；
- * blocks 只有三根短条（占盒高 25%），同档看着小一半，所以往大补两档，两种形态默认就不一样大。
+ * 底衬只铺一层主色半透明片，图标仍纯白：明档被页面浅底冲淡、暗档被页面深底压深，
+ * 同一个 runtime.loading.color 不必拆明暗两套；透明度只挂底衬，绝不挂整块角标。
+ * 宿主把 color 设成很浅的自定义色时，仍要自行保证白图标对比度。
  */
-const BADGE_SIZE = { ring: 'xs', blocks: 'xl' } as const
+const BADGE_BG_ALPHA = 0.8
+const INK_ON_BADGE = '#fff'
+
+/**
+ * 角标尺寸按形态分开：ring 的占位就是圆本身，xs 正好；
+ * blocks 用 md（24px）——原先 xl（36px）偏大，2026-12-08 按用户反馈缩到 2/3 线性尺寸。
+ */
+const BADGE_SIZE = { ring: 'xs', blocks: 'md' } as const
 
 interface PendingTimer {
   kind: FollowTimerKind
@@ -119,8 +127,22 @@ export function LoadingFollowCount() {
           自己再挂一份点击：Skyline 不保证认 pointer-events，透不过去时也得能演动效。 */}
       {visible ? (
         <View className="mptk-fb-loading-follow" style={badgeStyle} onClick={onBlockedClick}>
-          <View className={bump === 0 ? '' : bump % 2 === 1 ? 'mptk-fb-loading-follow__bump-a' : 'mptk-fb-loading-follow__bump-b'}>
-            <Loader size={BADGE_SIZE[variant]} variant={variant} color={color} />
+          {/* 弹跳挂在这一层：底衬与转圈是同一个节点，弹起时整块一起动，不会圈跳底不动。 */}
+          <View
+            className={`mptk-fb-loading-follow__badge mptk-fb-loading-follow__badge--${variant} ${
+              bump === 0 ? '' : bump % 2 === 1 ? 'mptk-fb-loading-follow__bump-a' : 'mptk-fb-loading-follow__bump-b'
+            }`}
+          >
+            <View
+              className={`mptk-fb-loading-follow__badge-bg mptk-fb-loading-follow__badge--${variant}`}
+              style={{ backgroundColor: color, opacity: BADGE_BG_ALPHA }}
+            />
+            <Loader
+              className="mptk-fb-loading-follow__ink"
+              size={BADGE_SIZE[variant]}
+              variant={variant}
+              color={INK_ON_BADGE}
+            />
           </View>
         </View>
       ) : null}

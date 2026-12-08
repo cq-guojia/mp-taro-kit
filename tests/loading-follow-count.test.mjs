@@ -227,12 +227,40 @@ test('拦截层必须真的吃点击：透明靠 opacity、拦截靠 --open 的 
   assert.match(overlay, /\.mptk-overlay--open\s*\{[^}]*pointer-events:\s*auto/, '拦截层一旦丢了 pointer-events:auto，loading 期间用户就能点到下面的按钮')
 })
 
-test('角标外观走配置：形态与主色从 runtime.loading 读，形态自带尺寸档', () => {
+test('角标外观走配置：形态从 runtime.loading 读，底衬半透明主色、图标纯白', () => {
   const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
   assert.match(js, /getKitConfig\(\)\.runtime\.loading/, '形态与主色必须读运行时配置')
   assert.match(js, /variant: variant/, 'Loader 形态不得写死 ring')
-  assert.match(js, /color: color\b/, '主色直接取配置值（空值由 Loader 样式回落主题）')
-  assert.match(js, /ring: 'xs', blocks: 'xl'/, '两种形态默认不同尺寸：圆环 xs 不动，三块放大两档')
+  assert.match(js, /className: `mptk-fb-loading-follow__badge-bg mptk-fb-loading-follow__badge--\$\{variant\}`/, '底衬单独成层，形态类仍跟随配置')
+  assert.match(js, /style: \{ backgroundColor: color, opacity: BADGE_BG_ALPHA \}/, '主色只注入底衬，且只降底衬透明度')
+  assert.match(js, /BADGE_BG_ALPHA = 0\.8/, '底衬固定 80% 不透明度：明档变浅、暗档变深')
+  assert.doesNotMatch(js, /style: \{ backgroundColor: color \}/, '透明度不能退回整块角标，否则白色图标一起被冲淡')
+  assert.match(js, /className: "mptk-fb-loading-follow__ink"/, 'Loader 单独提层，压在半透明底衬之上')
+  assert.match(js, /INK_ON_BADGE = ['"]#fff['"]/, '反白常量固定为白')
+  assert.match(js, /color: INK_ON_BADGE/, '转圈 / 三块取反白常量，白在主色底上才看得清')
+  assert.match(js, /ring: 'xs', blocks: 'md'/, '圆环 xs 不动，三块按用户反馈缩到 md（36px 的 2/3）')
+})
+
+test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬节点上', () => {
+  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+
+  /* 底衬节点自身带形态类与 bump 类；图标是它的子节点，起跳时整块一起动。 */
+  assert.match(js, /mptk-fb-loading-follow__badge mptk-fb-loading-follow__badge--\$\{variant\}/, '角标缺底衬节点')
+  assert.match(js, /bump === 0 \? '' : bump % 2 === 1 \? 'mptk-fb-loading-follow__bump-a'/, '弹跳类必须挂在底衬节点上')
+
+  const ring = ruleBody(style, '.mptk-fb-loading-follow__badge--ring')
+  assert.match(ring, /border-radius:\s*var\(--mptk-s-radius-full\)/, 'ring 形态底衬是正圆')
+  assert.match(ring, /width:\s*36px/)
+
+  const blocks = ruleBody(style, '.mptk-fb-loading-follow__badge--blocks')
+  assert.match(blocks, /border-radius:\s*var\(--mptk-radius-xs\)/, 'blocks 圆角从 sm（8px）收到 xs（4px）')
+  assert.match(style, /\.mptk-fb-loading-follow__badge-bg\s*\{[^}]*position:\s*absolute/, '半透明底衬必须单独绝对定位，不挤占图标位置')
+  assert.match(style, /\.mptk-fb-loading-follow__ink\s*\{[^}]*z-index:\s*1/, '图标必须压在底衬上，不能被半透明层盖住')
+  const width = Number(/width:\s*(\d+)px/.exec(blocks)?.[1])
+  const height = Number(/height:\s*(\d+)px/.exec(blocks)?.[1])
+  assert.ok(width > height, 'blocks 形态底衬是横向条（宽大于高），不是方块')
+  assert.deepEqual([width, height], [36, 24], '底衬从 56×36 缩到 36×24（两个维度各缩 1/3）')
 })
 
 test('内置 UI 按配置挂在 KitPage 内，命令入口不带界面', () => {

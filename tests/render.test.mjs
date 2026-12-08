@@ -203,6 +203,18 @@ test('独立 CellGroup：只画上下线，有标题也不再画分隔线', () =
   assert.doesNotMatch(titled, /mptk-cell-group__title-divider/, '标题下不再画分隔线')
   assert.doesNotMatch(titled, /mptk-cell-group--inset|mptk-cell-group--frameless|mptk-cell-group--in-card/)
 
+  // border 四档直接决定 DOM 里画不画组级线元素，且不影响行间线。
+  for (const [border, expected] of [
+    ['none', { top: false, bottom: false }],
+    ['top', { top: true, bottom: false }],
+    ['bottom', { top: false, bottom: true }],
+    ['both', { top: true, bottom: true }],
+  ]) {
+    const html = render(h(CellGroup, { border }, row('A'), row('B')))
+    assert.deepEqual(groupBorders(html), [expected], `border="${border}" 画出的组级线不对`)
+    assert.equal(countClass(html, 'mptk-cell__divider'), 1, 'border 不影响行间线')
+  }
+
   for (const title of ['', null]) {
     const empty = render(h('div', null, h(CellGroup, { title }, row('A'))))
     assert.doesNotMatch(empty, /mptk-cell-group__title["]/, `title=${String(title)} 不该渲染标题块`)

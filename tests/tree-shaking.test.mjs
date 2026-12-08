@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -268,12 +268,33 @@ test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecati
     return typeof resolved === 'string' && resolved.endsWith('.css')
   })
   assert.ok(cssExports.length > 0, '没有发现 CSS 副作用出口')
+
+  const styleSources = []
+  const collectStyleSources = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) collectStyleSources(full)
+      else if (entry.name === 'index.scss' && basename(dir) === 'style') styleSources.push(full)
+    }
+  }
+  collectStyleSources(join(root, 'src/ui'))
+  assert.ok(styleSources.length > 0, 'src/ui 下没有 style 出口源')
+
   for (const [name, target] of cssExports) {
     const types = typeof target === 'string' ? undefined : target.types
     assert.ok(types, `${name} 缺 types 条件`)
-    const probe = String(types).replace(/\*/g, 'card')
-    const declaration = join(root, probe)
-    assert.ok(existsSync(declaration), `${name} 的声明文件不存在：${probe}`)
-    assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
+    const typesPattern = String(types)
+    const probes = typesPattern.includes('*')
+      ? styleSources.map((source) => {
+        const rel = relative(join(root, 'src/ui'), source).replace(/\\/g, '/')
+        const star = rel.replace(/\/style\/index\.scss$/, '')
+        return join(root, typesPattern.replace('*', star))
+      })
+      : [join(root, typesPattern)]
+    assert.ok(probes.length > 0, `${name} 没展开出任何声明目标`)
+    for (const declaration of probes) {
+      assert.ok(existsSync(declaration), `${name} 的声明文件不存在：${declaration}`)
+      assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
+    }
   }
 })

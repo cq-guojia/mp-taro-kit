@@ -24,7 +24,7 @@
 | `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀、`KitPage` 分发页面身份与宿主、命令式 API 的 React 侧接线 | 全部能力域 | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils / store / storage / runtime / design → { core, ui } → app → 宿主`，禁止反向；`store` 是底层有状态底座，`runtime` 消费它（主题 / loading / 浮层栈的快照存在 store，faces 与回调留闭包单例），`src/runtime/singleton.ts` 与 `src/store/singleton.ts` 都只是 `utils/singleton.ts` 的兼容转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不 import `runtime/kit-config`；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`core` 与 `ui` 平级互不 import，两者靠 `runtime` 的单例与 `<OverlayHost />` 连接。`app` 是唯一允许同时引用全部能力域的一层，负责装配与 React 接线，不含业务逻辑。runtime 与 storage 均零平台依赖（不 import Taro / React / DOM），zustand 是纯 JS 状态库、不算平台依赖。`src/index.ts` 只做具名 re-export，组件一律走 `./ui/*` 子路径按需引入，主出口不静态 import React 或 Taro。
+依赖方向固定为 `utils / store / storage / runtime / design → { core, ui } → app → 宿主`，禁止反向；`store` 是底层有状态底座，`runtime` 消费它（主题 / loading / 浮层栈的快照存在 store，faces 与回调留闭包单例），`src/runtime/singleton.ts` 与 `src/store/singleton.ts` 都只是 `src/utils/singleton.ts` 的兼容转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不 import `runtime/kit-config`；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`core` 与 `ui` 平级互不 import，两者靠 `runtime` 的单例与 `<OverlayHost />` 连接。`app` 是唯一允许同时引用全部能力域的一层，负责装配与 React 接线，不含业务逻辑。runtime 与 storage 均零平台依赖（不 import Taro / React / DOM），zustand 是纯 JS 状态库、不算平台依赖。`src/index.ts` 只做具名 re-export，组件一律走 `./ui/*` 子路径按需引入，主出口不静态 import React 或 Taro。
 
 ## 3. 关键链路
 
@@ -103,3 +103,4 @@
 - 2026-12-06：新增配置门控的内置等待 UI（`runtime.loading.defaultUi`，由 `KitPage` 挂载，不进 `hosts`）；3.3 节与约束节的「Loading 不渲染」改为「默认不渲染、显式打开才渲染」；`files` 口径补 `plugin`
 - 2026-12-07 22:40:05：tokens 落点补 page mixin（共五个）
 - 2026-12-08 11:54:15：构建链路按 build.mjs 重排，补演示站构建与 theme-runtime.css
+- 2026-12-08 15:07:15：单例真源路径补全为 src/utils/singleton.ts

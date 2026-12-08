@@ -203,12 +203,18 @@ test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫
   }
 })
 
-test('CellGroup 状态：容器画线，旧形态参数不在契约里', () => {
+test('CellGroup 状态：容器画线，border 管组级外框，inset/frame 不在契约里', () => {
   const base = cellState.resolveCellGroupState({})
   assert.match(base.className, /mptk-cell-group--divider-inset/, '默认行间线内缩')
   assert.equal(base.outerBorder, true)
   assert.equal(base.borderTop, true)
   assert.equal(base.borderBottom, true)
+  const none = cellState.resolveCellGroupState({ border: 'none' })
+  assert.equal(none.outerBorder, false, 'border="none" 关掉组级外框')
+  assert.equal(none.borderTop, false)
+  assert.equal(none.borderBottom, false)
+  // 卡片内仍由 --mptk-block-edge-w 归零，与 border 开关互不冲突。
+  assert.equal(cellState.resolveCellGroupState({ border: 'both' }).borderTop, true)
   assert.match(
     cellState.resolveCellGroupState({ hasTitle: true, dividerInset: false }).className,
     /mptk-cell-group--divider-flush/,

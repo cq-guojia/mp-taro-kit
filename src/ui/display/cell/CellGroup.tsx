@@ -1,7 +1,7 @@
 import { View, Text } from '@tarojs/components'
 import { Children, Fragment, isValidElement } from 'react'
 import type { ReactNode } from 'react'
-import { resolveCellGroupState, type CellDividerTone } from './state.js'
+import { resolveCellGroupState, type CellDividerTone, type CellGroupBorder } from './state.js'
 
 export interface CellGroupProps {
   title?: ReactNode
@@ -12,6 +12,8 @@ export interface CellGroupProps {
    * `false` 通到底：通栏到屏幕边，装在 Card 里到卡片边。
    */
   dividerInset?: boolean
+  /** 组级上下外框线；默认 `both` 两条都画，`none` 显式关掉（如不带 Card 的弹窗内列表）。 */
+  border?: CellGroupBorder
   children?: ReactNode
   className?: string
 }
@@ -21,12 +23,13 @@ export function CellGroup({
   title,
   dividerTone,
   dividerInset,
+  border,
   children,
   className,
 }: CellGroupProps) {
   /* 空标题（null / 空串）渲染不出文字，不能当成「有标题」多画一条标题线。 */
   const hasTitle = title !== undefined && title !== null && title !== ''
-  const state = resolveCellGroupState({ dividerTone, dividerInset, className })
+  const state = resolveCellGroupState({ dividerTone, dividerInset, border, className })
 
   /* 数组与 Fragment 摊平成行序列；不下钻组件内部，一个顶层节点就是一行。 */
   const flatten = (nodes: ReactNode[]): ReactNode[] => {

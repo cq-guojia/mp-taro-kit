@@ -98,6 +98,11 @@ for (const file of await collectFiles(srcUiDir)) {
   if (rel.endsWith(`style${path.sep}index.scss`)) {
     const target = path.join(distUiDir, rel.replace(/\.scss$/, '.css'))
     if (!existsSync(target)) errors.push(`通配样式出口 ${rel} 在 dist 里缺 index.css`)
+    const declaration = target.replace(/\.css$/, '.d.ts')
+    if (!existsSync(declaration)) errors.push(`通配样式出口 ${rel} 在 dist 里缺 index.d.ts`)
+    else if (readFileSync(declaration, 'utf8').trim() !== 'export {}') {
+      errors.push(`通配样式出口 ${rel} 的 index.d.ts 不是空模块`)
+    }
   }
 }
 

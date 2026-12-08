@@ -177,6 +177,7 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-11-30：schemaVersion 升 2，新增 runtime.buttonColor 明暗角色策略与可解析窗口底色校验
 - 2026-11-30：宿主产物新增 kit-config.runtime.generated.ts（HOST_KIT_CONFIG），app 入口须 setKitConfig 注入；此前 runtime/window 差异只影响编译期产物
 - 2026-12-06：`runtime.loading` 增加 `defaultUi`（内置等待 UI 开关）、`variant`（角标 Loader 形态 ring / blocks）、`color`（角标主色，默认中性灰 `#767d87`，必须是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`）；三项互相独立，改外观不会打开或关闭内置 UI
+- 2026-12-08：`runtime.loading.color` 口径改为角标**底衬色**（图标固定反白）；底衬按形态分正圆（ring）与横向圆角条（blocks），值域与默认值不变；底衬按固定 80% 不透明度绘制，仍不拆明暗两套，blocks 圆角用 `xs`（4px）
 - 2026-12-07：schemaVersion 升 3，配置改七键作者树（primitives / semantic / foundation / component / runtime / platform）；叶子键即公共名，一个叶子只有一个归属；组件命名空间内的键统一 `--mptk-c-<组件名>-`；`structure` 退场（内部常量进 `foundation.internals`，5 个关键帧键只出 Sass）；demo 专用键移出库默认表；新增构建期派生指令 `onSolid` / `soft` / `mix` / `ratio`，色相四档与 Switch 五档宽改为派生；`fg-on-accent` 由恒白改为跟随业务派生，新增逐色相 `fg-on-<tone>` 与 `control-on-<hue>`
 - 2026-12-08：删 `--mptk-fg-on-accent`；新增 primitive `gray-solid` 与语义角色 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，供 Tag / Button 默认实心档共用；`runtime.ui.toast` 增加退场与排布数值
 - 2026-12-08 11:06:31：写清 host 生成器默认值在发布包与仓库内的区别

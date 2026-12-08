@@ -87,7 +87,7 @@ import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 </Card>
 ```
 
-`CellGroup` 没有 `inset` / `frame` / `border`；要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，组底色由 `--mptk-c-cell-group-bg: transparent` 归卡面，块间线由 Card 生成，不存在两道缩进、两条线或第二层底色。
+`CellGroup` 没有 `inset` / `frame`；`border` 只管组级上下外框线画不画（默认 `both`），不提供卡片外观，要卡片样子就套 `Card`。卡片内缩进来自继承的 `--mptk-block-inset`，组级上下线由 `--mptk-block-edge-w` 归零，组底色由 `--mptk-c-cell-group-bg: transparent` 归卡面，块间线由 Card 生成，不存在两道缩进、两条线或第二层底色。
 
 ## 示例
 
@@ -122,3 +122,4 @@ import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 - 2026-11-29：契约重构：删除元素树扫描与 Card/Cell 上下文；块间线由 Card 按顶层顺序插入；新增 `CardContent`；`CardHead` 不再画线；组合缩进改走通用块变量
 - 2026-11-29 12:10:00：重构为容器画线/块不画线契约，新增 CardContent
 - 2026-11-29 12:55:59：children 顶层块补全字符串/数字自动包 CardContent；块间线由 Card 插、CardHead 不画线
+- 2026-12-08：同步 `CellGroup.border` 回归：卡片形态仍只由 Card 提供，`border` 只管组级上下外框线
