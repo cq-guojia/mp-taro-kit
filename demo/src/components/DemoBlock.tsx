@@ -93,6 +93,7 @@ export function DemoBlock({
 export function DemoPage({
   pageId,
   render,
+  nav,
   actions,
   hideActions,
   backToTop,
@@ -103,6 +104,8 @@ export function DemoPage({
 }: {
   pageId: string
   render: (id: string) => ReactNode
+  /** 覆盖 DemoShell 默认顶部导航；只给 NavBar 自己的展示页用。 */
+  nav?: ReactNode
   actions?: readonly KitAction[]
   hideActions?: readonly string[]
   backToTop?: boolean
@@ -119,6 +122,7 @@ export function DemoPage({
   return (
     <DemoShell
       title={pageTitleOf(page.id)}
+      nav={nav}
       actions={actions}
       hideActions={hideActions}
       backToTop={backToTop}

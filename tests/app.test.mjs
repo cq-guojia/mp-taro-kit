@@ -263,6 +263,7 @@ test('demo 一条接入 + 页面壳统一走 KitPage', () => {
   assert.doesNotMatch(shell, /useKitPageScroll/, 'DemoShell 主路径不该手写滚动回执（KitPage 自动注入）')
   // ScrollView 是 KitPage 直接子节点才能被认领；主路径不写死 id / enhanced。
   assert.match(shell, /<KitPage[^>]*>[\s\S]*?<DemoNav[\s\S]*?<ScrollView/, 'ScrollView 不是 KitPage 直接子节点')
+  assert.match(shell, /nav \?\? <DemoNav/, '外壳缺页面级 nav 覆盖，NavBar 展示页只能把第二条导航条塞进卡片')
   assert.match(shell, /enhanced=\{scrollViewId !== undefined\}/, '主路径还自己写了 enhanced')
 })
 

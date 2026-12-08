@@ -33,7 +33,7 @@ demo/                                               # 仓库内的 Taro 小程�
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoNav.tsx                             # 统一头部：标题前 logo；栈内有上一页则返回箭头，直达的子页则为小房子回首页；入口页用 home 声明，两者都不出
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 编译模式 / 当前版本；由 DemoShell 每页挂载
-    │   └── DemoShell.tsx                           # 页面外壳：固定视口高度 View + scroll-view；右侧列常驻设置入口，导航栏在滚动区外
+    │   └── DemoShell.tsx                           # 页面外壳：固定视口高度 View + scroll-view；右侧列常驻设置入口，导航栏在滚动区外，可用 nav 覆盖默认头部
     └── pages/                                      # 演示站页面：1 个索引页 + 26 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
@@ -51,7 +51,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── tag/index.tsx                           # src/ui/display/：Tag，独立成页
         ├── divider/index.tsx                       # src/ui/display/：Divider，独立成页
         ├── card/index.tsx                          # src/ui/card/：Card 通用卡片容器，只列自身能力与宿主手搓内容
-        ├── navigation/index.tsx                    # src/ui/navigation/：NavBar、Drawer、Dropdown
+        ├── navigation/index.tsx                    # src/ui/navigation/：只演示 NavBar 在页面顶部，卡内放切换控件，返回键真实返回并弹 toast
         ├── layout/index.tsx                        # src/ui/layout/：常驻浮动按钮，四档位置与阈值回顶
         ├── overlay/index.tsx                       # src/ui/layout/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/ui/layout/：顶部统一配置 + 位置档 + 关闭按钮位置
@@ -82,7 +82,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 一页内示例较多时可按 `section` 分组：`CatalogExample.section` 是页内分组标题，`DemoPage` 只在分组首块前插一个标题，未标 `section` 的页行为不变。分组判据按「使用者看效果的顺序」，不按库侧目录。Cell 与 Card 两页都不设分组：各块带标题平铺，块标题已经承担分界，不再叠一层带横线的小字；新增示例插到语义相邻位置，顺序仍是「默认值 → 可枚举档位 → 设置开关 → 槽位 → 交互状态」。`tests/ui.test.mjs` 与 `tests/card.test.mjs` 断言这两页全部示例无 `section`，其他未标 `section` 的页不受影响。
 - **组合示例按引用方向归属，只向上引用、不向下引用**：通用容器不知道自己会被谁装，`Card` 页只列自身能力与宿主手搓的内容（`Text` / `View` / `Image` + 自身槽位），不列举具体子组件的组合；`Cell` 与 `Card` 的组合归引用方 `Cell` 页展示，并放在该页自身能力之后。展示顺序固定为「先看默认值 → 再看可枚举档位 → 再看设置开关 → 再看槽位与内容 → 再看交互状态 → 最后看与其他组件的组合」。`tests/card.test.mjs` 断言 Card 页源码与示例 `imports` 都不出现 `ui/display/cell`；`tests/ui.test.mjs` 断言组合示例归 Cell 页末组。
 - 有尺寸轴的组件，页面第一块固定是「尺寸」示例：逐档铺开并标出档位，其余示例不再兼差当尺寸表；「尺寸」页给的是 token 级标尺与像素，两者分工不冲突。除这一块之外，演示一律走默认档（不传 `size`，即 `sm`），不写死 `md` / `lg`：同一形态有多个实例、或一页有多个形态时口径一致，尺寸混用会被读成形态差异，形态之间也就没法横向比较；宿主看到的就是不配参数时的样子。`tests/ui.test.mjs` 按示例块断言后两条。Card 的 `size` 只换分区间距，属配置项而非尺寸轴，页内不单设尺寸示例。
-- 打开后的页面标题只认首页菜单文字，不在页面里自造：`demo/src/catalog.ts` 的 `pageTitleOf(pageId)` 在菜单里只有唯一 `ready` 入口指向该页时取该入口的 `label`，`DemoBlock` 统一用它传给 `DemoShell`。同一展示页有多个 `ready` 入口时无从判断该用哪一个作标题，页面标题用 `X` 标出待调整；菜单原文一律保留，不把 label 改成 X、不降级、不丢条目。`menu` 的 `ready` 条目必须带 `pageId` 且指向真实展示页，`planned` 条目不带 `pageId`、不绑跳转；`tests/ui.test.mjs` 断言这几条。
+- 打开后的页面标题只认首页菜单文字，不在页面里自造：`demo/src/catalog.ts` 的 `pageTitleOf(pageId)` 要求每个展示页恰好有一个 `ready` 入口并取该入口的 `label`，`DemoBlock` 统一用它传给 `DemoShell`；多入口或缺入口视为契约错误直接抛错，不再用 `X` 占位。菜单原文一律保留，不降级、不丢条目。`menu` 的 `ready` 条目必须带 `pageId` 且指向真实展示页，`planned` 条目不带 `pageId`、不绑跳转；`tests/ui.test.mjs` 断言这几条。
 - 菜单分组固定为九组：首组「基础规范」（Foundations）收纳颜色、尺寸等设计依据，中间七组是 Vant Weapp 六类（基础 / 表单 / 反馈 / 展示 / 导航 / 业务）加本库独有的「浮层与弹出」，末组是「基础能力」。顺序固定；基础规范组首条固定为「主题配置」——使用者先拿到总配置与覆盖写法，再看具体色板与档位；基础组件组首条固定为「Icon 图标」——按名字取类名、不依赖控件状态，排在按钮等控件之前；其余新条目追加到该组末尾，不插入既有条目之间、不重排。`planned` 只是占位，不是待办清单。
 - Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`core.configure(faces)`）；内置样式出口（`styles/theme-*` 四档与 `ui/*/style` 细路径）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
 - 基础规范组按「使用者查规范」的场景归类，不按 `src/ui/` 目录归类；「主题配置」「设计基础」与「尺寸」各指向自己的展示页，一页只装一件事，不把几块内容并回同页。三页各有自己的示例块，路由由 `pages` 派生；`tests/foundations.test.mjs` 断言各页独立、内容不串页。取值依据见[设计基础](design-foundation.md)，演示站不复制正文。
@@ -97,8 +97,9 @@ demo/                                               # 仓库内的 Taro 小程�
 - `dialog` / `popup` 是 `false` 的标准写法：`render()` 直接返回裸 `CellGroup`，自定义内容塞 `Cell` 的 `value`。`theme-config` 与 `card` 是 `true` 的标准写法：页面自己建 `Card`，示例块不再套第二层壳。
 - `Card` 内部 `mptk-card__body` 装着顶层块与块间线是组件固定 DOM，不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Card 与 Cell 组合](../api/card.md#与-cell-组合)，本篇不复制。
 - 分组判据按「使用者找组件时的场景」，不按 `src/ui/` 的目录；库侧路径仍是 `ui/feedback` / `ui/layout`，目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 取消，侧滑由 `Popup` 的左右档吸收，菜单不再有独立抽屉条目（Vant / antd-mobile / NutUI 均无独立 Drawer）。命令式 `alert` / `confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（顶部配置区改 `runtime.loading.defaultUi` / `variant` / `color`，开关关闭时样式与颜色两项不显示；下方只列计数并触发真实等待）；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
-- **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉归导航页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），不设独立演示页。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
+- **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉不再单设演示页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已从菜单移除（侧滑并入 Popup 左右档），不设独立演示页。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
+- `NavBar` 自己的展示页不把组件塞进滚动区里的卡片：`DemoPage` 的 `nav` 覆盖 `DemoShell` 默认 `DemoNav`，仍放在滚动区外，参数切换控件留在页内。系统几何、返回图标与返回行为都由调用方注入：图标直接用同一个 `Icon`，点击走真实返回并弹 toast，不在演示里吞掉返回。
 - 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），组级上下线用 `border="none"` 关掉（面板里不套 Card），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
 - 菜单显隐只取 `demo/src/catalog.ts` 的 `status`：默认「仅已开发」只渲染 `ready` 条目并隐藏空分组，「显示全部」才把 `planned` 作为不可点占位放出来；不另建第二份状态文件。`demo/src/settings-core.ts` 负责缓存解析与枚举校验（非法值回默认），`demo/src/settings.ts` 用 Taro 同步存储读写 `mptk:demo-settings`，入口在 `createKitApp` 前读回主题、两处主题开关与菜单开关统一经该模块写入。持久化归消费端，库侧契约不变。
 - 控件的效果展示归演示站；props、组内行为与用法代码归 `docs/api/<组件>.md`（如 [Cell 单元格](../api/cell.md)、[Switch 开关](../api/switch.md)、[Segmented 分段选择](../api/segmented.md)），演示站不展示代码。演示站不反向引用 `docs/`，因为消费端看不到仓库内部文档。
@@ -196,3 +197,8 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-06：全局 Loading 从运行时底座迁出，独立成「基础能力」末页；删除演示站手搓的全局转圈浮层，页面只列全局计数（同日下条补了顶部配置区，计数块保留）
 - 2026-12-06：全局 Loading 页补顶部配置区（内置等待 UI 开关 + 角标样式 + 颜色三档），三项直接写 `runtime.loading`；开关关闭时样式与颜色不渲染，颜色只按颜色名列灰 / 蓝 / 绿（默认灰，取色来自生成表），其它颜色也必须是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 之一，由宿主自己写配置
 - 2026-12-08：设置面板 `CellGroup` 显式 `border="none"` 关掉组级上下外框线（面板不套 Card），分隔线仍不内缩
+- 2026-12-08：navigation 页不再在滚动区卡片里画第二条 NavBar；`DemoPage.nav` 覆盖 `DemoShell` 默认头部，把 NavBar 放回页面顶部真实位置，卡内只留标题 / 返回键 / logo 切换
+- 2026-12-08：navigation 页删掉抽屉 / 下拉演示，DropdownMenu 菜单回到 planned；返回图标改用统一 `Icon`，点击返回不再拦截，走真实返回并弹 toast「已点击返回」
+- 2026-12-08：删掉导航页下拉演示后，多入口 `X` 标题分支成为死代码；`pageTitleOf` 改为要求每页恰好一个 ready 入口，缺入口 / 多入口直接抛错
+- 2026-12-08：navigation 页卡内删掉块底说明（卡片标题与 `hint` 已说清），切换控件显式拆成两行 `.demo-row` 并用 `.demo-stack` 串：标题与 logo 一行，返回键单独一行，按钮不再被挤到折行
+- 2026-12-08：navigation 页的返回键切换默认打开，进页即能看到 NavBar 的返回键形态，不需要先点一次开关

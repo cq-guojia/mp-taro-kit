@@ -21,6 +21,7 @@ export function DemoShell({
   title,
   logo,
   home,
+  nav,
   actions = [],
   hideActions = [],
   backToTop = true,
@@ -32,6 +33,8 @@ export function DemoShell({
   title: string
   logo?: boolean
   home?: boolean
+  /** 页面顶部导航；默认给 DemoNav，NavBar 自己的展示页传真实 NavBar。 */
+  nav?: ReactNode
   /** 右侧列的业务按钮；默认只有回顶，设置入口从这里加。 */
   actions?: readonly KitAction[]
   /** 屏蔽默认回顶或业务项：传 id。 */
@@ -55,7 +58,7 @@ export function DemoShell({
   return (
     <PageShell className="demo-shell">
       <KitPage actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>
-        <DemoNav title={title} logo={logo} home={home} />
+        {nav ?? <DemoNav title={title} logo={logo} home={home} />}
         <ScrollView
           key="demo-main-scroll"
           id={scrollViewId}

@@ -882,7 +882,7 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   assert.equal(appPages.length, catalogPages.length + 1, '路由必须是索引页 + 全部展示页')
 })
 
-test('菜单保留原文，页面标题唯一入口取菜单文字、多入口标 X', () => {
+test('菜单保留原文，页面标题只取唯一 ready 入口的菜单文字', () => {
   const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -890,21 +890,13 @@ test('菜单保留原文，页面标题唯一入口取菜单文字、多入口�
   const mod = { exports: {} }
   new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
   const { menu, catalogPages, pageTitleOf } = mod.exports
-  const entries = menu.flatMap((group) => group.entries)
-  assert.equal(entries.some((item) => item.label === 'X'), false, '菜单 label 不许改成 X')
-  const ready = entries.filter((item) => item.status === 'ready')
-  const seen = new Set(ready.map((item) => item.pageId))
+  const ready = menu.flatMap((group) => group.entries).filter((item) => item.status === 'ready')
   for (const page of catalogPages) {
-    assert.equal(seen.has(page.id), true, `${page.id} 没有 ready 入口`)
+    const owners = ready.filter((item) => item.pageId === page.id)
+    assert.equal(owners.length, 1, `${page.id} 应有且仅有一个 ready 入口`)
+    assert.equal(pageTitleOf(page.id), owners[0].label, `${page.id} 打开后的标题与菜单文字不一致`)
   }
-  let multi = 0
-  for (const pageId of seen) {
-    const owners = ready.filter((item) => item.pageId === pageId)
-    if (owners.length > 1) multi += 1
-    const expected = owners.length === 1 ? owners[0].label : 'X'
-    assert.equal(pageTitleOf(pageId), expected, `${pageId} 打开后的标题与预期不一致`)
-  }
-  assert.ok(multi > 0, '应有多入口页面用 X 标出待调整')
+  assert.throws(() => pageTitleOf('missing-page'), /应有且仅有一个 ready 菜单入口/, '缺入口不能回落到占位标题')
 })
 
 test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () => {
@@ -1782,4 +1774,41 @@ test('Toast 退场计时与动画时长同值：只读配置，不复制常量',
     assert.match(host, new RegExp(`\\b${key}\\b`), `ToastHost 没用配置里的 ${key}`)
   }
   assert.doesNotMatch(host, /\b(?:STACK_GAP|const gap|const edge|70)\b/, 'Toast 几何又写死在代码里了')
+})
+
+test('navigation 页把 NavBar 放回页面顶部真实位置，卡内只留参数切换', () => {
+  const shell = read('../demo/src/components/DemoShell.tsx')
+  assert.match(shell, /nav \?\? <DemoNav/, '外壳缺页面级 nav 覆盖，NavBar 只能被塞进滚动区卡片')
+
+  const page = read('../demo/src/pages/navigation/index.tsx')
+  assert.match(page, /<DemoPage[^>]*nav=\{nav\}/, 'navigation 页没把 NavBar 交给页壳放到滚动区外')
+  assert.match(page, /Taro\.getWindowInfo\(\)/, '状态栏高度没从平台取')
+  assert.match(page, /Taro\.getMenuButtonBoundingClientRect\(\)/, '胶囊几何没从平台取')
+  assert.doesNotMatch(page, /statusBarHeight=\{0\}/, '不能再写死状态栏高度为 0')
+  assert.doesNotMatch(page, /menuButton=\{\{ top: 0, height: 44 \}\}/, '不能再写死胶囊几何')
+  assert.doesNotMatch(page, /\b(?:Drawer|Dropdown|DrawerSide)\b/, 'navigation 页还在演示抽屉 / 下拉')
+  assert.doesNotMatch(page, /demo-note/, '标题与提示已说明，卡内不再堆一段说明文字')
+  assert.match(page, /<View className="demo-stack">/, '控件行没用 stack 串，行距会靠 wrap 兜底')
+  const rows = page.split('className="demo-row"')
+  assert.strictEqual(rows.length - 1, 2, '控件应排成两行：标题与 logo 一行，返回键单独一行')
+  for (const label of ['切换标题', '切换 logo']) {
+    assert.ok(rows[1].includes(label), `首行缺 ${label} 控件，按钮会被挤到折行`)
+  }
+  assert.ok(rows[2].includes('切换返回键'), '第二行没有单独的返回键切换')
+  assert.match(page, /useState\(true\)/, '返回键默认关着，页面顶部就看不出 NavBar 的返回键长什么样')
+
+  /* 返回图标由调用方注入，不是 NavBar 里的手搓字符；点击走真实返回并提示，不吞退出。 */
+  assert.match(page, /backIcon=\{/, '返回图标没走 NavBar 的注入口')
+  assert.match(page, /name=\{canGoBack \? 'common\.base:move-left' : 'common\.base:home'\}/, '返回图标没用统一 Icon')
+  assert.match(page, /className="demo-nav__back"/, '返回图标没对齐站点头部的字号')
+  assert.match(page, /showToast\('已点击返回'\)/, '点击返回没弹 toast')
+  assert.match(page, /Taro\.navigateBack\(\{ delta: 1 \}\)/, '有上一页时返回被拦截')
+  assert.match(page, /Taro\.reLaunch\(\{ url: HOME_URL \}\)/, '直达子页时没有回首页的出口')
+
+  const catalog = read('../demo/src/catalog.ts')
+  assert.match(catalog, /顶部那条就是 NavBar/, '示例说明没指向页面顶部那条真实 NavBar')
+  const navCatalog = catalog.slice(catalog.indexOf("id: 'navigation'"), catalog.indexOf("id: 'layout'"))
+  assert.doesNotMatch(navCatalog, /id: '(?:drawer|dropdown)'/, 'catalog 仍给抽屉 / 下拉留演示位')
+  assert.match(catalog, /\{ id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'planned' \}/,
+    '下拉演示删了，菜单还指着 navigation 页')
 })

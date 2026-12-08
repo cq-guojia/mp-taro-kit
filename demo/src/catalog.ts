@@ -633,23 +633,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'navbar',
         title: '导航栏',
-        hint: 'NavBar：状态栏高度与胶囊几何由调用方注入',
-        usage: '',
-        imports: ['mp-taro-kit/ui/navigation', 'mp-taro-kit/ui/navigation/style'],
-        renderNotes: '',
-      },
-      {
-        id: 'drawer',
-        title: '抽屉',
-        hint: 'Drawer',
-        usage: '',
-        imports: ['mp-taro-kit/ui/navigation', 'mp-taro-kit/ui/navigation/style'],
-        renderNotes: '',
-      },
-      {
-        id: 'dropdown',
-        title: '下拉菜单',
-        hint: 'Dropdown',
+        hint: '顶部那条就是 NavBar；切换标题 / 返回键 / logo，返回键会真实返回并弹 toast',
         usage: '',
         imports: ['mp-taro-kit/ui/navigation', 'mp-taro-kit/ui/navigation/style'],
         renderNotes: '',
@@ -1132,7 +1116,7 @@ export const menu: MenuGroup[] = [
       { id: 'dialog', label: 'Dialog 弹出框', status: 'ready', pageId: 'dialog' },
       // 三 · 操作面板：给一组候选挑一个
       { id: 'action-sheet', label: 'ActionSheet 动作面板', status: 'planned' },
-      { id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'ready', pageId: 'navigation' },
+      { id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'planned' },
       // 四 · 轻提示：只告知，不用回应（命令式 showToast 同在 toast 页演示）
       { id: 'toast', label: 'Toast 轻提示', status: 'ready', pageId: 'toast' },
       { id: 'loading', label: 'Loading 加载', status: 'ready', pageId: 'loading' },
@@ -1220,12 +1204,13 @@ export function pagePathOf(pageId: string): string {
   return page.path
 }
 
-/** 打开后的页面标题只认首页菜单文字；同一页多个入口无从判断时用 X 标出待调整。 */
+/** 打开后的页面标题只认首页菜单文字；每个展示页必须恰好一个 ready 入口。 */
 export function pageTitleOf(pageId: string): string {
   const entries = menu
     .flatMap((group) => group.entries)
     .filter((item) => item.status === 'ready' && item.pageId === pageId)
-  return entries.length === 1 ? entries[0]?.label ?? 'X' : 'X'
+  if (entries.length !== 1) throw new Error(`[demo] 页面 ${pageId} 应有且仅有一个 ready 菜单入口，实际 ${entries.length} 个`)
+  return entries[0].label
 }
 
 export const appPages: string[] = ['pages/index/index', ...pages.map((page) => page.path)]
