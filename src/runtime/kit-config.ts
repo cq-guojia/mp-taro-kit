@@ -49,7 +49,16 @@ export function defineKitConfig(config: KitConfig): KitConfig {
 }
 
 function slot(): KitSlot {
-  return createSingleton<KitSlot>('kit-config', () => ({ config: DEFAULT_KIT_CONFIG }))
+  return createSingleton<KitSlot>('kit-config', () => ({ config: deepFreeze(DEFAULT_KIT_CONFIG) }))
+}
+
+/** 默认表与合并结果都冻结：调用方原地改 getKitConfig() 会绕过 setKitConfig 的合并语义。 */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    for (const child of Object.values(value)) deepFreeze(child)
+    Object.freeze(value)
+  }
+  return value
 }
 
 /** 消费方在 app 入口调一次；宿主差异由插件生成 `HOST_KIT_CONFIG`，导入后直接传入即可。 */
@@ -60,8 +69,8 @@ export function setKitConfig(overrides: KitConfig = {}): KitConfigDefaults {
     runtime: mergeDeep(current.runtime, overrides.runtime),
     window: mergeDeep(current.window, overrides.window),
   }
-  slot().config = merged
-  return merged
+  slot().config = deepFreeze(merged)
+  return slot().config
 }
 
 /** 库内部读取生效配置；未显式注入时就是库默认表，不抛错。 */

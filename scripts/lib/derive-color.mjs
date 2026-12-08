@@ -101,8 +101,8 @@ export function scaleLength(source, times) {
 }
 
 /**
- * 实心底上的字色：在「纯白」与配置的深墨色之间取对比度更高的那个，
- * 并断言不低最低阈值——低于阈值说明这组配色本身就不合格，宁可构建失败也不悄悄发出去。
+ * 实心底上的字色：按品牌意图依次试固定深墨、纯白、纯黑，取第一个达到阈值的候选。
+ * 中间调品牌色只有纯黑能达 AA，不能因为前两候选不足就构建失败或运行时回退到别的色相 token。
  */
 export function onSolidInk(solid, { ink, paper = '#ffffff', minContrast }) {
   const bg = channelsOf(solid)
@@ -110,12 +110,15 @@ export function onSolidInk(solid, { ink, paper = '#ffffff', minContrast }) {
   const deep = channelsOf(ink)
   if (deep === undefined) throw new Error(`派生字色失败：深字色 ${ink} 不是可解析的色值`)
   const light = channelsOf(paper)
-  const onDeep = contrastRatio(bg, deep)
-  const onLight = contrastRatio(bg, light)
-  const best = onDeep >= onLight ? { value: ink, ratio: onDeep } : { value: paper, ratio: onLight }
   // 阈值容差 0.01：对比度报告保留两位小数，4.497 对外就是 4.50，按严格小于拦下只会逼人改品牌色。
-  if (!(best.ratio >= minContrast - 0.01)) {
-    throw new Error(`派生字色失败：${solid} 上最亮的候选只有 ${best.ratio.toFixed(2)}:1，低于 ${minContrast}:1`)
+  const candidates = [
+    { value: ink, rgb: deep, ratio: contrastRatio(bg, deep) },
+    { value: paper, rgb: light, ratio: contrastRatio(bg, light) },
+    { value: '#000000', rgb: [0, 0, 0], ratio: contrastRatio(bg, [0, 0, 0]) },
+  ]
+  const passing = candidates.find((candidate) => candidate.ratio >= minContrast - 0.01)
+  if (passing === undefined) {
+    throw new Error(`派生字色失败：${solid} 上所有中性候选都低于 ${minContrast}:1`)
   }
-  return best.value
+  return passing.value
 }

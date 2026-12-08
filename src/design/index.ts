@@ -10,6 +10,6 @@ export type ControlSizeTier = '3xs' | 'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 /**
  * 承载文字的控件默认尺寸档：不传 `size` 时用这一档（见 `--mptk-control-h-md`）。
  * Button / Switch / Segmented 与将来的输入类控件共用它，新增控件直接引用，不要各写一次。
- * 要整体改默认档，改 kit.config.mjs 的 runtime.controlSizeDefault 并重新构建。
+ * 要整体改默认档，改 kit.config.mjs 的 runtime.ui.controlSizeDefault 并重新构建。
  */
-export { CONTROL_SIZE_DEFAULT, KIT_RUNTIME_DEFAULTS } from './kit-config.generated.js'
+export { CONTROL_SIZE_DEFAULT } from './kit-config.generated.js'

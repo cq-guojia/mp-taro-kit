@@ -12,7 +12,7 @@ const release = process.argv.includes('--release')
 const errors = []
 
 const requiredExports = [
-  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color',
+  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color', './ui/form/control-color',
   './ui/*', './ui/*/style', './styles/tokens', './package.json',
 ]
 
@@ -101,7 +101,6 @@ for (const file of await collectFiles(srcUiDir)) {
 }
 
 // 测试辅助代码只许待在 src/testing/：src 下的一切都会被编译进 dist 并可能成为公开出口，
-
 // 散落在业务目录里的 testing.ts 会被复用方当成 API，且天然只能提供半套复位。
 for (const file of await collectFiles(path.join(root, 'src'))) {
   const rel = path.relative(path.join(root, 'src'), file)
@@ -231,7 +230,8 @@ if (release) {
   }
   // 生成器与插件必须随包发布，否则消费方侧 require/import 会找不到模块。
   for (const relative of [
-    'config/cli.mjs', 'config/lib/kit-config.mjs', 'config/defaults.mjs',
+    'config/cli.mjs', 'config/lib/kit-config.mjs', 'config/lib/kit-config-shape.mjs',
+    'config/lib/derive-color.mjs', 'config/defaults.mjs',
     'plugin/index.cjs', 'plugin/index.mjs', 'plugin/index.d.ts',
     'runtime/kit-config.js', 'runtime/kit-config.cjs', 'runtime/kit-config.d.ts',
   ]) {

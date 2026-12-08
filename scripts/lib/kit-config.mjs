@@ -204,6 +204,10 @@ export function validateConfig(config) {
         errors.push(`window.${mode}.${key} ${error.message}`)
       }
     }
+    // 色板项必须是字符串：写成对象时 resolveAlias 会把对象原样带进产物，CSS 里出现 [object Object]。
+    for (const [key, value] of Object.entries(config.primitives?.[mode] ?? {})) {
+      if (typeof value !== 'string') errors.push(`primitives.${mode}.${key} 必须是字符串值`)
+    }
   }
 
   // 档位严格递增：只对明确以 px 表达的档位组做，避免把 s/ms/无单位/函数值一刀切。
@@ -236,6 +240,20 @@ export function validateConfig(config) {
   if (!Number.isInteger(toast?.visibleToasts) || toast.visibleToasts < 1) {
     errors.push('runtime.toast.visibleToasts 必须是 >= 1 的整数')
   }
+  for (const key of ['exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight']) {
+    if (!(Number.isFinite(toast?.[key]) && toast[key] > 0)) {
+      errors.push(`runtime.toast.${key} 必须是 > 0 的数值`)
+    }
+  }
+  // JS 的退场移除计时与 CSS 的退场动画时长必须是同一个数：错开就会截断动画或让节点滞留。
+  // CSS 允许 s / ms 两种写法，统一换算成 ms 再比对，不能只认字面上的 ms。
+  const enterDur = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(String(config.component?.['--mptk-c-toast-enter-dur'] ?? '').trim())
+  if (enterDur !== null) {
+    const enterMs = Math.round(Number(enterDur[1]) * (enterDur[2] === 's' ? 1000 : 1) * 1000) / 1000
+    if (enterMs !== toast?.exitDuration) {
+      errors.push('runtime.toast.exitDuration 必须与 --mptk-c-toast-enter-dur 同值（s 换算成 ms）')
+    }
+  }
 
   // buttonColor：任意品牌色派生明暗角色的策略校验。
   const bc = config.runtime?.buttonColor
@@ -264,6 +282,12 @@ export function validateConfig(config) {
     try { bg = resolveAlias(rawBg, config, mode) } catch { /* 别名错误由已有校验报告 */ }
     if (typeof bg !== 'string' || !COLOR_RE.test(bg)) {
       errors.push(`window.${mode}.bgColor 解析后必须是可解析的 hex / rgb() 颜色（按钮对比度校准依赖它）`)
+    }
+    if (!['light', 'dark'].includes(config.window?.[mode]?.bgTxtStyle)) {
+      errors.push(`window.${mode}.bgTxtStyle 必须是 light / dark`)
+    }
+    if (!['black', 'white'].includes(config.window?.[mode]?.navTxtStyle)) {
+      errors.push(`window.${mode}.navTxtStyle 必须是 black / white`)
     }
   }
   // 默认值要写进可点控件的类型联合；3xs / xxs 只给展示类标签，填进来会生成编译不过的 TS。
@@ -367,8 +391,7 @@ function tsLiteral(value, indent = '  ') {
 /** design 层只读字面量，不 import runtime（保持五层依赖方向）。 */
 export function renderDesignGenerated(config) {
   return GENERATED_HEADER('design 层默认常量') +
-    `\nexport const CONTROL_SIZE_DEFAULT: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')} = ${JSON.stringify(config.runtime.controlSizeDefault)}\n` +
-    `\nexport const KIT_RUNTIME_DEFAULTS = ${tsLiteral({})}\n`
+    `\nexport const CONTROL_SIZE_DEFAULT: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')} = ${JSON.stringify(config.runtime.controlSizeDefault)}\n`
 }
 
 /** runtime 层的完整默认表：供配置槽、core 默认值、命令式 API 读取。 */
@@ -379,7 +402,7 @@ export function renderRuntimeGenerated(config) {
     `  schemaVersion: number\n` +
     `  runtime: {\n` +
     `    controlSizeDefault: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')}\n` +
-    `    toast: { duration: number; enableStacking: boolean; visibleToasts: number }\n` +
+    `    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; estimatedHeight: number }\n` +
     `    buttonColor: {\n` +
     `      strategy: string\n` +
     `      minTextContrast: number\n` +
@@ -447,7 +470,7 @@ const LABELS = {
   '--mptk-c-card-bg': '卡片底色', '--mptk-c-card-border': '卡片描边', '--mptk-c-card-press': '卡片按压层',
   '--mptk-business': '业务色', '--mptk-success': '成功色', '--mptk-warning': '警告色',
   '--mptk-danger': '错误色', '--mptk-c-spinner-active': '等待主色',
-  '--mptk-fg-on-accent': '强调底字色', '--mptk-fg-on-business': '业务底字色',
+  '--mptk-fg-on-business': '业务底字色',
   '--mptk-fg-on-success': '成功底字色', '--mptk-fg-on-warning': '警告底字色',
   '--mptk-fg-on-danger': '危险底字色',
   '--mptk-opacity-busy': '等待态透明度', '--mptk-dur': '标准动效时长',
@@ -457,6 +480,7 @@ const LABELS = {
 const GROUP_LABELS = {
   base: '基线与刻度', light: '明色', dark: '暗色', component: '组件（不随主题）',
   structure: '内部常量', runtime: '运行时默认', window: '窗口主题',
+  page: '页面壳', surface: '页面底色',
 }
 
 /** 公共名去掉前缀后的英文键：`--mptk-c-card-bg` → `card-bg`，`--mptk-fg` → `fg`。 */
@@ -546,9 +570,33 @@ export function renderHostGenerated(config) {
       })
     }
   }
+  for (const group of ['page', 'surface']) {
+    for (const [key, raw] of Object.entries(config[group])) {
+      const light = String(resolveAlias(raw, config, 'light'))
+      const dark = String(resolveAlias(raw, config, 'dark'))
+      const byMode = light !== dark
+      rows.push({
+        key: `${group}.${key}`,
+        label: `${GROUP_LABELS[group]} · ${key}`,
+        group,
+        groupLabel: GROUP_LABELS[group],
+        value: byMode ? `明 ${light} / 暗 ${dark}` : light,
+        alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '',
+        unit: byMode ? '' : unitOf(light),
+        note: byMode ? `${key}（明 ${light} / 暗 ${dark}）` : key,
+      })
+    }
+  }
   // runtime 逐叶展开：子组可深可浅，配置页要能直接看到 / 覆盖每一个叶子。
   // 空对象（如默认 headers: {}）也算一个键，否则页面上会整块消失、看不出它可配。
-  const addRuntimeRow = (node, trail) => {
+  const addRuntimeRow = (node, trail, seen = new Set()) => {
+    if (trail.length > 6) {
+      throw new Error(`runtime 配置层级超过 6 层，疑似结构写错：runtime.${trail.join('.')}`)
+    }
+    if (seen.has(node)) {
+      throw new Error(`runtime 配置存在循环引用：runtime.${trail.join('.') || '(根)'}`)
+    }
+    const branch = new Set(seen).add(node)
     const entries = Object.entries(node)
     if (entries.length === 0 && trail.length > 0) {
       rows.push({
@@ -566,7 +614,7 @@ export function renderHostGenerated(config) {
     for (const [key, value] of entries) {
       const path = [...trail, key]
       if (isPlainObject(value)) {
-        addRuntimeRow(value, path)
+        addRuntimeRow(value, path, branch)
         continue
       }
       rows.push({
@@ -601,16 +649,72 @@ export function renderHostGenerated(config) {
     `\nexport const KIT_RADIUS_TIERS: string[] = ${tsLiteral(sizeTiersOf(rows, '--mptk-radius-'))}\n`
 }
 
-/** 宿主覆盖层：只写差异键；没有差异时给出可直接取消注释的全量清单。 */
-export function renderHostThemeScss(config, overrides) {
-  const declared = []
+/**
+ * 宿主覆盖层要写「最终生效值」而不是「差异文件里写了哪些键」。
+ * primitives 的改动经 @blue 别名与派生规则影响整套 light / dark，
+ * 只扫差异键会让配置页显示新色、CSS 仍吃库默认；按生效值 diff 才能消除假配置。
+ * 关键帧百分比只出 Sass 变量，不写进 app-theme（没有 var() 消费方）。
+ */
+export function hostThemeDeclarations(config, defaultConfig, overrides = {}) {
+  const custom = { light: [], dark: [] }
+  const page = []
+  const pageDark = []
+  const seen = new Set()
+  const pushCustom = (key, value, mode) => {
+    if (!key.startsWith('--mptk-') || key.startsWith('--mptk-s-kf-')) return
+    const id = `${mode}:${key}`
+    if (seen.has(id)) return
+    seen.add(id)
+    custom[mode].push(`${key}: ${value};`)
+  }
+  const changed = (group, key, raw, mode) => {
+    if (key in (overrides[group] ?? {})) return true
+    const baseline = defaultConfig?.[group]?.[key]
+    if (baseline === undefined) return true
+    return String(resolveAlias(baseline, defaultConfig, mode)) !== String(resolveAlias(raw, config, mode))
+  }
   for (const group of ['base', 'component', 'structure', 'light', 'dark']) {
-    for (const [key, raw] of Object.entries(overrides[group] ?? {})) {
-      declared.push({ key, value: resolveAlias(raw, config, group === 'dark' ? 'dark' : 'light'), mode: group === 'dark' ? 'dark' : 'light' })
+    const mode = group === 'dark' ? 'dark' : 'light'
+    for (const [key, raw] of Object.entries(config[group] ?? {})) {
+      if (key.startsWith('--mptk-s-kf-')) continue
+      if (changed(group, key, raw, mode)) pushCustom(key, resolveAlias(raw, config, mode), mode)
     }
   }
-  const lightLines = declared.filter((item) => item.mode === 'light').map((item) => `  ${item.key}: ${item.value};`)
-  const darkLines = declared.filter((item) => item.mode === 'dark').map((item) => `  ${item.key}: ${item.value};`)
+  // page 属性本身可继承，暗档必须显式写回自己的值；@blue 这类配置层别名尤其不能只取明档。
+  const pushPage = (key, raw, lightChanged, darkChanged) => {
+    const lightValue = resolveAlias(raw, config, 'light')
+    const darkValue = resolveAlias(raw, config, 'dark')
+    if (lightChanged) page.push(`${key}: ${lightValue};`)
+    if (darkChanged && darkValue !== lightValue) pageDark.push(`${key}: ${darkValue};`)
+  }
+  for (const [key, raw] of Object.entries(config.page ?? {})) {
+    const lightChanged = changed('page', key, raw, 'light')
+    const darkChanged = changed('page', key, raw, 'dark')
+    if (lightChanged || darkChanged) pushPage(key, raw, lightChanged, darkChanged)
+  }
+  for (const [key, raw] of Object.entries(config.surface ?? {})) {
+    const lightChanged = changed('surface', key, raw, 'light')
+    const darkChanged = changed('surface', key, raw, 'dark')
+    if (!lightChanged && !darkChanged) continue
+    // @blue 这类别名按明暗色板各解析一次；只取明档会让暗档页面底色不反色。
+    const lightValue = resolveAlias(raw, config, 'light')
+    const darkValue = resolveAlias(raw, config, 'dark')
+    // 页面底色仍由 @mixin surface 的 var(--mptk-surface-base) 画；
+    // 这里只换变量值，不给 page 写死 background-color，否则暗档无法反色。
+    const target = key === 'background-color' ? '--mptk-surface-base' : key
+    if (target.startsWith('--')) {
+      if (lightChanged) pushCustom(target, lightValue, 'light')
+      if (darkChanged) pushCustom(target, darkValue, 'dark')
+    } else {
+      pushPage(target, raw, lightChanged, darkChanged)
+    }
+  }
+  return { light: custom.light, dark: custom.dark, page, pageDark }
+}
+
+/** 宿主覆盖层：只写真正生效的差异；没有差异时给出可直接取消注释的全量清单。 */
+export function renderHostThemeScss(config, overrides, defaultConfig) {
+  const { light, dark, page, pageDark } = hostThemeDeclarations(config, defaultConfig, overrides)
   const template = [
     '// 这里展示的是「可覆盖项清单」：取消注释即生效，值仍由生成器写入，不在样式里手写。',
     '// 可配项示例（完整清单见 src/kit-config.generated.ts）：',
@@ -618,10 +722,13 @@ export function renderHostThemeScss(config, overrides) {
     '//   --mptk-c-overlay-opacity / --mptk-c-spinner-rotate-dur / --mptk-s-full',
     '// 只写要改的键到项目根 kit.config.mjs，值由生成器写回这里。',
   ]
+  const darkLines = [...dark, ...pageDark]
+  // 局部明档要恢复所有可能被暗档改写的量：page 属性 + light 自定义变量（含 --mptk-surface-base）。
+  const lightLocal = dark.length > 0 || pageDark.length > 0 ? [...page, ...light] : []
   return GENERATED_HEADER('站点主题覆盖层') +
-    `\npage {\n${template.map((line) => `  ${line}`).join('\n')}\n${lightLines.map((line) => `  ${line.trim()}`).join('\n')}${lightLines.length ? '\n' : ''}}\n` +
-    `\n.mptk-dark {\n  // 暗色差异落这里；明色未覆盖的键继续吃库默认。\n${darkLines.map((line) => `  ${line.trim()}`).join('\n')}${darkLines.length ? '\n' : ''}}\n` +
-    `\n.mptk-light {\n  // 局部反色覆盖位；通常无需改动。\n}\n`
+    `\npage {\n${[...template, ...page, ...light].map((line) => `  ${line}`).join('\n')}\n}\n` +
+    `\n.mptk-dark {\n  // 暗色差异落这里；明色未覆盖的键继续吃库默认。\n${darkLines.map((line) => `  ${line}`).join('\n')}${darkLines.length ? '\n' : ''}}\n` +
+    `\n.mptk-light {\n  // 局部反色覆盖位：page 别名在这里恢复明档，通常无需改动。\n${lightLocal.map((line) => `  ${line}`).join('\n')}${lightLocal.length ? '\n' : ''}}\n`
 }
 
 export function renderThemeJson(config) {
@@ -660,7 +767,7 @@ export function resolveConfig(defaults, overrides = {}) {
  * outDir 是宿主生成物相对项目根的目录：本仓库 demo 传 'demo/src'，
  * 真实消费方（Taro 插件）传 'src'，生成器不假设宿主目录结构。
  */
-export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplate, outDir = 'demo/src' }) {
+export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplate, outDir = 'demo/src', defaultConfig }) {
   const files = {}
   if (mode === 'lib') {
     files['src/design/_tokens.scss'] = renderTokensScss(config, tokensTemplate)
@@ -669,7 +776,7 @@ export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplat
     files['src/runtime/kit-config.generated.ts'] = renderRuntimeGenerated(config)
   } else if (mode === 'host') {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
-    files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, canonicalOverrides)
+    files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, canonicalOverrides, defaultConfig)
     files[`${prefix}/theme.json`] = renderThemeJson(config)
     files[`${prefix}/kit-config.generated.ts`] = renderHostGenerated(config)
     files[`${prefix}/kit-config.runtime.generated.ts`] = renderRuntimePatchGenerated(config)
@@ -686,7 +793,11 @@ export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplat
  * 所以这里单独留一份归一化后的差异一起传给渲染阶段。
  */
 export function generate(defaults, overrides, options) {
-  return renderKitFiles(resolveConfig(defaults, overrides), toCanonicalIR(overrides), options)
+  return renderKitFiles(
+    resolveConfig(defaults, overrides),
+    toCanonicalIR(overrides),
+    { ...options, defaultConfig: resolveConfig(defaults) },
+  )
 }
 
 /** 独立读盘：库默认表与宿主差异文件都通过原生 ESM 动态 import，无需转译、无新依赖。 */

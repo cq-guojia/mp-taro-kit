@@ -3,7 +3,9 @@ import { ScrollView, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import type { CSSProperties, ReactNode } from 'react'
 import { CONTROL_SIZE_DEFAULT } from '../../../design/index.js'
-import { resolveControlColor, type ControlColor } from '../control-color.js'
+import { getKitConfig } from '../../../runtime/kit-config.js'
+import { resolveControlColor, resolveControlInk, type ControlColor } from '../control-color.js'
+import { buttonColorPolicyFromKitConfig } from '../../actions/color-roles.js'
 import { useAsyncChange } from '../useAsyncChange.js'
 import { useControlGate } from '../../infra/popup-lock/index.js'
 import { nextGlobalSeq } from '../../../utils/singleton.js'
@@ -102,6 +104,17 @@ export function Segmented<T extends string = string>({
   const activeIndex = Math.max(0, items.findIndex((item) => item.value === display))
   const percent = items.length > 0 ? 100 / items.length : 0
   const { className: colorClass, inlineColor } = resolveControlColor('mptk-seg', color)
+  // 自定义色没有内置色的派生 token；按明暗各算一份，由容器选择器切换而非全局主题状态。
+  const policy = buttonColorPolicyFromKitConfig(getKitConfig())
+  const lightInk = resolveControlInk(inlineColor, policy, 'light')
+  const darkInk = resolveControlInk(inlineColor, policy, 'dark')
+  const custom = inlineColor !== undefined
+  const inkStyle = custom && lightInk !== undefined && darkInk !== undefined
+    ? ({
+      '--mptk-control-on-light': lightInk,
+      '--mptk-control-on-dark': darkInk,
+    } as CSSProperties)
+    : undefined
   // 选择器按 id 命中节点：序号必须跨副本唯一，分包副本不能量到主包实例的段宽。
   const [uid] = useState(() => `mptk-seg-${String(nextGlobalSeq('segmented'))}`)
 
@@ -199,6 +212,7 @@ export function Segmented<T extends string = string>({
     `mptk-seg--${indicator}`,
     radius === undefined ? '' : `mptk-seg--radius-${radius}`,
     colorClass,
+    custom ? 'mptk-seg--custom' : '',
     locked ? 'mptk-seg--locked' : '',
     busy ? 'mptk-seg--busy' : '',
     gate.exempt ? 'mptk-seg--lock-exempt' : '',
@@ -251,7 +265,7 @@ export function Segmented<T extends string = string>({
   )
 
   return (
-    <View id={uid} className={names.filter(Boolean).join(' ')}>
+    <View id={uid} className={names.filter(Boolean).join(' ')} style={inkStyle}>
       {width === 'fit' ? (
         /* fit 的底片宽 = 各段之和，没有可滚的溢出量。用普通 View 而不是 scroll-view：
            Skyline 下 scroll-view 必须显式宽高，放在 Cell 值位那种按内容取宽的父级里会被算成 0，

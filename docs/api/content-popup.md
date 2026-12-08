@@ -8,8 +8,11 @@
 
 ```tsx
 import { ContentPopup } from 'mp-taro-kit/ui/layout/content-popup'
+import 'mp-taro-kit/ui/layout/style'
 import 'mp-taro-kit/ui/layout/content-popup/style'
 ```
+
+第一条 `layout/style` 是 `Popup` 底座的定位、层级与面板基线；只引组件级样式会得到一个不浮起的空壳。
 
 ## 设计依据
 
@@ -115,7 +118,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 |---|---|---|---|
 | `success` | `common.base:gou` | `--mptk-c-dialog-type-fg-success`（绿） | `green` |
 | `error` | `common.base:guanbi` | `--mptk-c-dialog-type-fg-error`（红） | `red` |
-| `warning` | `common.base:warn` | `--mptk-c-dialog-type-fg-warning`（黄） | `yellow` |
+| `warning` | `common.base:warn` | `--mptk-c-dialog-type-fg-warning`（橙） | `orange` |
 | `info` | `common.base:info` | `--mptk-c-dialog-type-fg-info`（蓝） | `blue` |
 
 - 普通文字头：图标排在标题左侧，颜色取上表语义色（`var(--mptk-*)`，明暗各一支）。**仅固定类型图标**另套一个同色细圆环：圈的尺寸保持原样（`--mptk-c-dialog-type-icon-ring-size`，2px 描边取 `currentColor`），内部图标缩到 18px（常规 28px → 22px → 再减 4px）并保持上下左右居中，不铺底色。显式传 `icon` 或自己定颜色的，回到无圈、原尺寸；通用的 `iconColor` 同样只上色、不加框。标题下的 `note` 作为副标题照常显示，纯文字档（无图标）也生效。
@@ -184,7 +187,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `content` | `ContentPopupHeaderIcon`（见下） | 必填 | 四形态图标，与 `title` 档的 `headerIcon` 同一类型、同一渲染 |
-| `tone` | `'blue' \| 'green' \| 'red' \| 'yellow'` | `'blue'` | 预设色：整条渐变随主题反色（明档深、暗档浅）；显式 `background` 盖过它 |
+| `tone` | `'blue' \| 'green' \| 'red' \| 'orange'` | `'blue'` | 预设色：整条渐变随主题反色（明档深、暗档浅）；显式 `background` 盖过它 |
 | `size` | `number \| string` | token 72px | 容器尺寸：圆直径 / 方边长；数字为 px，字符串按 CSS 长度 |
 | `radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'circle' \| number \| string` | `'circle'` | 圆角，`circle` 是 50% 正圆；数字为 px，字符串如 `'24%'` |
 | `background` | `ContentPopupBackground` | tone 渐变 | 容器背景，纯色或渐变；传纯色时自动盖掉 tone 预设渐变 |
@@ -315,3 +318,4 @@ interface ContentPopupFooterConfig {
 - 2026-11-26 17:36:12：嵌套例外口径写清：未锁层不施加约束，内层未声明例外不继承外层放行
 - 2026-11-26 18:59:08：图片头外伸改首帧定高：用面板种子宽+natural比例先算好 header 高度，测量降为无感替换，去掉打开时背景框回弹
 - 2026-12-02：头图测量 id 改跨副本全局序号：主包与分包同页各弹一份时不会量到别人的图片宽度
+- 2026-12-07：深底头（`on-dark`）改用自己的固定白 token `--mptk-c-content-popup-head-ink-on-dark` / `-2` / `-divider-on-dark`，不再借 `--mptk-fg-on-accent`（后者会随主题取深墨，暗档在深渐变上不可读）；徽标色档 `yellow` 更名为 `orange`（值本来就是橙色渐变）；文档示例补 `mp-taro-kit/ui/layout/style`，只引组件级样式拿不到 Popup 底座的定位。

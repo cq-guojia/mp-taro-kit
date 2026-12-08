@@ -21,7 +21,31 @@ const FOUNDATION_GROUPS = ['typography', 'spacing', 'radius', 'size', 'motion', 
 /** 作者树的合法顶层键；拼错或残留旧组名一律报错，不静默丢配置。 */
 const AUTHOR_KEYS = ['schemaVersion', 'primitives', 'semantic', 'foundation', 'component', 'runtime', 'platform']
 
+/** 各层允许的子块。顶层之外再错一层同样静默丢配置，所以每层都要白名单。 */
+const AUTHOR_SHAPE = {
+  primitives: ['light', 'dark'],
+  semantic: ['light', 'dark'],
+  semanticMode: ['palette', 'role'],
+  foundation: [...FOUNDATION_GROUPS, 'internals'],
+  component: ['color', 'geometry', 'motion', 'raw'],
+  componentColor: ['light', 'dark'],
+  runtime: ['ui', 'buttonColor', 'dialog', 'core', 'http', 'loading'],
+  runtimeUi: ['controlSizeDefault', 'toast'],
+  runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
+  platform: ['page', 'surface', 'weapp'],
+  platformWeapp: ['window'],
+}
+
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** 已知块只允许白名单里的键；`where` 用于把错误定位到作者树路径。 */
+function assertShape(value, allowed, where) {
+  if (!isPlainObject(value)) throw new TypeError(`${where} 必须是对象`)
+  const unknown = Object.keys(value).filter((key) => !allowed.includes(key))
+  if (unknown.length > 0) {
+    throw new Error(`配置有未识别的键：${where}.${unknown.join(` / ${where}.`)}；允许 ${allowed.join(' / ')}`)
+  }
+}
 
 function assign(target, source, where) {
   if (!isPlainObject(source)) return
@@ -34,7 +58,7 @@ function assign(target, source, where) {
 }
 
 /**
- * 把作者树归一成九组 IR。
+ * 把作者树归一成十组 IR。
  * 只认作者树一种形状：旧九组形状不兼容（开发期未发布、无接入方），
  * 误把 IR 当配置传进来会因顶层键不认识而当场报错，不会静默按别的意思生效。
  */
@@ -49,6 +73,35 @@ export function toCanonicalIR(raw) {
   const foundation = isPlainObject(raw.foundation) ? raw.foundation : {}
   const platform = isPlainObject(raw.platform) ? raw.platform : {}
   const semantic = isPlainObject(raw.semantic) ? raw.semantic : {}
+
+  // 逐层白名单：作者树里拼错的子块（geometri / radus / tost）以前会被静默丢掉，
+  // 构建成功但配置不生效；现在与顶层拼错一样当场失败，错误信息带完整路径。
+  if (raw.primitives !== undefined) assertShape(raw.primitives, AUTHOR_SHAPE.primitives, 'primitives')
+  if (raw.foundation !== undefined) assertShape(foundation, AUTHOR_SHAPE.foundation, 'foundation')
+  if (raw.semantic !== undefined) {
+    assertShape(semantic, AUTHOR_SHAPE.semantic, 'semantic')
+    for (const mode of AUTHOR_SHAPE.semantic) {
+      if (semantic[mode] !== undefined) assertShape(semantic[mode], AUTHOR_SHAPE.semanticMode, `semantic.${mode}`)
+    }
+  }
+  if (raw.component !== undefined) {
+    if (!isPlainObject(raw.component)) throw new TypeError('component 必须是对象')
+    for (const [name, namespace] of Object.entries(raw.component)) {
+      assertShape(namespace, AUTHOR_SHAPE.component, `component.${name}`)
+      if (namespace.color !== undefined) assertShape(namespace.color, AUTHOR_SHAPE.componentColor, `component.${name}.color`)
+    }
+  }
+  if (raw.runtime !== undefined && !isPlainObject(raw.runtime)) throw new TypeError('runtime 必须是对象')
+  const runtimeShape = isPlainObject(raw.runtime) ? raw.runtime : {}
+  assertShape(runtimeShape, AUTHOR_SHAPE.runtime, 'runtime')
+  if (runtimeShape.ui !== undefined) {
+    assertShape(runtimeShape.ui, AUTHOR_SHAPE.runtimeUi, 'runtime.ui')
+    if (runtimeShape.ui.toast !== undefined) assertShape(runtimeShape.ui.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.ui.toast')
+  }
+  if (raw.platform !== undefined) {
+    assertShape(platform, AUTHOR_SHAPE.platform, 'platform')
+    if (platform.weapp !== undefined) assertShape(platform.weapp, AUTHOR_SHAPE.platformWeapp, 'platform.weapp')
+  }
 
   const base = {}
   for (const group of FOUNDATION_GROUPS) assign(base, foundation[group], `foundation.${group}`)
@@ -79,6 +132,21 @@ export function toCanonicalIR(raw) {
     if (runtime[key] !== undefined) canonicalRuntime[key] = runtime[key]
   }
 
+  const structure = { ...(isPlainObject(foundation.internals) ? foundation.internals : {}) }
+
+  // base / component / structure 最终都发进同一个 @mixin base：组内 assign 已查重，
+  // 组间同名仍会写出两条 CSS 声明，后发的静默覆盖前发的。这里按发射目标收口。
+  const baseOwners = new Map()
+  for (const [area, group] of [['foundation', base], ['component', component], ['foundation.internals', structure]]) {
+    for (const key of Object.keys(group)) {
+      const owner = baseOwners.get(key)
+      if (owner !== undefined) {
+        throw new Error(`配置重复：${key} 同时发射到 base mixin 的 ${owner} 与 ${area}，一个叶子只能有一个归属`)
+      }
+      baseOwners.set(key, area)
+    }
+  }
+
   return {
     schemaVersion: raw.schemaVersion,
     primitives: isPlainObject(raw.primitives) ? raw.primitives : {},
@@ -88,7 +156,7 @@ export function toCanonicalIR(raw) {
     light,
     dark,
     component,
-    structure: { ...(isPlainObject(foundation.internals) ? foundation.internals : {}) },
+    structure,
     runtime: canonicalRuntime,
     window: isPlainObject(platform.weapp?.window) ? platform.weapp.window : {},
   }

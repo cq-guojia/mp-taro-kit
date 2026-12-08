@@ -1,11 +1,11 @@
 // 本文件由 scripts/icons.mjs 生成，请勿手改。
 // 全量图标入口：`库名:图标名` → className。新增图标库自动多一项。
-import { iconNames as names0 } from '../common/base/names.js'
-import { iconNames as names1 } from '../common/base/color/names.js'
-import { iconNames as names2 } from '../common/logo/names.js'
-import { iconNames as names3 } from '../common/logo/color/names.js'
-import { iconNames as names4 } from '../mp-taro-kit/base/names.js'
-import { iconNames as names5 } from '../mp-taro-kit/base/color/names.js'
+import { iconNames as names0, iconMap as maps0 } from '../common/base/names.js'
+import { iconNames as names1, iconMap as maps1 } from '../common/base/color/names.js'
+import { iconNames as names2, iconMap as maps2 } from '../common/logo/names.js'
+import { iconNames as names3, iconMap as maps3 } from '../common/logo/color/names.js'
+import { iconNames as names4, iconMap as maps4 } from '../mp-taro-kit/base/names.js'
+import { iconNames as names5, iconMap as maps5 } from '../mp-taro-kit/base/color/names.js'
 
 /** 已注册的对外图标库：库名 → 基础类与前缀。 */
 export const iconPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {
@@ -17,7 +17,7 @@ export const iconPacks: Readonly<Record<string, { baseClass: string; prefix: str
   "mp-taro-kit.base.color": { baseClass: 'mptk-i-base-c', prefix: 'mptk-i-base-c-' },
 }
 
-/** 各库当前图标名清单，供选择器与自检。 */
+/** 各库当前图标名清单，供选择器与自检；-dark 变体不在其中。 */
 export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = {
   "common.base": names0,
   "common.base.color": names1,
@@ -25,6 +25,16 @@ export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = {
   "common.logo.color": names3,
   "mp-taro-kit.base": names4,
   "mp-taro-kit.base.color": names5,
+}
+
+/** iconClass 的已注册名：主轴名 + -dark 变体，二者都从各包 iconMap 来。 */
+export const iconClassNamesByPack: Readonly<Record<string, readonly string[]>> = {
+  "common.base": Object.keys(maps0),
+  "common.base.color": Object.keys(maps1),
+  "common.logo": Object.keys(maps2),
+  "common.logo.color": Object.keys(maps3),
+  "mp-taro-kit.base": Object.keys(maps4),
+  "mp-taro-kit.base.color": Object.keys(maps5),
 }
 
 const warned = new Set<string>()
@@ -51,5 +61,10 @@ export function iconClass(packAndName: string): string {
     warnOnce(packAndName, '未注册的图标库 ', id, '：', packAndName)
     return ''
   }
-  return [pack.baseClass, pack.prefix + packAndName.slice(cut + 1)].join(' ')
+  const name = packAndName.slice(cut + 1)
+  if (!(iconClassNamesByPack[id] ?? []).includes(name)) {
+    warnOnce(packAndName, '未注册的图标名 ', name, '（库 ', id, '）：', packAndName)
+    return ''
+  }
+  return [pack.baseClass, pack.prefix + name].join(' ')
 }

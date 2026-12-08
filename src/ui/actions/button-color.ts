@@ -5,17 +5,37 @@
  * 同一屏明暗并排时按钮会糊。现在只提供候选值，由 style/index.scss 的 .mptk-dark / .mptk-light
  * 选择器决定当前按钮吃哪一套；导出的都是不透明 #rrggbb，绕开 WXSS 对 rgba(var()) 的不确定性。
  *
- * 解析不了的颜色（`var(--x)`、色名、渐变）直接返回 undefined，调用方不挂自定义色类，
- * 由 `type` 的语义色档位接管——不能写 `var(--mptk-btn-bg)` 兜底，那会和本文件的
+ * 已知库色变量映射到语义色档，由 CSS token 的配对字色接管；未知变量与色名 / 渐变在 props
+ * 边界直接拒绝，不能写 `var(--mptk-btn-bg)` 兜底——那会和本文件的
  * `--mptk-btn-bg: var(--mptk-btn-custom-bg-*)` 构成 CSS 变量自引用环，整条声明失效。
  */
-import { deriveButtonRoles, DEFAULT_BUTTON_COLOR_POLICY, type ButtonColorPolicy } from './color-roles.js'
+import {
+  assertColorValue,
+  deriveButtonRoles,
+  knownColorHue,
+  DEFAULT_BUTTON_COLOR_POLICY,
+  type ButtonColorPolicy,
+  type KnownColorHue,
+} from './color-roles.js'
 
 /** 语义色档；`color` 传了任意色值时优先于它。 */
 export type ButtonType = 'default' | 'primary' | 'success' | 'warning' | 'danger'
 
 /** 底色形态：实心 / 浅底描边 / 白底描边 / 无底无边。 */
 export type ButtonVariant = 'solid' | 'soft' | 'outline' | 'ghost'
+
+const HUE_TO_BUTTON_TYPE: Record<KnownColorHue, Exclude<ButtonType, 'default'>> = {
+  blue: 'primary',
+  green: 'success',
+  orange: 'warning',
+  red: 'danger',
+}
+
+/** 已知库色变量映射到语义色档，让配色继续由 CSS 变量对决定，不在 JS 里读变量值。 */
+export function resolveButtonTypeOverride(color: string | undefined): ButtonType | undefined {
+  const hue = knownColorHue(color)
+  return hue === undefined ? undefined : HUE_TO_BUTTON_TYPE[hue]
+}
 
 /** 行内 CSS 自定义属性：明暗两组候选，由主题容器选择器二选一。 */
 export interface ButtonColorStyle {
@@ -73,5 +93,8 @@ export function resolveButtonColor(
   policy: ButtonColorPolicy = DEFAULT_BUTTON_COLOR_POLICY,
 ): ButtonColorStyle | undefined {
   if (color === undefined || color === '') return undefined
+  assertColorValue(color)
+  // 已知库变量走语义色档，配对字色由 CSS token 提供；这里不再派生一套行内候选值。
+  if (knownColorHue(color) !== undefined) return undefined
   return fill(variant, color, policy)
 }

@@ -71,7 +71,7 @@ function HueRows() {
                   <View className="demo-hue__chip-inner">
                     <Text
                       className="demo-hue__tier-label"
-                      style={{ color: tier.suffix === '-soft' ? 'var(--mptk-fg)' : 'var(--mptk-fg-on-accent)' }}
+                      style={{ color: tier.suffix === '-soft' ? 'var(--mptk-fg)' : 'var(--mptk-fg-on-business)' }}
                     >
                       {tier.label}
                     </Text>

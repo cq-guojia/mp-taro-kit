@@ -28,6 +28,8 @@ hideToast(id)
 
 `showToast(string)` 等价于只传 `description`，其余取默认值。`enableStacking` / `visibleToasts` 是**全局配置**（sonner-native 的 Toaster 级 props），显式传就更新全局，之后所有 Toast 都按这份配置显示，不会"先平铺再收成堆叠"；也可直接调用 `setToastConfig({ enableStacking, visibleToasts })` 配置，`getToastConfig()` 读取。
 
+`visibleToasts` 的裁剪范围是**每个位置一摞**，不是全屏总数：先按 `top` / `center` / `bottom` 分组，再对每摞取最近 `visibleToasts` 条。配置为 `3` 时，三个位置各最多 3 条，同屏最多 9 条；平铺态不裁剪。
+
 ## 载荷约束
 
 载荷只放可序列化 descriptor：`title` / `description` / `tone` / `icon` / `closeButton` / `actions` / `actionSize` / `position` / `enableStacking` / `visibleToasts` / `duration` / `createdAt` / `expiresAt`。**禁止 ReactNode、`onClick`、Promise resolve 进全局 store**。业务回调只作为 `onAction` 命令层字段，由 Host 按 `phase === 'open' && mountedRef.current && isCurrent(id, seq)` 守卫后调用。
@@ -44,8 +46,8 @@ hideToast(id)
 ## 显示与交互
 
 - 默认平铺，**默认位置为底部**（`position: 'bottom'`，底部往上长）；传 `'top'` 改为顶部往下长，传 `'center'` 居中显示。各自计时、各自消失；不做 hover。
-- 四种 tone（success / error / warning / info）各用**固定不透明浅底 + 同色描边 + tone 色圆环图标**，卡片有边框有底色；标题与描述保持中性深色、不按 tone 变色（浅底上深色字最清晰）。底色必须是实色——折叠时下层卡片会从上层透出，透明底会渗色。配色 token 在 `kit.config.mjs` 明暗同名同数。
-- `enableStacking: true`：折叠成一摞，下层只露 8px 边，并按 sonner-native 的 `scaleX` 横向收窄（每层多收 `2 × 8px / 屏宽`，下限 80%；只改视觉宽度不改布局宽度，避免文字重排）。折叠顺序在所有位置统一「新→旧」：**最新那条最宽、在最上层，往下逐层变窄、藏在后面**；顶部从上方往下叠、底部从下方往上叠只是锚点与 y 符号不同。点任意一条整叠展开为全宽竖排列表，点外部或再点收起。**折叠只是表现形式，点开后按平铺逻辑显示所有条**，不受 `visibleToasts` 限制；展开态每页一份（默认折叠），它只是折叠的第三种呈现：展开、收起、切页都不改任何 `expiresAt`，条目各自到点消失，关闭到剩 1 条自动收起。`visibleToasts` 默认 3，**只在真正堆叠时裁剪**，超出的整条隐藏（隐藏条目照常计时）。
+- 四种 tone（success / danger / warning / info）各用**固定不透明浅底 + 同色描边 + tone 色圆环图标**，卡片有边框有底色（`danger` 与 Tag / Button 的 `type: 'danger'` 同义，旧名 `error` 已删）；标题与描述保持中性深色、不按 tone 变色（浅底上深色字最清晰）。底色必须是实色——折叠时下层卡片会从上层透出，透明底会渗色。配色 token 在 `kit.config.mjs` 明暗同名同数；这套色是照 sonner-native 精调的**Toast 自有色板，刻意不引用 `--mptk-success` / `--mptk-danger` 等全局语义色**，换全局品牌色时 Toast 不会跟着变，要改就改 `--mptk-c-toast-tone-*`。
+- `enableStacking: true`：折叠成一摞，下层只露 8px 边，并按 sonner-native 的 `scaleX` 横向收窄（每层多收 `2 × 8px / 屏宽`，下限 80%；只改视觉宽度不改布局宽度，避免文字重排）。折叠顺序在所有位置统一「新→旧」：**最新那条最宽、在最上层，往下逐层变窄、藏在后面**；顶部从上方往下叠、底部从下方往上叠只是锚点与 y 符号不同。点任意一条整叠展开为全宽竖排列表，点外部或再点收起。**折叠只是表现形式，点开后按平铺逻辑显示所有条**，不受 `visibleToasts` 限制；展开态每页一份（默认折叠），它只是折叠的第三种呈现：展开、收起、切页都不改任何 `expiresAt`，条目各自到点消失，关闭到剩 1 条自动收起。`visibleToasts` 默认 3，**只在真正堆叠时裁剪**，超出的整条隐藏（隐藏条目照常计时）；传 0 也至少保留 1 条，避免出现整摞空白。
 - 移除一条后余项按 600ms easeOutQuart 平滑补位，不瞬移；卡片绝对定位、位置由 `transform` 过渡驱动。卡片高度按真实内容实测（标题 / 描述 / action 按钮高度都算进去），首帧兜底 70px。
 - 卡片圆角 `--mptk-radius-md`（12px）、四边内边距 `--mptk-space-3`（12px）；主标题与说明之间 2px。卡面在 tone 实底上叠一层极浅的 45° 斜纹（2px 暗纹 + 2px 明底，明档黑 2% / 暗档白 2%），消解纯色生硬感；整条渐变作为 `--mptk-c-toast-stripe` token 明暗同名同数下发。顶部 / 底部在安全区之外另留 16px（卡片左右边距已降为 12px，两者不等）。
 - `actions` 是自定义操作按钮数组，可同时放多个，横排、彼此间距 8px，与正文间距 4px。每项字段：
@@ -98,3 +100,6 @@ export default createKitApp(App, { hosts: [ToastHost] })
 - 2026-11-28 03:19:37：操作按钮支持逐按钮 type / variant / color / icon，尺寸统一由 actionSize 配置；移除未生效的 tone?
 - 2026-11-28 03:28:42：默认消失时长从 3000ms 对齐到 sonner-native 的 4000ms
 - 2026-12-01：兑现「旧页销毁只清该页条目」：`ToastHost` 卸载时回收本页 scope 的 toast（常驻条目不再被下个页面改挂过去重新出现）；拿不到页面身份的宿主不再冒充兜底宿主
+- 2026-12-08：确认 tone 色板保持 sonner-native 自有值，不跟全局语义色联动；`stackGap` / `edgeInset` / `estimatedHeight` / `exitDuration` 收进配置，文档口径同步；`tone: 'error'` 更名为 `tone: 'danger'`，对应 token 同步改名，不留旧名
+- 2026-12-08 11:14:37：明确 visibleToasts 按位置分组后每摞裁剪，不是全屏总数
+- 2026-12-08 11:36:11：补 visibleToasts 至少 1 条的边界

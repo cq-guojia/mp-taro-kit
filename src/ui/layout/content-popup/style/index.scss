@@ -125,14 +125,15 @@
   border-bottom-color: var(--mptk-c-content-popup-head-divider-on-light);
 }
 
-/* 深底头（on-dark）：字色/线色固定浅色。 */
+/* 深底头（on-dark）：字色/线色固定浅色，不随主题反相。
+   不能用按实心底反色推导的字色变量：暗档会取深墨，深渐变上不可读。 */
 .mptk-content-popup__header--on-dark {
-  --mptk-c-content-popup-head-ink: var(--mptk-fg-on-accent);
-  --mptk-c-content-popup-head-ink-2: var(--mptk-fg-on-accent);
+  --mptk-c-content-popup-head-ink: var(--mptk-c-content-popup-head-ink-on-dark);
+  --mptk-c-content-popup-head-ink-2: var(--mptk-c-content-popup-head-ink-on-dark-2);
 }
 
 .mptk-content-popup__header--on-dark.mptk-content-popup__header--divided {
-  border-bottom-color: var(--mptk-fg-on-accent);
+  border-bottom-color: var(--mptk-c-content-popup-head-divider-on-dark);
 }
 
 /* 文字头：图标独占一列、上下贯通主副标题；右列上下两行，字号与字色分档要一眼分得出。 */
@@ -286,9 +287,9 @@
   color: var(--mptk-c-content-popup-badge-ink-red);
 }
 
-.mptk-content-popup__badge--tone-yellow {
-  background-image: var(--mptk-c-content-popup-badge-bg-yellow);
-  color: var(--mptk-c-content-popup-badge-ink-yellow);
+.mptk-content-popup__badge--tone-orange {
+  background-image: var(--mptk-c-content-popup-badge-bg-orange);
+  color: var(--mptk-c-content-popup-badge-ink-orange);
 }
 
 /* 外伸盒里的图标沿用 __lead-* 内容类，字号走徽标专属 token（比文字头大）；颜色继承 tone 反色。 */

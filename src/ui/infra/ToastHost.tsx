@@ -22,13 +22,13 @@ function pointOf(event: TouchLike): TouchPoint | undefined {
   return event.touches?.[0] ?? event.changedTouches?.[0]
 }
 
-/** sonner-native constants.ts：折叠时每层露出的边。 */
-const STACK_GAP = 8
+/** 位置固定顺序：同屏可能同时有 top / center / bottom 三种来源，DOM 顺序不能跟着到达顺序跳。 */
+const POSITION_ORDER: ToastPosition[] = ['top', 'center', 'bottom']
 
 /** 原版 use-toast-animations.ts：折叠只做 scaleX 横向收窄，不改布局宽度（避免文字重排）。
  *  离堆叠前端越远收得越多，下限 0.8。折叠时所有位置统一「新→旧」排列，index 0 即前端（最新、最宽）。 */
-function stackScaleX(index: number, screenWidth: number): number {
-  const narrowAmount = STACK_GAP * index * 2
+function stackScaleX(index: number, screenWidth: number, stackGap: number): number {
+  const narrowAmount = stackGap * index * 2
   return Math.max(0.8, 1 - narrowAmount / screenWidth)
 }
 
@@ -36,6 +36,9 @@ function stackScaleX(index: number, screenWidth: number): number {
  * 命令式 Toast 的渲染宿主：状态在模块级 store，宿主只画当前页 scope 的条目。
  * scope 是「显示权」而不是所有权：每次 page show 交给当前页，页面卸载不销毁条目；
  * 只有 expiresAt 到期、手动 close/clear 才结束。
+ *
+ * 位置按条目自己的 payload.position 分组：同屏可以同时有顶部、居中、底部三摞卡片，
+ * 每摞各自锚定，不能拿第一条的位置去摆全部（否则后一条会画到屏幕外）。
  */
 export function ToastHost({ className }: ToastHostProps) {
   const pageKey = useContext(KitPageKeyContext)
@@ -50,7 +53,7 @@ export function ToastHost({ className }: ToastHostProps) {
   const getExpanded = useCallback(() => scope !== null && isToastExpanded(scope), [scope])
   const isExpanded = useSyncExternalStore(subscribeToastExpansion, getExpanded, getExpanded)
   const config = useSyncExternalStore(subscribeToastExpansion, getToastConfig, getToastConfig)
-  const [screenWidth] = useState(() => Taro.getWindowInfo().windowWidth)
+  const [screenWidth, setScreenWidth] = useState(() => Taro.getWindowInfo().windowWidth)
   const touches = useRef<Record<number, TouchPoint>>({})
 
   useEffect(() => {
@@ -67,6 +70,18 @@ export function ToastHost({ className }: ToastHostProps) {
       // 页面卸载只摘挂载计数，不销毁 toast：返回/跳转后仍由新页宿主续显。
     }
   }, [scope, lifecycle])
+
+  // 折叠收窄量按屏宽算；旋转 / 分屏后必须用新宽度，否则比例会偏。
+  useEffect(() => {
+    const onResize = (): void => {
+      const width = Taro.getWindowInfo().windowWidth
+      if (width > 0) setScreenWidth(width)
+    }
+    Taro.onWindowResize(onResize)
+    return () => {
+      Taro.offWindowResize(onResize)
+    }
+  }, [])
 
   useDidShow(() => {
     if (scope === null) return
@@ -86,36 +101,47 @@ export function ToastHost({ className }: ToastHostProps) {
       return scope === '' ? entryScope === undefined || entryScope === '' : entryScope === scope
     })
 
-  const position: ToastPosition = scoped[0]?.payload.position ?? 'bottom'
   // enableStacking / visibleToasts 是 Toaster 级配置；expanded 是交互态。
   // 折叠只是表现形式，点开后就是平铺：所有「当前怎么画」的决策统一认 stacked 这一个派生量。
-  const { enableStacking: foldingEnabled, visibleToasts: limit } = config
+  const {
+    enableStacking: foldingEnabled,
+    visibleToasts: limit,
+    stackGap,
+    edgeInset,
+    estimatedHeight,
+  } = config
   const stacked = foldingEnabled && !isExpanded
-  const ordered = position === 'top' ? [...scoped].reverse() : scoped
-  // 折叠时所有位置统一「新→旧」：index 0 最新、最宽、在最上层；越往下越旧越窄。
-  // 平铺保持各位置自己的进出方向（top 新→旧贴顶，bottom 旧→新贴底），不受影响。
-  const stackOrder = [...scoped].reverse()
-  // visibleToasts 只在真正堆叠时裁剪；展开后按平铺逻辑显示所有条。
-  const visible = stacked ? stackOrder.slice(0, Math.max(1, limit)) : ordered
+  const groups = POSITION_ORDER
+    .map((position) => {
+      const items = scoped.filter((entry) => entry.payload.position === position)
+      // 平铺：top / center 新→旧向下长；bottom 旧→新向上长（最后一条贴底）。
+      const ordered = position === 'bottom' ? items : [...items].reverse()
+      // 折叠统一「新→旧」：index 0 最新、最宽、在最上层；visibleToasts 每摞各自裁剪，不是全屏总数。
+      const visible = stacked ? [...items].reverse().slice(0, Math.max(1, limit)) : ordered
+      return { position, visible }
+    })
+    .filter((group) => group.visible.length > 0)
+  const rendered = groups.flatMap((group) => group.visible)
 
   /* 卡片高度由内容决定（标题 / 描述 / action 按钮），固定档高会让带 action 的卡片重叠；
-     按 sonner-native 的 allToastHeights 实测，首帧兜底 70，量到后重算 y。 */
+     按 sonner-native 的 allToastHeights 实测，首帧兜底取配置的 estimatedHeight，量到后重算 y。
+     一次查询量全部可见卡片，结果按查询顺序回填，避免每摞单独查询时序号错位。 */
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
-  const measureKey = visible.map((entry) => entry.id).join(',')
+  const measureKey = rendered.map((entry) => entry.id).join(',')
   useEffect(() => {
-    if (visible.length === 0) return
+    if (rendered.length === 0) return
     const query = Taro.createSelectorQuery()
-    for (const entry of visible) query.select(`#mptk-toast-${String(entry.id)}`).boundingClientRect()
+    for (const entry of rendered) query.select(`#mptk-toast-${String(entry.id)}`).boundingClientRect()
     query.exec((res) => {
       const next: Record<number, number> = {}
-      visible.forEach((entry, index) => {
+      rendered.forEach((entry, index) => {
         const rect = res[index] as { height?: number } | null
         if (rect !== null && typeof rect?.height === 'number' && rect.height > 0) next[entry.id] = rect.height
       })
       if (Object.keys(next).length === 0) return
       setHeights(next)
     })
-    // measureKey 随可见条目变化触发重测；visible 里 payload 不变时高度不会变。
+    // measureKey 随可见条目变化触发重测；可见条目 payload 不变时高度不会变。
   }, [measureKey])
 
   const toggle = (): void => {
@@ -146,55 +172,60 @@ export function ToastHost({ className }: ToastHostProps) {
   }
 
   const safe = safeAreaState().getSnapshot()
-  const edge = 16
-  const inset = (position === 'top' ? safe.top : position === 'bottom' ? safe.bottom : 0) + edge
-  const style = position === 'top'
-    ? { paddingTop: `${String(inset)}px` }
-    : position === 'bottom'
-      ? { paddingBottom: `${String(inset)}px` }
-      : {}
 
   return (
-    <View className={['mptk-toast-host', `mptk-toast-host--${position}`, className].filter(Boolean).join(' ')} style={style}>
+    <View className={['mptk-toast-host', className].filter(Boolean).join(' ')}>
       {isExpanded && foldingEnabled ? <View className="mptk-toast-outside" catchMove={false} onClick={toggle} /> : null}
-      <View className={['mptk-toast-track', stacked ? 'mptk-toast-track--stack' : '', isExpanded && foldingEnabled ? 'mptk-toast-track--expanded' : '', `mptk-toast-track--${position}`].filter(Boolean).join(' ')}>
-        {visible.map((entry, index) => {
-          const seq = lifecycle.seqOf(entry.id)
-          const scale = stacked ? stackScaleX(index, screenWidth) : 1
-          // 实测高度参与 y 计算（sonner-native position-utils 的 allToastHeights）。
-          const h = (id: number): number => heights[id] ?? 70
-          const gap = 8
-          let y: number
-          if (stacked) {
-            // 折叠统一「新→旧」，前端 index 0（最新、最宽）贴锚点；top y 为正、bottom y 为负。
-            const frontHeight = h(visible[0]?.id ?? entry.id)
-            const offset = frontHeight + index * STACK_GAP - h(entry.id)
-            y = position === 'top' ? offset : -offset
-          } else if (position === 'top') {
-            y = 0
-            for (let i = 0; i < index; i += 1) y += h(visible[i]?.id ?? entry.id) + gap
-          } else {
-            y = 0
-            for (let i = visible.length - 1; i > index; i -= 1) y -= h(visible[i]?.id ?? entry.id) + gap
-          }
-          return (
-            <ToastView
-              key={entry.id}
-              payload={entry.payload}
-              exiting={entry.phase === 'exiting'}
-              scale={scale}
-              y={y}
-              domId={`mptk-toast-${String(entry.id)}`}
-              zIndex={stacked ? visible.length - index : 1}
-              onOpen={foldingEnabled ? toggle : undefined}
-              onClose={() => closeToast(entry.id)}
-              onAction={(key) => onAction(entry.id, seq, key)}
-              onTouchStart={(event) => onTouchStart(entry.id, event)}
-              onTouchEnd={(event) => onTouchEnd(entry.id, event)}
-            />
-          )
-        })}
-      </View>
+      {groups.map(({ position, visible }) => {
+        const inset = (position === 'top' ? safe.top : position === 'bottom' ? safe.bottom : 0) + edgeInset
+        const layerStyle = position === 'top'
+          ? { paddingTop: `${String(inset)}px` }
+          : position === 'bottom'
+            ? { paddingBottom: `${String(inset)}px` }
+            : {}
+        return (
+          <View key={position} className={`mptk-toast-layer mptk-toast-layer--${position}`} style={layerStyle}>
+            <View className={['mptk-toast-track', stacked ? 'mptk-toast-track--stack' : '', isExpanded && foldingEnabled ? 'mptk-toast-track--expanded' : '', `mptk-toast-track--${position}`].filter(Boolean).join(' ')}>
+              {visible.map((entry, index) => {
+                const seq = lifecycle.seqOf(entry.id)
+                const scale = stacked ? stackScaleX(index, screenWidth, stackGap) : 1
+                // 实测高度参与 y 计算（sonner-native position-utils 的 allToastHeights）。
+                const h = (id: number): number => heights[id] ?? estimatedHeight
+                let y: number
+                if (stacked) {
+                  // 折叠统一「新→旧」，前端 index 0（最新、最宽）贴锚点；top / center y 为正、bottom y 为负。
+                  const frontHeight = h(visible[0]?.id ?? entry.id)
+                  const offset = frontHeight + index * stackGap - h(entry.id)
+                  y = position === 'bottom' ? -offset : offset
+                } else if (position === 'bottom') {
+                  y = 0
+                  for (let i = visible.length - 1; i > index; i -= 1) y -= h(visible[i]?.id ?? entry.id) + stackGap
+                } else {
+                  // top / center 都从锚点向下排；center 的锚点是屏幕中线。
+                  y = 0
+                  for (let i = 0; i < index; i += 1) y += h(visible[i]?.id ?? entry.id) + stackGap
+                }
+                return (
+                  <ToastView
+                    key={entry.id}
+                    payload={entry.payload}
+                    exiting={entry.phase === 'exiting'}
+                    scale={scale}
+                    y={y}
+                    domId={`mptk-toast-${String(entry.id)}`}
+                    zIndex={stacked ? visible.length - index : 1}
+                    onOpen={foldingEnabled ? toggle : undefined}
+                    onClose={() => closeToast(entry.id)}
+                    onAction={(key) => onAction(entry.id, seq, key)}
+                    onTouchStart={(event) => onTouchStart(entry.id, event)}
+                    onTouchEnd={(event) => onTouchEnd(entry.id, event)}
+                  />
+                )
+              })}
+            </View>
+          </View>
+        )
+      })}
     </View>
   )
 }

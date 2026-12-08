@@ -1,4 +1,4 @@
-// @mptk-inputs:9db907919175
+// @mptk-inputs:a8abdc4fc44e
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（宿主运行时配置补丁）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -9,6 +9,10 @@ export const HOST_KIT_CONFIG = {
       "duration": 4000,
       "enableStacking": false,
       "visibleToasts": 3,
+      "exitDuration": 300,
+      "stackGap": 8,
+      "edgeInset": 16,
+      "estimatedHeight": 70,
     },
     "buttonColor": {
       "strategy": "tonal",

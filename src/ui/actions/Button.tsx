@@ -8,7 +8,15 @@ import { Icon } from '../display/icon/Icon.js'
 import { PRESS_STAY_TIME } from '../infra/press.js'
 import { Spinner } from '../feedback/spinner/Spinner.js'
 import { getKitConfig } from '../../runtime/kit-config.js'
-import { resolveButtonColor, type ButtonType, type ButtonVariant } from './button-color.js'
+import {
+  buttonColorPolicyFromKitConfig,
+} from './color-roles.js'
+import {
+  resolveButtonColor,
+  resolveButtonTypeOverride,
+  type ButtonType,
+  type ButtonVariant,
+} from './button-color.js'
 
 export type { ButtonType, ButtonVariant }
 
@@ -42,9 +50,10 @@ export interface ButtonProps {
   size?: ButtonSize
   radius?: ButtonRadius
   /**
-   * 任意品牌色，覆盖 `type` 的语义色。
-   * `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 能完整派生四形态（带 alpha 先合成到页面底）；
-   * 其它写法（`var(--x)`、色名、渐变）解析不了，回退 `type` 的语义色。
+   * 品牌色，覆盖 `type` 的语义色。
+   * 库内已知色变量（如 `var(--mptk-business)`）映射到对应语义色档，配对字色由 CSS token 提供；
+   * `#rgb` / `#rrggbb` / `rgb()` / `rgba()` 能完整派生四形态（带 alpha 先合成到页面底）。
+   * 未知变量、色名与渐变直接拒绝。
    */
   color?: string
   /**
@@ -163,16 +172,14 @@ export function Button({
     (loadingMode === 'circle' || (loadingMode === 'auto' && !hasIcon))
   const spinnerClass = spinCircle ? 'mptk-btn__spinner' : 'mptk-btn__spinner mptk-btn__icon'
 
-  // 自定义色只铺明暗两组 CSS 变量，由 .mptk-btn--custom 选择器按主题取值；行内不再写死颜色。
+  // 已知库色变量改走语义色档，配对字色由 CSS token 提供；具体色值才铺明暗两组 CSS 变量。
   const config = getKitConfig()
-  const tintStyle = resolveButtonColor(variant, color, {
-    ...config.runtime.buttonColor,
-    surfaceLight: config.window.light.bgColor,
-    surfaceDark: config.window.dark.bgColor,
-  })
+  const typeFromColor = resolveButtonTypeOverride(color)
+  const effectiveType = typeFromColor ?? type
+  const tintStyle = resolveButtonColor(variant, color, buttonColorPolicyFromKitConfig(config))
   const names = [
     'mptk-btn',
-    `mptk-btn--${type}`,
+    `mptk-btn--${effectiveType}`,
     `mptk-btn--${variant}`,
     `mptk-btn--${size}`,
     radius === undefined ? '' : `mptk-btn--radius-${radius}`,

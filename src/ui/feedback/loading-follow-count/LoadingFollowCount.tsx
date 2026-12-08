@@ -118,7 +118,7 @@ export function LoadingFollowCount() {
       {/* 角标必须画在 Overlay 之后：两者同层（--mptk-c-layer-overlay），靠 DOM 顺序压上去。
           自己再挂一份点击：Skyline 不保证认 pointer-events，透不过去时也得能演动效。 */}
       {visible ? (
-        <View className="mptk-fb-loading-follow" style={badgeStyle} aria-label="加载中" onClick={onBlockedClick}>
+        <View className="mptk-fb-loading-follow" style={badgeStyle} onClick={onBlockedClick}>
           <View className={bump === 0 ? '' : bump % 2 === 1 ? 'mptk-fb-loading-follow__bump-a' : 'mptk-fb-loading-follow__bump-b'}>
             <Loader size={BADGE_SIZE[variant]} variant={variant} color={color} />
           </View>

@@ -8,6 +8,10 @@ export const HOST_KIT_CONFIG = {
       "duration": 4000,
       "enableStacking": false,
       "visibleToasts": 3,
+      "exitDuration": 300,
+      "stackGap": 8,
+      "edgeInset": 16,
+      "estimatedHeight": 70,
     },
     "buttonColor": {
       "strategy": "tonal",

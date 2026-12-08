@@ -7,7 +7,7 @@
 | 子路径 | 类型条件 | ESM | CJS | 说明 |
 |---|---|---|---|---|
 | `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | design / runtime / core / ui 四个能力域的具名汇总出口；`store` 与 `testing` 是独立一级出口，不在此汇总 |
-| `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier` / `KIT_RUNTIME_DEFAULTS` |
+| `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier` |
 | `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例（真源在 `utils/singleton`，`runtime` / `store` 都是兼容转发）、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 槽（句柄按页归属，`getSnapshot` 全局 / `getScopeSnapshot(pageKey)` 分页、`clear(scope)` 回收）、主题与安全区状态、配置契约与页面身份 provider 的单点转发（独立 `./config` 出口保留） |
 | `mp-taro-kit/store` | `dist/store/index.d.ts` | `dist/store/index.js` | `dist/store/index.cjs` | 状态底座：`createKitStore(initializer, { id, persist?, subscribeWithSelector?, immer? })` 工厂 + `KitInitializer` / `KitStateStorage` / `KitStore` / `KitStoreWithSelector` / `KitStorePersist` / `KitStoreOptions` / `KitPersistOptions` 类型；同 id 跨副本唯一，**同 id 但签名不一致直接抛错**（签名含 persist 的 name / version / skipHydration、partialize / migrate / storage 的有无，以及 selector / immer 开关；不含 migrate 实现与 allowVersionReset）；不导出 zustand 的 `StoreApi` / `StateCreator`；`id` 必填；`persist` 的落点默认用 `createKitApp` 注册的 Taro 存储（业务只写 `persist: { name }`），非 Taro 环境才显式传 `storage`；升 `version` 必须配 `migrate`（否则旧数据丢弃）或显式 `allowVersionReset: true`；水合读失败时默认 `console.warn` 并把错误交给 `persist.onRehydrateStorage`（不传该回调也不会静默）|
 | `mp-taro-kit/store/react` | `dist/store/react.d.ts` | `dist/store/react.js` | `dist/store/react.cjs` | 状态底座的 React 绑定（依赖 React peer）：`useKitStore(store, selector?)` 订阅已有 store 的快照（等价于演示站的 `useX()` / `useX(s => s.field)`），`defineKitStore(initializer, options)` 定义 store 即返回 bound hook（store 方法挂在 hook 上），`UseBoundKitStore` 类型；不订阅时经 hook 上的 `getState()` 读取快照；对齐 zustand `useStore` / `create` 两件套，不 re-export 上游 `StoreApi` / `StateCreator`；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）；`mp-taro-kit/store` 根出口仍零 React 依赖 |
@@ -27,11 +27,11 @@
 | `mp-taro-kit/app` | `dist/app/index.d.ts` | `dist/app/index.js` | `dist/app/index.cjs` | `createKitApp` 装配入口，宿主唯一 Taro-aware 装配点；见 [createKitApp](app.md) |
 | `mp-taro-kit/app/create-kit-app` | `dist/app/create-kit-app.d.ts` | `dist/app/create-kit-app.js` | `dist/app/create-kit-app.cjs` | `createKitApp` 精确出口，不连带 KitPage 与浮动列样式；CJS / 不摇树场景用它替代 `./app` barrel |
 | `mp-taro-kit/app/kit-page` | `dist/app/kit-page.d.ts` | `dist/app/kit-page.js` | `dist/app/kit-page.cjs` | KitPage 精确出口，浮动列样式随它自带；ESM 摇树后只从 `./app` 引 `createKitApp` 不带这份样式，CJS 不会摇树须走 `./app/create-kit-app` |
-| `mp-taro-kit/ui/actions/color-roles` | `dist/ui/actions/color-roles.d.ts` | `dist/ui/actions/color-roles.js` | `dist/ui/actions/color-roles.cjs` | 品牌色明暗角色纯函数：`deriveButtonRoles` / `channelsOf` / `relativeLuminance` / `contrastRatio` / `DEFAULT_BUTTON_COLOR_POLICY` 与 `ButtonColorPolicy` / `ButtonColorRoles` 类型 |
-| `mp-taro-kit/ui/actions/button-color` | `dist/ui/actions/button-color.d.ts` | `dist/ui/actions/button-color.js` | `dist/ui/actions/button-color.cjs` | 按钮色到行内 CSS 变量的派生：`resolveButtonColor` / `ButtonColorStyle` / `ButtonType` / `ButtonVariant` |
+| `mp-taro-kit/ui/actions/color-roles` | `dist/ui/actions/color-roles.d.ts` | `dist/ui/actions/color-roles.js` | `dist/ui/actions/color-roles.cjs` | 品牌色明暗角色纯函数：`deriveButtonRoles` / `onSolidInk` / `buttonColorPolicyFromKitConfig` / `channelsOf` / `relativeLuminance` / `contrastRatio` / `assertColorValue` / `isConcreteColor` / `knownColorHue` / `KNOWN_COLOR_VAR_HUES` / `DEFAULT_BUTTON_COLOR_POLICY` 与 `ButtonColorPolicy` / `ButtonColorRoles` / `SolidInkPolicy` / `KnownColorHue` 类型 |
+| `mp-taro-kit/ui/actions/button-color` | `dist/ui/actions/button-color.d.ts` | `dist/ui/actions/button-color.js` | `dist/ui/actions/button-color.cjs` | 按钮色到行内 CSS 变量的派生与色变量归一：`resolveButtonColor` / `resolveButtonTypeOverride` / `ButtonColorStyle` / `ButtonType` / `ButtonVariant` |
 | `mp-taro-kit/ui/*/style` | 无 | 无 | 无 | 字符串出口，`*` 可穿透多段，指向对应单元的 `style/index.css` |
 | `mp-taro-kit/ui/display/icon` | 有 | 有 | 有 | `Icon` 组件；出口同时带全量图标样式（`@font-face` 只声明不下载，字体按使用懒加载） |
-| `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 无 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；组件出口用的就是它 |
+| `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 无 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；`iconPacks` / `iconNamesByPack` / `iconClassNamesByPack`（含 `-dark` 变体）/ `iconClass`；组件出口用的就是它 |
 | `mp-taro-kit/ui/icon/common/base` / `.../common/base/style` | 有 / 无 | 有 / 无 | 有 / 无 | 跨框架通用基础图标包的清单与样式；按需只引基础包时用 |
 | `mp-taro-kit/ui/icon/<命名空间>/<库名>` / `.../style` | 有 / 无 | 有 / 无 | 有 / 无 | 每个对外图标包各自的清单与样式，用哪个引哪个；`*` 可穿透多段 |
 | `mp-taro-kit/ui/icon` / `.../icon/style` | 有 / 无 | 有 / 无 | 有 / 无 | 旧出口，只转发到 `common.base`，保留兼容 |
@@ -48,7 +48,7 @@
 
 `mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-c-card-*` 变量；`ui` 顶层仍不 re-export 组件。
 
-`Switch` 与 `Segmented` 同为组件级单元：`mp-taro-kit/ui/form/switch` + `/style`、`mp-taro-kit/ui/form/segmented` + `/style`；`mp-taro-kit/ui/form` 只作兼容 barrel。两个组件互不 import，共用 `src/ui/form/useAsyncChange.ts`；引其中一个不会把另一个组件的代码与样式打进产物。
+`Switch` 与 `Segmented` 同为组件级单元：`mp-taro-kit/ui/form/switch` + `/style`、`mp-taro-kit/ui/form/segmented` + `/style`；`mp-taro-kit/ui/form` 只作兼容 barrel。两个组件互不 import，共用 `src/ui/form/useAsyncChange.ts` 与细出口 `mp-taro-kit/ui/form/control-color`（`resolveControlColor` / `resolveControlInk` / `CONTROL_COLORS`）；引其中一个不会把另一个组件的代码与样式打进产物。
 
 `mp-taro-kit/ui/layout/content-popup` + `/style` 是内容弹窗的组件级单元，导出 `ContentPopup` 及形态 / 位置 / 背景 / 按钮 / 徽标相关类型，见 [ContentPopup](content-popup.md)。它与 `mp-taro-kit/ui/layout` 下的 `ImagePopup` 是兄弟：都基于 `Popup` 底座，前者管通用内容组合，后者只管图片；`ui/layout` 同时转发 ContentPopup 出口作兼容。
 
@@ -86,7 +86,7 @@
 
 ### Cell / CellGroup 的组内行为
 
-props 表、九种用法与代码示例见 [Cell 单元格](cell.md)。`.d.ts` 只表达 props 类型，以下几条由运行时保证：
+props 表、四类用法与代码示例见 [Cell 单元格](cell.md)。`.d.ts` 只表达 props 类型，以下几条由运行时保证：
 
 - `CellGroup` 没有 `inset` / `frame` / `border`：独立列表就是通栏，要卡片外观就把它作为 `Card` 的顶层块。卡片的块间线由 `Card` 按顶层顺序插入，组级上下线宽度由继承的 `--mptk-block-edge-w` 在卡片内归零，行内缩由 `--mptk-block-inset` 从 16px 切到 12px；Card 与 Cell 无 React context、无 symbol、无 cloneElement（完整线规则见 [Cell 单元格](cell.md)）。
 - 行间线由 `CellGroup` 在相邻顶层行之间插入，数组与 Fragment 摊平后计数；独立使用的 `Cell` 不画线，也没有 `border` prop。
@@ -388,3 +388,6 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-05 15:33:17：出口段补 Badge 徽标契约链接
 - 2026-12-06：请求自动计数的默认开关落到 `runtime.http.loading`（默认关）；新增 `runtime.loading.defaultUi` 与细出口 `ui/feedback/loading-follow-count`（跟随计数槽的内置等待 UI）
 - 2026-12-07 22:40:05：同步配置真源改七键作者树：档位与默认档改指 foundation / runtime.ui，tokens 落点补 page mixin
+- 2026-12-08 10:51:36：登记色值边界 helper 与 Button 语义色映射出口
+- 2026-12-08 11:36:10：登记 control-color 细路径并修正 Cell 用法数量
+- 2026-12-08 11:46:55：新增 buttonColorPolicyFromKitConfig，统一控件字色派生的页面底来源

@@ -16,7 +16,7 @@ export interface ButtonColorPolicy {
   light: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }
   dark: { softContainerTone: number; onSoftContainerTone: number; borderTone: number }
   inkOnBrightAccent: string
-  /** 对比度校准用的页面底色——真源是 kit.config 的 window.{light,dark}.bgColor。 */
+  /** 对比度校准用的页面底色——真源是 kit.config 的 platform.weapp.window.{light,dark}.bgColor。 */
   surfaceLight: string
   surfaceDark: string
 }
@@ -29,6 +29,18 @@ export const DEFAULT_BUTTON_COLOR_POLICY: ButtonColorPolicy = {
   ...DEFAULT_KIT_CONFIG.runtime.buttonColor,
   surfaceLight: DEFAULT_KIT_CONFIG.window.light.bgColor,
   surfaceDark: DEFAULT_KIT_CONFIG.window.dark.bgColor,
+}
+
+/** 运行时配置里的页面底必须和 Button 同源；否则 Switch / Segmented 的 rgba 字色仍按库默认底算。 */
+export function buttonColorPolicyFromKitConfig(config: {
+  runtime: { buttonColor: Omit<ButtonColorPolicy, 'surfaceLight' | 'surfaceDark'> }
+  window: { light: Record<string, string>; dark: Record<string, string> }
+}): ButtonColorPolicy {
+  return {
+    ...config.runtime.buttonColor,
+    surfaceLight: config.window.light.bgColor,
+    surfaceDark: config.window.dark.bgColor,
+  }
 }
 
 type RGB = [number, number, number]
@@ -73,6 +85,57 @@ function parseColor(color: string): ParsedColor | undefined {
   return Number.isFinite(alpha) && alpha >= 0 && alpha <= 1 ? { rgb: channels, alpha } : undefined
 }
 
+/**
+ * 库内已知色变量 → 控件色相。只收自带配对 on-color 的库 token，
+ * 宿主私有变量无法在 JS 里解析出通道，不能走这里。
+ */
+export const KNOWN_COLOR_VAR_HUES = {
+  '--mptk-business': 'blue',
+  '--mptk-success': 'green',
+  '--mptk-warning': 'orange',
+  '--mptk-danger': 'red',
+  '--mptk-blue': 'blue',
+  '--mptk-green': 'green',
+  '--mptk-orange': 'orange',
+  '--mptk-red': 'red',
+  '--mptk-control-blue': 'blue',
+  '--mptk-control-green': 'green',
+  '--mptk-control-orange': 'orange',
+  '--mptk-control-red': 'red',
+} as const
+
+export type KnownColorHue = (typeof KNOWN_COLOR_VAR_HUES)[keyof typeof KNOWN_COLOR_VAR_HUES]
+
+const KNOWN_COLOR_VAR_LIST = Object.keys(KNOWN_COLOR_VAR_HUES).join(' / ')
+
+/** `var(--mptk-control-orange)` 这种已知写法映射到内置色相；其它 var() 返回 undefined。 */
+export function knownColorHue(color: string | undefined): KnownColorHue | undefined {
+  if (color === undefined) return undefined
+  const matched = /^var\(\s*(--[\w-]+)\s*\)$/.exec(color.trim())
+  if (matched === null) return undefined
+  return KNOWN_COLOR_VAR_HUES[matched[1] as keyof typeof KNOWN_COLOR_VAR_HUES]
+}
+
+/** 只认 JS 能算出对比度的写法；色名 / 渐变不算具体色值。 */
+export function isConcreteColor(color: string): boolean {
+  return parseColor(color) !== undefined
+}
+
+/** 在 props 边界拒绝未知变量与不可解析写法，避免背景先落到界面上、字色却猜不出来。 */
+export function assertColorValue(color: string): void {
+  if (knownColorHue(color) !== undefined) return
+  if (color.includes('var(')) {
+    throw new Error(
+      `[mp-taro-kit/ui] 不支持未登记的 CSS 变量色：${color}。已知变量：${KNOWN_COLOR_VAR_LIST}；` +
+      '或直接传 #rgb / #rrggbb / rgb() / rgba() 具体色值。',
+    )
+  }
+  if (isConcreteColor(color)) return
+  throw new Error(
+    `[mp-taro-kit/ui] color 只接受已知 CSS 变量或具体色值（#rgb / #rrggbb / rgb() / rgba()）：${color}`,
+  )
+}
+
 /** 只要 RGB 通道；用于读政策里的 ink / 页面底等不透明色。 */
 export function channelsOf(color: string): RGB | undefined {
   return parseColor(color)?.rgb
@@ -108,6 +171,40 @@ export function contrastRatio(a: RGB, b: RGB): number {
 function toHex([r, g, b]: RGB): string {
   const part = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0')
   return `#${part(r)}${part(g)}${part(b)}`
+}
+
+/**
+ * 实心底上的字色：与构建期 derive-color.onSolidInk 同一判据——按品牌意图依次试固定深墨、纯白、纯黑，
+ * 取第一个达到阈值的候选，不做色相拟合。中间调品牌色在深墨与白都不达标时，纯黑仍是合法的高对比选择，
+ * 不能返回 undefined 让 CSS 默认档接管（那会静默把字色落到另一个色相的 token 上）。
+ * 解析不了（var() / 色名 / 渐变）时返回 undefined，由调用方保留 CSS 默认档。
+ * 带 alpha 的具体色先按 Button 同口径合成到页面底，再定字色；
+ * 否则 rgba 背景生效、字色却静默吃默认色相，可能在浅橙底上写白字。
+ */
+export type SolidInkPolicy = Pick<ButtonColorPolicy, 'inkOnBrightAccent' | 'minTextContrast' | 'surfaceLight' | 'surfaceDark'>
+
+export function onSolidInk(
+  color: string,
+  policy: Partial<SolidInkPolicy> = DEFAULT_BUTTON_COLOR_POLICY,
+  mode: 'light' | 'dark' = 'light',
+): string | undefined {
+  const parsed = parseColor(color)
+  if (parsed === undefined) return undefined
+  const full = { ...DEFAULT_BUTTON_COLOR_POLICY, ...policy }
+  const surfaceColor = mode === 'dark' ? full.surfaceDark : full.surfaceLight
+  const surface = channelsOf(surfaceColor) ?? ([255, 255, 255] as RGB)
+  const ink = composite(parsed.rgb, parsed.alpha, surface)
+  const deep = channelsOf(full.inkOnBrightAccent)
+  if (deep === undefined) return undefined
+  const white: RGB = [255, 255, 255]
+  const black: RGB = [0, 0, 0]
+  const candidates = [
+    { value: full.inkOnBrightAccent, rgb: deep },
+    { value: '#ffffff', rgb: white },
+    { value: '#000000', rgb: black },
+  ]
+  const passing = candidates.find((candidate) => contrastRatio(ink, candidate.rgb) >= full.minTextContrast - 0.01)
+  return passing?.value
 }
 
 /** rgb → hsl（h 为 0~360，s/l 为 0~1）。 */

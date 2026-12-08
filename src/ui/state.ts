@@ -69,7 +69,7 @@ interface DialogPayloadCommon {
 export type DialogPayload = DialogPayloadCommon & { readonly kind: 'alert' | 'confirm' }
 
 /** Toast 只存可序列化 descriptor；ReactNode / onClick / resolve 一律不进全局 store。 */
-export type ToastTone = 'info' | 'success' | 'warning' | 'error'
+export type ToastTone = 'info' | 'success' | 'warning' | 'danger'
 export type ToastPosition = 'top' | 'bottom' | 'center'
 
 /** Toast 操作按钮只描述可序列化外观与身份；行为由 onAction(key) 按 key 驱动。 */
@@ -138,8 +138,16 @@ export interface ToastExpansionSnapshot {
   /** 展开视图的显示权归属：只有该 scope 的宿主能展开；页面切走后自动失效。与计时无关。 */
   readonly expandedScope: string | null
   readonly stacking: boolean
+  /** 每摞堆叠上限：按位置分组后各自裁剪，不是全屏总数。 */
   readonly visibleToasts: number
-  readonly configSnapshot: { enableStacking: boolean; visibleToasts: number }
+  readonly configSnapshot: {
+    enableStacking: boolean
+    visibleToasts: number
+    exitDuration: number
+    stackGap: number
+    edgeInset: number
+    estimatedHeight: number
+  }
 }
 
 /** 全局唯一状态：跨副本单例保证主包 / 分包各副本看到同一份栈、队列与挂载计数。 */
@@ -167,6 +175,10 @@ export function uiState(): UIState {
           configSnapshot: {
             enableStacking: toastDefaults.enableStacking,
             visibleToasts: toastDefaults.visibleToasts,
+            exitDuration: toastDefaults.exitDuration,
+            stackGap: toastDefaults.stackGap,
+            edgeInset: toastDefaults.edgeInset,
+            estimatedHeight: toastDefaults.estimatedHeight,
           },
         }),
         { id: 'toast.expansion' },

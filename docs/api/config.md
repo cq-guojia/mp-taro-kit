@@ -16,14 +16,14 @@
 |---|---|---|
 | `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/runtime/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
 | `mp-taro-kit/plugin` | ESM / CJS / `.d.ts` | Taro 4 构建插件。`@tarojs/service` 用 `resolve.sync()` 加载插件，不认 `package.json#exports` 子路径，因此包根另有物理入口 `plugin/index.js` 转发到 `dist/plugin/index.cjs`；两条路是同一份实现。 |
-| `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。`--lib` 只从库默认表生成库产物、绝不读宿主差异；`--host` 用默认表 ⊕ 差异生成宿主产物；`--check` 只比对不写盘。CLI、纯函数依赖 `dist/config/lib/kit-config.mjs` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
-| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT` 与 `KIT_RUNTIME_DEFAULTS`，由生成器写成 design 层字面量；design 层不运行时 import runtime，保持 `utils/store/runtime/design → {core,ui} → 宿主` 的依赖方向。 |
+| `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。发布包默认 `--host`：用默认表 ⊕ 差异生成宿主产物（默认输出 `src`）；`--check` 只比对不写盘。`--lib` 需要库源码模板，只在 mp-taro-kit 仓库内可用。CLI、纯函数依赖 `dist/config/lib/*` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
+| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import runtime，保持 `utils/store/runtime/design → {core,ui} → 宿主` 的依赖方向。 |
 
 `--mptk-*` 变量名、四个 `styles/theme-*` 出口、exports 子路径、props 名与命令式 API 名是对外契约。
 
 ## 配置形状
 
-配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有七个键。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在两处会在归一化阶段当场报错，不会静默取其一。
+配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有七个键。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在同一 IR 目标（含最终发进 `@mixin base` 的 `foundation` / `component.<ns>.geometry|motion|raw` / `foundation.internals`）会在归一化阶段当场报错，不会静默让后写的覆盖前写的。
 
 | 顶层键 | 形状 | 职责 |
 |---|---|---|
@@ -31,7 +31,7 @@
 | `primitives` | `{ light, dark }` 两套色板 | 原始色值，只写一次；语义色用 `@name` 引用它。 |
 | `semantic` | `{ light, dark }`，内分 `palette` / `role` | `palette` 是色相与灰阶 API（组件可直接用），`role` 是语义角色（fg / surface / border / 业务色 / 控件轴）；两档键同名同数。 |
 | `foundation` | `typography` / `spacing` / `radius` / `size` / `motion` / `opacity` / `elevation` / `layer` / `border` / `internals` | 不随明暗变化的刻度与内部常量，生成到 `@mixin base`；`internals` 只减不增。 |
-| `component` | `<命名空间>.{ color.light, color.dark, geometry, motion }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效走 `base`。 |
+| `component` | `<命名空间>.{ color.light, color.dark, geometry, motion, raw }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效 / `raw`（无细分的原文令牌）走 `base`。 |
 | `runtime` | `ui` / `buttonColor` / `dialog` / `core` / `http` / `loading` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。 |
 | `platform` | `page` / `surface` / `weapp.window` | 页面壳（页面底色与默认正文，独占 `@mixin page`）、编译期页面底色、微信窗口字段。 |
 
@@ -111,9 +111,9 @@ export default {
 | CLI 参数 | 默认 | 说明 |
 |---|---|---|
 | `--root` | `process.cwd()` | 消费方项目根。 |
-| `--config` | `<root>/kit.config.mjs` | 宿主差异文件，形状与库默认表相同的七键作者树。 |
-| `--out` | `demo/src` | 生成物目录，相对项目根；Taro 插件传 `src`。 |
-| `--defaults` | CLI 同目录的 `defaults.mjs` | 库默认表。 |
+| `--config` | 发布包：`<root>/kit.config.mjs`；仓库内 `--host`：`demo/kit.config.mjs` | 宿主差异文件，形状与库默认表相同的七键作者树。仓库根的同名文件是库默认表，不是演示站差异。 |
+| `--out` | 发布包：`src`；仓库内：`demo/src` | 生成物目录，相对项目根；Taro 插件传 `src`。 |
+| `--defaults` | 发布包：CLI 同目录的 `defaults.mjs`；仓库内：`<root>/kit.config.mjs` | 库默认表；仓库内没有随包发布的 `defaults.mjs`，直接读作者树。 |
 
 ### 返回 / 输出
 
@@ -123,13 +123,13 @@ export default {
 | `src/design/_keyframes.scss` | `--lib` | 关键帧百分比的 Sass 变量：CSS 选择器不能写 `var()`，组件用 `#{}` 插值，值仍来自配置。 |
 | `src/design/kit-config.generated.ts` | `--lib` | design 层常量字面量。 |
 | `src/runtime/kit-config.generated.ts` | `--lib` | `DEFAULT_KIT_CONFIG` 与显式 `KitConfigDefaults` 接口。 |
-| `src/<宿主>/app-theme.scss` | `--host` | 站点覆盖层，只写差异键；不给 `page` 加 `background-color`。 |
-| `src/<宿主>/theme.json` | `--host` | 微信官方窗口主题四字段。 |
-| `src/<宿主>/kit-config.generated.ts` | `--host` | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。 |
+| `src/<宿主>/app-theme.scss` | `--host` | 站点覆盖层，按最终生效值写差异：`primitives` 改动连同派生色一起落到明 / 暗档；`platform.page` 的明档值落到 `page {}`、别名解析出的暗档差异写进 `.mptk-dark`，并由 `.mptk-light` 恢复明档；`platform.surface` 转成 `--mptk-surface-base` 且别名按明暗分别解析，不给 `page` 写死 `background-color`；关键帧 internals 不写这里。 |
+| `src/<宿主>/theme.json` | `--host` | 微信官方窗口主题四字段，字段值受枚举校验。 |
+| `src/<宿主>/kit-config.generated.ts` | `--host` | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。 |
 | `src/<宿主>/kit-config.runtime.generated.ts` | `--host` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口传给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--host` | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。 |
 
-当前规模（生成器实测）：作者树 657 个叶子（不含 `schemaVersion`）；生成 415 条 CSS 自定义属性声明、286 个去重公共名，其中 `light` / `dark` 各 129、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
+当前规模（生成器实测）：作者树 667 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
 
 `--check` 不是「重跑生成器再字符串自比」：它按哨兵从落盘文件独立抽声明、与配置独立算出的期望结构化比对，核对配置页键集合与 `theme.json`，输出输入指纹（默认表 / 宿主差异 / 生成器核心 / CLI 的 sha256），并做变异测试 —— 改一个键必须且只能 diff 目标声明。指纹写进可注释生成物的头，生成器逻辑一变而产物没刷新就会报漂移。`scripts/check.mjs` 对两种模式各跑一次，纳入 `pnpm test` 与 `pnpm run guard`。
 
@@ -138,7 +138,7 @@ export default {
 | 场景 | 行为 |
 |---|---|
 | 顶层键不在七个之内（含旧九组形状） | 报「未识别的顶层键」，不静默按别的意思生效。 |
-| 同一个叶子出现在两处 | 报出键名与两个归属，配置写重了必须自己决定放哪。 |
+| 同一个叶子出现在同一 IR 目标（含同一 `@mixin base`） | 报出键名与两个归属，配置写重了必须自己决定放哪。 |
 | 明暗键不同名同数、档位未严格递增、运行时数值非法 | 生成前拦下，不写出半套产物。 |
 | 派生指令不认识、`from` 不在同组、引用另一条派生、参数非法 | 报出「组.键」与具体原因。 |
 | 配置层别名指向不存在的色板项，或别名链成环 | 报出别名与链路。 |
@@ -178,3 +178,7 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-11-30：宿主产物新增 kit-config.runtime.generated.ts（HOST_KIT_CONFIG），app 入口须 setKitConfig 注入；此前 runtime/window 差异只影响编译期产物
 - 2026-12-06：`runtime.loading` 增加 `defaultUi`（内置等待 UI 开关）、`variant`（角标 Loader 形态 ring / blocks）、`color`（角标主色，默认中性灰 `#767d87`，必须是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`）；三项互相独立，改外观不会打开或关闭内置 UI
 - 2026-12-07：schemaVersion 升 3，配置改七键作者树（primitives / semantic / foundation / component / runtime / platform）；叶子键即公共名，一个叶子只有一个归属；组件命名空间内的键统一 `--mptk-c-<组件名>-`；`structure` 退场（内部常量进 `foundation.internals`，5 个关键帧键只出 Sass）；demo 专用键移出库默认表；新增构建期派生指令 `onSolid` / `soft` / `mix` / `ratio`，色相四档与 Switch 五档宽改为派生；`fg-on-accent` 由恒白改为跟随业务派生，新增逐色相 `fg-on-<tone>` 与 `control-on-<hue>`
+- 2026-12-08：删 `--mptk-fg-on-accent`；新增 primitive `gray-solid` 与语义角色 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，供 Tag / Button 默认实心档共用；`runtime.ui.toast` 增加退场与排布数值
+- 2026-12-08 11:06:31：写清 host 生成器默认值在发布包与仓库内的区别
+- 2026-12-08 11:36:10：补齐宿主覆盖按生效值发射、page/surface 行与 --defaults 双口径
+- 2026-12-08 11:54:15：page/surface 别名按明暗双解析并双值显示，窗口枚举与 Toast 时长单位进校验

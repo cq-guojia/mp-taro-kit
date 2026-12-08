@@ -2,7 +2,3 @@
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
 export const CONTROL_SIZE_DEFAULT: 'xs' | 'sm' | 'md' | 'lg' | 'xl' = "sm"
-
-export const KIT_RUNTIME_DEFAULTS = {
-
-  }

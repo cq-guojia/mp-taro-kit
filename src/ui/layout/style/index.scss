@@ -453,8 +453,8 @@
   align-items: center;
   width: 100%;
   padding-top: var(--mptk-space-3);
-  column-gap: var(--mptk-c-image-popup-action-gap, var(--mptk-space-2));
-  row-gap: var(--mptk-c-image-popup-action-gap, var(--mptk-space-2));
+  column-gap: var(--mptk-c-image-popup-action-gap);
+  row-gap: var(--mptk-c-image-popup-action-gap);
 }
 
 /* 图片按钮复用图片尺寸模型，宽 / 高由 resolveImageSize 内联给出，这里只管可点击与间距。 */

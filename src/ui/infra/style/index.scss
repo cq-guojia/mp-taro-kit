@@ -29,30 +29,34 @@
 /* WXSS 会整条丢弃含通配符的选择器，这里只能逐类列出直接子节点。 */
 .mptk-overlay-host > .mptk-toast-host,
 .mptk-overlay-host > .mptk-dialog-host,
-.mptk-toast-host > .mptk-toast-track,
+.mptk-toast-layer > .mptk-toast-track,
 .mptk-dialog-host > .mptk-popup {
   pointer-events: auto;
 }
 
-/* Toast 宿主只做定位与堆叠；卡片本体样式在 ui/feedback/toast/style。 */
-.mptk-toast-host--top {
+/* Toast 宿主只做定位与堆叠；卡片本体样式在 ui/feedback/toast/style。
+   位置按条目分组：每摞一个 layer，各锚各的边，同屏混排不会互相顶到屏幕外。 */
+.mptk-toast-layer {
+  position: absolute;
+  top: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
   display: flex;
   flex-direction: column;
   align-items: center;
+  pointer-events: none;
+}
+
+.mptk-toast-layer--top {
   justify-content: flex-start;
 }
 
-.mptk-toast-host--bottom {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.mptk-toast-layer--bottom {
   justify-content: flex-end;
 }
 
-.mptk-toast-host--center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+.mptk-toast-layer--center {
   justify-content: center;
 }
 

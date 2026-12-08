@@ -59,10 +59,23 @@
   height: var(--mptk-control-h-xl);
 }
 
-.mptk-seg--blue { --mptk-control-active: var(--mptk-control-blue); }
-.mptk-seg--green { --mptk-control-active: var(--mptk-control-green); }
-.mptk-seg--orange { --mptk-control-active: var(--mptk-control-orange); }
-.mptk-seg--red { --mptk-control-active: var(--mptk-control-red); }
+.mptk-seg--blue { --mptk-control-active: var(--mptk-control-blue); --mptk-control-on: var(--mptk-control-on-blue); }
+.mptk-seg--green { --mptk-control-active: var(--mptk-control-green); --mptk-control-on: var(--mptk-control-on-green); }
+.mptk-seg--orange { --mptk-control-active: var(--mptk-control-orange); --mptk-control-on: var(--mptk-control-on-orange); }
+.mptk-seg--red { --mptk-control-active: var(--mptk-control-red); --mptk-control-on: var(--mptk-control-on-red); }
+
+/* 自定义具体色：组件给出明 / 暗两组字色候选，容器选择器决定吃哪组。
+   双向嵌套都要切到最内层，不能靠全局主题状态猜。 */
+.mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-dark .mptk-light .mptk-seg.mptk-seg--custom,
+.mptk-light .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-light .mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+/* 三层 / 四层交错：特异性逐级抬高，让最内层容器胜出，不靠源码顺序猜。 */
+.mptk-dark .mptk-light .mptk-dark .mptk-seg.mptk-seg--custom,
+.mptk-light .mptk-dark .mptk-light .mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-light .mptk-dark .mptk-light .mptk-seg.mptk-seg--custom,
+.mptk-dark .mptk-light .mptk-dark .mptk-light .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
 
 /* 半圆形态：容器、底片与滑块一起切到 pill；下划线形态不需要圆角，那条规则写在后面靠后，
    同特异性下后者胜出，所以 --line 一定能盖掉 --radius-pill。 */
@@ -110,7 +123,7 @@
   flex-direction: row;
   flex-grow: var(--mptk-s-flex-none);
   flex-shrink: var(--mptk-s-flex-shrink);
-  /* 字面量 auto：不为一个值往全局 structure 加 token（schemaVersion 2 结构未变），
+  /* 字面量 auto：不为一个值往全局刻度层加 token（schemaVersion 3 结构未变），
      也不用 margin-auto 那个 token——语义是外边距，挪用会给宿主留坑。 */
   flex-basis: auto;
 }

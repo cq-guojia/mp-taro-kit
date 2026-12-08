@@ -11,6 +11,7 @@
   --mptk-switch-track-w: var(--mptk-c-switch-w-sm);
   --mptk-switch-track-h: var(--mptk-c-switch-h-sm);
   --mptk-control-active: var(--mptk-control-green);
+  --mptk-control-on: var(--mptk-control-on-green);
   align-items: center;
   display: inline-flex;
   height: var(--mptk-control-h-sm);
@@ -46,10 +47,23 @@
   height: var(--mptk-control-h-xl);
 }
 
-.mptk-switch--blue { --mptk-control-active: var(--mptk-control-blue); }
-.mptk-switch--green { --mptk-control-active: var(--mptk-control-green); }
-.mptk-switch--orange { --mptk-control-active: var(--mptk-control-orange); }
-.mptk-switch--red { --mptk-control-active: var(--mptk-control-red); }
+.mptk-switch--blue { --mptk-control-active: var(--mptk-control-blue); --mptk-control-on: var(--mptk-control-on-blue); }
+.mptk-switch--green { --mptk-control-active: var(--mptk-control-green); --mptk-control-on: var(--mptk-control-on-green); }
+.mptk-switch--orange { --mptk-control-active: var(--mptk-control-orange); --mptk-control-on: var(--mptk-control-on-orange); }
+.mptk-switch--red { --mptk-control-active: var(--mptk-control-red); --mptk-control-on: var(--mptk-control-on-red); }
+
+/* 自定义具体色：组件给出明 / 暗两组字色候选，容器选择器决定吃哪组。
+   同屏明暗并排时不能用全局主题状态猜，否则内层容器会继承外层的字色。 */
+.mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-dark .mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-dark .mptk-light .mptk-switch.mptk-switch--custom,
+.mptk-light .mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-light .mptk-dark .mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+/* 三层 / 四层交错：特异性逐级抬高，让最内层容器胜出，不靠源码顺序猜。 */
+.mptk-dark .mptk-light .mptk-dark .mptk-switch.mptk-switch--custom,
+.mptk-light .mptk-dark .mptk-light .mptk-dark .mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-light .mptk-dark .mptk-light .mptk-switch.mptk-switch--custom,
+.mptk-dark .mptk-light .mptk-dark .mptk-light .mptk-switch.mptk-switch--custom { --mptk-control-on: var(--mptk-control-on-light); }
 
 .mptk-switch--locked {
   opacity: var(--mptk-c-locked-opacity);
@@ -260,7 +274,7 @@
    方形形态的图标在 __side 里，吃那边的小字号与状态色。 */
 .mptk-switch__icon {
   color: var(--mptk-control-thumb-fg);
-  font-size: calc(var(--mptk-switch-track-h) * .44);
+  font-size: calc(var(--mptk-switch-track-h) * var(--mptk-c-switch-icon-ratio));
   line-height: var(--mptk-s-line-flat);
 }
 

@@ -835,8 +835,8 @@ test('ContentPopup headerTone 按头部底色明暗反色是库内能力，消�
   const css = readFileSync(join(root, 'src/ui/layout/content-popup/style/index.scss'), 'utf8')
   assert.match(css, /\.mptk-content-popup__header--on-light\s*\{[^}]*--mptk-c-content-popup-head-ink:\s*var\(--mptk-c-content-popup-head-ink-on-light\)/, '浅底头切固定深字 token')
   assert.match(css, /\.mptk-content-popup__header--on-light\.mptk-content-popup__header--divided\s*\{[^}]*border-bottom-color:\s*var\(--mptk-c-content-popup-head-divider-on-light\)/, '浅底头切深线')
-  assert.match(css, /\.mptk-content-popup__header--on-dark\s*\{[^}]*--mptk-c-content-popup-head-ink:\s*var\(--mptk-fg-on-accent\)/, '深底头切浅字 token')
-  assert.match(css, /\.mptk-content-popup__header--on-dark\.mptk-content-popup__header--divided\s*\{[^}]*border-bottom-color:\s*var\(--mptk-fg-on-accent\)/, '深底头切浅线')
+  assert.match(css, /\.mptk-content-popup__header--on-dark\s*\{[^}]*--mptk-c-content-popup-head-ink:\s*var\(--mptk-c-content-popup-head-ink-on-dark\)/, '深底头切固定白字 token')
+  assert.match(css, /\.mptk-content-popup__header--on-dark\.mptk-content-popup__header--divided\s*\{[^}]*border-bottom-color:\s*var\(--mptk-c-content-popup-head-divider-on-dark\)/, '深底头切固定白线')
 
   const popupPage = readFileSync(join(root, 'demo/src/pages/popup/index.tsx'), 'utf8')
   assert.match(popupPage, /useThemeSnapshot/, '整体渐变按主题切明暗配色')
@@ -1039,10 +1039,16 @@ test('Button loading 语义正交：有 icon 顶替图标位，无 icon 整枚�
   assert.match(inline, />确定</)
 })
 
-test('Button 自定义色：无效色回退语义色，宿主 style 不能盖内部颜色变量', () => {
-  const invalid = render(h(Button, { color: 'var(--brand)' }, '确定'))
-  assert.doesNotMatch(invalid, /mptk-btn--custom/, '解析不了就不挂自定义色类，避免 CSS 变量自引用环')
-  assert.doesNotMatch(invalid, /--mptk-btn-custom-bg-light/, '不应写出兜底自定义变量')
+test('Button 色输入边界：已知变量映射语义色档、未知变量拒绝、具体色值派生', () => {
+  const named = render(h(Button, { color: 'var(--mptk-success)' }, '确定'))
+  assert.match(named, /mptk-btn--success/, '已知库变量必须映射到语义色档')
+  assert.doesNotMatch(named, /mptk-btn--custom/, '已知变量不吃行内派生值')
+  assert.doesNotMatch(named, /--mptk-btn-custom-bg-light/, '不应写出兜底自定义变量')
+  assert.throws(
+    () => render(h(Button, { color: 'var(--brand)' }, '确定')),
+    /未登记的 CSS 变量色/,
+    '未知变量必须显式拒绝',
+  )
 
   const valid = render(h(Button, {
     color: '#3b5bdb',
@@ -1292,6 +1298,40 @@ test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provid
   assert.doesNotMatch(asNull, /只属于兜底域/, '拿不到身份的宿主不该认领兜底 toast')
   assert.doesNotMatch(asOther, /只属于兜底域/, '分页宿主不该认领兜底 toast')
   assert.match(asLoose, /只属于兜底域/, '无 Provider 的宿主才认领兜底 toast')
+  resetKitForTests()
+})
+
+test('Toast visibleToasts 是每摞上限：三摞各 3 条、平铺不限', () => {
+  resetKitForTests()
+  commands.setToastConfig({ enableStacking: true, visibleToasts: 3 })
+  const now = Date.now()
+  for (const position of ['top', 'center', 'bottom']) {
+    for (let index = 0; index < 4; index += 1) {
+      commands.uiState().toastLifecycle.open({
+        description: `${position}-${index}`,
+        tone: 'info',
+        closeButton: false,
+        actionSize: 'xs',
+        position,
+        enableStacking: true,
+        visibleToasts: 3,
+        duration: 4000,
+        createdAt: now + index,
+        expiresAt: now + 4000 + index,
+      }, '')
+    }
+  }
+  const stacked = render(h(ToastHost))
+  for (const position of ['top', 'center', 'bottom']) {
+    const layer = stacked.split(`mptk-toast-layer mptk-toast-layer--${position}`)[1]?.split('mptk-toast-layer')[0] ?? ''
+    const count = (layer.match(/class="mptk-toast mptk-toast--/g) ?? []).length
+    assert.equal(count, 3, `${position} 摞应只显示 3 条，实际 ${count}`)
+  }
+  assert.equal((stacked.match(/class="mptk-toast mptk-toast--/g) ?? []).length, 9, '每摞 3 条时同屏最多 9 条')
+
+  commands.setToastConfig({ enableStacking: false, visibleToasts: 3 })
+  const flat = render(h(ToastHost))
+  assert.equal((flat.match(/class="mptk-toast mptk-toast--/g) ?? []).length, 12, '平铺态不受 visibleToasts 裁剪')
   resetKitForTests()
 })
 

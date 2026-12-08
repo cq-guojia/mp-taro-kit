@@ -1,8 +1,10 @@
 // 统一配置链回归：从配置真源走到最终生效行为，断言全部取自配置，不写死默认值。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
@@ -20,9 +22,9 @@ const defaults = resolveConfig(authorTree)
 const overrides = (await import(pathToFileURL(path.join(root, 'demo/kit.config.mjs')).href)).default
 const pkg = JSON.parse(read('package.json'))
 
-const GROUPS = ['primitives', 'base', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window']
+const GROUPS = ['primitives', 'base', 'page', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window']
 
-test('配置真源全量可配：九组齐备、明暗同名同数、键数有锚点', () => {
+test('配置真源全量可配：十组齐备、明暗同名同数、键数有锚点', () => {
   assert.doesNotThrow(() => validateConfig(defaults))
   for (const group of GROUPS) assert.equal(typeof defaults[group], 'object', `缺分组 ${group}`)
   assert.equal(defaults.schemaVersion, 3)
@@ -114,6 +116,42 @@ test('宿主模式产物与落盘一致：差异真的进覆盖层与配置表',
   assert.ok(patch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`), '补丁缺运行时策略')
   // 演示站必须在组件读配置前注入，否则按钮对比度仍按库默认页面底算。
   assert.match(read('demo/src/app.tsx'), /setKitConfig\(HOST_KIT_CONFIG\)/, '宿主入口没接运行时补丁')
+})
+
+test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals 不写假声明', () => {
+  const patch = {
+    primitives: { light: { blue: '#111111' }, dark: { blue: '#222222' } },
+    foundation: { internals: { '--mptk-s-kf-40': '45%' } },
+    platform: {
+      page: { 'font-size': '20px', color: '@blue' },
+      surface: { 'background-color': '@blue' },
+    },
+  }
+  const { files } = generate(authorTree, patch, { mode: 'host', outDir: 'demo/src' })
+  const scss = files['demo/src/app-theme.scss']
+  const block = (selector) => new RegExp(`${selector}\\s*\\{[\\s\\S]*?\\n\\}`).exec(scss)?.[0] ?? ''
+  assert.match(scss, /--mptk-blue: #111111;/, 'primitives 覆盖没写进明档')
+  assert.match(scss, /--mptk-blue: #222222;/, 'primitives 覆盖没写进暗档')
+  assert.match(block('page'), /font-size: 20px;/, 'platform.page 覆盖没落进页面壳')
+  assert.match(block('page'), /color: #111111;/, 'platform.page 别名没按明档解析')
+  assert.match(block('\\.mptk-dark'), /color: #222222;/, 'platform.page 别名没在暗档写回，正文会被明档色钉死')
+  assert.match(block('\\.mptk-light'), /color: #111111;/, '局部明档容器没有把 page 别名切回明档')
+  assert.match(block('\\.mptk-light'), /--mptk-surface-base: #111111;/, '局部明档容器没把页面底色变量切回明档')
+  assert.match(scss, /--mptk-surface-base: #111111;/, 'platform.surface 明档别名没按覆盖后的 primitives.blue 解析')
+  assert.match(scss, /--mptk-surface-base: #222222;/, 'platform.surface 暗档别名不能沿用明档解析值')
+  assert.doesNotMatch(scss, /--mptk-s-kf-40/, '关键帧 internals 只出 Sass 变量，不能写无效 CSS 声明')
+  const rows = files['demo/src/kit-config.generated.ts']
+  assert.match(rows, /"key": "page\.font-size"[\s\S]{0,160}?"value": "20px"/, '配置页页面壳行的值不生效')
+  assert.match(
+    rows,
+    /"key": "page\.color"[\s\S]{0,200}?"value": "明 #111111 \/ 暗 #222222"/,
+    '配置页没有把 page 别名的明暗两个生效值都列出来',
+  )
+  assert.match(
+    rows,
+    /"key": "surface\.background-color"[\s\S]{0,200}?"value": "明 #111111 \/ 暗 #222222"/,
+    '配置页没有把 surface 别名的明暗两个生效值都列出来',
+  )
 })
 
 test('变异：改一个键只 diff 目标声明，生成器不能退化成恒等函数', () => {
@@ -254,4 +292,123 @@ test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子
       assert.deepEqual(after[key], before[key], `runtime.${group}.${key} 被局部覆盖抹掉了`)
     }
   }
+})
+
+test('--check 抓得住漂移：改值或缺声明都必须非 0 退出（门禁不是空转）', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-check-'))
+  try {
+    mkdirSync(path.join(dir, 'src/design'), { recursive: true })
+    cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
+    cpSync(path.join(root, 'src/design/_tokens.scss'), path.join(dir, 'src/design/_tokens.scss'))
+    const run = (...args) => spawnSync(
+      process.execPath,
+      [path.join(root, 'scripts/gen-kit-config.mjs'), '--root', dir, ...args],
+      { encoding: 'utf8' },
+    )
+    const written = run('--lib')
+    assert.equal(written.status, 0, written.stderr)
+    const clean = run('--lib', '--check')
+    assert.equal(clean.status, 0, `干净产物不该报漂移：${clean.stderr}`)
+
+    const tokensPath = path.join(dir, 'src/design/_tokens.scss')
+    writeFileSync(tokensPath, readFileSync(tokensPath, 'utf8').replace(/--mptk-radius-md: [^;]+;/, '--mptk-radius-md: 99px;'))
+    const drifted = run('--lib', '--check')
+    assert.notEqual(drifted.status, 0, '改了产物值 --check 仍然通过，门禁是空转')
+    assert.match(drifted.stderr, /不一致|漂移/)
+
+    // 先复位：否则缺声明用例会被上一步的 99px 漂移带绿，归因不到缺声明本身。
+    assert.equal(run('--lib').status, 0, '复位产物失败')
+    writeFileSync(tokensPath, readFileSync(tokensPath, 'utf8').replace(/\n\s*--mptk-radius-sm: [^;]+;/, ''))
+    const missing = run('--lib', '--check')
+    assert.notEqual(missing.status, 0, '缺一条声明 --check 仍然通过')
+    assert.match(missing.stderr, /不一致|漂移|缺 /, '失败原因必须指向产物与配置不一致，不能是上一步的残留漂移')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('--host --check 逐行核对宿主覆盖值：改掉 app-theme 的值必须失败', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-host-check-'))
+  try {
+    mkdirSync(path.join(dir, 'demo/src'), { recursive: true })
+    cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
+    cpSync(path.join(root, 'demo/kit.config.mjs'), path.join(dir, 'demo/kit.config.mjs'))
+    const args = [
+      path.join(root, 'scripts/gen-kit-config.mjs'),
+      '--root', dir,
+      '--defaults', path.join(root, 'kit.config.mjs'),
+      '--config', path.join(dir, 'demo/kit.config.mjs'),
+      '--out', 'demo/src',
+      '--host',
+    ]
+    const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
+    assert.equal(run().status, 0, '宿主产物生成失败')
+    assert.equal(run('--check').status, 0, '干净宿主产物不该报漂移')
+
+    const scss = path.join(dir, 'demo/src/app-theme.scss')
+    const before = readFileSync(scss, 'utf8')
+    assert.match(before, /--mptk-c-spinner-rotate-dur:\s*\.9s/, '样本宿主覆盖值漂了')
+    writeFileSync(scss, before.replace(/(--mptk-c-spinner-rotate-dur:\s*)\.9s/, (_, prefix) => `${prefix}1.2s`))
+    const bad = run('--check')
+    assert.notEqual(bad.status, 0, '宿主覆盖值被改掉后 --check 仍然通过，逐行值校验是空转')
+    assert.match(bad.stderr, /app-theme|覆盖|不一致/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('--host --check 拒绝配置页缺 value 的行，不让值校验空转', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-host-row-'))
+  try {
+    mkdirSync(path.join(dir, 'demo/src'), { recursive: true })
+    cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
+    cpSync(path.join(root, 'demo/kit.config.mjs'), path.join(dir, 'demo/kit.config.mjs'))
+    const args = [
+      path.join(root, 'scripts/gen-kit-config.mjs'),
+      '--root', dir,
+      '--defaults', path.join(root, 'kit.config.mjs'),
+      '--config', path.join(dir, 'demo/kit.config.mjs'),
+      '--out', 'demo/src',
+      '--host',
+    ]
+    const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
+    assert.equal(run().status, 0, '宿主产物生成失败')
+    const rows = path.join(dir, 'demo/src/kit-config.generated.ts')
+    const source = readFileSync(rows, 'utf8')
+    writeFileSync(rows, source.replace(/"value":\s*"[^"]*",\s*/, ''))
+    const bad = run('--check')
+    assert.notEqual(bad.status, 0, '配置页缺 value 仍通过，逐行值校验会空转')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('仓库内裸 --host 默认读 demo/kit.config.mjs，不必显式传 --config', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-default-host-'))
+  try {
+    mkdirSync(path.join(dir, 'demo'), { recursive: true })
+    cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
+    cpSync(path.join(root, 'demo/kit.config.mjs'), path.join(dir, 'demo/kit.config.mjs'))
+    const args = [path.join(root, 'scripts/gen-kit-config.mjs'), '--root', dir, '--host']
+    const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
+    assert.equal(run().status, 0, '仓库内裸 --host 生成失败')
+    assert.equal(run('--check').status, 0, '仓库内裸 --host --check 不该因默认路径报假漂移')
+
+    const scss = readFileSync(path.join(dir, 'demo/src/app-theme.scss'), 'utf8')
+    assert.match(scss, /--mptk-c-spinner-rotate-dur:\s*\.9s/, '默认差异文件必须是 demo/kit.config.mjs')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('生效配置冻结：原地改 getKitConfig() 必须失败，不能绕过 setKitConfig 的合并语义', async () => {
+  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  setKitConfig(DEFAULT_KIT_CONFIG)
+  assert.equal(Object.isFrozen(getKitConfig()), true, '配置根对象没冻结')
+  assert.equal(Object.isFrozen(getKitConfig().runtime.toast), true, '嵌套对象没冻结')
+  assert.throws(
+    () => { getKitConfig().runtime.toast.duration = 1 },
+    TypeError,
+    '原地改配置没有抛错，调用方可以绕过 setKitConfig',
+  )
 })

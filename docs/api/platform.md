@@ -80,6 +80,10 @@ export default createKitApp(App, {
 3. 新增可选能力时，同时补[对外出口](exports.md)的出口行与错误口径（失败是折成结果对象还是照抛要说清），并确认 `scripts/check.mjs` 的必需出口清单与产物路径一致。
 4. `ui` 的 3 处 Taro 直连仅用于测量与窗口事件，不作为新增平台能力的落点。
 
+### 无障碍属性的实际边界
+
+Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `style` / `class` / `src` 等固定属性，不转发 React 组件上写的 `ariaRole` / `ariaLabel` / `ariaChecked` / `ariaSelected` / `aria-label`。这些属性会停在虚拟 DOM，**到不了 wxml**，因此手机读屏软件拿不到控件的名字和状态（例如开关不会念出「夜间模式开关，已打开」）。眼睛看到的内容不受影响，但这一直是无效写法，所以本库不在组件 API 里提供 `label` 之类的空壳字段。需要读屏支持时，必须让属性真正进入微信模板，而不是再加一个 prop。
+
 ### 相关
 
 [路由操作](router.md)、[应用接入](app.md)、[对外出口](exports.md)
@@ -90,3 +94,4 @@ export default createKitApp(App, {
 - 2026-12-03 16:14:34：修正复核意见：补 10 个 faces 键名、统一三层通道与 ui 例外口径
 - 2026-12-03 16:16:17：修正复核：ThemeFaces 未显式 faces 才沿用，数量不在多处写死
 - 2026-12-05：hosts 的抛错口径限定为 Toast / Dialog（Loading 已无界面宿主，不参与挂载校验）
+- 2026-12-08：补「无障碍属性的实际边界」：Taro 4.3.2 微信模板不转发 aria，本库不提供读不到任何东西的 `label` prop

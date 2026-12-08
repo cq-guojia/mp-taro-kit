@@ -36,20 +36,25 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   // 根因：贴顶/贴底不写死 height，body 统一 View 按内容撑高。
   const sheet = read('src/ui/layout/style/index.scss')
   for (const pos of ['top', 'bottom']) {
-    const rule = new RegExp(`\\.mptk-popup__panel--${pos}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? ''
-    assert.doesNotMatch(rule, /height:/, `${pos} 档不该写死 height，内容多高就多高`)
+    const matched = new RegExp(`\\.mptk-popup__panel--${pos}\\s*\\{([^}]*)\\}`).exec(sheet)
+    assert.ok(matched, `找不到 .mptk-popup__panel--${pos} 规则`)
+    assert.doesNotMatch(matched[1], /height:/, `${pos} 档不该写死 height，内容多高就多高`)
   }
-  assert.match(/\.mptk-popup__body\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? '', /flex:\s*0 0 auto/, 'body 该按内容撑高')
+  const bodyRule = /\.mptk-popup__body\s*\{([^}]*)\}/.exec(sheet)
+  assert.ok(bodyRule, '找不到 .mptk-popup__body 规则')
+  assert.match(bodyRule[1], /flex:\s*0 0 auto/, 'body 该按内容撑高')
 
   // 规范修复防回归：面板不限高；关闭按钮 absolute 写在双类上（压过 .mptk-btn 的 relative），
   // 外置档用 transform 按按钮自身高度移出面板——位置正确的前提是 absolute 真生效。
-  const panelBlock = /\.mptk-popup__panel\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-  assert.doesNotMatch(panelBlock, /max-height\s*:/, '面板不该写 max-height 声明（注释里提到不算）')
+  const panelRule = /\.mptk-popup__panel\s*\{([^}]*)\}/.exec(sheet)
+  assert.ok(panelRule, '找不到 .mptk-popup__panel 规则')
+  assert.doesNotMatch(panelRule[1], /max-height\s*:/, '面板不该写 max-height 声明（注释里提到不算）')
   const btnCloseRule = /\.mptk-btn\.mptk-popup__close\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
   assert.match(btnCloseRule, /position:\s*absolute/, '关闭按钮 absolute 必须写在双类上，压过 .mptk-btn{position:relative}')
   // 底部留白取最大、不累加：贴底档 CSS 只留呼吸，横条由 JS 注入真值后写行内覆盖。
-  const bottomRule = /\.mptk-popup__panel--bottom\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-  assert.doesNotMatch(bottomRule, /padding-bottom\s*:\s*calc\(/, '贴底档不该写 calc(呼吸 + env)，两笔留白相加会白留一截')
+  const bottomMatched = /\.mptk-popup__panel--bottom\s*\{([^}]*)\}/.exec(sheet)
+  assert.ok(bottomMatched, '找不到 .mptk-popup__panel--bottom 规则')
+  assert.doesNotMatch(bottomMatched[1], /padding-bottom\s*:\s*calc\(/, '贴底档不该写 calc(呼吸 + env)，两笔留白相加会白留一截')
   assert.match(
     read('src/ui/layout/Popup.tsx'),
     /resolveBottomInset\(getSafeAreaSnapshot\(\)\)/,

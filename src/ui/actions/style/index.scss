@@ -98,8 +98,8 @@ $button-tones: (
    soft 的中间色取语义色自带的浅色阶（明 8% / 暗 12%），不在这里算透明度 —— 那是宿主配色的事。 */
 
 .mptk-btn--default {
-  --mptk-btn-bg: var(--mptk-surface-3);
-  --mptk-btn-fg: var(--mptk-fg);
+  --mptk-btn-bg: var(--mptk-neutral-solid);
+  --mptk-btn-fg: var(--mptk-fg-on-neutral-solid);
 }
 
 .mptk-btn--default.mptk-btn--soft {

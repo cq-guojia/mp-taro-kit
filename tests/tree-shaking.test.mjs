@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const entry = join(root, 'dist/ui/commands/dialog/index.js')
@@ -86,6 +86,15 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('控件色 helper 有可命中的公开细路径，不必走相对 dist', async () => {
+  const resolved = import.meta.resolve('mp-taro-kit/ui/form/control-color')
+  assert.equal(resolved, pathToFileURL(join(root, 'dist/ui/form/control-color.js')).href)
+  const mod = await import(resolved)
+  for (const name of ['resolveControlColor', 'resolveControlInk', 'CONTROL_COLORS']) {
+    assert.ok(name in mod, `公开细路径缺 ${name}`)
   }
 })
 

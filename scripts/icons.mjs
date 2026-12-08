@@ -167,7 +167,7 @@ function buildAggregate() {
 
   const imports = publics.map(
     (pack, index) =>
-      `import { iconNames as names${index} } from '../${pack.id.split('.').join('/')}/names.js'`,
+      `import { iconNames as names${index}, iconMap as maps${index} } from '../${pack.id.split('.').join('/')}/names.js'`,
   )
   const packLines = publics.map((pack) => {
     const one = resolved.get(pack.id)
@@ -177,6 +177,8 @@ function buildAggregate() {
     return `  ${JSON.stringify(pack.id)}: { baseClass: '${one.baseClass}', prefix: '${one.prefix}' },`
   })
   const nameLines = publics.map((pack, index) => `  ${JSON.stringify(pack.id)}: names${index},`)
+  // iconClass 的注册名取 iconMap 的全集：主轴名在 iconNames，-dark 变体只在 iconMap。
+  const classLines = publics.map((pack, index) => `  ${JSON.stringify(pack.id)}: Object.keys(maps${index}),`)
 
   const indexBody = [
     '// 本文件由 scripts/icons.mjs 生成，请勿手改。',
@@ -188,9 +190,14 @@ function buildAggregate() {
     ...packLines,
     '}',
     '',
-    '/** 各库当前图标名清单，供选择器与自检。 */',
+    '/** 各库当前图标名清单，供选择器与自检；-dark 变体不在其中。 */',
     'export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = {',
     ...nameLines,
+    '}',
+    '',
+    '/** iconClass 的已注册名：主轴名 + -dark 变体，二者都从各包 iconMap 来。 */',
+    'export const iconClassNamesByPack: Readonly<Record<string, readonly string[]>> = {',
+    ...classLines,
     '}',
     '',
     'const warned = new Set<string>()',
@@ -217,7 +224,12 @@ function buildAggregate() {
     "    warnOnce(packAndName, '未注册的图标库 ', id, '：', packAndName)",
     "    return ''",
     '  }',
-    "  return [pack.baseClass, pack.prefix + packAndName.slice(cut + 1)].join(' ')",
+    '  const name = packAndName.slice(cut + 1)',
+    '  if (!(iconClassNamesByPack[id] ?? []).includes(name)) {',
+    "    warnOnce(packAndName, '未注册的图标名 ', name, '（库 ', id, '）：', packAndName)",
+    "    return ''",
+    '  }',
+    "  return [pack.baseClass, pack.prefix + name].join(' ')",
     '}',
     '',
   ].join('\n')

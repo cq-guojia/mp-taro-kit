@@ -37,7 +37,7 @@
 
 /* tone 卡面：浅语义底 + 同色描边 + tone 图标色（currentColor 只给图标环）。
    标题/描述保持中性深色（--mptk-c-toast-fg / -fg-2）：底色很浅，文字分 tone 反而降低可读性。
-   四组 token 在 kit.config.mjs 明暗同名同数，宿主换品牌色时跟着语义色走。 */
+   四组 token 是 Toast 自有色板，在 kit.config.mjs 明暗同名同数；刻意不引用全局 --mptk-success / --mptk-danger，换品牌色时 Toast 不变。 */
 .mptk-toast--success {
   background-color: var(--mptk-c-toast-tone-success-bg);
   border: 1px solid var(--mptk-c-toast-tone-success-border);
@@ -48,10 +48,10 @@
   border: 1px solid var(--mptk-c-toast-tone-warning-border);
   color: var(--mptk-c-toast-icon-warning);
 }
-.mptk-toast--error {
-  background-color: var(--mptk-c-toast-tone-error-bg);
-  border: 1px solid var(--mptk-c-toast-tone-error-border);
-  color: var(--mptk-c-toast-icon-error);
+.mptk-toast--danger {
+  background-color: var(--mptk-c-toast-tone-danger-bg);
+  border: 1px solid var(--mptk-c-toast-tone-danger-border);
+  color: var(--mptk-c-toast-icon-danger);
 }
 .mptk-toast--info {
   background-color: var(--mptk-c-toast-tone-info-bg);
@@ -74,7 +74,8 @@
   animation-fill-mode: both;
 }
 
-/* 退场：top 上移 150px、bottom 下移 150px 淡出；覆盖进场 animation。 */
+/* 退场：只淡出，位置 y 仍由宿主 inline transform 驱动，keyframes 不碰 transform。
+   时长复用 enter-dur：JS 的 exitDuration 已在配置校验里与它锁定为同值。 */
 .mptk-toast--exit-top {
   animation-name: mptk-toast-exit-top;
   animation-duration: var(--mptk-c-toast-enter-dur);

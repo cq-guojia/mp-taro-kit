@@ -129,7 +129,7 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   write(target, result.css)
 }
 
-// 主题出口：唯一真源是 design/_tokens.scss 里的 base / light / dark 三个 mixin。
+// 主题出口：唯一真源是 design/_tokens.scss 里的 page / base / surface / light / dark 五个 mixin。
 // 扫描 design/theme-*.scss，新增一个主题文件就自动多一份产物，不再维护模式清单。
 // 编译期三选一（light / dark / auto）与运行时热切换（runtime）都走这里。
 const stylesDir = path.join(distDir, 'styles')

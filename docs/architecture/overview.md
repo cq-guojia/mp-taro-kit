@@ -30,10 +30,10 @@
 
 ### 3.1 构建与分发
 
-1. `pnpm run build` 清空并重建 `dist/`。
+1. `pnpm run build` 先跑 `gen:config --lib` 刷新 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`，再跑 `--host` 刷新宿主生成物；之后才清空并重建 `dist/`，保证编译不会读到旧配置。
 2. 第一轮 TypeScript emit 产出 ESM `.js` 与 `.d.ts`；第二轮产出 CJS，并把相对 `require('*.js')` 重写为 `.cjs`。
-3. 先跑 `gen:config --lib`，把 `kit.config.mjs` 写成 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`；再复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/styles/theme-{light,dark,auto}.css`，固定明那份再复制为 `dist/styles/tokens.css` 作兼容出口。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
-4. `pnpm test` 跑包清单自检与 `tests/*.test.mjs` 全量 Node 断言（含 Card / Cell 组合契约专项自检）；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
+3. 复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/styles/theme-{light,dark,auto,runtime}.css`，固定明那份再复制为 `dist/styles/tokens.css` 作兼容出口。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
+4. `pnpm --filter mp-taro-kit-demo build:weapp` 消费同一个 `dist/` 编译演示站；随后 `pnpm test` 跑包清单自检与 `tests/*.test.mjs` 全量 Node 断言（含 Card / Cell 组合契约专项自检）；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
 5. 推送 `v*` tag 触发 CI，按安装、构建、测试、guard、预览、发布顺序执行 `pnpm publish`。
 6. 任一轮 TypeScript 报错即中止构建；`dist/` 不入库，只在 CI 现场生成并随包分发。
 
@@ -102,3 +102,4 @@
 - 2026-12-05：Loading 去掉界面宿主，改为纯计数（`beginLoading` / `useLoadingState(pageKey)`），`KitPage` 卸载回收本页句柄；`createHttp` 增 `loading` 开关（默认关）
 - 2026-12-06：新增配置门控的内置等待 UI（`runtime.loading.defaultUi`，由 `KitPage` 挂载，不进 `hosts`）；3.3 节与约束节的「Loading 不渲染」改为「默认不渲染、显式打开才渲染」；`files` 口径补 `plugin`
 - 2026-12-07 22:40:05：tokens 落点补 page mixin（共五个）
+- 2026-12-08 11:54:15：构建链路按 build.mjs 重排，补演示站构建与 theme-runtime.css

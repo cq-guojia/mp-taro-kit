@@ -88,7 +88,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 </Card>
 
 // 标签写进 ReactNode 槽：等价 Vant 的命名 slot
-<Cell icon={<Text className={iconClass('home')} />} title={<View><Text>首页</Text><Text className="my-badge">NEW</Text></View>} />
+<Cell icon={<Text className={iconClass('home')} />} title={<View><Text>首页</Text><Text className="demo-cell__badge">NEW</Text></View>} />
 ```
 
 明色下页面底取 `--mptk-surface-base`，卡片面取 `--mptk-surface-1`，组级线取 `--mptk-border`，行间线取 `--mptk-c-cell-divider`，正文取 `--mptk-fg`。卡片内行文字左右 12px，与 CardHead 对齐；独立列表 16px。
@@ -98,3 +98,4 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 2026-11-29：契约重构：删除 `inset` / `frame` / `border` 与 Card 上下文；行间线由 CellGroup 按顶层顺序插入；Cell 删 `border`；行内缩与组级外框改走通用块变量；槽位保持 Vant 式 ReactNode 模型
 - 2026-11-29 12:10:00：删除 inset/frame/border 与 Card 上下文，改为通用块变量组合
 - 2026-11-29 12:55:59：结构类名补 --divider-inset 默认档；Cell/CellGroup 契约去掉 inset/frame/border
+- 2026-12-08 11:36:11：示例占位类名改为宿主风格真实类名

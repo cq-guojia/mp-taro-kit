@@ -168,3 +168,4 @@
 - 2026-12-05：层级表挂载点去掉 Loading 宿主（`--mptk-c-layer-host` 只剩 `OverlayHost` / `ToastHost` / `DialogHost`），Loading 只剩计数、界面归消费端
 - 2026-12-06：内置等待 UI 以配置门控形式回归（`runtime.loading.defaultUi`，默认关）：全透明拦截遮罩与左下角角标同挂 `--mptk-c-layer-overlay`，角标靠 DOM 顺序压在遮罩上；它不是 `LoadingHost`，也不进 `hosts`
 - 2026-12-07 22:40:05：遮罩默认值改指 component.overlay 命名空间
+- 2026-12-07：`--mptk-c-close-mask` 退场。关闭叉形状改回组件私有 Sass 变量 `$mptk-close-glyph-mask`（`src/ui/feedback/close/style/index.scss`），不再发公共 CSS 名；`component.close` 空命名空间一并删除。

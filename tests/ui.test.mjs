@@ -499,18 +499,29 @@ test('Toast 位置补间：绝对定位 + transform transition，移除后 y 改
   assert.match(view, /position: 'absolute'/, '卡片必须绝对定位，flex 重排无法过渡')
   assert.match(css, /transition: transform var\(--mptk-c-toast-stack-dur\)/, '位置变化必须走 600ms 补间')
   assert.match(host, /const stacked = foldingEnabled && !isExpanded/, '必须把「当前是否堆叠」提升为单一派生量')
-  assert.match(host, /stacked \? stackOrder\.slice\(0, Math\.max\(1, limit\)\) : ordered/, 'visibleToasts 只在真正堆叠时裁剪')
+  assert.match(host, /stacked \? \[\.\.\.items\]\.reverse\(\)\.slice\(0, Math\.max\(1, limit\)\) : ordered/, 'visibleToasts 按每摞裁剪，不是全屏上限')
+  assert.match(host, /const items = scoped\.filter\(\(entry\) => entry\.payload\.position === position\)/, '必须先按位置分组，再对各摞应用上限')
 })
 
-test('Toast 底部锚定 bottom:0，堆叠 y 按位置区分前端方向与符号', () => {
+test('Toast 按条目自己的位置分组：同屏可并存 top / center / bottom，各自锚定', () => {
+  const host = read('../src/ui/infra/ToastHost.tsx')
+  const css = read('../src/ui/infra/style/index.scss')
+  assert.match(host, /POSITION_ORDER\s*\.map\(\(position\) => \{/, '位置必须按固定顺序分组渲染')
+  assert.match(host, /scoped\.filter\(\(entry\) => entry\.payload\.position === position\)/, '每摞只收自己的条目，不能拿第一条位置摆全部')
+  assert.match(host, /mptk-toast-layer mptk-toast-layer--\$\{position\}/, '每摞一个 layer，位置类跟着这摞走')
+  assert.match(css, /\.mptk-toast-layer--top\s*\{[^}]*justify-content:\s*flex-start/, '顶部层贴顶')
+  assert.match(css, /\.mptk-toast-layer--bottom\s*\{[^}]*justify-content:\s*flex-end/, '底部层贴底')
+  assert.match(css, /\.mptk-toast-layer--center\s*\{[^}]*justify-content:\s*center/, '居中层在屏幕中线')
+})
+
+test('Toast 底部锚定 bottom:0、居中按自身高度上移一半，堆叠 y 按位置区分符号', () => {
   const host = read('../src/ui/infra/ToastHost.tsx')
   const view = read('../src/ui/feedback/toast/ToastView.tsx')
-  assert.match(view, /bottomAligned = payload\.position === 'bottom' \|\| payload\.position === 'center'/, '底部/居中必须识别为从容器底往上排')
+  assert.match(view, /bottomAligned = payload\.position === 'bottom'/, '只有底部从容器底往上排')
   assert.match(view, /bottomAligned \? \{ bottom: 0 \} : \{ top: 0 \}/, '底部不能写死 top:0，否则卡片从屏幕底边往下长只露半截')
-  assert.match(host, /const stackOrder = \[\.\.\.scoped\]\.reverse\(\)/, '折叠顺序统一新→旧，前端 index 0 是最新最宽那条')
-  assert.match(host, /visible = stacked \? stackOrder\.slice/, '折叠裁剪必须基于统一顺序')
-  assert.match(host, /const offset = frontHeight \+ index \* STACK_GAP - h\(entry\.id\)/, '距前端层数统一用 index，不再按位置反向')
-  assert.match(host, /y = position === 'top' \? offset : -offset/, '位置只决定 y 符号：top 往下、bottom 往上')
+  assert.match(view, /translateY\(calc\(-50% \+ \$\{String\(y\)\}px\)\)/, '居中必须减去自身一半高度，track 是 0 高')
+  assert.match(host, /const offset = frontHeight \+ index \* stackGap - h\(entry\.id\)/, '距前端层数统一用 index，不再按位置反向')
+  assert.match(host, /y = position === 'bottom' \? -offset : offset/, '位置只决定 y 符号：top / center 往下、bottom 往上')
   assert.match(host, /zIndex=\{stacked \? visible\.length - index : 1\}/, '最新那条 zIndex 最高，旧的逐层藏到后面')
 })
 
@@ -518,7 +529,7 @@ test('Toast 折叠点开即平铺：所有布局决策统一由 stacked 派生�
   const host = read('../src/ui/infra/ToastHost.tsx')
   assert.match(host, /enableStacking: foldingEnabled/, '配置层（是否支持折叠）与交互态必须拆开')
   assert.match(host, /const stacked = foldingEnabled && !isExpanded/, '必须引入 stacked 单一真源')
-  assert.match(host, /stacked \? stackOrder\.slice\(0, Math\.max\(1, limit\)\) : ordered/, '展开后按平铺逻辑显示所有条')
+  assert.match(host, /stacked \? \[\.\.\.items\]\.reverse\(\)\.slice\(0, Math\.max\(1, limit\)\) : ordered/, '展开后按平铺逻辑显示所有条')
   assert.match(host, /scale = stacked \?/, '缩放认 stacked')
   assert.match(host, /if \(stacked\) \{/, 'y 位置认 stacked')
   assert.match(host, /zIndex=\{stacked \?/, '层级认 stacked')
@@ -530,9 +541,8 @@ test('Toast 折叠点开即平铺：所有布局决策统一由 stacked 派生�
 test('Toast 折叠边按 sonner-native 横向收窄：按屏宽算 scaleX、下限 0.8、前端统一 index 0', () => {
   const host = read('../src/ui/infra/ToastHost.tsx')
   const view = read('../src/ui/feedback/toast/ToastView.tsx')
-  assert.match(host, /const STACK_GAP = 8/, '折叠露出边必须是 stackGap=8')
-  assert.match(host, /function stackScaleX\(index: number, screenWidth: number\)/, '缩放签名不再按位置分叉')
-  assert.match(host, /STACK_GAP \* index \* 2/, '每层收窄量 = 2 × stackGap × 距前端层数（统一 index）')
+  assert.match(host, /stackGap: number/, '缩放签名不再按位置分叉，收窄量从配置取')
+  assert.match(host, /stackGap \* index \* 2/, '每层收窄量 = 2 × stackGap × 距前端层数（统一 index）')
   assert.doesNotMatch(host, /count - index - 1/, '不许再按位置反转前端，否则底部会「最小在上」')
   assert.match(host, /Math\.max\(0\.8, 1 - narrowAmount \/ screenWidth\)/, '按屏宽换算且下限 0.8')
   assert.match(host, /Taro\.getWindowInfo\(\)\.windowWidth/, '屏宽必须取真实窗口宽度')
@@ -545,7 +555,7 @@ test('Toast 高度实测而非固定档高：带 action 的卡片也按真实高
   const view = read('../src/ui/feedback/toast/ToastView.tsx')
   assert.match(host, /createSelectorQuery\(\)/, '必须实测卡片高度，固定 70 会让 action 卡片重叠')
   assert.match(host, /boundingClientRect\(\)/, '必须量 boundingClientRect 取真实高度')
-  assert.match(host, /heights\[id\] \?\? 70/, '首帧用 70 兜底，量到后按实测高度')
+  assert.match(host, /heights\[id\] \?\? estimatedHeight/, '首帧用配置兜底高度，量到后按实测高度')
   assert.match(host, /domId=\{`mptk-toast-\$\{String\(entry\.id\)\}`\}/, '卡片必须挂可测的 domId')
   assert.match(view, /id=\{domId\}/, 'ToastView 必须把 domId 挂到根节点')
   assert.doesNotMatch(host, /const height = 70[\s\S]*?y = index \* \(height \+ gap\)/, '不允许退回固定档高算 y')
@@ -556,7 +566,7 @@ test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；
   const view = read('../src/ui/feedback/toast/ToastView.tsx')
   const css = read('../src/ui/feedback/toast/style/index.scss')
   const kit = read('../kit.config.mjs')
-  assert.match(host, /const gap = 8/, '平铺间距必须是 8px')
+  assert.match(host, /\+ stackGap/, '平铺间距从配置的 stackGap 取')
   assert.match(view, /TONE_ICON: Record<ToastTone, string>/, 'tone 图标必须映射字体库图标名')
   for (const name of ['common.base:gou', 'common.base:guanbi', 'common.base:warn', 'common.base:info']) {
     assert.ok(view.includes(name), `缺 Dialog 同款图标 ${name}`)
@@ -587,7 +597,7 @@ test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；
 test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色，明暗 token 同名同数', () => {
   const css = read('../src/ui/feedback/toast/style/index.scss')
   const kit = read('../kit.config.mjs')
-  for (const tone of ['success', 'error', 'warning', 'info']) {
+  for (const tone of ['success', 'danger', 'warning', 'info']) {
     assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*background-color:\\s*var\\(--mptk-c-toast-tone-${tone}-bg\\)`), `${tone} 必须套浅语义底`)
     assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*border:\\s*1px solid var\\(--mptk-c-toast-tone-${tone}-border\\)`), `${tone} 必须有同色描边`)
     assert.match(css, /\.mptk-toast__title\s*\{[^}]*color:\s*var\(--mptk-c-toast-fg\)/, '标题保持中性深色，不按 tone 分色')
@@ -596,7 +606,7 @@ test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色�
   }
   assert.equal((kit.match(/--mptk-c-toast-tone-success-bg/g) ?? []).length, 2, 'success 浅底必须明暗各一份')
   assert.equal((kit.match(/--mptk-c-toast-tone-info-bg/g) ?? []).length, 2, 'info 浅底必须明暗各一份')
-  for (const match of kit.matchAll(/"--mptk-c-toast-tone-(success|error|warning|info)-bg": "([^"]+)"/g)) {
+  for (const match of kit.matchAll(/"--mptk-c-toast-tone-(success|danger|warning|info)-bg": "([^"]+)"/g)) {
     assert.match(match[2], /^#[0-9a-f]{6}$/i, `${match[1]} 底色必须是不透明实色，折叠时 rgba/var-soft 会渗出下层卡片`)
   }
 })
@@ -604,7 +614,14 @@ test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色�
 test('Toast 折叠配置全局统一（Toaster 级），不是每条 toast 各自决定', () => {
   resetKitForTests()
   mountAll()
-  assert.deepEqual(ui.getToastConfig(), { enableStacking: false, visibleToasts: 3 })
+  assert.deepEqual(ui.getToastConfig(), {
+    enableStacking: false,
+    visibleToasts: 3,
+    exitDuration: 300,
+    stackGap: 8,
+    edgeInset: 16,
+    estimatedHeight: 70,
+  })
   ui.setToastConfig({ enableStacking: true })
   assert.equal(ui.getToastConfig().enableStacking, true)
   ui.showToast({ description: 'basic', enableStacking: false })
@@ -615,8 +632,8 @@ test('Toast 折叠配置全局统一（Toaster 级），不是每条 toast 各�
 
 test('Toast 顶部在安全区外再留 16px，与左右卡片间距一致', () => {
   const host = read('../src/ui/infra/ToastHost.tsx')
-  assert.match(host, /const edge = 16/, '顶部/底部需额外留 16px')
-  assert.match(host, /safe\.top.*\+ edge/, '顶部间距必须叠加安全区')
+  assert.match(host, /\+ edgeInset/, '顶部/底部额外留白必须从配置取')
+  assert.match(host, /safe\.top.*\+ edgeInset/, '顶部间距必须叠加安全区')
 })
 
 test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
@@ -673,7 +690,7 @@ test('固定 type 换图标；普通 icon 上语义色并保留副标题，带 b
   const expected = {
     success: { icon: 'common.base:gou', tone: 'green', fg: 'var(--mptk-c-dialog-type-fg-success)' },
     error: { icon: 'common.base:guanbi', tone: 'red', fg: 'var(--mptk-c-dialog-type-fg-error)' },
-    warning: { icon: 'common.base:warn', tone: 'yellow', fg: 'var(--mptk-c-dialog-type-fg-warning)' },
+    warning: { icon: 'common.base:warn', tone: 'orange', fg: 'var(--mptk-c-dialog-type-fg-warning)' },
     info: { icon: 'common.base:info', tone: 'blue', fg: 'var(--mptk-c-dialog-type-fg-info)' },
   }
   for (const [type, spec] of Object.entries(expected)) {
@@ -1735,4 +1752,20 @@ test('微信能力页只讲调用与返回值，菜单指向本页', () => {
   )
   assert.match(pageSource, /weapp\.callSync/, 'weapp 页必须给出同步调用写法')
   assert.match(pageSource, /import 'mp-taro-kit\/ui\/display\/cell\/style'/, 'weapp 页缺格级样式引入')
+})
+
+test('Toast 退场计时与动画时长同值：只读配置，不复制常量', () => {
+  const exitDuration = DEFAULT_KIT_CONFIG.runtime.toast.exitDuration
+  assert.ok(Number.isFinite(exitDuration) && exitDuration > 0, '配置缺 runtime.toast.exitDuration')
+  const tokens = read('../src/design/_tokens.scss')
+  const raw = /--mptk-c-toast-enter-dur:\s*([^;]+);/.exec(tokens)?.[1]
+  assert.equal(Number.parseInt(raw ?? '', 10), exitDuration, 'JS 退场移除计时与 CSS 动画时长对不上，动画会被截断或节点滞留')
+  const source = read('../src/ui/commands.ts')
+  assert.doesNotMatch(source, /TOAST_EXIT_MS/, '退场时长又写成了代码常量，配置不再生效')
+  assert.match(source, /configSnapshot\.exitDuration/, '退场计时没读配置快照')
+  const host = read('../src/ui/infra/ToastHost.tsx')
+  for (const key of ['stackGap', 'edgeInset', 'estimatedHeight']) {
+    assert.match(host, new RegExp(`\\b${key}\\b`), `ToastHost 没用配置里的 ${key}`)
+  }
+  assert.doesNotMatch(host, /\b(?:STACK_GAP|const gap|const edge|70)\b/, 'Toast 几何又写死在代码里了')
 })

@@ -274,8 +274,9 @@ test('五档位置齐全：上/中/下/左/右各有起点与展开态', () => {
 
 test('圆角默认：居中四角全圆，贴边平角；round 开启才圆贴边内侧两角', () => {
   const css = read(LAYOUT_CSS)
-  const base = /\.mptk-popup__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-  assert.doesNotMatch(base, /border-(top|bottom)-(left|right)-radius/, '基础类不许写圆角，圆角按档归属')
+  const baseMatch = /\.mptk-popup__panel\s*\{([^}]*)\}/.exec(css)
+  assert.ok(baseMatch, '找不到 .mptk-popup__panel 基础规则')
+  assert.doesNotMatch(baseMatch[1], /border-(top|bottom)-(left|right)-radius/, '基础类不许写圆角，圆角按档归属')
 
   const centerRule = /\.mptk-popup__panel--center\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   for (const corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
@@ -1358,7 +1359,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
   assert.match(own, /\.mptk-content-popup__title,\s*\.mptk-content-popup__subtitle\s*\{[^}]*white-space:\s*normal/, '标题与副标题必须允许换行')
   assert.match(own, /\.mptk-content-popup__header--title\s*\{[^}]*column-gap:\s*var\(--mptk-space-4\)/, '图标与文字的左右间距加大')
   assert.match(read('kit.config.mjs'), /--mptk-c-content-popup-title-icon-size/, '图标尺寸缺 token 真源')
-  for (const tone of ['blue', 'green', 'red', 'yellow']) {
+  for (const tone of ['blue', 'green', 'red', 'orange']) {
     assert.match(own, new RegExp(`\\.mptk-content-popup__badge--tone-${tone}\\s*\\{[^}]*background-image:\\s*var\\(--mptk-c-content-popup-badge-bg-${tone}\\)`), `${tone} 外伸档渐变底仍在`)
     assert.match(read('kit.config.mjs'), new RegExp(`--mptk-c-content-popup-badge-bg-${tone}\\":\\s*\\"linear-gradient`), `${tone} 外伸渐变是轻微层次而非纯色`)
   }
@@ -1398,7 +1399,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
 
   const toneBg = (mode, tone) => new RegExp(`--mptk-c-content-popup-badge-bg-${tone}:\\s*([^;]+);`)
     .exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`)))?.[1]?.trim()
-  for (const tone of ['blue', 'green', 'red', 'yellow']) {
+  for (const tone of ['blue', 'green', 'red', 'orange']) {
     const lightBg = toneBg('light', tone)
     const darkBg = toneBg('dark', tone)
     assert.match(lightBg ?? '', /^linear-gradient\(/, `${tone} 明档必须是渐变，不许纯色死板`)

@@ -118,8 +118,9 @@ test('页面默认正文字号由框架统一给：四主题 page 都带 14/20�
     assert.match(page, /line-height:\s*var\(--mptk-line-sm\)/, `${mode} 缺默认行高 20`)
   }
   const demo = read('../demo/src/app.scss')
-  const demoPage = /page\s*\{([^}]*)\}/.exec(demo)?.[1] ?? ''
-  assert.doesNotMatch(demoPage, /color|font-size|line-height/, 'demo 不再自带色与字号行高，避免两处真源')
+  const demoPageMatch = /page\s*\{([^}]*)\}/.exec(demo)
+  assert.ok(demoPageMatch, 'demo app.scss 找不到 page 规则')
+  assert.doesNotMatch(demoPageMatch[1], /color|font-size|line-height/, 'demo 不再自带色与字号行高，避免两处真源')
   assert.match(read('../kit.config.mjs'), /"font-size":\s*"var\(--mptk-font-sm\)"/, '默认字号真源在 kit.config')
 })
 

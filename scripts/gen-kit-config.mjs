@@ -9,9 +9,10 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  generate, loadConfigFile, readTokensTemplate, renderKitFiles, resolveConfig, validateConfig,
-  resolveAlias, SENTINEL,
+  generate, loadConfigFile, readTokensTemplate, renderKitFiles, resolveConfig,
+  resolveAlias, hostThemeDeclarations, SENTINEL, isPlainObject,
 } from './lib/kit-config.mjs'
+import { toCanonicalIR } from './lib/kit-config-shape.mjs'
 
 const cliPath = fileURLToPath(import.meta.url)
 const cliDir = path.dirname(cliPath)
@@ -22,18 +23,32 @@ const flagValue = (flag, fallback) => {
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback
 }
 
-const mode = has('--host') ? 'host' : 'lib'
+// 发布后的 CLI 位于 dist/config/，同目录带 defaults.mjs；仓库内的脚本没有这个文件。
+// 两种位置的默认模式不同：发布包给消费方用，只应生成宿主产物；--lib 是库仓库内部能力。
+const packaged = existsSync(path.join(cliDir, 'defaults.mjs'))
+const mode = has('--host') ? 'host' : packaged ? 'host' : 'lib'
 const check = has('--check')
+if (packaged && has('--lib')) {
+  fail('--lib 只在 mp-taro-kit 仓库内可用（需要库源码模板）；消费方请用 --host 生成宿主产物')
+}
+if (has('--lib') && has('--host')) {
+  fail('--lib 与 --host 不能同时传：两种模式产物不同，静默选一种会让门禁失去意义')
+}
 // scripts/gen-kit-config.mjs 在仓库 scripts/ 下；发布后是 dist/config/cli.mjs。
 // 两种位置都能定位自己的默认值表：仓库根 kit.config.mjs 或随包发布的 dist/config/defaults.mjs。
 const repoRoot = path.resolve(cliDir, '..')
 const root = flagValue('--root', mode === 'host' ? process.cwd() : repoRoot)
-const outDir = flagValue('--out', 'demo/src')
+const outDir = flagValue('--out', packaged ? 'src' : 'demo/src')
 const defaultsPath = flagValue('--defaults',
   existsSync(path.join(cliDir, 'defaults.mjs'))
     ? path.join(cliDir, 'defaults.mjs')
     : path.join(root, 'kit.config.mjs'))
-const hostConfigPath = flagValue('--config', path.join(root, 'kit.config.mjs'))
+// 仓库内根 kit.config.mjs 是库默认表，演示站的差异在 demo/kit.config.mjs；
+// 发布包里两者分处 dist 与消费者根目录，仍按消费者根 kit.config.mjs 取差异。
+const hostConfigPath = flagValue('--config',
+  !packaged && mode === 'host'
+    ? path.join(root, 'demo/kit.config.mjs')
+    : path.join(root, 'kit.config.mjs'))
 const corePath = path.join(cliDir, 'lib/kit-config.mjs')
 
 function fail(message) {
@@ -48,6 +63,8 @@ function inputsFingerprint() {
     ['defaults', defaultsPath],
     ['host', mode === 'host' ? hostConfigPath : ''],
     ['core', corePath],
+    ['shape', path.join(cliDir, 'lib/kit-config-shape.mjs')],
+    ['derive', path.join(cliDir, 'lib/derive-color.mjs')],
     ['cli', cliPath],
   ]
   for (const [label, file] of inputs) {
@@ -102,6 +119,7 @@ function expectedTokenDeclarations(config) {
       // 关键帧停靠点是选择器语法（百分比），只出 Sass 变量，不进 CSS 自定义属性。
       ...expand(config.structure, 'light', (key) => key.startsWith('--mptk-s-kf-')),
     },
+    page: expand(config.page, 'light'),
     surface: expand(config.surface, 'light'),
     light: expand(config.light, 'light'),
     dark: expand(config.dark, 'dark'),
@@ -120,8 +138,14 @@ function hostRowKeys(config) {
   for (const group of ['base', 'light', 'dark', 'component', 'structure']) {
     for (const key of Object.keys(config[group])) keys.push(key)
   }
+  for (const group of ['page', 'surface']) {
+    for (const key of Object.keys(config[group])) keys.push(`${group}.${key}`)
+  }
   // runtime 逐叶展开，与配置页一致；空对象同样占一个键（如默认 headers: {}）。
-  const walkRuntime = (node, trail) => {
+  const walkRuntime = (node, trail, seen = new Set()) => {
+    if (trail.length > 6) throw new Error(`runtime 配置层级超过 6 层，疑似结构写错：runtime.${trail.join('.')}`)
+    if (seen.has(node)) throw new Error(`runtime 配置存在循环引用：runtime.${trail.join('.') || '(根)'}`)
+    const branch = new Set(seen).add(node)
     const entries = Object.entries(node)
     if (entries.length === 0 && trail.length > 0) {
       keys.push(`runtime.${trail.join('.')}`)
@@ -129,7 +153,7 @@ function hostRowKeys(config) {
     }
     for (const [key, value] of entries) {
       const path = [...trail, key]
-      if (value !== null && typeof value === 'object' && !Array.isArray(value)) walkRuntime(value, path)
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) walkRuntime(value, path, branch)
       else keys.push(`runtime.${path.join('.')}`)
     }
   }
@@ -163,7 +187,7 @@ function expectedSwatchGroups(config) {
 }
 
 /** --check 的结构化比对：与生成器输出路径完全分离，避免「重跑一次再自比」的恒绿。 */
-function verifyIndependently(config, rootDir) {
+function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config) {
   if (mode === 'lib') {
     const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
     const expected = expectedTokenDeclarations(config)
@@ -208,11 +232,62 @@ function verifyIndependently(config, rootDir) {
   const generated = readFileSync(path.join(rootDir, `${prefix}/kit-config.generated.ts`), 'utf8')
   const listed = [...generated.matchAll(/"key":\s*"([^"]+)"/g)].map((hit) => hit[1]).sort()
   assert.deepEqual(listed, hostRowKeys(config), '配置页生成表的可配项集合不全')
+  // 只比键集合时，渲染退化成「全写默认值」仍会通过；逐行核对 value。
+  const expectedRowValue = (key, group) => {
+    if (key.startsWith('runtime.')) {
+      let node = config.runtime
+      for (const part of key.split('.').slice(1)) node = isPlainObject(node) ? node[part] : undefined
+      if (node === undefined) return undefined
+      return isPlainObject(node) ? '{}' : String(node)
+    }
+    if (key.startsWith('window.')) {
+      const [, modeName, ...rest] = key.split('.')
+      return String(resolveAlias(config.window[modeName][rest.join('.')], config, modeName))
+    }
+    if (group === 'page' || group === 'surface') {
+      const ownKey = key.slice(group.length + 1)
+      if (!(ownKey in config[group])) return undefined
+      const raw = config[group][ownKey]
+      const light = String(resolveAlias(raw, config, 'light'))
+      const dark = String(resolveAlias(raw, config, 'dark'))
+      return light === dark ? light : `明 ${light} / 暗 ${dark}`
+    }
+    if (!(group in config) || !(key in config[group])) return undefined
+    return String(resolveAlias(config[group][key], config, group === 'dark' ? 'dark' : 'light'))
+  }
+  const rowsBody = /KIT_CONFIG_ROWS[^=]*=\s*\[([\s\S]*?)\]\s*\n\nexport const KIT_CONFIG_BY_KEY/.exec(generated)?.[1]
+  assert.ok(rowsBody, '配置页生成表缺 KIT_CONFIG_ROWS 本体')
+  for (const block of rowsBody.split('\n    {\n').slice(1)) {
+    const key = /"key":\s*"([^"]+)"/.exec(block)?.[1]
+    const group = /"group":\s*"([^"]+)"/.exec(block)?.[1]
+    const value = /"value":\s*"([^"]*)"/.exec(block)?.[1]
+    assert.ok(
+      key !== undefined && group !== undefined && value !== undefined,
+      `配置页有一行缺 key / group / value，集合通过但值校验会空转：${block.slice(0, 120)}`,
+    )
+    assert.equal(value, expectedRowValue(key, group), `配置页 ${key}（${group}）的值与配置不一致`)
+  }
   const overrideScss = readFileSync(path.join(rootDir, `${prefix}/app-theme.scss`), 'utf8')
   assert.match(overrideScss, /^page\s*\{/m)
   assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
   assert.match(overrideScss, /^\.mptk-light\s*\{/m)
   assert.doesNotMatch(overrideScss, /background-color/, '宿主覆盖层不得给 page 写死底色')
+  // 覆盖层按「最终生效值 diff」核对：primitives 改动会带动整套 light / dark 派生，
+  // 只扫差异文件的键会漏掉假配置；关键帧 internals 没有 var() 消费者，禁止写出。
+  const expectedTheme = hostThemeDeclarations(config, defaultConfig, canonicalOverrides)
+  assert.doesNotMatch(overrideScss, /--mptk-s-kf-/, '关键帧百分比只出 Sass 变量，不写进 app-theme')
+  for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
+    assert.ok(overrideScss.includes(line), `app-theme 缺生效覆盖 ${line}`)
+  }
+  for (const line of [...expectedTheme.dark, ...expectedTheme.pageDark]) {
+    assert.ok(overrideScss.includes(line), `app-theme 暗档缺生效覆盖 ${line}`)
+  }
+  if (expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0) {
+    const lightBlock = /\.mptk-light\s*\{([\s\S]*?)\}/.exec(overrideScss)?.[1] ?? ''
+    for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
+      assert.ok(lightBlock.includes(line), `app-theme 局部明档缺回切 ${line}`)
+    }
+  }
 
   const swatchScss = readFileSync(path.join(rootDir, `${prefix}/kit-swatches.generated.scss`), 'utf8')
   const wantNames = expectedSwatchNames(config)
@@ -242,18 +317,24 @@ function verifyIndependently(config, rootDir) {
 }
 
 /** 变异测试：改一个键，产物里必须且只能 diff 那一个键。 */
-function verifyMutation(defaults, files) {
-  // 变异作用在已归一化 / 派生 / 校验过的 IR 上，再交给渲染阶段：
-  // 这样测的是「渲染真的跟着配置走」，而不是解析链有没有把变异吃掉。
-  const resolved = resolveConfig(defaults)
+function verifyMutation(defaults, files, overrides) {
+  // 变异作用在已归一化 / 深合并 / 派生 / 校验过的 IR 上，再交给渲染阶段：
+  // 对照组必须带同一份宿主差异，否则宿主自己的值也会被算成「变异生效」。
+  const resolved = resolveConfig(defaults, overrides)
+  const canonicalOverrides = toCanonicalIR(overrides)
   const mutated = mode === 'lib'
     ? { ...resolved, base: { ...resolved.base, '--mptk-radius-md': '13px' } }
     : { ...resolved, window: { ...resolved.window, light: { ...resolved.window.light, bgColor: '#123456' } } }
-  const variant = renderKitFiles(mutated, {}, {
+  const renderOptions = {
     mode,
     outDir,
+    defaultConfig: resolveConfig(defaults),
     tokensTemplate: mode === 'lib' ? readTokensTemplate(root) : '',
-  })
+  }
+  // 对照组必须带同一份宿主差异，否则宿主自己的值也会被算成「变异生效」，门禁会假阳性。
+  const control = renderKitFiles(resolved, canonicalOverrides, renderOptions)
+  assert.deepEqual(control.files, files, '变异对照组与真实产物不一致，变异检测失去基线')
+  const variant = renderKitFiles(mutated, canonicalOverrides, renderOptions)
   if (mode === 'lib') {
     const before = declarationsOf(files['src/design/_tokens.scss'], 'base')
     const after = declarationsOf(variant.files['src/design/_tokens.scss'], 'base')
@@ -281,6 +362,7 @@ async function main() {
     ? await loadConfigFile(hostConfigPath)
     : {}
   const fingerprint = inputsFingerprint()
+  const canonicalOverrides = mode === 'host' && Object.keys(overrides).length > 0 ? toCanonicalIR(overrides) : {}
   const { files, config } = generate(defaults, overrides, {
     mode,
     outDir,
@@ -307,8 +389,8 @@ async function main() {
       fail(`生成物漂移：\n  - ${drift.join('\n  - ')}\n  修复：pnpm gen:config && pnpm gen:config --host（或重新构建）`)
     }
     try {
-      verifyIndependently(config, root)
-      const changed = verifyMutation(defaults, files)
+      verifyIndependently(config, root, canonicalOverrides, resolveConfig(defaults))
+      const changed = verifyMutation(defaults, files, overrides)
       console.log(
         `[gen:config] --check 通过（${mode}，${Object.keys(files).length} 个生成物，` +
         `输入指纹 ${fingerprint}，变异敏感 ${changed} 个）`,
@@ -328,7 +410,3 @@ async function main() {
 }
 
 main().catch((error) => fail(error instanceof Error ? error.message : String(error)))
-
-// --check 的「独立期望」不能靠重跑生成器字符串自比：这里额外暴露一次纯函数校验，
-// 供 tests/kit-config-chain.test.mjs 用另一套断言路径复核同一份配置。
-export { validateConfig }

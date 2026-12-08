@@ -89,7 +89,7 @@ export interface ContentPopupFooterConfig {
 export type ContentPopupBadgeAlign = 'center' | 'left' | 'right'
 export type ContentPopupBadgeRadius = 'none' | 'sm' | 'md' | 'lg' | 'circle' | number | string
 /** 外伸徽标预设色：整条渐变随明/暗主题反色（明档深、暗档浅），显式 background 优先。 */
-export type ContentPopupBadgeTone = 'blue' | 'green' | 'red' | 'yellow'
+export type ContentPopupBadgeTone = 'blue' | 'green' | 'red' | 'orange'
 
 /**
  * 头部图标四形态（判别联合，消除 string 歧义），title 档与 badge 档共用一份渲染：
@@ -421,7 +421,8 @@ function ActionImage({
   style?: CSSProperties
 }) {
   const [natural, setNatural] = useState<ImageNaturalSize | undefined>(undefined)
-  const { src, alt, onClick, ...sizeInput } = action
+  // alt 保留在对外契约里给能渲染它的端；Taro 4 的 weapp image 模板不绑定该属性，这里不假装已渲染。
+  const { src, onClick, ...sizeInput } = action
   const size = resolveImageSize(
     { width: 'auto', ...sizeInput },
     { containerWidth: 200, natural },
@@ -437,7 +438,6 @@ function ActionImage({
     <Image
       className={['mptk-content-popup__action-image', className].filter(Boolean).join(' ')}
       src={src}
-      aria-label={alt}
       mode={size.mode}
       style={{
         width: size.width,

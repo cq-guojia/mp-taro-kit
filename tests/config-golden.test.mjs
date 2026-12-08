@@ -6,11 +6,12 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { generate, readTokensTemplate, resolveAlias } from '../scripts/lib/kit-config.mjs'
+import { generate, readTokensTemplate, resolveAlias, resolveConfig } from '../scripts/lib/kit-config.mjs'
 import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
 import { channelsOf, contrastRatio, relativeLuminance } from '../scripts/lib/derive-color.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const { KNOWN_COLOR_VAR_HUES } = await import(pathToFileURL(path.join(root, 'dist/ui/actions/color-roles.js')).href)
 const fixtureDir = path.join(root, 'tests/fixtures/config-v1')
 const REGISTRY_FILE = 'public-names.json'
 
@@ -21,10 +22,10 @@ const overrides = (await import(pathToFileURL(path.join(root, 'demo/kit.config.m
 const UPDATE = process.env.UPDATE_GOLDEN === '1'
 
 /** 走与构建完全相同的入口，产出全部 9 个生成物文本；入参与生产一致，都是作者树。 */
-function build(author = authorTree) {
+function build(author = authorTree, hostOverrides = overrides) {
   const tokensTemplate = readTokensTemplate(root)
   const lib = generate(author, {}, { mode: 'lib', tokensTemplate })
-  const host = generate(author, overrides, { mode: 'host', tokensTemplate, outDir: 'demo/src' })
+  const host = generate(author, hostOverrides, { mode: 'host', tokensTemplate, outDir: 'demo/src' })
   return { files: { ...lib.files, ...host.files }, config: lib.config }
 }
 
@@ -93,7 +94,7 @@ test('生成物与 golden 逐字节一致（9 个产物）', () => {
   }
 })
 
-test('公共名注册表：415 条声明 / 286 个去重名 / 明暗同名 129', () => {
+test('公共名注册表：417 条声明 / 287 个去重名 / 明暗同名 130', () => {
   const { config } = build()
   const registry = buildRegistry(config)
   if (UPDATE) {
@@ -104,11 +105,11 @@ test('公共名注册表：415 条声明 / 286 个去重名 / 明暗同名 129',
 
   const names = Object.keys(registry)
   const count = (mixin) => names.filter((name) => registry[name].mixins.includes(mixin)).length
-  assert.equal(names.length, 286, '去重公共名数量漂了')
+  assert.equal(names.length, 287, '去重公共名数量漂了')
   assert.equal(count('base'), 157, 'base mixin 声明数漂了')
-  assert.equal(count('light'), 129, 'light mixin 声明数漂了')
-  assert.equal(count('dark'), 129, 'dark mixin 声明数漂了')
-  assert.equal(count('base') + count('light') + count('dark'), 415, '声明总数漂了')
+  assert.equal(count('light'), 130, 'light mixin 声明数漂了')
+  assert.equal(count('dark'), 130, 'dark mixin 声明数漂了')
+  assert.equal(count('base') + count('light') + count('dark'), 417, '声明总数漂了')
   assert.equal(count('surface'), 0, 'surface mixin 不该有自定义属性（页面底色是普通 CSS 属性）')
 })
 
@@ -131,6 +132,53 @@ test('变异自检：改一个叶子值必须让产物变化，证明比对不�
     changed.every((relative) => relative !== 'demo/src/theme.json'),
     'theme.json 只该随窗口字段变化，普通设计令牌不该动它',
   )
+})
+
+test('每个产物都跟着配置走：改对应键，目标产物必须变化', () => {
+  const before = build()
+  const expectChanged = (label, target, files) => {
+    assert.notEqual(files[target], before.files[target], `${label} 改了配置但 ${target} 没变`)
+  }
+  const mutate = (edit, hostOverrides = overrides) => {
+    const tree = structuredClone(authorTree)
+    edit(tree)
+    return build(tree, hostOverrides).files
+  }
+
+  expectChanged(
+    '刻度值',
+    'src/design/_tokens.scss',
+    mutate((tree) => { tree.foundation.radius['--mptk-radius-md'] = '13px' }),
+  )
+  expectChanged(
+    '关键帧停靠点',
+    'src/design/_keyframes.scss',
+    mutate((tree) => { tree.foundation.internals['--mptk-s-kf-40'] = '45%' }),
+  )
+  expectChanged(
+    '控件默认档',
+    'src/design/kit-config.generated.ts',
+    mutate((tree) => { tree.runtime.ui.controlSizeDefault = 'lg' }),
+  )
+  expectChanged(
+    'Toast 时长',
+    'src/runtime/kit-config.generated.ts',
+    mutate((tree) => { tree.runtime.ui.toast.duration = 9999 }),
+  )
+  const windowFiles = mutate((tree) => { tree.platform.weapp.window.light.bgColor = '#123456' })
+  expectChanged('窗口底色', 'demo/src/theme.json', windowFiles)
+  expectChanged('窗口底色', 'demo/src/kit-config.generated.ts', windowFiles)
+  expectChanged('窗口底色', 'demo/src/kit-config.runtime.generated.ts', windowFiles)
+
+  const hostOverride = structuredClone(overrides)
+  hostOverride.component = { spinner: { geometry: { '--mptk-c-spinner-rotate-dur': '1.2s' } } }
+  expectChanged('宿主差异', 'demo/src/app-theme.scss', build(authorTree, hostOverride).files)
+
+  const withProbe = mutate((tree) => {
+    tree.semantic.light.role['--mptk-probe-color'] = '#123456'
+    tree.semantic.dark.role['--mptk-probe-color'] = '#654321'
+  })
+  expectChanged('新增颜色键', 'demo/src/kit-swatches.generated.scss', withProbe)
 })
 
 /** 列出源码（组件样式 / 逻辑 / 演示站）里的文件；生成物不算「消费方」。 */
@@ -189,6 +237,7 @@ test('实心底上的派生字色：明暗两套都达到配置的最低对比�
   const { config } = build()
   const min = config.runtime.buttonColor.minTextContrast
   const pairs = []
+  // 每个 fg-on-<角色> 都对应 --mptk-<角色>，没有别名特例。
   for (const mode of ['light', 'dark']) {
     for (const [key, value] of Object.entries(config[mode])) {
       // 点名规则：fg-on-<角色> 对 --mptk-<角色>，control-on-<色相> 对 --mptk-<色相>。
@@ -201,9 +250,20 @@ test('实心底上的派生字色：明暗两套都达到配置的最低对比�
       pairs.push([mode, '--mptk-c-tag-fg', config[mode]['--mptk-c-tag-fg'], '--mptk-c-tag-bg'])
     }
   }
-  assert.ok(pairs.length >= 18, `派生字色组数偏少：${pairs.length}`)
+  assert.ok(pairs.length >= 20, `派生字色组数偏少：${pairs.length}`)
   for (const [mode, key, ink, solidKey] of pairs) {
-    const fg = channelsOf(String(ink))
+    assert.match(
+      String(ink),
+      /^#[0-9a-f]{6}$/i,
+      `${mode} ${key} 必须是构建期算出的 #hex 字面量，别名会掩盖派生产物缺陷`,
+    )
+    // 派生值已是字面量；保留一层 var() 解引用只为容忍宿主把派生结果写成别名。
+    const resolveInk = (raw) => {
+      const value = String(resolveAlias(raw, config, mode))
+      const alias = /^var\((--mptk-[\w-]+)\)$/.exec(value)
+      return alias !== null && alias[1] in config[mode] ? String(config[mode][alias[1]]) : value
+    }
+    const fg = channelsOf(resolveInk(ink))
     const bg = channelsOf(String(resolveAlias(config[mode][solidKey], config, mode)))
     assert.ok(fg && bg, `${mode} ${key} 或 ${solidKey} 不是可解析的不透明色`)
     const ratio = contrastRatio(fg, bg)
@@ -259,6 +319,57 @@ test('只接受作者树：旧九组形状的配置当场报错，不静默按�
     /未识别的顶层键：base/,
     '宿主差异文件混进旧分组键时必须报错',
   )
+  // 嵌套拼错同样不能静默丢：以前只有顶层键校验，foundation/component/runtime/platform 里的错字会被当空气。
+  assert.throws(
+    () => toCanonicalIR({ foundation: { radus: { '--mptk-radius-md': '13px' } } }),
+    /未识别的键：foundation\.radus/,
+    'foundation 子组拼错必须报错',
+  )
+  assert.throws(
+    () => toCanonicalIR({ component: { button: { geometri: { '--mptk-c-btn-h-md': '32px' } } } }),
+    /未识别的键：component\.button\.geometri/,
+    '组件子块拼错必须报错',
+  )
+  assert.throws(
+    () => toCanonicalIR({ runtime: { ui: { tost: { duration: 1000 } } } }),
+    /未识别的键：runtime\.ui\.tost/,
+    'runtime 子键拼错必须报错',
+  )
+  assert.throws(
+    () => toCanonicalIR({ platform: { weapp: { windo: {} } } }),
+    /未识别的键：platform\.weapp\.windo/,
+    'platform 子键拼错必须报错',
+  )
+  // 三个 IR 组都发进 @mixin base：跨组同名会写出两条 CSS 声明，必须当场拒绝。
+  assert.throws(
+    () => toCanonicalIR({
+      foundation: { radius: { '--mptk-radius-md': '12px' } },
+      component: { button: { raw: { '--mptk-radius-md': '13px' } } },
+    }),
+    /同时发射到 base mixin/,
+    '跨组重复公共名必须报错，不能靠 CSS 后者覆盖前者',
+  )
+})
+
+test('色板项必须是字符串：写成对象要在校验期失败，不能把 [object Object] 写进 CSS', () => {
+  const bad = structuredClone(authorTree)
+  bad.primitives.light['gray-3'] = { weird: 1 }
+  assert.throws(
+    () => resolveConfig(bad),
+    /primitives\.light\.gray-3 必须是字符串值/,
+    '非字符串色板项被放行，产物里会出现 [object Object]',
+  )
+})
+
+test('runtime 配置成环时构建失败并指出路径，不能栈溢出', () => {
+  const bad = structuredClone(authorTree)
+  bad.runtime.core.headers = {}
+  bad.runtime.core.headers.self = bad.runtime.core.headers
+  assert.throws(
+    () => generate(bad, {}, { mode: 'host', tokensTemplate: '' }),
+    /runtime 配置存在循环引用/,
+    '循环引用必须以可读错误失败',
+  )
 })
 
 test('Switch 五档几何：宽度由高度按 52:32 派生，比例与递增关系都不跑偏', () => {
@@ -278,5 +389,69 @@ test('Switch 五档几何：宽度由高度按 52:32 派生，比例与递增关
     )
     assert.ok(w > previous, `switch 五档宽度没有严格递增：${tier} 档 ${w}px`)
     previous = w
+  }
+})
+
+test('校验器的负向行为：删掉任一约束都必须让构建失败', () => {
+  const bad = (edit) => {
+    const tree = structuredClone(authorTree)
+    edit(tree)
+    return tree
+  }
+  assert.throws(
+    () => resolveConfig(bad((tree) => { delete tree.semantic.dark.role['--mptk-fg'] })),
+    /明暗键不同名同数/,
+    '明暗键数不一致没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.foundation.radius['--mptk-radius-md'] = '2px' })),
+    /radius 档位未严格递增/,
+    '圆角档位乱序没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.core.timeout = 0 })),
+    /runtime\.core\.timeout 必须 > 0/,
+    '超时 0 没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.ui.toast.visibleToasts = 0 })),
+    /visibleToasts 必须是 >= 1 的整数/,
+    'Toast 条数 0 没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.dialog.confirm.type = 'fatal' })),
+    /runtime\.dialog\.confirm\.type 必须是/,
+    '对话框按钮类型越界没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '1s' })),
+    /exitDuration 必须与 --mptk-c-toast-enter-dur 同值/,
+    's 写法没有换算成 ms 校验，CSS 与 JS 退场计时会错开',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => {
+      tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '0.07s'
+      tree.runtime.ui.toast.exitDuration = 70
+    })),
+    '0.07s 换算必须量化到 70ms，不能被浮点误差误报',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light.bgTxtStyle = 'licht' })),
+    /bgTxtStyle 必须是 light \/ dark/,
+    '窗口文字样式枚举越界没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.dark.navTxtStyle = 'gray' })),
+    /navTxtStyle 必须是 black \/ white/,
+    '导航栏文字样式枚举越界没有报错',
+  )
+})
+
+test('已知色变量表只能引用配置真源里真实存在的公共名', () => {
+  const defaults = resolveConfig(authorTree)
+  const vars = Object.keys(KNOWN_COLOR_VAR_HUES)
+  assert.equal(vars.length, 12, '已知色变量集合必须是决策登记的 12 个')
+  for (const key of vars) {
+    assert.ok(key in defaults.light && key in defaults.dark, `${key} 不在明暗公共名表里，色值映射会落空`)
   }
 })

@@ -110,8 +110,8 @@
 | `--mptk-c-tag-radius` | `var(--mptk-radius-xs)` | 不传 `radius` 时的圆角 |
 | `--mptk-c-tag-px` | `var(--mptk-space-2)` | 默认档（`xs`）左右内边距 |
 | `--mptk-c-tag-font` | `var(--mptk-font-xs)` | 默认档（`xs`）字号 |
-| `--mptk-c-tag-bg` | 明 `gray-6` / 暗 `gray-6` | 默认（`default` + `solid`）实心底；页面底色是 `gray-2`，浅灰档会和背景糊成一片，取到 6 级才有可辨的块面 |
-| `--mptk-c-tag-fg` | 明 `#fff` / 暗 `#fff` | 默认（`default` + `solid`）实心字；深底必须反白，不能沿用全局 `--mptk-fg`。改 `--mptk-c-tag-bg` 时这条要一起看，底浅了白字就压不住 |
+| `--mptk-c-tag-bg` | 明 `gray-solid`（`#6f7682`）/ 暗 `gray-solid`（`#626a75`） | 默认（`default` + `solid`）实心底；与 Button 默认实心档共用同一支中性实心底，明档深到能撑白字（4.58:1） |
+| `--mptk-c-tag-fg` | 明 `#fff` / 暗 `#fff` | 默认（`default` + `solid`）实心字；由 `--mptk-c-tag-bg` 在构建期派生，不能沿用全局 `--mptk-fg`。改底色时这条会跟着重算 |
 | `--mptk-c-border-w` | `1px` | `soft` / `outline` 的描边宽 |
 | `--mptk-business-soft` / `-success-soft` / `-warning-soft` / `-danger-soft` / `-default-soft` | 指向对应色板的浅色档 | `soft` 形态的底 |
 
@@ -132,3 +132,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 - 2026-12-05：演示页重排为尺寸 / 跟在文字后面 / 语义色 / 底色形态 / 圆角与标记 / 图标六块；删掉 25 格矩阵、重复的类型行与块内注释小字，说明并入每块 hint
 - 2026-12-05：补「跟在文字后面」行内用法：`3xs` 配 flex 基线对齐、不撑行高，并写明刻度到 10px / 16px 为止
 - 2026-12-07 22:40:08：solid 字色改逐色相 fg-on-<type>，soft 描边改取 --mptk-border-opaque
+- 2026-12-08：默认实心档底色改 `--mptk-neutral-solid`（明 `#6f7682` / 暗 `#626a75`），字色仍由底色派生，两档都是白字；删除没有消费方的 `--mptk-fg-on-accent`

@@ -3,8 +3,14 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveControlColor, CONTROL_COLORS } from '../dist/ui/form/control-color.js'
-import { resolveButtonColor } from '../dist/ui/actions/button-color.js'
+import { resolveControlColor, resolveControlInk, CONTROL_COLORS } from '../dist/ui/form/control-color.js'
+import { resolveButtonColor, resolveButtonTypeOverride } from '../dist/ui/actions/button-color.js'
+import {
+  assertColorValue,
+  buttonColorPolicyFromKitConfig,
+  onSolidInk as runtimeOnSolidInk,
+} from '../dist/ui/actions/color-roles.js'
+import { onSolidInk as buildOnSolidInk } from '../scripts/lib/derive-color.mjs'
 import { DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.generated.js'
 import {
   deriveButtonRoles,
@@ -541,7 +547,7 @@ test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩�
   assert.match(read('../dist/ui/form/switch/Switch.js'), /mptk-switch__veil/, '组件必须渲染内衬节点')
 })
 
-test('内置色走类名、自定义色值走显式内联，组件产物真的把色值写进去', () => {
+test('内置色 / 已知色变量走类名、具体色值走内联，未知变量显式拒绝', () => {
   assert.deepEqual(resolveControlColor('mptk-switch'), { className: '', inlineColor: undefined })
   for (const name of CONTROL_COLORS) {
     assert.deepEqual(
@@ -550,17 +556,43 @@ test('内置色走类名、自定义色值走显式内联，组件产物真的�
       `内置色 ${name} 必须走类名`,
     )
   }
+  for (const variable of ['--mptk-control-orange', '--mptk-business', '--mptk-blue']) {
+    const name = variable === '--mptk-control-orange' ? 'orange' : variable === '--mptk-business' ? 'blue' : 'blue'
+    assert.deepEqual(
+      resolveControlColor('mptk-switch', `var(${variable})`),
+      { className: `mptk-switch--${name}`, inlineColor: undefined },
+      `已知变量 ${variable} 必须映射内置色并拿到配对字色`,
+    )
+  }
   assert.deepEqual(resolveControlColor('mptk-switch', '#8b5cf6'), {
     className: '', inlineColor: '#8b5cf6',
   })
   assert.deepEqual(resolveControlColor('mptk-seg', 'rgb(1, 2, 3)'), {
     className: '', inlineColor: 'rgb(1, 2, 3)',
   })
+  assert.throws(() => resolveControlColor('mptk-switch', 'var(--brand)'), /未登记的 CSS 变量色/)
+  assert.throws(() => resolveControlColor('mptk-seg', 'tomato'), /具体色值/)
   for (const [dir, file] of [['switch', 'Switch.js'], ['segmented', 'Segmented.js']]) {
     const js = read(`../dist/ui/form/${dir}/${file}`)
     assert.match(js, /inlineColor/, `${dir} 必须消费解析后的色值`)
     assert.match(js, /backgroundColor/, `${dir} 必须把自定义色值显式写到元素上`)
   }
+})
+
+test('Button 已知色变量映射语义色档，未知变量在 props 边界拒绝', () => {
+  for (const [variable, type] of [
+    ['--mptk-business', 'primary'],
+    ['--mptk-success', 'success'],
+    ['--mptk-warning', 'warning'],
+    ['--mptk-danger', 'danger'],
+    ['--mptk-control-orange', 'warning'],
+    ['--mptk-red', 'danger'],
+  ]) {
+    assert.equal(resolveButtonTypeOverride(`var(${variable})`), type, `${variable} 必须映射 ${type}`)
+    assert.equal(resolveButtonColor('solid', `var(${variable})`), undefined, '已知变量不吃行内派生值')
+  }
+  assert.equal(resolveButtonTypeOverride('#3b5bdb'), undefined, '具体色值不映射语义色档')
+  assert.throws(() => resolveButtonColor('solid', 'var(--brand)'), /未登记的 CSS 变量色/)
 })
 
 test('两个组件各自独立：出口、样式齐全，互不引用也不内联对方样式', () => {
@@ -677,10 +709,10 @@ test('默认标签实心：深灰底 + 按底色派生的字，与页面底色�
   assert.doesNotMatch(root[1], /color:\s*var\(--mptk-fg\)/, '根规则的文字色不许是全局正文色，深底上会变成深底黑字')
   const light = read('../dist/styles/theme-light.css')
   const dark = read('../dist/styles/theme-dark.css')
-  assert.match(light, /--mptk-c-tag-bg:\s*#969799/, '明色取 gray-6：页面底是 gray-2，浅灰档在浅底上分不出块')
-  assert.match(dark, /--mptk-c-tag-bg:\s*#626a75/, '暗色取 gray-6：页面底是 gray-2，浅灰档同侧会陷进背景')
+  assert.match(light, /--mptk-c-tag-bg:\s*#6f7682/i, '明色实心底要深到能撑白字（4.58:1）')
+  assert.match(dark, /--mptk-c-tag-bg:\s*#626a75/i, '暗色实心底取灰 6，白字 5.47:1')
   /* tag-fg 是构建期按 tag-bg 对比度派生的结果：CSS 算不了对比度，产物里必须是字面量。 */
-  assert.match(light, /--mptk-c-tag-fg:\s*#1f2328/i, '明色浅灰底要配深字，白字只有 2.8:1')
+  assert.match(light, /--mptk-c-tag-fg:\s*#ffffff/i, '明色深灰底要配白字')
   assert.match(dark, /--mptk-c-tag-fg:\s*#ffffff/i, '暗色灰底要配白字')
   for (const [mode, css] of [['明色', light], ['暗色', dark]]) {
     assert.doesNotMatch(css, /--mptk-c-tag-fg:\s*var\(/i, `${mode} tag-fg 必须已派生为字面量，不能留 var() 让运行时算`)
@@ -780,14 +812,14 @@ test('Button 品牌色派生：返回明暗两组 CSS 变量，不再写死行�
   assert.match(soft['--mptk-btn-custom-bg-light'], /^#[0-9a-f]{6}$/, '输出必须是不透明 hex，绕开 WXSS 的 rgba(var())')
   assert.match(soft['--mptk-btn-custom-bg-dark'], /^#[0-9a-f]{6}$/)
 
-  assert.equal(resolveButtonColor('soft', 'var(--brand)'), undefined,
-    '解析不了的色值不能写 var(--mptk-btn-bg) 兜底——会和样式层的自定义变量形成自引用环')
+  assert.throws(() => resolveButtonColor('soft', 'var(--brand)'), /未登记的 CSS 变量色/,
+    '未知变量不能静默回退，更不能写 var(--mptk-btn-bg) 兜底形成自引用环')
   assert.equal(resolveButtonColor('solid', undefined), undefined, '不传色值就该交给档位类')
 })
 
 test('品牌色派生：极深蓝 / 极亮黄在明暗下文字对比度都达 WCAG AA', () => {
-  const surfaceLight = channelsOf('#ffffff')
-  const surfaceDark = channelsOf('#262b32')
+  const surfaceLight = channelsOf(DEFAULT_BUTTON_COLOR_POLICY.surfaceLight)
+  const surfaceDark = channelsOf(DEFAULT_BUTTON_COLOR_POLICY.surfaceDark)
   for (const color of ['#0a1f5c', '#f5c518', '#3b5bdb', '#9333ea', 'rgb(10, 31, 92)']) {
     const roles = deriveButtonRoles(color, DEFAULT_BUTTON_COLOR_POLICY)
     assert.ok(roles, `${color} 应能派生`)
@@ -839,7 +871,11 @@ test('rgba 带 alpha 先合成到页面底，再按合成色选字色，明暗�
   const style = resolveButtonColor('solid', 'rgba(0, 0, 0, 0.2)')
   assert.equal(style['--mptk-btn-custom-bg-light'], roles.solid.light.bg)
   assert.equal(style['--mptk-btn-custom-bg-dark'], roles.solid.dark.bg)
-  assert.equal(resolveButtonColor('solid', 'rgba(0, 0, 0, 120%)'), undefined, 'alpha 越界视为无法解析')
+  assert.throws(
+    () => resolveButtonColor('solid', 'rgba(0, 0, 0, 120%)'),
+    /具体色值/,
+    'alpha 越界在 props 边界拒绝，不静默写成无效颜色',
+  )
 })
 
 test('品牌色对比度用配置真源页面底，不是硬编码常量', () => {
@@ -961,12 +997,126 @@ test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', (
       `Button 的 ${tone} 实心底没取 --mptk-fg-on-${tone}`,
     )
   }
-  // accent 是冻结的稳定名（深渐变头这类固定反白场合要用），值跟随业务派生结果。
+  // 默认实心档与彩色实心档同口径：底色够深、字色按底色派生，不再深底黑字。
+  assert.match(actions, /\.mptk-btn--default\s*\{[^}]*--mptk-btn-bg:\s*var\(--mptk-neutral-solid\)/, 'Button 默认实心底色没走中性实心底')
+  assert.match(actions, /\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-fg-on-neutral-solid\)/, 'Button 默认实心字色没走派生结果')
   for (const mode of ['light', 'dark']) {
+    const theme = read(`../dist/styles/theme-${mode}.css`)
+    assert.doesNotMatch(theme, /--mptk-fg-on-accent:/, `${mode} 主题还留着没有消费方的 fg-on-accent`)
+    assert.match(theme, /--mptk-neutral-solid:\s*#[0-9a-f]{6}/i, `${mode} 缺中性实心底`)
+    assert.match(theme, /--mptk-fg-on-neutral-solid:\s*#ffffff/i, `${mode} 中性实心底上的字不是派生出的白字`)
+  }
+})
+
+test('控件选中态字色跟着色相走：内置色挂 token，自定义色按主题现算', () => {
+  const seg = read('../src/ui/form/segmented/style/index.scss')
+  const sw = read('../src/ui/form/switch/style/index.scss')
+  for (const hue of ['blue', 'green', 'orange', 'red']) {
     assert.match(
-      read(`../dist/styles/theme-${mode}.css`),
-      /--mptk-fg-on-accent:\s*var\(--mptk-fg-on-business\)/,
-      `${mode} 主题里 fg-on-accent 必须引用业务派生的结果，值只维护一处`,
+      seg,
+      new RegExp(`\\.mptk-seg--${hue}\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-${hue}\\)`),
+      `分段器 ${hue} 档没有把选中字色切到 ${hue} 的派生结果`,
+    )
+    assert.match(
+      sw,
+      new RegExp(`\\.mptk-switch--${hue}\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-${hue}\\)`),
+      `开关 ${hue} 档没有把选中字色切到 ${hue} 的派生结果`,
     )
   }
+  assert.match(sw, /--mptk-control-on:\s*var\(--mptk-control-on-green\)/, '开关默认绿色主色要配绿色字色')
+  const config = read('../kit.config.mjs')
+  assert.match(config, /--mptk-control-on":\s*"var\(--mptk-control-on-blue\)"/, '默认控件字色必须跟默认蓝色主色')
+  assert.match(read('../src/ui/form/control-color.ts'), /export function resolveControlInk/, '自定义色缺少按主题现算字色的入口')
+  assert.match(read('../src/ui/form/segmented/Segmented.tsx'), /resolveControlInk\(\s*inlineColor/, '分段器自定义色没接字色派生')
+  assert.match(read('../src/ui/form/switch/Switch.tsx'), /resolveControlInk\(\s*inlineColor/, '开关自定义色没接字色派生')
+})
+
+test('源码不写微信端不落地的 aria prop：真假无障碍只留能生效的', () => {
+  // Taro 4.3.2 的 weapp view/image 模板只绑定 hover / animation / style / class / src 等固定属性，
+  // ariaRole / ariaLabel / ariaChecked 等会停在 vdom props 里，不到 wxml。写了等于没写。
+  const srcDir = fileURLToPath(new URL('../src', import.meta.url))
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name)
+    return entry.isDirectory() ? walk(full) : /\.tsx?$/.test(entry.name) ? [full] : []
+  })
+  for (const file of walk(srcDir)) {
+    assert.doesNotMatch(
+      readFileSync(file, 'utf8'),
+      /\baria(?:Role|Label|Checked|Selected|Hidden|Roledescription|Value\w*|-[\w-]+)\s*=/,
+      `${file.slice(srcDir.length + 1)} 有微信端不落地的 aria prop`,
+    )
+  }
+})
+
+test('自定义控件色的字色与构建期同判据：同一色值两条路径结果必须相同', () => {
+  const policy = DEFAULT_BUTTON_COLOR_POLICY
+  for (const color of ['#3b5bdb', '#22c55e', '#f59e0b', '#ec1313', '#ffffff', '#111827', '#8b5cf6', '#808080']) {
+    const expected = buildOnSolidInk(color, {
+      ink: policy.inkOnBrightAccent,
+      paper: '#ffffff',
+      minContrast: policy.minTextContrast,
+    })
+    assert.equal(runtimeOnSolidInk(color, policy), expected, `${color} 运行时与构建期字色判据不一致`)
+    assert.equal(resolveControlInk(color, policy), expected, `${color} 控件自定义色没走同一判据`)
+    const bg = channelsOf(color)
+    const fg = channelsOf(expected)
+    assert.ok(bg && fg)
+    assert.ok(
+      contrastRatio(bg, fg) >= policy.minTextContrast - 0.01,
+      `${color} 落地的字色 ${expected} 对比度不足 ${policy.minTextContrast}:1`,
+    )
+  }
+  // 边界已拒绝未知变量与色名；纯函数本身仍对解析不了的写法返回 undefined，不猜字色。
+  assert.throws(() => assertColorValue('var(--brand)'), /未登记的 CSS 变量色/)
+  assert.doesNotThrow(() => assertColorValue('var(--mptk-control-orange)'))
+  assert.equal(resolveControlInk('var(--brand)', policy), undefined)
+  const translucent = 'rgba(0, 0, 0, .2)'
+  assert.equal(runtimeOnSolidInk(translucent, policy, 'light'), policy.inkOnBrightAccent, '明档 rgba 合成到浅底后取深墨')
+  assert.equal(runtimeOnSolidInk(translucent, policy, 'dark'), '#ffffff', '暗档 rgba 合成到深底后必须取白字')
+  assert.equal(resolveControlInk(translucent, policy, 'dark'), '#ffffff', '控件字色必须按当前档位解析')
+  const configuredPolicy = buttonColorPolicyFromKitConfig(DEFAULT_KIT_CONFIG)
+  assert.equal(configuredPolicy.surfaceLight, DEFAULT_KIT_CONFIG.window.light.bgColor)
+  assert.equal(configuredPolicy.surfaceDark, DEFAULT_KIT_CONFIG.window.dark.bgColor)
+  const overriddenPolicy = buttonColorPolicyFromKitConfig({
+    ...DEFAULT_KIT_CONFIG,
+    window: { light: { bgColor: '#111111' }, dark: DEFAULT_KIT_CONFIG.window.dark },
+  })
+  assert.equal(
+    resolveControlInk(translucent, overriddenPolicy, 'light'),
+    '#ffffff',
+    '宿主把明档页面底改深后，rgba 控件字色必须跟着翻转',
+  )
+  for (const [relative, rootClass] of [
+    ['../src/ui/form/switch/Switch.tsx', 'mptk-switch'],
+    ['../src/ui/form/segmented/Segmented.tsx', 'mptk-seg'],
+  ]) {
+    const source = read(relative)
+    assert.doesNotMatch(source, /useThemeDark/, `${relative} 不该用全局主题状态猜当前容器明暗`)
+    assert.match(
+      source,
+      /buttonColorPolicyFromKitConfig\(\s*getKitConfig\(\)/,
+      `${relative} 没把宿主页面底送进字色派生`,
+    )
+    assert.match(source, /resolveControlInk\(\s*inlineColor,\s*policy,\s*'light'\)/, `${relative} 缺明档候选字色`)
+    assert.match(source, /resolveControlInk\(\s*inlineColor,\s*policy,\s*'dark'\)/, `${relative} 缺暗档候选字色`)
+    const css = read(relative.replace(/\/[^/]+\.tsx$/, '/style/index.scss'))
+    assert.match(css, new RegExp(`\\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-light\\)`), `${rootClass} 自定义色没接明档容器选择`)
+    assert.match(css, new RegExp(`\\.mptk-dark \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-dark\\)`), `${rootClass} 自定义色没接暗档容器选择`)
+    assert.match(css, new RegExp(`\\.mptk-light \\.mptk-dark \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-dark\\)`), `${rootClass} 反向嵌套没有切到最内层暗档`)
+    assert.match(css, new RegExp(`\\.mptk-light \\.mptk-dark \\.mptk-light \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-light\\)`), `${rootClass} 三层 light-dark-light 没有切回明档`)
+    assert.match(css, new RegExp(`\\.mptk-dark \\.mptk-light \\.mptk-dark \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-dark\\)`), `${rootClass} 三层 dark-light-dark 没有切回暗档`)
+  }
+})
+
+test('真机保留的两处 calc 写法不回退：Switch 图标倍率与 Toast 居中位移', () => {
+  assert.match(
+    read('../src/ui/form/switch/style/index.scss'),
+    /calc\(var\(--mptk-switch-track-h\)\s*\*\s*var\(--mptk-c-switch-icon-ratio\)\)/,
+    'Switch 图标尺寸必须继续按轨道高乘比率，不能改成写死 px',
+  )
+  assert.match(
+    read('../src/ui/feedback/toast/ToastView.tsx'),
+    /translateY\(calc\(-50% \+ \$\{String\(y\)\}px\)\)/,
+    'Toast 居中必须继续用自身高度一半的位移，不能改成固定档高',
+  )
 })

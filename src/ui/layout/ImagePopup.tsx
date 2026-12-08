@@ -162,7 +162,8 @@ function renderPicture(
  */
 function ActionImage({ action }: { action: ImagePopupImageAction }) {
   const [natural, setNatural] = useState<ImageNaturalSize | undefined>(undefined)
-  const { src, alt, onClick, ...sizeInput } = action
+  // alt 保留在对外契约里给能渲染它的端；Taro 4 的 weapp image 模板不绑定该属性，这里不假装已渲染。
+  const { src, onClick, ...sizeInput } = action
   const size = resolveImageSize(
     { width: 'auto', ...sizeInput },
     { containerWidth: ACTION_IMAGE_CONTAINER_WIDTH, natural },
@@ -178,7 +179,6 @@ function ActionImage({ action }: { action: ImagePopupImageAction }) {
     <Image
       className="mptk-image-popup__action-image"
       src={src}
-      aria-label={alt}
       mode={size.mode}
       style={{
         width: size.width,

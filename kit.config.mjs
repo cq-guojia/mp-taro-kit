@@ -3,7 +3,7 @@
 //   foundation  不随主题的刻度与内部常量；component 每个组件一个命名空间；
 //   runtime     JS 运行时默认；platform    微信窗口与页面壳。
 // 叶子键就是最终公共名，分组只做导航、不参与改名；新增键必须落在已注册的组件命名空间里。
-// 本文件只放数据，export default 直接导出作者树；归一化成生成器吃的九组 IR 在 scripts/lib/kit-config-shape.mjs，
+// 本文件只放数据，export default 直接导出作者树；归一化成生成器吃的十组 IR 在 scripts/lib/kit-config-shape.mjs，
 // 由 scripts/lib/kit-config.mjs 的 generate() 统一完成 —— 库默认表与宿主差异文件因此是同一个形状。
 export default {
   schemaVersion: 3,
@@ -25,6 +25,7 @@ export default {
       "gray-5": "#c8c9cc", // 中性灰 5 级：禁用态 / 弱元素
       "gray-6": "#969799", // 中性灰 6 级：次级图标
       "gray-7": "#767d87", // 中性灰 7 级：三级文字
+      "gray-solid": "#6f7682", // 实心中性底：Tag / Button 默认实心共用，白字 4.58:1
       "gray-8": "#3b434d", // 中性灰 8 级：深色面 / 强调文字
       "white": "#fff",     // 纯白：卡片与控件底色
       "ink-1": "#323233",  // 墨色 1 级：主文字，取 Vant 4 --van-text-color，避开纯黑观感
@@ -47,6 +48,7 @@ export default {
       "gray-5": "#3b434d", // 中性灰 5 级：禁用态 / 弱元素
       "gray-6": "#626a75", // 中性灰 6 级：次级图标
       "gray-7": "#858d98", // 中性灰 7 级：三级文字
+      "gray-solid": "#626a75", // 实心中性底：暗档沿用 gray-6，白字 5.47:1
       "gray-8": "#a9b0ba", // 中性灰 8 级：深色面 / 强调文字
       "white": "#fff",     // 纯白：卡片与控件底色
       "ink-1": "#e6e8eb",  // 墨色 1 级：主文字
@@ -124,8 +126,9 @@ export default {
         "--mptk-warning-soft": "var(--mptk-orange-soft)",    // 警告浅底：跟随警告色
         "--mptk-danger-soft": "var(--mptk-red-soft)",        // 危险浅底：跟随危险色
         "--mptk-default-soft": "var(--mptk-gray-1)",         // 中性浅底：明色取最浅灰
-        "--mptk-fg-on-accent": "var(--mptk-fg-on-business)", // 强调底上的字：跟随业务实心底的派生结果，值只维护一处
+        "--mptk-neutral-solid": "@gray-solid", // 中性实心底：Tag / Button 默认实心共用，明档深到能撑白字
         "--mptk-fg-on-business": { derive: 'onSolid', from: '--mptk-business' }, // 业务实心底上的字：按底色算对比度，构建期发射字面量
+        "--mptk-fg-on-neutral-solid": { derive: 'onSolid', from: '--mptk-neutral-solid' }, // 中性实心底上的字：按底色派生，明档白字 4.58:1
         "--mptk-fg-on-success": { derive: 'onSolid', from: '--mptk-success' },   // 成功实心底上的字：同上
         "--mptk-fg-on-warning": { derive: 'onSolid', from: '--mptk-warning' },   // 警告实心底上的字：同上
         "--mptk-fg-on-danger": { derive: 'onSolid', from: '--mptk-danger' },     // 危险实心底上的字：同上
@@ -143,7 +146,7 @@ export default {
         "--mptk-control-track": "@gray-3",                   // Switch / Segmented 轨道底色
         "--mptk-control-thumb": "#fff",                      // Switch 滑块底色
         "--mptk-control-thumb-dim": "@gray-5",               // Switch 滑块禁用态底色
-        "--mptk-control-on": "#fff",                         // 开关开启态前景色
+        "--mptk-control-on": "var(--mptk-control-on-blue)",  // 控件默认蓝色主色上的字：跟随派生结果，深色档会自动转深墨
         "--mptk-control-thumb-fg": "#1f2328",                // 滑块内图标 / 勾选色
       },
     },
@@ -214,8 +217,9 @@ export default {
         "--mptk-warning-soft": "var(--mptk-orange-soft)",    // 警告浅底：跟随警告色
         "--mptk-danger-soft": "var(--mptk-red-soft)",        // 危险浅底：跟随危险色
         "--mptk-default-soft": "var(--mptk-gray-3)",         // 中性浅底：暗色取 3 级灰才看得见
-        "--mptk-fg-on-accent": "var(--mptk-fg-on-business)", // 强调底上的字：跟随业务实心底的派生结果
+        "--mptk-neutral-solid": "@gray-solid", // 中性实心底：Tag / Button 默认实心共用，暗档取灰 6
         "--mptk-fg-on-business": { derive: 'onSolid', from: '--mptk-business' }, // 业务实心底上的字：暗档底色不同，独立派生
+        "--mptk-fg-on-neutral-solid": { derive: 'onSolid', from: '--mptk-neutral-solid' }, // 中性实心底上的字：暗档白字 5.47:1
         "--mptk-fg-on-success": { derive: 'onSolid', from: '--mptk-success' },   // 成功实心底上的字：同上
         "--mptk-fg-on-warning": { derive: 'onSolid', from: '--mptk-warning' },   // 警告实心底上的字：同上
         "--mptk-fg-on-danger": { derive: 'onSolid', from: '--mptk-danger' },     // 危险实心底上的字：同上
@@ -233,7 +237,7 @@ export default {
         "--mptk-control-track": "@gray-4",                   // Switch / Segmented 轨道底色
         "--mptk-control-thumb": "#fff",                      // Switch 滑块底色
         "--mptk-control-thumb-dim": "@gray-8",               // Switch 滑块禁用态底色
-        "--mptk-control-on": "#fff",                         // 开关开启态前景色
+        "--mptk-control-on": "var(--mptk-control-on-blue)",  // 控件默认蓝色主色上的字：跟随派生结果，深色档会自动转深墨
         "--mptk-control-thumb-fg": "#1f2328",                // 滑块内图标 / 勾选色
       },
     },
@@ -391,10 +395,6 @@ export default {
         "--mptk-c-cell-arrow-size": "6px", // Cell 箭头方块边长
       },
     },
-    "close": {
-      "geometry": {
-      },
-    },
     "contentPopup": {
       "color": {
         "light": {
@@ -405,11 +405,11 @@ export default {
           "--mptk-c-content-popup-badge-bg-blue": "linear-gradient(165deg, #3b82f6, #2563c7)",
           "--mptk-c-content-popup-badge-bg-green": "linear-gradient(165deg, #22c55e, #1ea84f)",
           "--mptk-c-content-popup-badge-bg-red": "linear-gradient(165deg, #ef4444, #cf2727)",
-          "--mptk-c-content-popup-badge-bg-yellow": "linear-gradient(165deg, #f59e0b, #d98805)",
+          "--mptk-c-content-popup-badge-bg-orange": "linear-gradient(165deg, #f59e0b, #d98805)",
           "--mptk-c-content-popup-badge-ink-blue": "#fff",                                       // 徽标图标色：明档深底配白
           "--mptk-c-content-popup-badge-ink-green": "#fff",
           "--mptk-c-content-popup-badge-ink-red": "#fff",
-          "--mptk-c-content-popup-badge-ink-yellow": "#fff",
+          "--mptk-c-content-popup-badge-ink-orange": "#fff",
         },
         "dark": {
           // 内容弹窗头部字色：与明档同名同数，在 .mptk-dark 上重新解析到暗色 --mptk-fg / --mptk-fg-3。
@@ -419,11 +419,11 @@ export default {
           "--mptk-c-content-popup-badge-bg-blue": "linear-gradient(165deg, #8aa4fe, #5b7cdb)",
           "--mptk-c-content-popup-badge-bg-green": "linear-gradient(165deg, #4ade80, #34d399)",
           "--mptk-c-content-popup-badge-bg-red": "linear-gradient(165deg, #ff8787, #ff5c5c)",
-          "--mptk-c-content-popup-badge-bg-yellow": "linear-gradient(165deg, #fcd34d, #fbbf24)",
+          "--mptk-c-content-popup-badge-bg-orange": "linear-gradient(165deg, #fcd34d, #fbbf24)",
           "--mptk-c-content-popup-badge-ink-blue": "#1f2328",                                    // 徽标图标色：暗档浅底配深字
           "--mptk-c-content-popup-badge-ink-green": "#1f2328",
           "--mptk-c-content-popup-badge-ink-red": "#1f2328",
-          "--mptk-c-content-popup-badge-ink-yellow": "#1f2328",
+          "--mptk-c-content-popup-badge-ink-orange": "#1f2328",
         },
       },
       "geometry": {
@@ -440,6 +440,11 @@ export default {
         "--mptk-c-content-popup-head-ink-on-light": "@light:ink-1",      // 浅底头主字：固定明档深色
         "--mptk-c-content-popup-head-ink-on-light-2": "@light:ink-2",    // 浅底头副字：固定明档次深色
         "--mptk-c-content-popup-head-divider-on-light": "@light:gray-4", // 浅底头分割线：明档较深灰，浅底上看得清
+        /* 深底头（深渐变）专用：底色与主题无关，字色必须固定浅色。
+        不能用按实心底反色推导的字色变量：暗档会取深墨，压在深蓝渐变上不可读。 */
+        "--mptk-c-content-popup-head-ink-on-dark": "@light:white",       // 深底头主字：固定白
+        "--mptk-c-content-popup-head-ink-on-dark-2": "@light:white",     // 深底头副字：固定白
+        "--mptk-c-content-popup-head-divider-on-dark": "@light:white",   // 深底头分割线：固定白，深底上才看得见
       },
     },
     "dialog": {
@@ -605,11 +610,11 @@ export default {
       },
       "color": {
         "light": {
-          "--mptk-c-tag-bg": "@gray-6",                  // 默认标签实心底：和其他 type 的 solid 一样是深底，页面底是 gray-2，6 级才分得开
+          "--mptk-c-tag-bg": "@gray-solid",              // 默认标签实心底：与其他实心档共用深中性底，白字 4.58:1
           "--mptk-c-tag-fg": { derive: 'onSolid', from: '--mptk-c-tag-bg' }, // 默认标签实心字：按标签底色算，明暗各一套
         },
         "dark": {
-          "--mptk-c-tag-bg": "@gray-6",                  // 默认标签实心底：暗底上要亮到 6 级才有边界，浅一档就陷进背景
+          "--mptk-c-tag-bg": "@gray-solid",              // 默认标签实心底：与其他实心档共用中性底，白字 5.47:1
           "--mptk-c-tag-fg": { derive: 'onSolid', from: '--mptk-c-tag-bg' }, // 默认标签实心字：暗档底色更深，取反白
         },
       },
@@ -621,9 +626,6 @@ export default {
         "--mptk-c-toast-stack-dur": "600ms",                          // 堆叠展开/收起位移时长：sonner-native STACKING_ANIMATION_DURATION=600
         "--mptk-c-toast-ease-out": "cubic-bezier(.25, 1, .5, 1)",     // 进场/堆叠缓动：easeOutQuart
         "--mptk-c-toast-ease-in-out": "cubic-bezier(.65, 0, .35, 1)", // 退场缓动：easeInOutCubic
-        "--mptk-c-toast-stack-gap": "8px",                            // 折叠时下层露出的一截：sonner-native stackGap=8
-        "--mptk-c-toast-gap": "14px",                                 // 平铺相邻间距：sonner-native gap=14
-        "--mptk-c-toast-estimated-h": "70px",                         // 折叠层叠位移基准高：sonner-native ESTIMATED_TOAST_HEIGHT=70
       },
       "color": {
         "light": {
@@ -634,15 +636,15 @@ export default {
           "--mptk-c-toast-action-border": "#e6e3e3",
           "--mptk-c-toast-action-bg": "#f7f7f7",
           "--mptk-c-toast-icon-success": "#3c8643",
-          "--mptk-c-toast-icon-error": "#ff3a41",
+          "--mptk-c-toast-icon-danger": "#ff3a41",
           "--mptk-c-toast-icon-warning": "#e37a00",
           "--mptk-c-toast-icon-info": "#286efa",
           /* Toast tone 卡面：固定不透明浅底 + 同色描边 + tone 图标色，四档同名同数（暗档见下）。
           底必须是实色：折叠时下层卡片会从上层透出来，rgba soft 会渗色。 */
           "--mptk-c-toast-tone-success-bg": "#edfaf2",
           "--mptk-c-toast-tone-success-border": "#86c98d",
-          "--mptk-c-toast-tone-error-bg": "#fdecec",
-          "--mptk-c-toast-tone-error-border": "#f3a1a4",
+          "--mptk-c-toast-tone-danger-bg": "#fdecec",
+          "--mptk-c-toast-tone-danger-border": "#f3a1a4",
           "--mptk-c-toast-tone-warning-bg": "#fef7ec",
           "--mptk-c-toast-tone-warning-border": "#f0bd7d",
           "--mptk-c-toast-tone-info-bg": "#eff2fc",
@@ -659,15 +661,15 @@ export default {
           "--mptk-c-toast-action-border": "#302B2B",
           "--mptk-c-toast-action-bg": "#232020",
           "--mptk-c-toast-icon-success": "#9ED397",
-          "--mptk-c-toast-icon-error": "#FF999D",
+          "--mptk-c-toast-icon-danger": "#FF999D",
           "--mptk-c-toast-icon-warning": "#ffd089",
           "--mptk-c-toast-icon-info": "#B3CDFF",
           /* Toast tone 卡面暗档：同样是固定不透明实色（暗档 soft 的 .12 rgba 压在 #181313 上的结果），
           描边压暗一档；折叠不渗色，与明档同名同数。 */
           "--mptk-c-toast-tone-success-bg": "#1b2a23",
           "--mptk-c-toast-tone-success-border": "#3f7a46",
-          "--mptk-c-toast-tone-error-bg": "#341c1c",
-          "--mptk-c-toast-tone-error-border": "#9c474b",
+          "--mptk-c-toast-tone-danger-bg": "#341c1c",
+          "--mptk-c-toast-tone-danger-border": "#9c474b",
           "--mptk-c-toast-tone-warning-bg": "#332815",
           "--mptk-c-toast-tone-warning-border": "#a87933",
           "--mptk-c-toast-tone-info-bg": "#22212f",
@@ -685,7 +687,11 @@ export default {
       "toast": {                  // Toast 的全局默认：单条可在调用时覆盖，这里只给基线
         "duration": 4000,         // 默认停留毫秒数：0 = 常驻，由调用方显式关闭
         "enableStacking": false,  // 是否默认折叠堆叠：关时平铺
-        "visibleToasts": 3,       // 堆叠态最多同时显示几条
+        "visibleToasts": 3,       // 每摞堆叠态最多显示几条：top / center / bottom 各自裁剪，不是全屏总数
+        "exitDuration": 300,      // 退场移除计时：必须与 --mptk-c-toast-enter-dur 同值，生成器会校验
+        "stackGap": 8,            // 折叠堆叠相邻两层露出的边，与 stackScaleX 共用
+        "edgeInset": 16,          // top / bottom 摞相对安全区再让出的距离
+        "estimatedHeight": 70,    // 首帧量不到真实高度时的兜底，量到后立刻重排
       },
     },
     "buttonColor": {  // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果

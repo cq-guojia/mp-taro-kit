@@ -26,7 +26,7 @@
 
 纯白与文字三档同样在色板里有名字，不裸写色值：`white`，以及文字专用的 `ink-1` / `ink-2` / `ink-3`（明暗各一套值）。`--mptk-surface-1`（明色）、`--mptk-fg` / `fg-2` / `fg-4` 都引用它们。实心底上的字**不许**借 `--mptk-surface-1` —— 那是「面」，暗色下会变成深灰，蓝底就成了黑字。所以「卡片面」在明色是 `white`、暗色是 `gray-2`，配置时写的是名字而不是色值。
 
-实心底上的字按色相派生，不再统一反白：`--mptk-fg-on-<tone>`（business / success / warning / danger）在构建期按底色算 WCAG 对比度，在白与深墨 `#1f2328` 之间取更清楚的那个 —— 绿 / 橙实心底上的白字只有 2.28 / 2.15:1，现在这两档取深墨，蓝 / 红仍取白。`--mptk-fg-on-accent` 保留为 `--mptk-fg-on-business` 的冻结别名，给「深渐变头」这类固定反白的场合一个稳定名。控件主色轴同理：`--mptk-control-on-<hue>`（蓝 / 绿 / 橙 / 红）逐色相派生；`--mptk-c-tag-fg` 由标签自己的底色 `--mptk-c-tag-bg` 派生。对比度阈值取 `runtime.buttonColor.minTextContrast`（4.5），低于阈值构建失败，不会悄悄发出不合格配色。
+实心底上的字按色相派生，不再统一反白：`--mptk-fg-on-<tone>`（business / success / warning / danger）在构建期按底色算 WCAG 对比度，按固定深墨 `#1f2328`、纯白、纯黑的顺序取第一个达到 4.5:1 的候选 —— 绿 / 橙实心底上的白字只有 2.28 / 2.15:1，现在这两档取深墨；中间调品牌色深墨与白都不达标时退到纯黑，蓝 / 红仍取白。中性的实心块（Tag / Button 默认档）共用 `--mptk-neutral-solid`（明 `#6f7682` / 暗 `#626a75`），字色 `--mptk-fg-on-neutral-solid` 同样在构建期派生，两档都是白字；深渐变头这类与主题无关的深底改用组件自己的 `--mptk-c-content-popup-head-ink-on-dark`（固定白）。控件主色轴同理：`--mptk-control-on-<hue>`（蓝 / 绿 / 橙 / 红）逐色相派生；`--mptk-c-tag-fg` 由标签自己的底色 `--mptk-c-tag-bg` 派生。对比度阈值取 `runtime.buttonColor.minTextContrast`（4.5），低于阈值构建失败，不会悄悄发出不合格配色。
 
 边框三档 `--mptk-border-faint` / `--mptk-border` / `--mptk-border-strong` 之外，`--mptk-c-cell-divider` 是 Cell 组内分隔线的语义键，默认比外框的 `--mptk-border` 浅一档（明暗各 `.06`）。控件级切换由 `CellGroup` 的 `dividerTone` 等 props 派生修饰类完成，宿主也可在业务级主题定制时覆盖同名变量；组件只引用变量、不写兜底。新增颜色键仍须明暗同名同数。
 
@@ -150,3 +150,5 @@
 - 2026-11-29 12:10:00：补通用块变量与卡片组合契约
 - 2026-11-29 12:56:00：旧 in-card 抵消口径作废：--mptk-c-card-spacing 归块自身，组合走 --mptk-block-inset/--mptk-block-edge-w
 - 2026-12-07：配置真源改七键作者树（primitives / semantic / foundation / component / runtime / platform）；tokens 落点变五个 mixin（page 独立）；`fg-on-accent` 不再是恒白，改为逐色相派生 `fg-on-<tone>` 与 `control-on-<hue>`；补 `border-opaque` / `icon-fg`；色相四档、Switch 宽度改为构建期派生
+- 2026-12-08：删 `--mptk-fg-on-accent`（无消费方且名字会误导）；新增 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，Tag 与 Button 默认实心档共用深中性底，明档白字由 2.92:1 提升到 4.58:1
+- 2026-12-08 11:54:15：实心底字色候选补纯黑，修中间调对比度回退

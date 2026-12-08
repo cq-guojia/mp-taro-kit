@@ -27,6 +27,8 @@ pnpm pack --dry-run
 
 `pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发生成，不需要额外命令。
 
+`UPDATE_GOLDEN=1 node --test tests/config-golden.test.mjs` 只用于重铺 golden 基线：该分支写完 fixture 后提前返回，跳过逐字节一致与注册表计数这两条断言，其余 11 条仍会执行，所以仍显示 13/13，**不能把它当正式验证**。正式验证必须不带该环境变量重跑，并用 `git diff` 复核 golden 变化。
+
 ## 测试
 
 | 文件 | 覆盖 |
@@ -93,3 +95,5 @@ pnpm pack --dry-run
 - 2026-12-01：补 storage 与宿主身份回归：不可序列化值报 `encode`、driver 晚注册、Date 标记单键、批量失败保留精确错误码、三件宿主身份口径与 `ToastHost` 兜底认领边界
 - 2026-12-04 16:05:09：删 tests/utils.test.mjs 说明
 - 2026-12-07 22:40:08：测试清单补 config-golden（生成物 golden、派生与形状拒绝）
+- 2026-12-08 11:36:11：区分 UPDATE_GOLDEN 重铺与正式验证
+- 2026-12-08 11:54:15：golden 正式验证口径改为 13/13 并说明重铺模式

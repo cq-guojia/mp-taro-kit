@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { iconClass, iconNamesByPack, iconPacks } from '../dist/ui/icon/all/index.js'
+import { iconClass, iconClassNamesByPack, iconNamesByPack, iconPacks } from '../dist/ui/icon/all/index.js'
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8')
 
@@ -30,6 +30,25 @@ test('每个库的清单与类名拼装互相对齐', () => {
       )
     }
   }
+})
+
+test('iconClass 的已注册名含 -dark 变体：集合等于各包 iconMap 的全集', async () => {
+  for (const [id, registered] of Object.entries(iconClassNamesByPack)) {
+    const names = await import(`../dist/ui/icon/${id.split('.').join('/')}/names.js`)
+    const variants = names.iconPaired.map((name) => `${name}-dark`)
+    assert.deepEqual(
+      [...registered].sort(),
+      [...iconNamesByPack[id], ...variants].sort(),
+      `${id} 的 iconClass 注册名漏了变体或混入未注册名`,
+    )
+  }
+  // 当前包没有变体时，用平台解析结果证明「变体存在但不进 iconNames」这条契约仍成立。
+  const { parseIcons } = await import('../scripts/lib/icons-parse.mjs')
+  const css = '@font-face{font-family:"f";src:url(x)}.mptk-i-logo{font-family:"f"}.mptk-i-logo:before{content:"\\e900"}.mptk-i-logo-dark:before{content:"\\e901"}'
+  const parsed = parseIcons(css)
+  assert.deepEqual(parsed.icons.map((icon) => icon.name), ['logo'])
+  assert.deepEqual(parsed.variants.map((icon) => icon.name), ['logo-dark'])
+  assert.ok(!iconNamesByPack['common.logo'].includes('logo-dark'), 'iconNames 不该混进变体')
 })
 
 test('库名:图标名 → className；库名不可省，未知库返回空串', () => {

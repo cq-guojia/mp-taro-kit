@@ -1,7 +1,9 @@
 import { View } from '@tarojs/components'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { CONTROL_SIZE_DEFAULT } from '../../../design/index.js'
-import { resolveControlColor, type ControlColor } from '../control-color.js'
+import { getKitConfig } from '../../../runtime/kit-config.js'
+import { resolveControlColor, resolveControlInk, type ControlColor } from '../control-color.js'
+import { buttonColorPolicyFromKitConfig } from '../../actions/color-roles.js'
 import { useAsyncChange } from '../useAsyncChange.js'
 import { useControlGate } from '../../infra/popup-lock/index.js'
 import { Spinner } from '../../feedback/spinner/index.js'
@@ -63,6 +65,18 @@ export function Switch({
   const on = display
   const locked = disabled || gate.locked || loading || busy
   const { className: colorClass, inlineColor } = resolveControlColor('mptk-switch', color)
+  // 自定义色按构建期同一判据现算两组字色，由容器选择器按明暗切换；
+  // 同屏明暗并排时不能靠全局主题状态猜，否则内层容器会吃外层的字色。
+  const policy = buttonColorPolicyFromKitConfig(getKitConfig())
+  const lightInk = resolveControlInk(inlineColor, policy, 'light')
+  const darkInk = resolveControlInk(inlineColor, policy, 'dark')
+  const custom = inlineColor !== undefined
+  const inkStyle = custom && lightInk !== undefined && darkInk !== undefined
+    ? ({
+      '--mptk-control-on-light': lightInk,
+      '--mptk-control-on-dark': darkInk,
+    } as CSSProperties)
+    : undefined
   /* 圆形形态没有两侧，开 / 关内容放进滑块里。 */
   const thumbContent = shape === 'round' ? (on ? onContent : offContent) : undefined
   const filled = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false
@@ -76,6 +90,7 @@ export function Switch({
     `mptk-switch--${shape}`,
     on ? 'mptk-switch--on' : '',
     colorClass,
+    custom ? 'mptk-switch--custom' : '',
     locked ? 'mptk-switch--locked' : '',
     busy ? 'mptk-switch--busy' : '',
     busy && hasContent ? 'mptk-switch--breathe' : '',
@@ -88,7 +103,7 @@ export function Switch({
   const trackStyle = (on || keepColor) && inlineColor !== undefined ? { backgroundColor: inlineColor } : undefined
 
   return (
-    <View className={names.filter(Boolean).join(' ')} onClick={() => change(!on)}>
+    <View className={names.filter(Boolean).join(' ')} style={inkStyle} onClick={() => change(!on)}>
       <View className="mptk-switch__track" style={trackStyle}>
         <View className="mptk-switch__veil" />
         <View className="mptk-switch__thumb">

@@ -124,6 +124,11 @@
       "import": "./dist/ui/actions/button-color.js",
       "require": "./dist/ui/actions/button-color.cjs"
     },
+    "./ui/form/control-color": {
+      "types": "./dist/ui/form/control-color.d.ts",
+      "import": "./dist/ui/form/control-color.js",
+      "require": "./dist/ui/form/control-color.cjs"
+    },
     "./ui/*": {
       "types": "./dist/ui/*/index.d.ts",
       "import": "./dist/ui/*/index.js",

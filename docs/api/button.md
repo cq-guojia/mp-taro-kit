@@ -3,8 +3,8 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/actions`：`Button`、`ButtonProps`、`ButtonType`、`ButtonVariant`、`ButtonSize`、`ButtonRadius`、`ButtonLoadingMode`
-`mp-taro-kit/ui/actions/button-color`（纯函数）：`resolveButtonColor`、`ButtonColorStyle`
-`mp-taro-kit/ui/actions/color-roles`（纯函数）：`deriveButtonRoles`、`channelsOf`、`relativeLuminance`、`contrastRatio`、`DEFAULT_BUTTON_COLOR_POLICY`
+`mp-taro-kit/ui/actions/button-color`（纯函数）：`resolveButtonColor`、`resolveButtonTypeOverride`、`ButtonColorStyle`、`ButtonType`、`ButtonVariant`
+`mp-taro-kit/ui/actions/color-roles`（纯函数）：`deriveButtonRoles`、`onSolidInk`、`buttonColorPolicyFromKitConfig`、`channelsOf`、`relativeLuminance`、`contrastRatio`、`assertColorValue`、`isConcreteColor`、`knownColorHue`、`KNOWN_COLOR_VAR_HUES`、`DEFAULT_BUTTON_COLOR_POLICY`，类型 `ButtonColorPolicy`、`ButtonColorRoles`、`SolidInkPolicy`、`KnownColorHue`
 `mp-taro-kit/ui/actions/style`：组件级样式出口，宿主显式引一次（转圈几何已内联，不用另引 feedback）
 
 触发一次操作。只负责外观与「点下去会发生什么」，文案与图标由调用方给。
@@ -52,7 +52,7 @@
 | `outline` | `--mptk-surface-1` | 语义色本身 | 语义色本身 |
 | `ghost` | 透明 | 透明 | 语义色本身 |
 
-`default` 走中性色：`solid` 底 `--mptk-surface-3`、字 `--mptk-fg`；`soft` 底 `--mptk-default-soft`、边 `--mptk-border-opaque`；`outline` / `ghost` 一律 `--mptk-fg-2` 字。
+`default` 走中性色：`solid` 底 `--mptk-neutral-solid`、字 `--mptk-fg-on-neutral-solid`（与 Tag 默认实心档共用同一支深中性底，两档主题都是白字）；`soft` 底 `--mptk-default-soft`、边 `--mptk-border-opaque`；`outline` / `ghost` 一律 `--mptk-fg-2` 字。
 
 ## 品牌色 `color`
 
@@ -71,9 +71,17 @@
 
 `outline` / `ghost` 的底写配置里的页面底色而不是 `var(--mptk-surface-base)`：宿主可能覆盖那个变量，JS 看不到覆盖后的值，对比度就不成立了。
 
-能完整派生的是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`（alpha 合成到页面底）。其它写法（`var(--brand)`、色名、渐变）解析不了，回退 `type` 的语义色，由 CSS 档位自己翻主题——不猜分量，也不写死颜色。
+`color` 三类输入：
 
-策略参数（tone 档位、对比度阈值）在 `kit.config.mjs` 的 `runtime.buttonColor`（schemaVersion 2），宿主可覆盖；派生纯函数 `deriveButtonRoles` / `contrastRatio` 从 `mp-taro-kit/ui/actions/color-roles` 单独引用。
+| 输入 | 处理 |
+|---|---|
+| 库内已知色变量 | `var(--mptk-business)` / `--mptk-success` / `--mptk-warning` / `--mptk-danger` / `--mptk-blue` / `--mptk-green` / `--mptk-orange` / `--mptk-red` / `--mptk-control-blue` / `--mptk-control-green` / `--mptk-control-orange` / `--mptk-control-red`，映射到 `primary` / `success` / `warning` / `danger` 对应语义色档，配对字色由 CSS token 提供 |
+| 具体色值 | `#rgb` / `#rrggbb` / `rgb()` / `rgba()`（alpha 合成到页面底），按上表派生四形态 |
+| 其它写法 | 未知 CSS 变量、色名、渐变直接拒绝，不静默回退 `type`——避免字色按错误底色渲染 |
+
+已知变量按色相映射：`blue` → `primary`、`green` → `success`、`orange` → `warning`、`red` → `danger`。宿主私有变量（如 `var(--brand)`）不在名单内，传具体色值或先在项目里换成库语义色档。
+
+策略参数（tone 档位、对比度阈值）在 `kit.config.mjs` 的 `runtime.buttonColor`（schemaVersion 3），宿主可覆盖；派生纯函数 `deriveButtonRoles` / `contrastRatio` 从 `mp-taro-kit/ui/actions/color-roles` 单独引用。
 
 ## 图标与纯图标
 
@@ -119,7 +127,7 @@
 | `variant` | `ButtonVariant` | 否 | `'solid'` | `'solid' \| 'soft' \| 'outline' \| 'ghost'` |
 | `size` | `ButtonSize` | 否 | `'sm'`（`CONTROL_SIZE_DEFAULT`） | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` |
 | `radius` | `ButtonRadius` | 否 | 取 `--mptk-control-radius` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'pill'` |
-| `color` | string | 否 | — | 任意品牌色，覆盖 `type` |
+| `color` | string | 否 | — | 已知库色变量（映射语义色档）或具体色值，覆盖 `type` |
 | `icon` | string | 否 | — | 前置图标，`库名:图标名`；与 `glyph` 互斥 |
 | `glyph` | ReactNode | 否 | — | 前置自绘图标节点，与 `icon` 互斥且优先；加载期顶替图标位 |
 | `iconAfter` | string | 否 | — | 后置图标，`库名:图标名` |
@@ -172,3 +180,7 @@
 - 2026-12-02：`onClick` 返回 rejected Promise 时走 `onFailed` + 错误日志，不再把错误重抛成未捕获拒绝（与 Switch / Segmented 口径一致）
 - 2026-12-04：`hoverClass` 固定为 `mptk-btn--pressed`，不再在 loading / disabled 时切 `none` —— 按压中换值会让小程序漏掉抬手移除，按压态永久残留；禁用态按压仍锁在锁定透明度
 - 2026-12-07 22:40:08：solid 字色改逐色相 fg-on-<type>，default soft 描边改取 --mptk-border-opaque
+- 2026-12-08：default solid 底由 `--mptk-surface-3` 改为 `--mptk-neutral-solid`、字由 `--mptk-fg` 改为 `--mptk-fg-on-neutral-solid`，与 Tag 默认实心档同口径，两档主题都是白字
+- 2026-12-08 10:51:36：色输入契约改为已知库变量映射语义色档、未知变量拒绝、具体色值保留
+- 2026-12-08 11:36:10：导出清单补齐本轮新增色值 helper 与类型
+- 2026-12-08 11:54:15：color-roles 出口补 buttonColorPolicyFromKitConfig

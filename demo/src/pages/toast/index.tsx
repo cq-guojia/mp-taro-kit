@@ -14,7 +14,7 @@ import { DemoShell } from '../../components/DemoShell'
 
 const BASIC_TONES: { value: ToastTone; label: string }[] = [
   { value: 'success', label: '成功' },
-  { value: 'error', label: '失败' },
+  { value: 'danger', label: '失败' },
   { value: 'warning', label: '警告' },
   { value: 'info', label: '信息' },
 ]

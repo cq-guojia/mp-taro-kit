@@ -1,4 +1,4 @@
-// @mptk-inputs:30e5672b17e2
+// @mptk-inputs:ce8bc6522bf5
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -6,7 +6,7 @@ export interface KitConfigDefaults {
   schemaVersion: number
   runtime: {
     controlSizeDefault: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
-    toast: { duration: number; enableStacking: boolean; visibleToasts: number }
+    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; estimatedHeight: number }
     buttonColor: {
       strategy: string
       minTextContrast: number
@@ -47,6 +47,10 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "duration": 4000,
         "enableStacking": false,
         "visibleToasts": 3,
+        "exitDuration": 300,
+        "stackGap": 8,
+        "edgeInset": 16,
+        "estimatedHeight": 70,
       },
       "buttonColor": {
         "strategy": "tonal",

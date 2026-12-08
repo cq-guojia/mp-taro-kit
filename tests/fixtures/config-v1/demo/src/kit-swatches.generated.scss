@@ -247,13 +247,17 @@
     --mptk-swatch: var(--mptk-default-soft);
     background-color: var(--mptk-default-soft);
   }
-  .demo-swatch--fg-on-accent {
-    --mptk-swatch: var(--mptk-fg-on-accent);
-    background-color: var(--mptk-fg-on-accent);
+  .demo-swatch--neutral-solid {
+    --mptk-swatch: var(--mptk-neutral-solid);
+    background-color: var(--mptk-neutral-solid);
   }
   .demo-swatch--fg-on-business {
     --mptk-swatch: var(--mptk-fg-on-business);
     background-color: var(--mptk-fg-on-business);
+  }
+  .demo-swatch--fg-on-neutral-solid {
+    --mptk-swatch: var(--mptk-fg-on-neutral-solid);
+    background-color: var(--mptk-fg-on-neutral-solid);
   }
   .demo-swatch--fg-on-success {
     --mptk-swatch: var(--mptk-fg-on-success);
@@ -375,9 +379,9 @@
     --mptk-swatch: var(--mptk-c-content-popup-badge-bg-red);
     background-color: var(--mptk-c-content-popup-badge-bg-red);
   }
-  .demo-swatch--c-content-popup-badge-bg-yellow {
-    --mptk-swatch: var(--mptk-c-content-popup-badge-bg-yellow);
-    background-color: var(--mptk-c-content-popup-badge-bg-yellow);
+  .demo-swatch--c-content-popup-badge-bg-orange {
+    --mptk-swatch: var(--mptk-c-content-popup-badge-bg-orange);
+    background-color: var(--mptk-c-content-popup-badge-bg-orange);
   }
   .demo-swatch--c-content-popup-badge-ink-blue {
     --mptk-swatch: var(--mptk-c-content-popup-badge-ink-blue);
@@ -391,9 +395,9 @@
     --mptk-swatch: var(--mptk-c-content-popup-badge-ink-red);
     background-color: var(--mptk-c-content-popup-badge-ink-red);
   }
-  .demo-swatch--c-content-popup-badge-ink-yellow {
-    --mptk-swatch: var(--mptk-c-content-popup-badge-ink-yellow);
-    background-color: var(--mptk-c-content-popup-badge-ink-yellow);
+  .demo-swatch--c-content-popup-badge-ink-orange {
+    --mptk-swatch: var(--mptk-c-content-popup-badge-ink-orange);
+    background-color: var(--mptk-c-content-popup-badge-ink-orange);
   }
   .demo-swatch--c-dialog-type-fg-success {
     --mptk-swatch: var(--mptk-c-dialog-type-fg-success);
@@ -471,9 +475,9 @@
     --mptk-swatch: var(--mptk-c-toast-icon-success);
     background-color: var(--mptk-c-toast-icon-success);
   }
-  .demo-swatch--c-toast-icon-error {
-    --mptk-swatch: var(--mptk-c-toast-icon-error);
-    background-color: var(--mptk-c-toast-icon-error);
+  .demo-swatch--c-toast-icon-danger {
+    --mptk-swatch: var(--mptk-c-toast-icon-danger);
+    background-color: var(--mptk-c-toast-icon-danger);
   }
   .demo-swatch--c-toast-icon-warning {
     --mptk-swatch: var(--mptk-c-toast-icon-warning);
@@ -491,13 +495,13 @@
     --mptk-swatch: var(--mptk-c-toast-tone-success-border);
     background-color: var(--mptk-c-toast-tone-success-border);
   }
-  .demo-swatch--c-toast-tone-error-bg {
-    --mptk-swatch: var(--mptk-c-toast-tone-error-bg);
-    background-color: var(--mptk-c-toast-tone-error-bg);
+  .demo-swatch--c-toast-tone-danger-bg {
+    --mptk-swatch: var(--mptk-c-toast-tone-danger-bg);
+    background-color: var(--mptk-c-toast-tone-danger-bg);
   }
-  .demo-swatch--c-toast-tone-error-border {
-    --mptk-swatch: var(--mptk-c-toast-tone-error-border);
-    background-color: var(--mptk-c-toast-tone-error-border);
+  .demo-swatch--c-toast-tone-danger-border {
+    --mptk-swatch: var(--mptk-c-toast-tone-danger-border);
+    background-color: var(--mptk-c-toast-tone-danger-border);
   }
   .demo-swatch--c-toast-tone-warning-bg {
     --mptk-swatch: var(--mptk-c-toast-tone-warning-bg);

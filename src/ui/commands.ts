@@ -7,6 +7,7 @@ import type {
   DialogPayload,
   ToastActionDescriptor,
   ToastPayload,
+  ToastExpansionSnapshot,
   ToastPosition,
   ToastTone,
   UIState,
@@ -155,6 +156,7 @@ export interface ToastOptions {
   readonly actionSize?: ButtonSize
   readonly position?: ToastPosition
   readonly enableStacking?: boolean
+  /** 每摞堆叠上限；全局配置，top / center / bottom 各自裁剪，不是全屏总数。 */
   readonly visibleToasts?: number
   /** 毫秒；0 表示常驻，需手动 hideToast。 */
   readonly duration?: number
@@ -234,12 +236,14 @@ function syncToastTimers(now = Date.now()): void {
 function scheduleToastFinish(id: number): void {
   const state = uiState()
   clearToastFinishTimer(id)
+  // 时长从编译期配置走，不在代码里复制一份；生成器已校验它与 CSS 动画同值。
+  const exitDuration = state.toastExpansion.getState().configSnapshot.exitDuration
   const timer = setTimeout(() => {
     state.toastFinishTimers.delete(id)
     state.toastLifecycle.finish(id)
     state.toastCallbacks.delete(id)
     state.toastTimers.delete(id)
-  }, 300)
+  }, exitDuration)
   ;(timer as { unref?: () => void }).unref?.()
   state.toastFinishTimers.set(id, timer)
 }
@@ -308,12 +312,12 @@ export function setToastConfig(config: { enableStacking?: boolean; visibleToasts
     expandedScope: keepExpansion ? prev.expandedScope : null,
     stacking: nextStacking,
     visibleToasts: nextLimit,
-    configSnapshot: { enableStacking: nextStacking, visibleToasts: nextLimit },
+    configSnapshot: { ...prev.configSnapshot, enableStacking: nextStacking, visibleToasts: nextLimit },
   })
 }
 
 /** 当前全局折叠堆叠配置（返回稳定引用，供 useSyncExternalStore）。 */
-export function getToastConfig(): { enableStacking: boolean; visibleToasts: number } {
+export function getToastConfig(): ToastExpansionSnapshot['configSnapshot'] {
   return uiState().toastExpansion.getState().configSnapshot
 }
 
@@ -425,7 +429,7 @@ const DIALOG_TYPE_ICON: Record<DialogType, string> = {
 const DIALOG_TYPE_TONE = {
   success: 'green',
   error: 'red',
-  warning: 'yellow',
+  warning: 'orange',
   info: 'blue',
 } as const
 
@@ -581,6 +585,10 @@ export function resetUIForTests(): void {
     configSnapshot: {
       enableStacking: toastDefaults.enableStacking,
       visibleToasts: toastDefaults.visibleToasts,
+      exitDuration: toastDefaults.exitDuration,
+      stackGap: toastDefaults.stackGap,
+      edgeInset: toastDefaults.edgeInset,
+      estimatedHeight: toastDefaults.estimatedHeight,
     },
   })
   state.toastCollapseAt = 0
