@@ -1,7 +1,8 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261207-1108-2351-统一整个配置的入口": {"category": "架构评审", "created": "2026-12-07 11:08:13", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-07 11:08:13", "status": "doing", "tags": ["配置体系", "架构", "设计评审"], "title": "统一整个配置的入口", "updated": "2026-12-08 04:28:56", "worklog": "worklog/202612/07-1108-2351-统一整个配置的入口.md"}
+    "20261207-1108-2351-统一整个配置的入口": {"category": "架构评审", "created": "2026-12-07 11:08:13", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-07 11:08:13", "status": "doing", "tags": ["配置体系", "架构", "设计评审"], "title": "统一整个配置的入口", "updated": "2026-12-08 04:28:56", "worklog": "worklog/202612/07-1108-2351-统一整个配置的入口.md"},
+    "20261208-0658-5ce9-解决-demo-的几个小问题": {"category": "缺陷修复", "created": "2026-12-08 06:58:11", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-08 06:58:37", "status": "doing", "tags": ["演示站", "设置面板", "全局加载", "导航栏"], "title": "解决 demo 的几个小问题", "updated": "2026-12-08 06:58:37", "worklog": "worklog/202612/08-0658-5ce9-解决-demo-的几个小问题.md"}
   },
   "version": "20261022000000"
 }
