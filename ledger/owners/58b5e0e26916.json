@@ -1,7 +1,6 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261208-0658-5ce9-解决-demo-的几个小问题": {"category": "缺陷修复", "created": "2026-12-08 06:58:11", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-08 06:58:37", "status": "doing", "tags": ["演示站", "设置面板", "全局加载", "导航栏"], "title": "解决 demo 的几个小问题", "updated": "2026-12-08 13:02:50", "worklog": "worklog/202612/08-0658-5ce9-解决-demo-的几个小问题.md"}
   },
   "version": "20261022000000"
 }
