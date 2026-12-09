@@ -51,7 +51,7 @@ export default function RequestPage() {
             <Cell title="options.responseType" value="text / arraybuffer" />
             <Cell title="options.dataType" value="json / text" />
             <Cell title="options.loading" value="单次开关；false 给轮询/埋点，true 单独打开；只有不传才跟随上层" />
-            <Cell title="options.enableCache" value="平台 HTTP 缓存开关；仅 weapp/tt，缓存与过期由服务端响应头决定" />
+            <Cell title="options.enableCache" value="平台 HTTP 缓存开关；仅 weapp/tt，键与过期由服务端响应头决定，不是 JS TTL 缓存" />
             <Cell title="options.dedupe" value="单次去重开关；带 signal 的请求不参与合并" />
             <Cell title="返回值" value="await api.get(...) 返回响应数据本体" />
           </CellGroup>
@@ -88,7 +88,12 @@ export default function RequestPage() {
           <View className="mptk-card__title">请求级参数</View>
           <CellGroup>
             <Cell title="auth: 'none'" value="本次请求不注入 token" />
-            <Cell title="retryOnAuth" value="失效后是否允许重发" />
+            <Cell title="retryOnAuth 默认" value="GET / PUT / HEAD / DELETE 开；POST / PATCH 关" />
+            <Cell title="retryOnAuth: true" value="显式开重放；POST 确认幂等后才能传" />
+            <Cell title="retryOnAuth: false" value="显式关重放；白名单方法也不重发" />
+            <Cell title="upload" value="固定不重发，没有该字段；失败自己捕获提示" />
+            <Cell title="网络 retry" value="不提供；网络错 / 超时 / 取消 / HTTP 5xx 都不自动重试" />
+            <Cell title="重放流程" value="重取 token → 重发一次 → 再判一次；仍失效 onExhausted 一次" />
           </CellGroup>
         </>
       )

@@ -476,6 +476,27 @@ test('weapp.callOn：库接管 success/fail，调用方自己传的不会被调�
   assert.equal(userCalled, 0, '避免一次回调触发两处逻辑')
 })
 
+test('weapp.callOn：返回值 then 取值器抛错也落 success:false，不 reject 原始错误', async () => {
+  const boom = new Error('rejected getter boom')
+  const withThrowingThen = {}
+  Object.defineProperty(withThrowingThen, 'then', {
+    get() { throw boom },
+  })
+  const manager = { getLatestUserKey: () => withThrowingThen }
+  const leaked = []
+  const onLeak = (reason) => leaked.push(reason)
+  process.on('unhandledRejection', onLeak)
+  try {
+    const result = await weapp.callOn(manager, 'getLatestUserKey')
+    assert.equal(result.success, false)
+    assert.equal(result.error, boom, '原始错误原样带出，但不从 Promise 里逃出去')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(leaked, [])
+  } finally {
+    process.off('unhandledRejection', onLeak)
+  }
+})
+
 test('weapp.callOn：回调与 thenable 同时存在时先到先得，后到的拒绝不成未处理拒绝', async () => {
   let rejectLate
   const late = new Promise((_, reject) => { rejectLate = reject })

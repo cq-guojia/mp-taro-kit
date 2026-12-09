@@ -24,6 +24,7 @@ docs/                                               # 项目文档库入口
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本下限
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
+│   ├── http.md                                     # 请求级字段表：retryOnAuth 白名单与覆盖语义、上传不重发、返回与抛错
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
@@ -99,3 +100,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-08：八项拍板同步索引：删 `fg-on-accent` 改深中性实心底；Toast tone 用自有色板且 `error` 改 `danger`；色值边界只收已知变量与具体色值；裸 `--host` 默认读 `demo/kit.config.mjs`；`visibleToasts` 写清每摞上限；平台文档补无障碍边界；`calc()` 两处保留
 - 2026-12-08 11:54:15：同步专家复审后的配置、对比度与构建口径
 - 2026-12-09：请求层增加平台缓存透传 `enableCache`（仅 weapp / tt）与并发去重（`runtime.http.dedupe` 默认开；GET / HEAD 在飞共享，单次 / 实例 / 配置三级覆盖），exports.md / config.md / platform.md / overview.md 同步
+- 2026-12-09 16:01:38：索引补 api/http.md：请求级字段表、retryOnAuth 覆盖语义与抛错口径

@@ -131,6 +131,38 @@ function missingMethod(method: string): WeappResult<never> {
   }
 }
 
+type Settle<T> = (result: WeappResult<T>) => void
+
+/**
+ * 观察「返回的 thenable」：只订阅不 await，成功与拒绝都汇到同一个 settle。
+ * 返回值不是 thenable 时什么都不做——回调式方法由调用方自己触发 success / fail。
+ */
+const observeThenable = <T>(out: unknown, settle: Settle<T>): void => {
+  if (!isThenable(out)) return
+  void Promise.resolve(out).then(
+    (res) => settle({ success: true, data: res as T }),
+    (error) => settle({ success: false, error }),
+  )
+}
+
+/**
+ * 调用 → 观察，一条单向链，只有一个失败出口。
+ * `then` 是取值器时 `isThenable` 会在读取时抛错，它和 `fn.call` 的异常都必须走 settle，
+ * 不能让原始错误从 callOn 的 Promise 里逃出去。
+ */
+const invokeOn = <T>(
+  fn: (...args: unknown[]) => unknown,
+  target: unknown,
+  payload: Record<string, unknown>,
+  settle: Settle<T>,
+): void => {
+  try {
+    observeThenable(fn.call(target, payload), settle)
+  } catch (error) {
+    settle({ success: false, error })
+  }
+}
+
 /**
  * 对象方法的异步入口。微信有一类能力必须先拿对象再调对象上的方法
  * （`getUserCryptoManager().getLatestUserKey({ success, fail })`，
@@ -142,6 +174,9 @@ function missingMethod(method: string): WeappResult<never> {
  * 不修改入参对象（宿主可能复用同一份 options）；调用方自己塞的 `success` / `fail` 不会被调用，
  * 避免一次回调触发两处逻辑。`success` 在这里表示平台 success 回调已触发，
  * 与 `call()` 的「调用层没抛错」不同。
+ *
+ * 调用异常、以及观察返回值时 `then` 取值器抛出的异常，都收进同一个 `success:false`；
+ * callOn 的 Promise 只承载 WeappResult，不会 reject 原始错误。
  *
  * 两条限制必须知道：
  * - 方法既不回调、也不返回 thenable 时会一直等待（没有超时）。同步方法用 `callOnSync`。
@@ -173,19 +208,7 @@ export async function callOn<T = unknown>(
       success: (res: unknown) => settle({ success: true, data: res as T }),
       fail: (err: unknown) => settle({ success: false, error: err }),
     }
-    let out: unknown
-    try {
-      out = fn.call(target, payload)
-    } catch (error) {
-      settle({ success: false, error })
-      return
-    }
-    if (isThenable(out)) {
-      void Promise.resolve(out).then(
-        (res) => settle({ success: true, data: res as T }),
-        (error) => settle({ success: false, error }),
-      )
-    }
+    invokeOn(fn, target, payload, settle)
   })
 }
 
