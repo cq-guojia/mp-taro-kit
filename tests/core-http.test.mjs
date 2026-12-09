@@ -1332,3 +1332,309 @@ test('去重三级开关：单次 > 实例 > 配置，false 是有效覆盖', as
   assert.equal(calls.length, 6, '单次 false 必须能关掉')
   assert.equal(getKitConfig().runtime.http.dedupe, true)
 })
+
+// ---------- JS 级请求缓存（TTL / force / 主动失效） ----------
+
+test('cacheFor：窗口内第二次直接返回缓存，不再发网络', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const first = await api.get('/cache', { cacheFor: 60_000 })
+  const second = await api.get('/cache', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+  assert.equal(first, second, '命中返回同一份缓存值')
+})
+
+test('cacheFor 过期后重新发网络，并回写新值', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces, calls } = mkFaces(() => {
+    n += 1
+    return { statusCode: 200, data: { n }, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/ttl', { cacheFor: 5 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const fresh = await api.get('/ttl', { cacheFor: 5 })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(fresh, { n: 2 })
+})
+
+test('force 跳过读缓存但回写：下一次普通请求拿到强制刷新后的值', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces, calls } = mkFaces(() => {
+    n += 1
+    return { statusCode: 200, data: { n }, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/force', { cacheFor: 60_000 })
+  const forced = await api.get('/force', { cacheFor: 60_000, force: true })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(forced, { n: 2 })
+  const hit = await api.get('/force', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2, 'force 也要回写')
+  assert.deepEqual(hit, { n: 2 })
+})
+
+test('invalidateCache：按 URL 前缀失效；不传清空全部', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: 'https://a.com' })
+  await api.get('/user/profile', { cacheFor: 60_000 })
+  await api.get('/state/data', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2)
+  api.invalidateCache('/user')
+  await api.get('/user/profile', { cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '前缀命中的要清')
+  await api.get('/state/data', { cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '前缀没命中的不能被误清')
+  api.invalidateCache()
+  await api.get('/state/data', { cacheFor: 60_000 })
+  assert.equal(calls.length, 4, '不传清空全部')
+})
+
+test('写请求 invalidates：2xx 后自动清对应 GET 缓存，失败不清', async () => {
+  resetKitForTests()
+  let fail = false
+  const { faces, calls } = mkFaces(() => (fail
+    ? { statusCode: 500, data: { message: 'no' }, header: {} }
+    : { statusCode: 200, data: { ok: true }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/user/profile', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+  fail = true
+  await assert.rejects(() => api.post('/user/profile', { data: { a: 1 }, invalidates: ['/user/profile'] }))
+  fail = false
+  await api.get('/user/profile', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2, '失败的写不能清缓存')
+  await api.post('/user/profile', { data: { a: 2 }, invalidates: ['/user/profile'] })
+  await api.get('/user/profile', { cacheFor: 60_000 })
+  assert.equal(calls.length, 4, '成功的写要清掉旧缓存')
+})
+
+test('失败响应不落缓存：错误之后下一次照常发网络', async () => {
+  resetKitForTests()
+  let fail = true
+  const { faces, calls } = mkFaces(() => (fail
+    ? { statusCode: 500, data: { message: 'boom' }, header: {} }
+    : { statusCode: 200, data: { ok: true }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(() => api.get('/err', { cacheFor: 60_000 }), (err) => err.kind === 'http')
+  fail = false
+  await api.get('/err', { cacheFor: 60_000 })
+  await api.get('/err', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2, '失败不进缓存，成功第二次起才命中')
+})
+
+test('缓存参数用法错误直接抛 TypeError', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(() => api.post('/x', { cacheFor: 1000 }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.post('/x', { cacheFor: true }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.post('/x', { force: true }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { force: true }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { cacheFor: true }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { cacheFor: false }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { invalidates: ['/y'] }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { cacheFor: -1 }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/x', { cacheFor: 0 }), (err) => err instanceof TypeError)
+  assert.throws(() => createHttp({ baseURL: '', defaultCacheFor: 0 }), (err) => err instanceof TypeError)
+})
+
+test('身份隔离：换 token 即换缓存键，不串号', async () => {
+  resetKitForTests()
+  let token = 'a'
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { tokenAtFetch: token }, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: { ensureAuth: async () => ({ authorization: `Bearer ${token}` }), isExpired: () => false },
+  })
+  const a = await api.get('/me', { cacheFor: 60_000 })
+  token = 'b'
+  const b = await api.get('/me', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(a, { tokenAtFetch: 'a' })
+  assert.deepEqual(b, { tokenAtFetch: 'b' })
+})
+
+test('beforeRequest 注入的易变头不进缓存键：TS 每次不同仍命中', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  let ts = 0
+  const sign = (ctx) => {
+    ts += 1
+    ctx.header.TS = String(ts)
+    return true
+  }
+  await api.get('/signed', { cacheFor: 60_000, hooks: { beforeRequest: [sign] } })
+  await api.get('/signed', { cacheFor: 60_000, hooks: { beforeRequest: [sign] } })
+  assert.equal(calls.length, 1, '每次不同的 TS 不能把缓存拆成两份')
+})
+
+test('命中缓存不重跑 onResponse，但 beforeRequest / onComplete 照跑', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { v: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  let before = 0
+  let response = 0
+  let complete = 0
+  const hooks = {
+    beforeRequest: [() => { before += 1; return true }],
+    onResponse: [() => { response += 1; return true }],
+    onComplete: [() => { complete += 1 }],
+  }
+  await api.get('/h', { cacheFor: 60_000, hooks })
+  await api.get('/h', { cacheFor: 60_000, hooks })
+  assert.equal(calls.length, 1)
+  assert.equal(before, 2)
+  assert.equal(response, 1, '命中不重跑 onResponse')
+  assert.equal(complete, 2)
+})
+
+test('参数与显式请求头进键：不同参数 / 显式头各自缓存', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/p', { params: { a: 1 }, cacheFor: 60_000 })
+  await api.get('/p', { params: { a: 2 }, cacheFor: 60_000 })
+  await api.get('/p', { params: { a: 1 }, header: { 'x-tenant': 'b' }, cacheFor: 60_000 })
+  assert.equal(calls.length, 3)
+})
+
+test('maxCacheEntries 满后淘汰最旧条目', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', maxCacheEntries: 1 })
+  await api.get('/a', { cacheFor: 60_000 })
+  await api.get('/b', { cacheFor: 60_000 })
+  await api.get('/a', { cacheFor: 60_000 })
+  assert.equal(calls.length, 3)
+})
+
+test('无法稳定序列化的请求体不进缓存，也不影响请求本身', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/bin', { data: new ArrayBuffer(4), cacheFor: 60_000 })
+  await api.get('/bin', { data: new ArrayBuffer(4), cacheFor: 60_000 })
+  assert.equal(calls.length, 2)
+})
+
+test('失效发生在飞行中：旧响应不回流缓存', async () => {
+  resetKitForTests()
+  const { faces, calls, releases } = deferredFaces()
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const first = api.get('/race', { cacheFor: 60_000 })
+  await tick()
+  api.invalidateCache('/race')
+  releases[0]()
+  await first
+  const second = api.get('/race', { cacheFor: 60_000 })
+  await tick()
+  assert.equal(calls.length, 2, '旧响应不能在被失效后回填')
+  releases[1]()
+  await second
+})
+
+test('cacheScope 固定值：换 token 仍复用同一 scope 的缓存', async () => {
+  resetKitForTests()
+  let token = 'a'
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    cacheScope: 'user-1',
+    auth: { ensureAuth: async () => ({ authorization: `Bearer ${token}` }), isExpired: () => false },
+  })
+  await api.get('/me', { cacheFor: 60_000 })
+  token = 'b'
+  await api.get('/me', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+})
+
+test('命中缓存也走等待计数：不会漏减', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', loading: true })
+  await api.get('/l', { cacheFor: 60_000 })
+  await api.get('/l', { cacheFor: 60_000 })
+  assert.equal(uiState().loading.getSnapshot().count, 0, '两次请求各加一次减一次')
+  assert.equal(uiState().loading.getSnapshot().active, false)
+})
+
+test('cacheFor：不传不缓存，true 用 defaultCacheFor，数字用指定值', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', defaultCacheFor: 60_000 })
+
+  await api.get('/plain')
+  await api.get('/plain')
+  assert.equal(calls.length, 2, '不传不缓存：实例默认只作取值，不默认开启')
+
+  await api.get('/default', { cacheFor: true })
+  await api.get('/default', { cacheFor: true })
+  assert.equal(calls.length, 3, 'true 用实例默认时长，第二次命中')
+
+  await api.get('/custom', { cacheFor: 1_000 })
+  await api.get('/custom', { cacheFor: 1_000 })
+  assert.equal(calls.length, 4, '数字用指定时长')
+  await api.get('/custom', { cacheFor: true })
+  assert.equal(calls.length, 4, '同一个键已按 1 秒写入，true 不回看本次时长')
+})
+
+test('实例没配默认：cacheFor: true 与裸 force 都抛 TypeError', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(() => api.get('/t', { cacheFor: true }), (err) => err instanceof TypeError)
+  await assert.rejects(() => api.get('/f', { force: true }), (err) => err instanceof TypeError)
+  assert.equal(calls.length, 0, '用法错误不发出请求')
+})
+
+test('force 单独用：强刷后按实例 defaultCacheFor 回写，下一次直接命中', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces, calls } = mkFaces(() => {
+    n += 1
+    return { statusCode: 200, data: { n }, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '', defaultCacheFor: 60_000 })
+  await api.get('/f', { cacheFor: true })
+  const fresh = await api.get('/f', { force: true })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(fresh, { n: 2 })
+  await api.get('/f', { cacheFor: true })
+  assert.equal(calls.length, 2, 'force 按实例默认回写，下一次命中')
+})
+
+test('cacheFor 是写入时寿命：写入 10 分钟的条目，20ms 后传 5 分钟仍然命中', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/written-10m', { cacheFor: 10 * 60_000 })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  await api.get('/written-10m', { cacheFor: 5 * 60_000 })
+  assert.equal(calls.length, 1, '读取只看写入时定下的过期时间，不回看本次传的 TTL')
+})

@@ -40,7 +40,7 @@ pnpm pack --dry-run
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
-| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析 |
+| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |

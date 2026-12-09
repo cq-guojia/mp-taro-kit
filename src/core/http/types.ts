@@ -96,9 +96,38 @@ export interface RequestOverrides {
   enableCache?: boolean
   /**
    * 这条请求是否参与并发去重；不写则跟随实例 `dedupe` / 配置 `runtime.http.dedupe`。
-   * 只有 GET / HEAD 参与；带 `signal` 的请求不参与——合并后 A 取消会把 B 一起 abort。
+   * 只有 GET / HEAD 参与；带 `signal` 或 `force` 的请求不参与——合并后 A 取消会把 B 一起 abort，
+   * force 搭上写之前的旧请求则拿不到新值。
    */
   dedupe?: boolean
+  /**
+   * 这次 GET / HEAD 的 JS 级缓存时长（毫秒）。
+   * - 不传：不使用缓存（实例配了默认时长也不会隐式开启）；
+   * - `true`：使用实例 `createHttp({ defaultCacheFor })` 配的默认时长；实例没配就抛 TypeError；
+   * - 正数：用这个时长；`Infinity` 表示实例存活期内不过期；
+   * - `0` / 负数 / `false`：非法值，直接抛 TypeError（不用缓存就不要传）；
+   * - 只允许 GET / HEAD：写请求传 `true` / 正数会抛 TypeError。
+   *
+   * `cacheFor` 是**写入时**的寿命，不是读取方的最大接受年龄：同一个键先按 10 分钟写入，
+   * 5 分钟后调用方即使传 5 分钟也会命中；传更大也不会给旧条目续命。一个接口只应有一个
+   * TTL；需要不同新鲜度，用不同 URL / 参数或 `force`。
+   *
+   * 缓存键只含稳定字段（方法、最终 URL（含 params）、请求体、显式请求头、身份 scope），
+   * 不含 `beforeRequest` 注入的易变头（时间戳 / 签名 / trace id）；身份默认取鉴权头指纹，
+   * 换 token 即换键，避免下一个账号读到上一个账号的数据。
+   */
+  cacheFor?: number | true
+  /**
+   * 跳过读缓存，成功后按「本次 `cacheFor` 数字」或「实例 `defaultCacheFor`」回写
+   * （给下拉刷新 / 写后刷新用）。两者都没有可回写的时长就抛 TypeError；
+   * 只支持 GET / HEAD；不参与在飞去重——否则可能搭上写操作之前发出的旧请求，拿回的仍是旧值。
+   */
+  force?: boolean
+  /**
+   * 写请求成功后要清掉的 GET 缓存，按「最终 URL 前缀」匹配（含 params，`/user` 会连
+   * `/user/login` 一起清，宁可多清不可少清）；只允许非 GET / HEAD。
+   */
+  invalidates?: readonly string[]
   /** 跳过 token 注入；取 token 的端点必须用它，防递归。 */
   auth?: 'none'
   /** token 失效后是否允许重发（默认按方法白名单）。 */
@@ -111,8 +140,8 @@ export interface RequestOverrides {
   hooks?: { beforeRequest?: HookPatch; onResponse?: HookPatch; onError?: HookPatch; onComplete?: HookPatch }
 }
 
-/** 上传没有请求体，字段换成文件与表单；其余覆盖项与 request 同义。上传固定不重发，故不暴露 `retryOnAuth`。 */
-export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'responseType' | 'retryOnAuth' | 'enableCache' | 'dedupe'> {
+/** 上传没有请求体，字段换成文件与表单；其余覆盖项与 request 同义。上传固定不重发，不暴露请求缓存与去重。 */
+export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'responseType' | 'retryOnAuth' | 'enableCache' | 'dedupe' | 'cacheFor' | 'force' | 'invalidates'> {
   /** 临时文件路径（chooseImage / chooseMedia 的 tempFilePath） */
   filePath: string
   /** 服务端接收文件的字段名，必填：默认值填错只会在服务端变成难查的缺字段 */
@@ -153,6 +182,23 @@ export interface HttpInstanceOptions {
    * 带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。
    */
   dedupe?: boolean | undefined
+  /**
+   * 请求缓存的实例级身份作用域：不传时用鉴权头指纹（token 变 → 键变，换号不会串数据）；
+   * 传字符串固定值，或传函数每次请求取（例如当前用户 id）。只影响 `cacheFor` 的键，不影响去重。
+   * 公共接口（无鉴权头）默认空 scope；若同一实例会切换账号，请传 `cacheScope` 或登出时 `invalidateCache()`。
+   */
+  cacheScope?: string | (() => string | undefined)
+  /**
+   * 缓存默认时长（毫秒），只给单次 `cacheFor: true` / `force` 取值用。
+   * **不是「默认开启缓存」**：不写 `cacheFor` 的请求照样不缓存。
+   * 必须是 > 0 的数；不传表示没有默认时长（此时 `cacheFor: true` 与裸 `force` 会抛错）。
+   */
+  defaultCacheFor?: number
+  /**
+   * 实例内存缓存最多保留多少条，默认 100；满了淘汰最久未使用的。
+   * 读写时顺带清理已过期条目，避免长驻 Map 无上限增长。
+   */
+  maxCacheEntries?: number
 }
 
 export interface HttpInstance {
@@ -165,6 +211,11 @@ export interface HttpInstance {
   patch<T>(url: string, overrides?: RequestOverrides): Promise<T>
   remove<T>(url: string, overrides?: RequestOverrides): Promise<T>
   head<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  /**
+   * 主动失效：传 URL（逻辑路径或绝对 URL）按前缀清缓存；不传清空实例全部缓存。
+   * 写请求上的 `invalidates` 是声明式版本：写成功（2xx）后自动执行。
+   */
+  invalidateCache(urls?: string | readonly string[]): void
   /**
    * multipart 上传：与请求共用鉴权、hooks、错误与等待计数。
    * 默认按 `dataType:'json'` 解析返回体（解不开就原样返回字符串），所以默认泛型是 `unknown`——

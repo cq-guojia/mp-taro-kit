@@ -6,6 +6,7 @@ import { getKitConfig } from '../../runtime/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions, PlatformResponse } from '../faces.js'
 import { joinUrl, mergeHeaders, withQuery } from '../url.js'
 import { dedupeKey, isDedupeMethod } from './dedupe.js'
+import { cacheKeyOf, cacheScopeOf, createHttpCache } from './cache.js'
 import { HttpError, normalizeError } from './error.js'
 import {
   RETRYABLE_METHODS,
@@ -149,6 +150,51 @@ function overridesRetryable(method: HttpMethod, config: RequestOverrides): boole
   return RETRYABLE_METHODS.includes(method)
 }
 
+/**
+ * 单次 `cacheFor`：不传不用缓存；`true` 用实例 `defaultCacheFor`；正数用该时长。
+ * `0` 不再表示关闭（不传就是关闭），传它按非法值拒绝。写请求传 true / 正值直接拒绝。
+ */
+function resolveCacheFor(
+  value: unknown,
+  method: HttpMethod,
+  instanceDefault: number | undefined,
+): number | null {
+  if (value === undefined) return null
+  if (typeof value !== 'number' && value !== true) {
+    throw new TypeError('[mp-taro-kit/core/http] cacheFor 只接受 true 或正数毫秒；不用缓存就不要传')
+  }
+  if (typeof value === 'number' && (Number.isNaN(value) || value <= 0)) {
+    throw new TypeError('[mp-taro-kit/core/http] cacheFor 必须是 > 0 的毫秒数（不用缓存就不要传）')
+  }
+  if (method !== 'GET' && method !== 'HEAD') {
+    throw new TypeError('[mp-taro-kit/core/http] cacheFor 只支持 GET / HEAD')
+  }
+  if (value === true) {
+    if (instanceDefault === undefined) {
+      throw new TypeError('[mp-taro-kit/core/http] cacheFor: true 需要实例 createHttp({ defaultCacheFor }) 配置默认时长')
+    }
+    return instanceDefault
+  }
+  return value
+}
+
+/** `invalidates` 只对写请求有意义；GET / HEAD 上写它是想当然，直接拒绝。 */
+function normalizeInvalidates(value: readonly string[] | undefined, method: HttpMethod): readonly string[] {
+  if (value === undefined) return []
+  if (method === 'GET' || method === 'HEAD') {
+    throw new TypeError('[mp-taro-kit/core/http] invalidates 只用于写请求（GET / HEAD 用 cacheFor 表达）')
+  }
+  if (!Array.isArray(value)) {
+    throw new TypeError('[mp-taro-kit/core/http] invalidates 必须是字符串数组')
+  }
+  for (const item of value) {
+    if (typeof item !== 'string' || item === '') {
+      throw new TypeError('[mp-taro-kit/core/http] invalidates 的每一项必须是非空 URL')
+    }
+  }
+  return value
+}
+
 async function resolveAuth(
   cell: AuthFlight,
   auth: HttpAuth | undefined,
@@ -193,6 +239,25 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   const authFlight: AuthFlight = { 'before-send': null, expired: null }
   const defaults = s.defaults
   const auth = options.auth
+  const maxCacheEntries = options.maxCacheEntries ?? 100
+  if (!Number.isInteger(maxCacheEntries) || maxCacheEntries < 1) {
+    throw new TypeError('[mp-taro-kit/core/http] maxCacheEntries 必须是 >= 1 的整数')
+  }
+  if (
+    options.cacheScope !== undefined
+    && typeof options.cacheScope !== 'string'
+    && typeof options.cacheScope !== 'function'
+  ) {
+    throw new TypeError('[mp-taro-kit/core/http] cacheScope 必须是字符串或返回字符串的函数')
+  }
+  if (
+    options.defaultCacheFor !== undefined
+    && (typeof options.defaultCacheFor !== 'number' || Number.isNaN(options.defaultCacheFor) || options.defaultCacheFor <= 0)
+  ) {
+    throw new TypeError('[mp-taro-kit/core/http] defaultCacheFor 必须是 > 0 的毫秒数')
+  }
+  /** 实例级缓存：跨实例不共享，一站点一实例的隔离口径与 authFlight / inFlight 一致。 */
+  const cache = createHttpCache(maxCacheEntries)
   const baseHooks: Hooks = {
     beforeRequest: [...(defaults.hooks?.beforeRequest ?? [])],
     onResponse: [...(defaults.hooks?.onResponse ?? [])],
@@ -276,7 +341,23 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     // 与 loading 同一条覆盖链：单次 > 实例 > 配置。一次请求只判定一次。
     // 带 signal 的请求要能单独取消，不参与合流（合并后 A 取消会把 B 一起 abort）。
     const autoDedupe = config.dedupe ?? options.dedupe ?? kit.http.dedupe
-    const dedupe = autoDedupe === true && config.signal === undefined && isDedupeMethod(method)
+    // 缓存参数先收口：写方法传 cacheFor、读方法传 invalidates 都是调用错误，不能静默吞掉。
+    // cacheFor：不传不用缓存，true 用实例 defaultCacheFor，正数用该时长。
+    const force = config.force === true
+    if (force && method !== 'GET' && method !== 'HEAD') {
+      throw new TypeError('[mp-taro-kit/core/http] force 只支持 GET / HEAD')
+    }
+    let cacheFor = resolveCacheFor(config.cacheFor, method, options.defaultCacheFor)
+    if (force && cacheFor === null) {
+      // force 单独用：按实例 defaultCacheFor 回写；没配就没有可回写的时长。
+      if (options.defaultCacheFor === undefined) {
+        throw new TypeError('[mp-taro-kit/core/http] force 需要本次 cacheFor 或实例配置的 defaultCacheFor')
+      }
+      cacheFor = options.defaultCacheFor
+    }
+    const invalidates = normalizeInvalidates(config.invalidates, method)
+    // force 不参与合流：否则可能搭上写操作之前发出的旧请求，拿回的仍是旧值。
+    const dedupe = autoDedupe === true && !force && config.signal === undefined && isDedupeMethod(method)
     // 这条请求是否走鉴权通道：只有它成功才能证明会话恢复，其它 2xx 不能复位失效通知。
     const authActive = auth !== undefined && config.auth !== 'none' && run.expiredOf !== undefined
     const baseHeader = mergeHeaders(defaults.header, getConfigureHeadersOverride() ?? kit.core.headers, options.header)
@@ -368,6 +449,40 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 鉴权头由库注入，优先级最高：避免手配的 Authorization 盖掉刷新后的 token。
       effective.header = mergeHeaders(sharedCtx.header, authHeader)
 
+      // 缓存键只认稳定字段：hook 注入的 TS / 签名 / trace 不进键，否则每请求都会 miss。
+      // 身份默认取鉴权头指纹（换 token 即换键）；显式 cacheScope 优先。
+      let cacheUrl = ''
+      let cacheKey: string | null = null
+      let cacheGeneration = 0
+      const refreshCacheKey = (headers: Record<string, string>): void => {
+        if (cacheFor === null) return
+        cacheUrl = withQuery(joinUrl(options.baseURL, config.url), effective.params)
+        cacheKey = cacheKeyOf({
+          method,
+          url: cacheUrl,
+          data: effective.data,
+          header: mergeHeaders(baseHeader, config.header),
+          dataType: effective.dataType,
+          responseType: effective.responseType,
+          scope: cacheScopeOf(options.cacheScope, headers),
+        })
+      }
+      refreshCacheKey(authHeader)
+      if (cacheKey !== null && !force) {
+        const hit = cache.get(cacheKey)
+        // 已取消的请求不能拿缓存当成功返回：继续走平台发送，由平台按取消语义拒绝。
+        if (hit !== undefined && config.signal?.aborted !== true) {
+          // 命中：缓存里存的是 onResponse 之后的最终值，不再重跑 onResponse；
+          // beforeRequest / 鉴权 / 等待计数已在上面跑过，onComplete 由 finally 收尾。
+          ctxData = hit.data
+          sharedCtx.data = hit.data
+          lastStatus = hit.statusCode
+          lastHeader = { ...hit.header }
+          return ctxData as T
+        }
+      }
+      cacheGeneration = cache.generation()
+
       let response: PlatformResponse<unknown>
       try {
         response = await run.send(effective, timeout, dedupe)
@@ -417,6 +532,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           attemptNo = 2
           effective.header = mergeHeaders(sharedCtx.header, refreshed)
           authInjected = Object.keys(refreshed).length > 0
+          // 重发用的是新身份：键跟着换，旧 token 下的命中与回写都不能算到新会话头上。
+          refreshCacheKey(refreshed)
+          cacheGeneration = cache.generation()
           try {
             response = await run.send(effective, timeout, dedupe)
           } catch (err) {
@@ -464,6 +582,20 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 带了鉴权头的 2xx 是会话可用的证据：这一轮失效告一段落，下一次失效可以再通知。
       // 公共请求（auth:'none'）与没发出鉴权头（空 token）的成功不算证据，不能拿它清标记。
       if (authActive && authInjected) exhaustedNotified = false
+      // 只缓存成功响应；写入前比对世代号，挡住「失效发生在飞行中、旧响应回来又把脏值写回」。
+      // 缓存的是 onResponse 之后的最终值，命中时不再重跑 onResponse。
+      if (cacheFor !== null && cacheKey !== null && cache.generation() === cacheGeneration) {
+        cache.set(cacheKey, {
+          data: ctxData,
+          statusCode: response.statusCode,
+          header: lastHeader,
+          url: cacheUrl,
+          expiresAt: cacheFor === Infinity ? Infinity : Date.now() + cacheFor,
+        })
+      }
+      if (invalidates.length > 0) {
+        cache.invalidate(invalidates.map((item) => joinUrl(options.baseURL, item)))
+      }
       return ctxData as T
     } finally {
       if (loadingId !== null) sharedLoadingSlot().hide(loadingId)
@@ -548,6 +680,21 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     patch: (url, overrides) => request({ ...overrides, url, method: 'PATCH' }),
     remove: (url, overrides) => request({ ...overrides, url, method: 'DELETE' }),
     head: (url, overrides) => request({ ...overrides, url, method: 'HEAD' }),
+    invalidateCache: (urls) => {
+      if (urls === undefined) {
+        cache.invalidate(null)
+        return
+      }
+      const list = typeof urls === 'string' ? [urls] : urls
+      const prefixes: string[] = []
+      for (const item of list) {
+        if (typeof item !== 'string' || item === '') {
+          throw new TypeError('[mp-taro-kit/core/http] invalidateCache 需要非空 URL')
+        }
+        prefixes.push(joinUrl(options.baseURL, item))
+      }
+      cache.invalidate(prefixes)
+    },
     upload,
   }
   return instance

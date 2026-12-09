@@ -60,7 +60,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
         ├── foundation/index.tsx                    # design + core 两域合并：换肤、configure 注入
         ├── request/index.tsx                       # 网络请求：createHttp 实例（含 loading 自动等待计数）、鉴权、规则与 hook 短路
-        ├── weapp/index.tsx                         # 微信能力：调用（异步 call / 同步 callSync）与返回值（success / data）两段
+        ├── weapp/index.tsx                         # 微信能力：调用（异步 call / 同步 callSync）、对象方法 callOn 的可执行演示与返回值（success / data），含 getLatestUserKey 真机确认入口
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
 ```
 
@@ -202,3 +202,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-08：删掉导航页下拉演示后，多入口 `X` 标题分支成为死代码；`pageTitleOf` 改为要求每页恰好一个 ready 入口，缺入口 / 多入口直接抛错
 - 2026-12-08：navigation 页卡内删掉块底说明（卡片标题与 `hint` 已说清），切换控件显式拆成两行 `.demo-row` 并用 `.demo-stack` 串：标题与 logo 一行，返回键单独一行，按钮不再被挤到折行
 - 2026-12-08：navigation 页的返回键切换默认打开，进页即能看到 NavBar 的返回键形态，不需要先点一次开关
+- 2026-12-09 16:43:29：同步 weapp 演示页目录说明：补对象方法 callOn 可执行演示与 getLatestUserKey 真机确认入口

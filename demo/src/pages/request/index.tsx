@@ -123,6 +123,34 @@ export default function RequestPage() {
         </>
       )
     }
+    if (id === 'http-cache') {
+      return (
+        <>
+          <View className="mptk-card__title">缓存参数（GET / HEAD）</View>
+          <CellGroup>
+            <Cell title="createHttp.defaultCacheFor" value="缓存默认时长；只给 cacheFor:true 与 force 取值，不默认开启缓存" />
+            <Cell title="cacheFor" value="不传 = 不缓存；true = 用实例默认时长；数字 = 指定时长" />
+            <Cell title="force" value="跳过读缓存，成功后按本次数字或实例默认时长回写" />
+            <Cell title="cacheScope" value="实例级身份作用域；不传取鉴权头指纹（换 token 即换键）" />
+            <Cell title="maxCacheEntries" value="实例内存上限；默认 100 条，满了淘汰最久未用" />
+          </CellGroup>
+          <View className="mptk-card__title">主动失效</View>
+          <CellGroup>
+            <Cell title="invalidates" value="写请求声明要清的 URL 前缀；2xx 后自动执行，失败不清" />
+            <Cell title="api.invalidateCache" value="手动兜底：传 URL 前缀；不传清空实例全部缓存" />
+            <Cell title="登出" value="api.invalidateCache()，避免下一个账号读到旧数据" />
+          </CellGroup>
+          <View className="mptk-card__title">命中口径</View>
+          <CellGroup>
+            <Cell title="不发网络" value="返回上次成功值；beforeRequest / 鉴权 / onComplete 照跑" />
+            <Cell title="onResponse" value="命中不再重跑；缓存里存的就是它处理后的最终值" />
+            <Cell title="键" value="方法 + 最终 URL（含 params）+ 请求体 + 显式头 + 身份 scope" />
+            <Cell title="TTL 归属" value="写入时定寿命；读取按条目自己的过期时间，本次传的 TTL 不参与判定" />
+            <Cell title="不缓存" value="失败 / 取消 / hook 短路；无法稳定序列化的请求体" />
+          </CellGroup>
+        </>
+      )
+    }
     return null
   }
 

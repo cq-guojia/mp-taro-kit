@@ -4,7 +4,7 @@
 
 `mp-taro-kit/core/http`
 
-`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；导出面与子路径见[导出总览](exports.md)。
+`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；导出面与子路径见[导出总览](exports.md)。
 
 一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
 
@@ -23,6 +23,9 @@
 | `dataType` | `'json' \| 'text'` | 否 | 默认 `json` | 返回体解析口径；`upload` 默认按 JSON 试解析 |
 | `enableCache` | `boolean` | 否 | 仅 weapp / tt | 透传平台 `wx.request.enableCache`；缓存键、过期、失效由平台与服务端响应头决定，JS 侧控制不了，不是 JS 级 TTL 缓存；`upload` 不支持 |
 | `dedupe` | `boolean` | 否 | 只作用于 GET / HEAD 在飞请求 | 单次 > 实例 > `runtime.http.dedupe`；settle 即拆，不是缓存 |
+| `cacheFor` | `number \| true` | 否 | 仅 GET / HEAD；不传 = 不缓存；`true` 需实例 `defaultCacheFor`；`0` / 负数 / `false` 抛 `TypeError` | JS 级 TTL：写入后存活这么久；`Infinity` 表示实例存活期内不过期；只影响写入，不给已有条目续命 |
+| `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor` | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
+| `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError` | 写请求 2xx 后按最终 URL 前缀清 GET 缓存；失败不清 |
 | `auth` | `'none'` | 否 | — | 本次跳过 token 注入；取 token 的端点必须用它防递归 |
 | `retryOnAuth` | `boolean` | 否 | 只决定「登录态失效」是否重放 | 见下表；`upload` 不暴露该字段，固定不重放 |
 | `loading` | `boolean` | 否 | `false` 是有效覆盖 | 只控制全局等待计数，界面由消费端订阅 |
@@ -43,6 +46,30 @@
 
 重放前置条件：实例配了 `auth`、本次不是 `auth:'none'`。重取 token 失败或重发后仍失效会触发 `onExhausted`（一轮一次），并抛 `kind:'auth'`；`isExpired` 只看响应，不能按 `request.attempt` 分支。
 
+### 请求缓存
+
+实例 `createHttp({ defaultCacheFor })` 只提供「缓存默认时长」，**不隐式开启缓存**：不写 `cacheFor` 的请求一律不读不写。
+
+| 写法 | 行为 |
+|---|---|
+| `api.get(url)` | 不读不写缓存 |
+| `api.get(url, { cacheFor: true })` | 用实例 `defaultCacheFor`；实例没配抛 `TypeError` |
+| `api.get(url, { cacheFor: 60000 })` | 用指定时长（毫秒） |
+| `api.get(url, { force: true })` | 跳过读缓存，成功后按 `defaultCacheFor` 回写 |
+| `api.get(url, { cacheFor: 60000, force: true })` | 跳过读，成功后按本次 60 秒回写 |
+| `api.post(url, { invalidates: ['/user'] })` | 2xx 后按 `/user` 前缀清 GET 缓存；失败不清 |
+| `api.invalidateCache('/user')` / `api.invalidateCache()` | 手动清前缀 / 清空实例全部缓存（登出可用） |
+
+口径：
+
+- 只缓存成功响应；失败 / 取消 / hook 短路不写。
+- `cacheFor` 是**写入时寿命**：读取只看条目自己的过期时间，本次传的时长不会改变已有条目的寿命。一个接口只应有一个 TTL；要不同新鲜度用不同 URL / 参数或 `force`。
+- 缓存键只含方法、最终 URL（含 `params`）、请求体、显式请求头与身份 scope；`beforeRequest` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。
+- 身份 scope 默认取鉴权头指纹，换 token 即换键，不会串号；实例 `cacheScope` 可传固定值或函数覆盖。
+- 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。
+- 存储在实例内存（默认 100 条，LRU，满了淘汰最久未用），不跨冷启动；实例 `maxCacheEntries` 可调。
+- 平台 `enableCache` 是另一套：缓存键、过期、失效由平台与服务端响应头控制，JS 侧看不见也清不了，不能替代这里的 JS 级缓存。
+
 ### 返回 / 输出
 
 | 字段 | 类型 | 说明 |
@@ -62,11 +89,14 @@ const api = createHttp({
   baseURL: 'https://api.example.com',
   auth: bearerAuth(() => getTokenFromStorage()),
   onExhausted: (info) => goLogin(info.reason),
+  defaultCacheFor: 5 * 60_000, // 只是默认时长，不默认开启缓存
 })
 
-const profile = await api.get<{ name: string }>('/profile')
-// 页面回前台 5 分钟内的复用由消费方自己的 TTL 缓存决定；
-// enableCache 只把平台 HTTP 缓存开关打开，不能由 JS 清键或设过期。
+const profile = await api.get<{ name: string }>('/profile') // 不传 = 不缓存
+await api.get<{ name: string }>('/profile', { cacheFor: true }) // 5 分钟内复用
+await api.get<{ name: string }>('/profile', { force: true }) // 强刷，仍按默认时长回写
+await api.post('/profile', { data: { name: 'x' }, invalidates: ['/profile'] }) // 写成功清前缀
+// enableCache 只把平台 HTTP 缓存开关打开，缓存键 / 过期 / 失效由平台控制，JS 清不了
 await api.get('/profile', { enableCache: true })
 
 // 确认幂等后才显式打开 POST 的鉴权重放
@@ -94,3 +124,5 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 ## 更新日志
 
 - 2026-12-09 16:01:27：新增 request-level 字段表，写清 retryOnAuth 默认值、白名单、显式覆盖与网络 retry 边界
+- 2026-12-09 16:43:29：修正示例注释：删除消费方自建 TTL 缓存的旧口径，明确当前版本不提供 JS 级 TTL、由底座后续版本提供
+- 2026-12-09 17:27:00：请求级 JS TTL 缓存落地，上文 16:43 的「当前版本不提供 JS 级 TTL」作废；补 `cacheFor` / `force` / `invalidates` / `invalidateCache` 字段表、请求缓存口径与示例，实例参数为 `defaultCacheFor`（只作默认时长，不隐式开启缓存）

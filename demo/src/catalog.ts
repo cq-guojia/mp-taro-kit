@@ -932,6 +932,14 @@ export const pages: CatalogPage[] = [
         imports: ['mp-taro-kit/core/http'],
         renderNotes: '说明 hook 的执行顺序与短路写法',
       },
+      {
+        id: 'http-cache',
+        title: '请求缓存与失效',
+        hint: 'cacheFor: true 用 defaultCacheFor，数字指定时长；force 强刷；invalidates / invalidateCache 主动失效',
+        usage: '',
+        imports: ['mp-taro-kit/core/http'],
+        renderNotes: '说明 JS 级 TTL 缓存、强制刷新、主动失效与身份 scope',
+      },
     ],
   },
   {
