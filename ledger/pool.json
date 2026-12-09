@@ -1,6 +1,5 @@
 {
   "tasks": {
-    "20261209-1444-dd6a-所有文件怎么收敛": {"category": "构建", "created": "2026-12-09 14:44:52", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": null, "status": "open", "tags": ["生成物", "构建产物", "dist", "虚拟模块", "消费方"], "title": "所有文件怎么收敛", "updated": "2026-12-09 14:44:52", "worklog": "worklog/202612/09-1444-dd6a-所有文件怎么收敛.md"}
   },
   "version": "20261022000000"
 }
