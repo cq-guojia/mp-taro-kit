@@ -330,3 +330,79 @@ test('页面宿主身份只在首帧取一次，拿不到走有限次重试', ()
     '重试计数必须前进：把同一个 null 写回 state 会被 React 跳过，重试只会发生一次',
   )
 })
+
+/** 取消信号接线：request / upload 共用一份实现，Node 直接测，不拉 Taro runtime。 */
+function fakeSignal() {
+  const listeners = new Set()
+  return {
+    signal: {
+      aborted: false,
+      addEventListener: (_event, listener) => listeners.add(listener),
+      removeEventListener: (_event, listener) => listeners.delete(listener),
+    },
+    fire: () => { for (const listener of listeners) listener() },
+    listenerCount: () => listeners.size,
+  }
+}
+
+test('linkAbort：signal 中止时取消任务，任务结束后摘掉监听', async () => {
+  const { linkAbort } = await import('../dist/app/abort-link.js')
+  const fake = fakeSignal()
+  let aborted = 0
+  let resolveTask
+  const settled = new Promise((resolve) => { resolveTask = resolve })
+  linkAbort(fake.signal, () => { aborted += 1 }, settled)
+  assert.equal(fake.listenerCount(), 1, '没结束时必须挂着监听')
+  assert.equal(aborted, 0, '没中止前不能动任务')
+  fake.fire()
+  assert.equal(aborted, 1, '中止信号必须落到平台任务上')
+  resolveTask()
+  await settled
+  await Promise.resolve()
+  assert.equal(fake.listenerCount(), 0, '任务结束必须摘监听（否则长命 signal 上会越堆越多）')
+  fake.fire()
+  assert.equal(aborted, 1, '摘掉之后重复触发不能再取消')
+})
+
+test('linkAbort：已中止的 signal 立刻取消，不再挂监听；没 signal 时什么都不做', async () => {
+  const { linkAbort } = await import('../dist/app/abort-link.js')
+  const fake = fakeSignal()
+  fake.signal.aborted = true
+  let aborted = 0
+  linkAbort(fake.signal, () => { aborted += 1 }, Promise.resolve())
+  assert.equal(aborted, 1, '进来就已中止的 signal 必须立刻取消任务')
+  assert.equal(fake.listenerCount(), 0, '已经中止的 signal 不会二次触发，不必挂监听')
+  let touched = 0
+  linkAbort(undefined, () => { touched += 1 }, Promise.resolve())
+  assert.equal(touched, 0, '没传 signal 不能凭空取消')
+})
+
+test('taro-faces 的 request 与 upload 都走同一份取消接线', () => {
+  const source = read('src/app/taro-faces.ts')
+  assert.match(source, /import \{ linkAbort \} from '\.\/abort-link\.js'/, '取消接线没抽成单文件')
+  assert.match(
+    source,
+    /linkAbort\(options\.signal, \(\) => task\.abort\(\), promise\)/,
+    'request 没接取消信号',
+  )
+  assert.match(
+    source,
+    /linkAbort\(options\.signal, \(\) => task\.abort\(\), response\)/,
+    'upload 没接取消信号',
+  )
+  assert.doesNotMatch(source, /addEventListener\('abort'/, '取消监听只许在 abort-link 里挂，避免两处实现走岔')
+})
+
+test('taro-faces 把平台缓存开关透传到 Taro.request，不在适配层吞掉', () => {
+  const source = read('src/app/taro-faces.ts')
+  assert.match(
+    source,
+    /Taro\.request\(\{[\s\S]*?enableCache: options\.enableCache,[\s\S]*?\} as unknown as Parameters<typeof Taro\.request>\[0\]\)/,
+    'enableCache 必须落在 Taro.request 的实参里；漏了这一跳，上层传了也到不了平台',
+  )
+  assert.doesNotMatch(
+    source,
+    /Taro\.uploadFile\(\{[\s\S]*?\} as unknown as Parameters<typeof Taro\.uploadFile>\[0\]\)[\s\S]*?enableCache/,
+    'uploadFile 没有缓存选项，不能顺手加',
+  )
+})

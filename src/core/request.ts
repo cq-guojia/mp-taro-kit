@@ -9,6 +9,8 @@ export interface RequestOptions {
   data?: unknown
   header?: Record<string, string>
   timeout?: number
+  /** 透传平台 HTTP 缓存开关（weapp / tt 的 `wx.request.enableCache`，默认关）。 */
+  enableCache?: boolean
 }
 
 export interface HttpResult<T> {
@@ -32,6 +34,7 @@ export async function request<T = unknown>(options: RequestOptions): Promise<Htt
     data: options.data,
     header: mergeHeaders(getConfigureHeadersOverride() ?? kit.headers, options.header),
     timeout: options.timeout ?? getConfigureTimeoutOverride() ?? kit.timeout,
+    enableCache: options.enableCache,
   }
   try {
     const response = await faces.request<T>(outgoing)

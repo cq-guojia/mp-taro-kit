@@ -230,6 +230,7 @@ export function validateConfig(config) {
   }
   if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
   if (typeof config.runtime?.http?.loading !== 'boolean') errors.push('runtime.http.loading 必须是 boolean')
+  if (typeof config.runtime?.http?.dedupe !== 'boolean') errors.push('runtime.http.dedupe 必须是 boolean')
   if (typeof config.runtime?.loading?.defaultUi !== 'boolean') errors.push('runtime.loading.defaultUi 必须是 boolean')
   // Toast 基线：duration 可为 0（常驻），但不能是负数或非数；条数必须正整数，否则折叠堆叠算不出高度。
   const toast = config.runtime?.toast
@@ -310,6 +311,11 @@ export function validateConfig(config) {
   const loadingColor = config.runtime?.loading?.color
   if (typeof loadingColor !== 'string' || !COLOR_RE.test(loadingColor)) {
     errors.push('runtime.loading.color 必须是可解析的 hex / rgb() 颜色')
+  }
+  // 显隐延迟：0 合法（立刻亮、立刻收），负数与非数会让计时器行为不可预测。
+  for (const key of ['showDelay', 'hideDelay']) {
+    const value = config.runtime?.loading?.[key]
+    if (!(Number.isFinite(value) && value >= 0)) errors.push(`runtime.loading.${key} 必须是 >= 0 的毫秒数`)
   }
   if (errors.length > 0) throw new Error(`配置校验失败：\n  - ${errors.join('\n  - ')}`)
   return config
@@ -425,11 +431,14 @@ export function renderRuntimeGenerated(config) {
     `    }\n` +
     `    http: {\n` +
     `      loading: boolean\n` +
+    `      dedupe: boolean\n` +
     `    }\n` +
     `    loading: {\n` +
     `      defaultUi: boolean\n` +
     `      variant: ${LOADER_VARIANTS.map((v) => `'${v}'`).join(' | ')}\n` +
     `      color: string\n` +
+    `      showDelay: number\n` +
+    `      hideDelay: number\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +

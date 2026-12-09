@@ -5,7 +5,11 @@ export type {
   PlatformFaces,
   PlatformRequestOptions,
   PlatformResponse,
+  PlatformUploadHandle,
+  PlatformUploadOptions,
+  PlatformUploadTask,
   PageStackEntry,
+  UploadProgress,
 } from './faces.js'
 export {
   configure,

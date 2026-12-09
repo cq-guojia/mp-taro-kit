@@ -34,7 +34,7 @@ interface PendingTimer {
 
 /**
  * 跟随计数的内置等待提示：全透明拦截点击 + 左下角低调角标；角标可见时被点击才蹦三下（起跳后连着两下高度接近的回弹）。
- * 只读 useLoadingState() 的 active 边沿，显示/隐藏的 120ms 防抖是本地状态，不进计数槽。
+ * 只读 useLoadingState() 的 active 边沿，显示/隐藏的延迟取值是本地状态，不进计数槽。
  */
 export function LoadingFollowCount() {
   // null / undefined 都落到空 scope：页身份未就绪时不能退回全局快照，否则别页等待会点亮本页。
@@ -55,7 +55,12 @@ export function LoadingFollowCount() {
   }, [active])
 
   useEffect(() => {
-    const { state: next, effects } = followOnActiveChange(stateRef.current, active)
+    // 延迟取自配置真源：出现 / 消失分开，各有各的用处；这里只做映射，不改语义。
+    const { showDelay, hideDelay } = getKitConfig().runtime.loading
+    const { state: next, effects } = followOnActiveChange(stateRef.current, active, {
+      show: showDelay,
+      hide: hideDelay,
+    })
     stateRef.current = next
     for (const effect of effects) {
       if (effect.type === 'cancel') {

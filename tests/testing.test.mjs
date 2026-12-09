@@ -93,4 +93,10 @@ test('testing 出口只暴露整包复位，storage 出口不带任何复位钩�
   }
   const instance = storage.createStorage({ namespace: 'shape-probe' })
   assert.equal('setDriverForTesting' in instance, false, '实例上不该有测试方法')
+
+  // 各能力域 barrel 也不许转发复位钩子：否则消费端能从公开入口重置共享默认槽，绕过单一复位出口。
+  for (const specifier of ['../dist/core/http/index.js', '../dist/core/index.js']) {
+    const mod = await import(specifier)
+    assert.equal('resetHttpForTests' in mod, false, `${specifier} 不该暴露 resetHttpForTests`)
+  }
 })

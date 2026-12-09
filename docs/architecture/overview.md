@@ -41,8 +41,8 @@
 
 1. 宿主用 `createKitApp` 在 app 入口一次装配（内部调 `configure(faces, options?)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `configure` 是低层路径，storage driver 由 `createKitApp` 注册。
 2. 配置槽走跨副本单例，`core` 内部调用点通过 `getFaces()` 与 `getConfig()` 取用。
-3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。
-4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 失败抛 `HttpError`，由调用方 catch。
+3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。对象上的方法（`getUserCryptoManager().getLatestUserKey` 这类）走 `weapp.callOn` / `callOnSync`：不需要宿主注入，调用方把对象交进来即可。可选 `upload(options)` 由 `HttpInstance.upload` 使用，返回 `{ task, response }`，未注入时上传调用抛带修复指引的 Error。
+4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），失败抛 `HttpError`，由调用方 catch。
 
 ### 3.3 命令式反馈
 
@@ -104,3 +104,5 @@
 - 2026-12-07 22:40:05：tokens 落点补 page mixin（共五个）
 - 2026-12-08 11:54:15：构建链路按 build.mjs 重排，补演示站构建与 theme-runtime.css
 - 2026-12-08 15:07:15：单例真源路径补全为 src/utils/singleton.ts
+- 2026-12-08：补 `weapp.callOn` / `callOnSync` 的对象方法通道（对象由调用方交出，不走 `invoke`）与可选 `faces.upload`；`createHttp` 的 request / upload 共用一条 dispatch（hooks → 鉴权 → 发送 → 失效处理 → hooks），上传不继承请求超时、不自动重发
+- 2026-12-09：请求层增加平台缓存透传 `enableCache` 与发送层并发去重（GET / HEAD 在飞共享 Promise，默认开，可配置关闭）

@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   generate, mergeConfig, validateConfig, resolveAlias, readTokensTemplate, renderRuntimePatchGenerated, resolveConfig,
 } from '../scripts/lib/kit-config.mjs'
+import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
@@ -278,6 +279,59 @@ test('runtime.loading 的角标形态与主色：校验、生成表、宿主补�
   assert.equal(getKitConfig().runtime.loading.color, '#12a594')
   assert.equal(getKitConfig().runtime.loading.variant, 'ring', '改颜色不能抹掉形态的生效值')
   assert.equal(getKitConfig().runtime.loading.defaultUi, true, '改颜色不能关掉已打开的开关')
+})
+
+test('runtime.loading 的显隐延迟：0 合法、负数与非数拦下、生成表同源', () => {
+  const mutate = (patch) => {
+    const config = structuredClone(defaults)
+    Object.assign(config.runtime.loading, patch)
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate({ showDelay: 0, hideDelay: 0 })), '0 表示立即显示/立即收起')
+  assert.doesNotThrow(() => validateConfig(mutate({ showDelay: 400, hideDelay: 200 })))
+  assert.throws(() => validateConfig(mutate({ showDelay: -1 })), /runtime\.loading\.showDelay/)
+  assert.throws(() => validateConfig(mutate({ hideDelay: '120' })), /runtime\.loading\.hideDelay/)
+  assert.throws(() => validateConfig(mutate({ hideDelay: Number.NaN })), /runtime\.loading\.hideDelay/)
+  assert.throws(
+    () => toCanonicalIR({ runtime: { loading: { showDalay: 1 } } }),
+    /未识别的键：runtime\.loading\.showDalay/,
+    '子块键名拼错必须当场报错，不能静默丢配置',
+  )
+
+  const patched = mergeConfig(defaults, { runtime: { loading: { showDelay: 400, hideDelay: 200 } } })
+  assert.equal(patched.runtime.loading.showDelay, 400)
+  assert.equal(patched.runtime.loading.hideDelay, 200)
+  assert.equal(patched.runtime.loading.defaultUi, false, '改延迟不能顺手打开内置 UI')
+  assert.match(renderRuntimePatchGenerated(patched), /"showDelay": 400/)
+
+  const declaration = read('src/runtime/kit-config.generated.ts')
+  assert.match(declaration, /showDelay: number/)
+  assert.match(declaration, /hideDelay: number/)
+})
+
+test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼错当场报错', () => {
+  const mutate = (value) => {
+    const config = structuredClone(defaults)
+    config.runtime.http.dedupe = value
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate(false)))
+  assert.doesNotThrow(() => validateConfig(mutate(true)))
+  assert.throws(() => validateConfig(mutate('true')), /runtime\.http\.dedupe/)
+  assert.throws(
+    () => toCanonicalIR({ runtime: { http: { dedupee: true } } }),
+    /未识别的键：runtime\.http\.dedupee/,
+    'http 子块键名拼错必须当场报错，不能静默丢配置',
+  )
+  const generated = read('demo/src/kit-config.generated.ts')
+  assert.match(generated, /"key": "runtime\.http\.dedupe"/)
+  assert.match(generated, /"label": "运行时默认 · http\.dedupe"/)
+  assert.match(generated, /"key": "runtime\.http\.dedupe",\s*"label": "运行时默认 · http\.dedupe",[\s\S]*?"value": "true"/)
+  assert.match(read('src/runtime/kit-config.generated.ts'), /dedupe: boolean/)
+  const patched = mergeConfig(defaults, { runtime: { http: { dedupe: false } } })
+  assert.equal(patched.runtime.http.dedupe, false)
+  assert.equal(patched.runtime.http.loading, defaults.runtime.http.loading, '关去重不能顺手改请求计数')
+  assert.match(renderRuntimePatchGenerated(patched), /"dedupe": false/)
 })
 
 test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子组自动纳管）', async () => {

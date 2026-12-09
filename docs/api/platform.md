@@ -27,7 +27,9 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 | `options.theme` | `object` | 否 | mode / themeConfig / onDarkChange | 不传为 auto |
 | `options.hosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
 
-`PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口的返回形状与 `success` 语义见[对外出口](exports.md)。
+`PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；还有可选的 `upload(options)`，供 `HttpInstance.upload` 使用，返回 `{ task, response }`——`task` 提供 `abort()` 与 `onProgressUpdate()`（只返回 Promise 就再也拿不到进度和取消入口），`response` 是 `{ statusCode, data, header? }`，`data` 为字符串体，解析由内核按 `dataType` 负责（`createKitApp` 默认提供，未注入时调用 `upload` 抛带修复指引的 Error）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口的返回形状与 `success` 语义见[对外出口](exports.md)。
+
+`request(options)` 的 `options` 除 `url` / `method` / `data` / `header` / `timeout` / `signal` / `responseType` / `dataType` 外，还接受可选的 `enableCache`（透传 `wx.request` 的 `enableCache`，仅 weapp / tt、基础库 2.10.4+；不传时由平台按默认 `false` 处理）。它只表示「允许平台按 HTTP 语义缓存这条请求」：缓存键、过期与复用全由平台和服务端响应头（`Cache-Control` / `Expires` / `ETag` / `Last-Modified`）决定，JS 侧读不到、列不出、也清不掉，没有客户端强制刷新或精准失效的 API。带身份的 GET 必须让服务端给 `Cache-Control: private` 或 `no-store`，否则平台可能把 A 会话的响应复用给 B 会话。宿主自建 `faces.request` 时必须把 `PlatformRequestOptions` 的全部字段（含 `enableCache`）原样转到底层，漏一个就会让对应能力静默失效。
 
 ### 返回 / 输出
 
@@ -71,6 +73,7 @@ export default createKitApp(App, {
 | 未调用 `configure` 就访问 core 能力 | 抛带修复指引的 Error |
 | `faces` 不是对象或缺少必填函数 | 当场抛，指出缺失的函数名 |
 | 调用 `weapp.call` / `weapp.callSync` 但没注入 `invoke` | 每次调用都抛带修复指引的 Error，不降级成 `success: false` |
+| 调用 `api.upload` 但没注入 `upload` | 抛带修复指引的 Error，不降级成网络错 |
 | 未挂载命令宿主就调用 `showToast` / `alert` / `confirm` | 抛带修复指引的 Error（Loading 不适用） |
 
 ### 新增平台能力的改动清单
@@ -95,3 +98,5 @@ Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-03 16:16:17：修正复核：ThemeFaces 未显式 faces 才沿用，数量不在多处写死
 - 2026-12-05：hosts 的抛错口径限定为 Toast / Dialog（Loading 已无界面宿主，不参与挂载校验）
 - 2026-12-08：补「无障碍属性的实际边界」：Taro 4.3.2 微信模板不转发 aria，本库不提供读不到任何东西的 `label` prop
+- 2026-12-08：可选 faces 增加 `upload(options)`（返回 `{ task, response }`，进度与取消从 `task` 拿），供 `HttpInstance.upload` 使用；缺它时 `upload` 抛带修复指引的 Error
+- 2026-12-09：`request(options)` 增加可选 `enableCache`，透传平台 HTTP 缓存开关（仅 weapp / tt）；缓存键与过期由平台和服务端响应头决定，库不提供强制刷新与失效 API

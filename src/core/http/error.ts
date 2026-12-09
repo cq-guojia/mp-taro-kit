@@ -29,9 +29,20 @@ export class HttpError extends Error {
   }
 }
 
-/** 平台异常 → HttpError：取消/超时优先，其余按网络错。 */
+/** 平台异常 → HttpError：取消/超时优先，其余按网络错。已带 request 的原样返回。 */
 export function normalizeError(err: unknown, request?: { url: string; method: HttpMethod }): HttpError {
-  if (err instanceof HttpError) return err
+  if (err instanceof HttpError) {
+    // bearerAuth 这类在请求上下文之外抛的 HttpError 没有 request：在这里补齐，
+    // 调用方拿到的错误形状始终一致。
+    if (request === undefined || err.request !== undefined) return err
+    return new HttpError(err.kind, err.message, {
+      statusCode: err.statusCode,
+      data: err.data,
+      header: err.header,
+      request,
+      cause: (err as Error & { cause?: unknown }).cause,
+    })
+  }
   const message = err instanceof Error ? err.message : String(err)
   const options: HttpErrorOptions = { request, cause: err }
   if (/abort|cancel/i.test(message)) return new HttpError('cancelled', '请求已取消', options)

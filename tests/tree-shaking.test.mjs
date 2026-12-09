@@ -52,7 +52,8 @@ test('对话框子入口只带自己的宿主，不连带 Loading / FloatingActi
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['confirm'], dir)
-    assert.match(output, /\bconfirm\b/)
+    // 查实现特征：bundle 模板自己会写 `confirm` 这个标识符，断言入口名恒为真。
+    assert.match(output, /\bpushDialog\b/, '对话框产物缺 confirm 的实现')
     for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 confirm 却带进了 ${gone}`)
     }
@@ -65,7 +66,7 @@ test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAc
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['confirm', 'DialogHost'], dir)
-    for (const kept of ['DialogHost', 'ContentPopup', 'confirm']) {
+    for (const kept of ['DialogHost', 'ContentPopup', 'pushDialog']) {
       assert.match(output, new RegExp(`\\b${kept}\\b`), `对话框产物缺 ${kept}`)
     }
     for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
@@ -80,7 +81,7 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['showToast'], dir, join(root, 'dist/ui/commands/toast/index.js'))
-    assert.match(output, /\bshowToast\b/)
+    assert.match(output, /ensureMounted\(["']toast["']/, 'Toast 产物缺 showToast 的实现')
     for (const gone of ['DialogHost', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 showToast 却带进了 ${gone}`)
     }
@@ -102,7 +103,7 @@ test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 ex
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['createKitStore'], dir, join(root, 'dist/store/index.js'))
-    assert.match(output, /\bcreateKitStore\b/)
+    assert.match(output, /\bsignatureOf\b/, 'store 产物缺 createKitStore 的实现')
     for (const gone of ['react', 'useSyncExternalStore', '@tarojs']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `store 产物混进了 ${gone}`)
     }
@@ -167,7 +168,6 @@ test('按钮色派生只连带 color-roles，不带 React / Taro / Button 组件
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['resolveButtonColor'], dir, join(root, 'dist/ui/actions/button-color.js'))
-    assert.match(output, /\bresolveButtonColor\b/)
     assert.match(output, /\bderiveButtonRoles\b/, '应连带纯派生函数 color-roles')
     for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `按钮色产物混进了 ${gone}`)
@@ -181,7 +181,7 @@ test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['createKitApp'], dir, join(root, 'dist/app/create-kit-app.js'))
-    assert.match(output, /\bcreateKitApp\b/)
+    assert.match(output, /\bcreateTaroFaces\b/, 'createKitApp 产物缺 Taro faces 装配')
     for (const gone of ['KitPage', 'mptk-fab', 'floating-action']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `createKitApp 产物混进了 ${gone}`)
     }
@@ -200,7 +200,7 @@ test('display 组件级细路径各引各的，不串入兄弟组件', () => {
     const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
     try {
       const output = bundle([name], dir, join(root, `dist/ui/display/${unit}/index.js`))
-      assert.match(output, new RegExp(`\\b${name}\\b`), `${unit} 产物缺 ${name}`)
+      assert.match(output, new RegExp(`\\bmptk-${unit}\\b`), `${unit} 产物缺自己的实现（模板里的 ${name} 标识符不算证据）`)
       for (const other of others) {
         assert.doesNotMatch(output, new RegExp(`\\b${other}\\b`), `${unit} 产物混进了 ${other}`)
       }
@@ -214,7 +214,7 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['withLoading'], dir, join(root, 'dist/ui/commands/loading/index.js'))
-    assert.match(output, /\bwithLoading\b/)
+    assert.match(output, /function withLoading/, '命令实现必须一起带出（模板只写 withLoading 标识符，不能拿它当证据）')
     assert.match(output, /\bbeginLoading\b/, '开启入口必须一起带出')
     for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 withLoading 却带进了 ${gone}`)

@@ -730,11 +730,14 @@ export default {
     },
     "http": {  // 网络请求层：createHttp() 的默认行为
       "loading": false, // 请求自动计入全局等待计数；只计数、不画界面（默认关）
+      "dedupe": true,   // 并发去重默认开：同 方法+URL+参数+请求头 的 GET/HEAD 同时在飞时只发一次，settle 即拆（不是缓存）
     },
     "loading": {  // 等待提示：跟随计数槽的库内置默认 UI
       "defaultUi": false, // 是否跟随 loading 计数显示内置角标 + 全透明点击拦截（默认关）
       "variant": "ring",  // 角标里 Loader 的形态：ring 圆环旋转 / blocks 三块脉动
       "color": "#767d87", // 角标底衬色：写死字面量（刻意不跟 gray-7 漂移），明暗两套底共用；图标固定反白；只认 #rgb / #rrggbb / rgb() / rgba()
+      "showDelay": 120, // 出现延迟毫秒数：计数从 0 变正后等这么久才亮角标，期间结束的请求不亮
+      "hideDelay": 120, // 消失延迟毫秒数：计数归零后再等这么久才隐藏；间隙里来的新请求会把它续上、不闪
     },
   },
 

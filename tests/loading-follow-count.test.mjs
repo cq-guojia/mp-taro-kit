@@ -8,7 +8,7 @@ import {
   createFollowState,
   followOnActiveChange,
   followOnTimer,
-  FOLLOW_DELAY_MS,
+  FOLLOW_DELAYS,
 } from '../dist/ui/feedback/loading-follow-count/state.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -27,7 +27,7 @@ function apply(state, effects) {
 }
 
 test('短请求不闪：出现延迟内结束，旧 show 回调不得点亮', () => {
-  assert.equal(FOLLOW_DELAY_MS, 120)
+  assert.deepEqual(FOLLOW_DELAYS, { show: 120, hide: 120 }, '库默认值与改动前一致')
   let state = createFollowState()
   let step = followOnActiveChange(state, true)
   assert.deepEqual(step.effects, [{ type: 'arm', kind: 'show', token: 1, delay: 120 }])
@@ -40,6 +40,21 @@ test('短请求不闪：出现延迟内结束，旧 show 回调不得点亮', ()
   const stale = followOnTimer(state, 'show', 1, false)
   assert.deepEqual(stale.effects, [{ type: 'none' }])
   assert.equal(apply(stale.state, stale.effects).visible, false)
+})
+
+test('出现与消失延迟分开取：宿主配置改一个不影响另一个', () => {
+  const delays = { show: 400, hide: 200 }
+  let state = createFollowState()
+  let step = followOnActiveChange(state, true, delays)
+  assert.deepEqual(step.effects, [{ type: 'arm', kind: 'show', token: 1, delay: 400 }])
+  state = { ...apply(step.state, step.effects), visible: true, pending: null }
+
+  step = followOnActiveChange(state, false, delays)
+  assert.deepEqual(step.effects, [{ type: 'arm', kind: 'hide', token: 2, delay: 200 }])
+  assert.equal(apply(step.state, step.effects).visible, true, 'hide 计时未到不得提前隐藏')
+
+  // 不传时回到库默认：状态机保持纯函数，配置只在组件层映射
+  assert.deepEqual(followOnActiveChange(createFollowState(), true).effects[0].delay, 120)
 })
 
 test('隐藏窗口内重开：旧 hide 被身份取消，不出现 120ms 后二次闪', () => {
@@ -239,6 +254,9 @@ test('角标外观走配置：形态从 runtime.loading 读，底衬半透明主
   assert.match(js, /INK_ON_BADGE = ['"]#fff['"]/, '反白常量固定为白')
   assert.match(js, /color: INK_ON_BADGE/, '转圈 / 三块取反白常量，白在主色底上才看得清')
   assert.match(js, /ring: 'xs', blocks: 'md'/, '圆环 xs 不动，三块按用户反馈缩到 md（36px 的 2/3）')
+  /* 两个延迟必须各归各位：调换映射会让"出现快、消失慢"变成相反行为，纯状态机测试看不出来。 */
+  assert.match(js, /show: showDelay/, '出现延迟取 runtime.loading.showDelay')
+  assert.match(js, /hide: hideDelay/, '消失延迟取 runtime.loading.hideDelay')
 })
 
 test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬节点上', () => {

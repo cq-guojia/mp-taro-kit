@@ -20,12 +20,49 @@ export interface PlatformRequestOptions {
   signal?: RequestSignal
   responseType?: 'text' | 'arraybuffer'
   dataType?: 'json' | 'text'
+  /**
+   * 透传平台的 HTTP 缓存开关（Taro `wx.request` 的 `enableCache`，仅 weapp / tt，基础库 2.10.4+，默认 false）。
+   * 开不开只是「允许平台按 HTTP 语义缓存」，缓存键与过期时间由平台和服务端响应头决定，
+   * JS 侧既读不到也清不掉；带身份的 GET 需要服务端给 `Cache-Control: private` / `no-store`。
+   */
+  enableCache?: boolean
 }
 
 export interface PlatformResponse<T> {
   statusCode: number
   data: T
   header?: Record<string, string>
+}
+
+/** 上传进度事件；字段名对齐 Taro `UploadTask.onProgressUpdate`。 */
+export interface UploadProgress {
+  /** 0~100 的整数百分比 */
+  progress: number
+  totalBytesSent: number
+  totalBytesExpectedToSend: number
+}
+
+export interface PlatformUploadOptions {
+  url: string
+  filePath: string
+  /** 服务端接收文件的字段名 */
+  name: string
+  header?: Record<string, string>
+  formData?: Record<string, unknown>
+  timeout?: number
+  signal?: RequestSignal
+}
+
+/** 上传任务的最小形状：进度与取消都只能从它拿。 */
+export interface PlatformUploadTask {
+  abort(): void
+  onProgressUpdate(listener: (event: UploadProgress) => void): void
+}
+
+/** 上传一次要同时给出「结果」和「任务」：只给 Promise 就再也拿不到进度与取消入口。 */
+export interface PlatformUploadHandle {
+  task: PlatformUploadTask
+  response: Promise<PlatformResponse<string>>
 }
 
 export interface NavigateOptions {
@@ -54,4 +91,9 @@ export interface PlatformFaces {
    * `createKitApp` 默认提供，直接 configure() 的宿主可以不传。
    */
   invoke?(name: string, ...args: unknown[]): unknown
+  /**
+   * multipart 上传的宿主实现。可选：只有使用 `HttpInstance.upload` 的宿主才需要注入；
+   * `createKitApp` 默认提供，直接 configure() 的宿主可以不传（调用时会明确报错）。
+   */
+  upload?(options: PlatformUploadOptions): PlatformUploadHandle
 }

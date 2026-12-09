@@ -25,7 +25,7 @@ pnpm pack --dry-run
 
 `pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建也会刷新 `demo/src` 的宿主生成物（`app-theme.scss` / `theme.json` / `kit-config.generated.ts` / `kit-config.runtime.generated.ts` / `kit-swatches.generated.scss`），保证全仓产物与配置一致。契约见[统一配置](../api/config.md)。
 
-`pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发生成，不需要额外命令。
+`pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试；并比较 `src/` 与 `dist/` 的最新修改时间，源码比产物新就直接失败——测试读的是 `dist/`，旧产物只会给出假绿），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发生成，不需要额外命令。
 
 `UPDATE_GOLDEN=1 node --test tests/config-golden.test.mjs` 只用于重铺 golden 基线：该分支写完 fixture 后提前返回，跳过逐字节一致与注册表计数这两条断言，其余 11 条仍会执行，所以仍显示 13/13，**不能把它当正式验证**。正式验证必须不带该环境变量重跑，并用 `git diff` 复核 golden 变化。
 
@@ -33,13 +33,14 @@ pnpm pack --dry-run
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议 |
+| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
+| `tests/build-gate.test.mjs` | 产物过期门禁：目录最新修改时间递归取值、`staleDistReason` 的「源码新于产物才拦 / 没产物不重复报」三态 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
-| `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
-| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路 |
+| `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
+| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
@@ -50,7 +51,7 @@ pnpm pack --dry-run
 | `tests/icons.test.mjs` | 图标名解析、基础类前缀与生成物 |
 | `tests/kit-config-chain.test.mjs` | 配置真源全量锚点、别名与合并、库 / 宿主两模式产物、变异敏感性、运行时补丁与宿主入口注入 |
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
-| `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐 120ms 状态机的竞态（短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
+| `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider 单点出口 |
@@ -98,3 +99,4 @@ pnpm pack --dry-run
 - 2026-12-08 11:36:11：区分 UPDATE_GOLDEN 重铺与正式验证
 - 2026-12-08 11:54:15：golden 正式验证口径改为 13/13 并说明重铺模式
 - 2026-12-08 12:25:07：工具链版本改为 TS 7 CLI 加 TS6 API，CSS 出口也要求 types 条件
+- 2026-12-08：自检新增 `src/` 与 `dist/` 修改时间比对（源码新于产物直接失败，防止测试跑旧产物）；补 `callOn` / `onExhausted` / `upload` 与取消接线的测试覆盖登记

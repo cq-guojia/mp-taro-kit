@@ -88,7 +88,7 @@ import { HOST_KIT_CONFIG } from './kit-config.runtime.generated'
 setKitConfig(HOST_KIT_CONFIG)
 ```
 
-少了这一步，`runtime.buttonColor` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度。
+少了这一步，`runtime.buttonColor` / `runtime.http.dedupe` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度、按库默认决定要不要去重。
 
 之后日常只改项目根的差异文件，保存即自动重算并重编译。差异文件与库默认表同形状，例如把转圈周期放慢、关掉内置等待 UI：
 
@@ -101,10 +101,23 @@ export default {
     },
   },
   runtime: {
-    loading: { defaultUi: false },
+    loading: { defaultUi: false, showDelay: 400, hideDelay: 200 },
   },
 }
 ```
+
+`runtime.loading.showDelay` / `hideDelay` 控制库内置角标的出现与消失时机（毫秒，默认都是 120）：
+
+| 键 | 含义 | 取值 |
+|---|---|---|
+| `showDelay` | 计数从 0 变正后等多久才亮角标。在这段时间内结束的请求不会出现角标 | `>= 0` 的毫秒数，0 表示立即亮 |
+| `hideDelay` | 计数归零后再等多久才隐藏。这段间隙里来的新请求会把隐藏取消，角标连续亮着 | `>= 0` 的毫秒数，0 表示立即收 |
+
+两者解决的是不同问题：`showDelay` 挡「请求很快、角标闪一下」，`hideDelay` 挡「两个请求之间的间隙里角标眨一下」。改一个不影响另一个；单次请求不计数仍用 `loading:false`，与这两个值无关。
+
+取值校验发生在**构建期**（`kit.config.mjs` 及宿主差异文件，`-1` / 字符串当场报错，`0` 合法）；运行时 `setKitConfig()` 与其它键一样只写生效槽、不做校验，直接传非法值会原样进计时器。
+
+`runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一个 Promise 与响应对象，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一个响应对象引用**，各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。若 `beforeRequest` 给每条请求写入时间戳 / 签名头，key 会随值变化而不合并——这是预期，不要为了去重去掉签名；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
 
 `--host` 的可选参数（插件已按 Taro 项目结构自动传好，只有非标准目录才需要显式声明）：
 
@@ -129,7 +142,7 @@ export default {
 | `src/<宿主>/kit-config.runtime.generated.ts` | `--host` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口传给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--host` | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。 |
 
-当前规模（生成器实测）：作者树 667 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
+当前规模（生成器实测）：作者树 670 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
 
 `--check` 不是「重跑生成器再字符串自比」：它按哨兵从落盘文件独立抽声明、与配置独立算出的期望结构化比对，核对配置页键集合与 `theme.json`，输出输入指纹（默认表 / 宿主差异 / 生成器核心 / CLI 的 sha256），并做变异测试 —— 改一个键必须且只能 diff 目标声明。指纹写进可注释生成物的头，生成器逻辑一变而产物没刷新就会报漂移。`scripts/check.mjs` 对两种模式各跑一次，纳入 `pnpm test` 与 `pnpm run guard`。
 
@@ -178,6 +191,8 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-11-30：宿主产物新增 kit-config.runtime.generated.ts（HOST_KIT_CONFIG），app 入口须 setKitConfig 注入；此前 runtime/window 差异只影响编译期产物
 - 2026-12-06：`runtime.loading` 增加 `defaultUi`（内置等待 UI 开关）、`variant`（角标 Loader 形态 ring / blocks）、`color`（角标主色，默认中性灰 `#767d87`，必须是 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`）；三项互相独立，改外观不会打开或关闭内置 UI
 - 2026-12-08：`runtime.loading.color` 口径改为角标**底衬色**（图标固定反白）；底衬按形态分正圆（ring）与横向圆角条（blocks），值域与默认值不变；底衬按固定 80% 不透明度绘制，仍不拆明暗两套，blocks 圆角用 `xs`（4px）
+- 2026-12-08：`runtime.loading` 增加 `showDelay` / `hideDelay`（出现 / 消失延迟，默认都 120ms，取值 `>= 0`）；子块键名纳入形状白名单，写错会当场报未识别键而不是静默丢配置
+- 2026-12-09：`runtime.http` 增加 `dedupe`（并发去重默认开关，默认 `true`，只对 GET / HEAD 的在飞请求生效）；`runtime.http` 子块键名纳入形状白名单，写错当场报未识别键
 - 2026-12-07：schemaVersion 升 3，配置改七键作者树（primitives / semantic / foundation / component / runtime / platform）；叶子键即公共名，一个叶子只有一个归属；组件命名空间内的键统一 `--mptk-c-<组件名>-`；`structure` 退场（内部常量进 `foundation.internals`，5 个关键帧键只出 Sass）；demo 专用键移出库默认表；新增构建期派生指令 `onSolid` / `soft` / `mix` / `ratio`，色相四档与 Switch 五档宽改为派生；`fg-on-accent` 由恒白改为跟随业务派生，新增逐色相 `fg-on-<tone>` 与 `control-on-<hue>`
 - 2026-12-08：删 `--mptk-fg-on-accent`；新增 primitive `gray-solid` 与语义角色 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，供 Tag / Button 默认实心档共用；`runtime.ui.toast` 增加退场与排布数值
 - 2026-12-08 11:06:31：写清 host 生成器默认值在发布包与仓库内的区别

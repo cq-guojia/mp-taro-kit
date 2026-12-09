@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
+import { newestMtimeMs, staleDistReason } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -212,6 +213,18 @@ async function collect(dir) {
   }
 }
 if (existsSync(distDir)) await collect(distDir)
+
+// 测试与 guard 都跑 dist/：源码改了没 build 就会拿旧产物验出假绿。
+// 这里显式失败，而不是让调用方自己记得构建顺序。
+const srcDir = path.join(root, 'src')
+if (artifacts > 0 && existsSync(srcDir)) {
+  const reason = staleDistReason(
+    await newestMtimeMs(srcDir),
+    await newestMtimeMs(distDir),
+    artifacts,
+  )
+  if (reason !== null) errors.push(reason)
+}
 
 // 生成物与配置真源一致性：独立重算期望 + 输入指纹 + 变异测试，不依赖 dist。
 for (const args of [

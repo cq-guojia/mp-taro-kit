@@ -32,12 +32,17 @@ export default function RequestPage() {
             <Cell title="timeout" value="实例超时；未传取 app 入口 core.timeout，再取 runtime.core.timeout" />
             <Cell title="header" value="实例默认请求头" />
             <Cell title="hooks" value="四类生命周期钩子" />
+            <Cell title="onExhausted" value="登录态救不回来时回调一次（reason: refresh-failed / still-expired）" />
             <Cell title="loading" value="实例默认；不写取配置 runtime.http.loading（默认关）；只计数，界面需自己订阅" />
+            <Cell title="dedupe" value="实例默认；不写取配置 runtime.http.dedupe（默认开）；GET/HEAD 在飞只发一次" />
           </CellGroup>
           <View className="mptk-card__title">使用</View>
           <CellGroup>
             <Cell title="" value="const api = createHttp({...})" />
             <Cell title="" value="api.get(url, options) / post / put / patch / remove / head / request" />
+            <Cell title="api.upload" value="upload(url, { filePath, name, formData, onProgress, signal })" />
+            <Cell title="upload 超时" value="不吃请求默认值；走平台默认 60 秒，单次可传" />
+            <Cell title="upload 失败" value="401 不自动重发；返回体默认按 JSON 解析，解不开原样返回" />
             <Cell title="options.params" value="查询参数；数组支持同名键重复" />
             <Cell title="options.data" value="请求体" />
             <Cell title="options.header" value="请求头；null 表示删除该键" />
@@ -46,11 +51,13 @@ export default function RequestPage() {
             <Cell title="options.responseType" value="text / arraybuffer" />
             <Cell title="options.dataType" value="json / text" />
             <Cell title="options.loading" value="单次开关；false 给轮询/埋点，true 单独打开；只有不传才跟随上层" />
+            <Cell title="options.enableCache" value="平台 HTTP 缓存开关；仅 weapp/tt，缓存与过期由服务端响应头决定" />
+            <Cell title="options.dedupe" value="单次去重开关；带 signal 的请求不参与合并" />
             <Cell title="返回值" value="await api.get(...) 返回响应数据本体" />
           </CellGroup>
           <View className="mptk-card__title">失败：HttpError</View>
           <CellGroup>
-            <Cell title="" value="network / http / business / timeout / cancelled / hook" />
+            <Cell title="" value="network / http / business / timeout / cancelled / hook / auth" />
             <Cell title="statusCode" value="HTTP 状态码；网络异常时为 0" />
             <Cell title="data" value="错误响应体" />
             <Cell title="header" value="响应头" />
@@ -64,16 +71,19 @@ export default function RequestPage() {
         <>
           <View className="mptk-card__title">鉴权配置</View>
           <CellGroup>
-            <Cell title="内置实现" value="bearerAuth(getToken, isExpired)" />
+            <Cell title="内置实现" value="bearerAuth(getToken, isExpired, { scheme, header })" />
             <Cell title="getToken" value="调用方提供取 token 函数，返回字符串" />
-            <Cell title="isExpired" value="调用方判定失效，返回 boolean" />
-            <Cell title="生成请求头" value="Authorization: Bearer xxx" />
+            <Cell title="isExpired" value="不传按 401 判定；传了由调用方判定" />
+            <Cell title="scheme" value="默认 Bearer；配 'jwt' 即 Authorization: jwt xxx" />
+            <Cell title="空 token" value="不发这个头，不产出带尾部空格的 Bearer" />
+            <Cell title="失效" value="抛 kind:'auth'；重取 token 后重发会再判一次" />
           </CellGroup>
           <View className="mptk-card__title">自定义鉴权</View>
           <CellGroup>
             <Cell title="" value="auth: { ensureAuth, isExpired }" />
             <Cell title="ensureAuth" value="返回 header map，由库注入" />
             <Cell title="isExpired" value="调用方判定失效，返回 boolean" />
+            <Cell title="onExhausted" value="实例级通知：重取失败 / 重发后仍失效，一轮只回调一次" />
           </CellGroup>
           <View className="mptk-card__title">请求级参数</View>
           <CellGroup>

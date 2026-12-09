@@ -51,11 +51,14 @@ export const HOST_KIT_CONFIG = {
     },
     "http": {
       "loading": false,
+      "dedupe": true,
     },
     "loading": {
       "defaultUi": true,
       "variant": "ring",
       "color": "#767d87",
+      "showDelay": 120,
+      "hideDelay": 120,
     },
   },
   "window": {

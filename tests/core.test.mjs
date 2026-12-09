@@ -115,6 +115,16 @@ test('request：合并 header（大小写归一）、方法别名、URL 原样�
   assert.equal(joinUrl('', '/plain'), '/plain')
 })
 
+test('request：enableCache 原样透传给平台，不传就留给平台默认', async () => {
+  resetKitForTests()
+  const { faces, calls } = makeFaces()
+  configure(faces)
+  await get('/cached', { enableCache: true })
+  assert.equal(calls[0].options.enableCache, true)
+  await get('/plain')
+  assert.equal(calls[1].options.enableCache, undefined)
+})
+
 test('request：非 2xx 与平台异常都返回结果对象、不抛', async () => {
   resetKitForTests()
   const failingStatus = makeFaces({
@@ -365,4 +375,175 @@ export const instance: HttpInstanceOptions = { baseURL: '', loading: undefined }
 export const once: RequestOverrides = { loading: undefined };
 `, { exactOptionalPropertyTypes: true, skipLibCheck: true })
   assert.deepEqual(diagnostics, [], '消费方读的是 dist 声明，严格模式下传 undefined 必须可赋值')
+})
+
+test('weapp.callOn：对象方法拼成 WeappResult，回调与 Promise 两种实现都收', async () => {
+  // 不 configure：callOn 直接作用在调用方给的对象上，不需要任何平台注入
+  const manager = {
+    getLatestUserKey(options) {
+      options.success({ encryptKey: 'k', iv: 'iv' })
+    },
+  }
+  assert.deepEqual(await weapp.callOn(manager, 'getLatestUserKey'), {
+    success: true,
+    data: { encryptKey: 'k', iv: 'iv' },
+  })
+
+  const failing = {
+    getLatestUserKey(options) {
+      options.fail({ errMsg: 'getLatestUserKey:fail' })
+    },
+  }
+  const failed = await weapp.callOn(failing, 'getLatestUserKey')
+  assert.equal(failed.success, false)
+  assert.deepEqual(failed.error, { errMsg: 'getLatestUserKey:fail' })
+
+  // 类型声明说返回 Promise、真机只认回调：两种都要接住，不能挂死
+  const promisified = { getLatestUserKey: async () => ({ encryptKey: 'p' }) }
+  assert.deepEqual(await weapp.callOn(promisified, 'getLatestUserKey'), { success: true, data: { encryptKey: 'p' } })
+})
+
+test('weapp.callOn：不改写调用方 options，方法缺失与空接收对象落 success:false', async () => {
+  const seen = []
+  const manager = {
+    run(options) {
+      seen.push(Object.keys(options).sort())
+      options.success(1)
+    },
+  }
+  const options = { mode: 'a' }
+  assert.deepEqual(await weapp.callOn(manager, 'run', options), { success: true, data: 1 })
+  assert.deepEqual(options, { mode: 'a' }, '宿主可能复用同一份 options，库不能往里塞 success/fail')
+  assert.deepEqual(seen, [['fail', 'mode', 'success']])
+
+  const missing = await weapp.callOn(manager, 'nope')
+  assert.equal(missing.success, false)
+  assert.match(missing.error.message, /nope/)
+
+  const nullTarget = await weapp.callOn(null, 'run')
+  assert.equal(nullTarget.success, false, '对象没取到时应明确失败，而不是抛到调用点上')
+})
+
+test('weapp.callOn：this 绑在接收对象上，同步抛错与原型方法都按原样处理', async () => {
+  const target = {
+    value: 7,
+    read(options) { options.success(this.value) },
+    boom() { throw new Error('boom') },
+  }
+  assert.deepEqual(await weapp.callOn(target, 'read'), { success: true, data: 7 })
+
+  const thrown = await weapp.callOn(target, 'boom')
+  assert.equal(thrown.success, false)
+  assert.match(thrown.error.message, /boom/)
+
+  class Manager {
+    read(options) { options.success('from-proto') }
+  }
+  assert.deepEqual(await weapp.callOn(new Manager(), 'read'), { success: true, data: 'from-proto' })
+  const protoPollution = await weapp.callOn(new Manager(), 'toString')
+  assert.equal(protoPollution.success, false, 'Object.prototype 上的名字不是 API')
+})
+
+test('weapp.callOnSync：原样返回；命中 thenable 按开发者错误抛出', () => {
+  const manager = {
+    // 确实同步返回结果的方法才归 callOnSync 管
+    getKeyVersion() { return 3 },
+    asyncMethod() { return Promise.resolve(1) },
+  }
+  assert.deepEqual(weapp.callOnSync(manager, 'getKeyVersion'), { success: true, data: 3 })
+  assert.throws(() => weapp.callOnSync(manager, 'asyncMethod'), /callOnSync/)
+})
+
+test('weapp.callOnSync：回调式方法会立刻拿到 undefined，文档口径是改用 callOn', async () => {
+  const manager = {
+    getRandomValues(options) {
+      setTimeout(() => options.success?.({ randomValues: 'x' }), 0)
+    },
+  }
+  // 已知限制：同步入口不接管回调，结果发生在返回之后
+  assert.deepEqual(weapp.callOnSync(manager, 'getRandomValues', { length: 6 }), { success: true, data: undefined })
+  assert.deepEqual(await weapp.callOn(manager, 'getRandomValues', { length: 6 }), {
+    success: true,
+    data: { randomValues: 'x' },
+  })
+})
+
+test('weapp.callOn：库接管 success/fail，调用方自己传的不会被调用', async () => {
+  let userCalled = 0
+  const manager = { run(options) { options.success('x') } }
+  const result = await weapp.callOn(manager, 'run', { success: () => { userCalled += 1 } })
+  assert.deepEqual(result, { success: true, data: 'x' })
+  assert.equal(userCalled, 0, '避免一次回调触发两处逻辑')
+})
+
+test('weapp.callOn：回调与 thenable 同时存在时先到先得，后到的拒绝不成未处理拒绝', async () => {
+  let rejectLate
+  const late = new Promise((_, reject) => { rejectLate = reject })
+  const manager = {
+    dual(options) {
+      options.success('from-callback')
+      return late
+    },
+  }
+  const leaked = []
+  const onLeak = (reason) => leaked.push(reason)
+  process.on('unhandledRejection', onLeak)
+  try {
+    assert.deepEqual(await weapp.callOn(manager, 'dual'), { success: true, data: 'from-callback' })
+    rejectLate(new Error('late reject'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(leaked, [], '后到的 thenable 拒绝必须被消化')
+  } finally {
+    process.off('unhandledRejection', onLeak)
+  }
+})
+
+test('weapp.callOn：函数接收者不会命中 Function.prototype，取值器抛错落 success:false', async () => {
+  const fn = function noop() {}
+  for (const method of ['toString', 'bind', 'call', 'apply']) {
+    const result = await weapp.callOn(fn, method)
+    assert.equal(result.success, false, `${method} 不是平台能力`)
+  }
+
+  const throwing = {
+    get boom() { throw new Error('getter boom') },
+  }
+  const failed = await weapp.callOn(throwing, 'boom')
+  assert.equal(failed.success, false)
+  assert.match(failed.error.message, /getter boom/)
+  assert.equal(weapp.callOnSync(throwing, 'boom').success, false)
+})
+
+test('weapp.callOn：constructor / __proto__ 不是平台方法，不能被执行', async () => {
+  let constructed = 0
+  let protoCalled = 0
+  // 必须用函数式构造器：class 的 constructor 不能脱离 new 调用，即使漏挡也只会落 success:false，
+  // 测不出「构造器被执行」这个真正的问题。
+  function LegacyManager() {
+    constructed += 1
+    this.hit = true
+  }
+  LegacyManager.prototype.getKey = (options) => { options.success('k') }
+  const manager = new LegacyManager()
+  // `__proto__` 平时会被原型链遍历挡在 Object.prototype 外，造一个自有属性才测得到守卫本身。
+  Object.defineProperty(manager, '__proto__', {
+    value: () => { protoCalled += 1 },
+    configurable: true,
+  })
+  constructed = 0
+
+  for (const method of ['constructor', '__proto__']) {
+    // 同步入口先跑：漏挡时这里立刻返回 success:true 让断言失败，不会先把测试挂死
+    const syncResult = weapp.callOnSync(manager, method)
+    assert.equal(syncResult.success, false, `${method} 同步入口不能被当成方法调用`)
+  }
+  assert.equal(constructed, 0, '构造器不能被 callOnSync 触发')
+  assert.equal(protoCalled, 0, '自有的 __proto__ 不能被 callOnSync 调用')
+  for (const method of ['constructor', '__proto__']) {
+    const asyncResult = await weapp.callOn(manager, method)
+    assert.equal(asyncResult.success, false, `${method} 不能被当成方法调用`)
+  }
+  assert.equal(constructed, 0, '构造器不能被 callOn 触发')
+  assert.equal(protoCalled, 0, '自有的 __proto__ 不能被 callOn 调用')
+  assert.equal((await weapp.callOn(manager, 'getKey')).data, 'k', '正常方法不受影响')
 })

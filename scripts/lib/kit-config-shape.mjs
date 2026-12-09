@@ -31,6 +31,8 @@ const AUTHOR_SHAPE = {
   componentColor: ['light', 'dark'],
   runtime: ['ui', 'buttonColor', 'dialog', 'core', 'http', 'loading'],
   runtimeUi: ['controlSizeDefault', 'toast'],
+  runtimeHttp: ['loading', 'dedupe'],
+  runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay'],
   runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
   platform: ['page', 'surface', 'weapp'],
   platformWeapp: ['window'],
@@ -98,6 +100,8 @@ export function toCanonicalIR(raw) {
     assertShape(runtimeShape.ui, AUTHOR_SHAPE.runtimeUi, 'runtime.ui')
     if (runtimeShape.ui.toast !== undefined) assertShape(runtimeShape.ui.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.ui.toast')
   }
+  if (runtimeShape.loading !== undefined) assertShape(runtimeShape.loading, AUTHOR_SHAPE.runtimeLoading, 'runtime.loading')
+  if (runtimeShape.http !== undefined) assertShape(runtimeShape.http, AUTHOR_SHAPE.runtimeHttp, 'runtime.http')
   if (raw.platform !== undefined) {
     assertShape(platform, AUTHOR_SHAPE.platform, 'platform')
     if (platform.weapp !== undefined) assertShape(platform.weapp, AUTHOR_SHAPE.platformWeapp, 'platform.weapp')

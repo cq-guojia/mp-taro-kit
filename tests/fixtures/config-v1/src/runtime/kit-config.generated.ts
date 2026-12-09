@@ -28,11 +28,14 @@ export interface KitConfigDefaults {
     }
     http: {
       loading: boolean
+      dedupe: boolean
     }
     loading: {
       defaultUi: boolean
       variant: 'ring' | 'blocks'
       color: string
+      showDelay: number
+      hideDelay: number
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -89,11 +92,14 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
       },
       "http": {
         "loading": false,
+        "dedupe": true,
       },
       "loading": {
         "defaultUi": false,
         "variant": "ring",
         "color": "#767d87",
+        "showDelay": 120,
+        "hideDelay": 120,
       },
     },
     "window": {

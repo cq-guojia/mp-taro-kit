@@ -98,3 +98,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-07 22:40:12：配置体系收口：config.md 重写为七键作者树与派生规则，design-foundation 同步五 mixin 与逐色相字色；exports / overview / popup / overlay / tag / button / badge / build-and-test 同步新公共名、分组路径与测试清单
 - 2026-12-08：八项拍板同步索引：删 `fg-on-accent` 改深中性实心底；Toast tone 用自有色板且 `error` 改 `danger`；色值边界只收已知变量与具体色值；裸 `--host` 默认读 `demo/kit.config.mjs`；`visibleToasts` 写清每摞上限；平台文档补无障碍边界；`calc()` 两处保留
 - 2026-12-08 11:54:15：同步专家复审后的配置、对比度与构建口径
+- 2026-12-09：请求层增加平台缓存透传 `enableCache`（仅 weapp / tt）与并发去重（`runtime.http.dedupe` 默认开；GET / HEAD 在飞共享，单次 / 实例 / 配置三级覆盖），exports.md / config.md / platform.md / overview.md 同步

@@ -1,4 +1,4 @@
-// @mptk-inputs:d674c9908797
+// @mptk-inputs:8a4d3b7b19e8
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4585,6 +4585,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "http.loading",
     },
     {
+      "key": "runtime.http.dedupe",
+      "label": "运行时默认 · http.dedupe",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "true",
+      "alias": "",
+      "unit": "",
+      "note": "http.dedupe",
+    },
+    {
       "key": "runtime.loading.defaultUi",
       "label": "运行时默认 · loading.defaultUi",
       "group": "runtime",
@@ -4613,6 +4623,26 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "loading.color",
+    },
+    {
+      "key": "runtime.loading.showDelay",
+      "label": "运行时默认 · loading.showDelay",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "120",
+      "alias": "",
+      "unit": "",
+      "note": "loading.showDelay",
+    },
+    {
+      "key": "runtime.loading.hideDelay",
+      "label": "运行时默认 · loading.hideDelay",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "120",
+      "alias": "",
+      "unit": "",
+      "note": "loading.hideDelay",
     },
     {
       "key": "window.light.bgColor",

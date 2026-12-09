@@ -1,5 +1,6 @@
 import Taro from '@tarojs/taro'
 import { resolveTaroMethod } from './taro-method.js'
+import { linkAbort } from './abort-link.js'
 import type {
   NavigateOptions,
   PageStackEntry,
@@ -35,23 +36,44 @@ export function createTaroFaces(overrides: Partial<PlatformFaces> = {}): Platfor
         timeout: options.timeout,
         dataType: options.dataType,
         responseType: options.responseType,
+        enableCache: options.enableCache,
       } as unknown as Parameters<typeof Taro.request>[0])
       const promise = task.then((res) => ({
         statusCode: res.statusCode,
         data: res.data as T,
         header: res.header as Record<string, string> | undefined,
       }))
-      const signal = options.signal
-      if (signal !== undefined) {
-        const onAbort = () => task.abort()
-        if (signal.aborted) onAbort()
-        else signal.addEventListener('abort', onAbort)
-        void promise.then(
-          () => signal.removeEventListener('abort', onAbort),
-          () => signal.removeEventListener('abort', onAbort),
-        )
-      }
+      linkAbort(options.signal, () => task.abort(), promise)
       return promise as unknown as Promise<PlatformResponse<T>>
+    },
+    upload: (options) => {
+      const task = Taro.uploadFile({
+        url: options.url,
+        filePath: options.filePath,
+        name: options.name,
+        header: options.header,
+        formData: options.formData,
+        timeout: options.timeout,
+      } as unknown as Parameters<typeof Taro.uploadFile>[0])
+      const response = task.then((res) => ({
+        statusCode: res.statusCode,
+        data: res.data,
+        header: res.header as Record<string, string> | undefined,
+      }))
+      linkAbort(options.signal, () => task.abort(), response)
+      return {
+        task: {
+          abort: () => task.abort(),
+          onProgressUpdate: (listener) => task.onProgressUpdate((event) => {
+            listener({
+              progress: event.progress,
+              totalBytesSent: event.totalBytesSent,
+              totalBytesExpectedToSend: event.totalBytesExpectedToSend,
+            })
+          }),
+        },
+        response,
+      }
     },
     navigateTo: (options) => Taro.navigateTo({ url: urlOf(options) }),
     redirectTo: (options) => Taro.redirectTo({ url: urlOf(options) }),
