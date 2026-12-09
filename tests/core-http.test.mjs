@@ -1131,6 +1131,20 @@ function deferredFaces() {
   return { faces, calls, releases }
 }
 
+/** 首发可控在飞、后续立即返回：验证失败时也不会因为没放行第二次请求而挂住。 */
+function firstDeferredFaces() {
+  const releases = []
+  let index = 0
+  const { faces, calls } = mkFaces(() => {
+    const n = ++index
+    if (n !== 1) return { statusCode: 200, data: { n }, header: {} }
+    return new Promise((resolve) => {
+      releases.push(() => resolve({ statusCode: 200, data: { n }, header: {} }))
+    })
+  })
+  return { faces, calls, releases }
+}
+
 test('enableCache 原样透传给平台，不传就保持平台默认', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
@@ -1637,4 +1651,247 @@ test('cacheFor 是写入时寿命：写入 10 分钟的条目，20ms 后传 5 �
   await new Promise((resolve) => setTimeout(resolve, 20))
   await api.get('/written-10m', { cacheFor: 5 * 60_000 })
   assert.equal(calls.length, 1, '读取只看写入时定下的过期时间，不回看本次传的 TTL')
+})
+
+// ---- 消费方 13 条意见的回归：缓存竞态、键归一、失效边界、鉴权重建键 ----
+
+test('force 的新值不被更早发出但更晚返回的普通响应覆盖', async () => {
+  resetKitForTests()
+  let index = 0
+  const pending = []
+  const { faces, calls } = mkFaces(() => new Promise((resolve) => {
+    const n = ++index
+    pending.push(() => resolve({ statusCode: 200, data: { n }, header: {} }))
+  }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const old = api.get('/race', { cacheFor: 60_000 })
+  await tick()
+  const fresh = api.get('/race', { cacheFor: 60_000, force: true })
+  await tick()
+  assert.equal(calls.length, 2, 'force 不参与在飞去重')
+  pending[1]()
+  assert.deepEqual(await fresh, { n: 2 })
+  pending[0]()
+  assert.deepEqual(await old, { n: 1 })
+  assert.deepEqual(await api.get('/race', { cacheFor: 60_000 }), { n: 2 }, '按发送序裁决，旧响应不能覆盖强刷值')
+  assert.equal(calls.length, 2)
+})
+
+test('不相干前缀失效不压制在飞回写', async () => {
+  resetKitForTests()
+  const { faces, calls, releases } = firstDeferredFaces()
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const pending = api.get('/keep', { cacheFor: 60_000 })
+  await tick()
+  api.invalidateCache('/other')
+  releases[0]()
+  await pending
+  await api.get('/keep', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1, '不相干前缀失效后旧请求回写仍应落地')
+})
+
+test('invalidateCache([]) 是 no-op，不压制在飞回写', async () => {
+  resetKitForTests()
+  const { faces, calls, releases } = firstDeferredFaces()
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const pending = api.get('/empty', { cacheFor: 60_000 })
+  await tick()
+  api.invalidateCache([])
+  releases[0]()
+  await pending
+  await api.get('/empty', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+})
+
+test('invalidateCache 多前缀：命中全清、未命中保留', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces((o) => ({ statusCode: 200, data: { url: o.url }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: 'https://a.com' })
+  await api.get('/user/a', { cacheFor: 60_000 })
+  await api.get('/order/b', { cacheFor: 60_000 })
+  await api.get('/state/c', { cacheFor: 60_000 })
+  api.invalidateCache(['/user', '/order'])
+  await api.get('/user/a', { cacheFor: 60_000 })
+  await api.get('/order/b', { cacheFor: 60_000 })
+  await api.get('/state/c', { cacheFor: 60_000 })
+  assert.equal(calls.length, 5, '只有命中前缀的两条被清')
+})
+
+test('失效按最终 URL（含 params）前缀匹配', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces((o) => ({ statusCode: 200, data: { url: o.url }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/list', { params: { page: 1 }, cacheFor: 60_000 })
+  await api.get('/list', { params: { page: 2 }, cacheFor: 60_000 })
+  api.invalidateCache('/list?page=1')
+  await api.get('/list', { params: { page: 1 }, cacheFor: 60_000 })
+  await api.get('/list', { params: { page: 2 }, cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '只清掉参数前缀命中的条目')
+})
+
+test('缓存键：params 键序不同仍命中', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/p', { params: { a: 1, b: 2 }, cacheFor: 60_000 })
+  await api.get('/p', { params: { b: 2, a: 1 }, cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/p?a=1&b=2', '归一只进键，不改变实际发送顺序')
+})
+
+test('缓存键：dataType / responseType 默认值归一，不同口径仍分键', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces((o) => ({
+    statusCode: 200, data: { dataType: o.dataType ?? null, responseType: o.responseType ?? null }, header: {},
+  }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/d', { cacheFor: 60_000 })
+  await api.get('/d', { cacheFor: 60_000, dataType: 'json' })
+  await api.get('/d', { cacheFor: 60_000, responseType: 'text' })
+  assert.equal(calls.length, 1, '显式默认值与不写等价')
+  await api.get('/d', { cacheFor: 60_000, dataType: 'text' })
+  await api.get('/d', { cacheFor: 60_000, responseType: 'arraybuffer' })
+  assert.equal(calls.length, 3, '不同解析 / 传输口径必须分键')
+})
+
+test('去重键：params 键序与 dataType 默认值归一，口径不同仍不合并', async () => {
+  resetKitForTests()
+  const { faces, calls, releases } = deferredFaces()
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const first = api.get('/q', { params: { a: 1, b: 2 } })
+  await tick()
+  const second = api.get('/q', { params: { b: 2, a: 1 }, dataType: 'json' })
+  await tick()
+  assert.equal(calls.length, 1, '语义等价的请求在飞时仍合并')
+  releases[0]()
+  await Promise.all([first, second])
+})
+
+test('鉴权刷新后按新 token 重建缓存键', async () => {
+  resetKitForTests()
+  let token = 'a'
+  let n = 0
+  const { faces, calls } = mkFaces(() => ({
+    statusCode: n++ === 0 ? 401 : 200, data: { tokenAtFetch: token }, header: {},
+  }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async (hint) => { if (hint === 'expired') token = 'b'; return { authorization: `Bearer ${token}` } },
+      isExpired: (ctx) => ctx.statusCode === 401,
+    },
+  })
+  const first = await api.get('/me', { cacheFor: 60_000 })
+  assert.deepEqual(first, { tokenAtFetch: 'b' })
+  assert.equal(calls.length, 2, '首发 401 + 刷新后重发')
+  assert.equal(calls[1].header.authorization, 'Bearer b')
+  const second = await api.get('/me', { cacheFor: 60_000 })
+  assert.equal(second, first, '第二次请求按新 token 命中新键')
+  assert.equal(calls.length, 2)
+})
+
+test('cacheFor: Infinity 在大幅时间跳变后仍命中', async (t) => {
+  resetKitForTests()
+  const base = 1_000_000_000_000
+  let now = base
+  t.mock.method(Date, 'now', () => now)
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/forever', { cacheFor: Infinity })
+  now = base + 1_000_000_000
+  await api.get('/forever', { cacheFor: Infinity })
+  assert.equal(calls.length, 1)
+})
+
+test('取消与 hook 短路都不写缓存', async () => {
+  resetKitForTests()
+  let cancelN = 0
+  const { faces, calls } = mkFaces(() => {
+    cancelN += 1
+    if (cancelN === 1) throw new Error('Request aborted')
+    return { statusCode: 200, data: { n: cancelN }, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await assert.rejects(() => api.get('/cancel', { cacheFor: 60_000 }), (err) => err.kind === 'cancelled')
+  await api.get('/cancel', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2, '取消不能落缓存')
+
+  let shortN = 0
+  const { faces: shortFaces, calls: shortCalls } = mkFaces(() => ({ statusCode: 200, data: { n: ++shortN }, header: {} }))
+  configure(shortFaces)
+  const short = createHttp({ baseURL: '', hooks: { onResponse: [() => false] } })
+  const plain = createHttp({ baseURL: '' })
+  await assert.rejects(() => short.get('/short', { cacheFor: 60_000 }), (err) => err.kind === 'hook')
+  await plain.get('/short', { cacheFor: 60_000 })
+  assert.equal(shortCalls.length, 2, 'hook 短路不能落缓存')
+})
+
+test('maxCacheEntries 是真 LRU：命中会把条目移出淘汰队首', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', maxCacheEntries: 2 })
+  await api.get('/lru-a', { cacheFor: 60_000 })
+  await api.get('/lru-b', { cacheFor: 60_000 })
+  await api.get('/lru-a', { cacheFor: 60_000 })
+  await api.get('/lru-c', { cacheFor: 60_000 })
+  await api.get('/lru-a', { cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '刚命中过的 a 不能被淘汰')
+  await api.get('/lru-b', { cacheFor: 60_000 })
+  assert.equal(calls.length, 4, '最久未用的 b 应被淘汰')
+})
+
+test('cacheScope 函数形式：返回值变化即换 scope，undefined 共享空 scope', async () => {
+  resetKitForTests()
+  let uid = 'u1'
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', cacheScope: () => uid })
+  await api.get('/scope', { cacheFor: 60_000 })
+  uid = 'u2'
+  await api.get('/scope', { cacheFor: 60_000 })
+  uid = undefined
+  await api.get('/scope', { cacheFor: 60_000 })
+  await api.get('/scope', { cacheFor: 60_000 })
+  assert.equal(calls.length, 3)
+})
+
+test('HEAD 支持 cacheFor 与 force', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: ++n }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.head('/h', { cacheFor: 60_000 })
+  await api.head('/h', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1)
+  await api.head('/h', { cacheFor: 60_000, force: true })
+  await api.head('/h', { cacheFor: 60_000 })
+  assert.equal(calls.length, 2)
+})
+
+test('upload 显式带缓存 / 去重字段按 TypeError 拒绝，不发请求', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkUploadFaces(async () => ({ statusCode: 200, data: '', header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  for (const key of ['cacheFor', 'force', 'invalidates', 'enableCache', 'dedupe', 'data', 'responseType', 'retryOnAuth']) {
+    await assert.rejects(
+      () => api.upload('/up', { filePath: '/a', name: 'f', [key]: key === 'invalidates' ? ['/x'] : true }),
+      (err) => err instanceof TypeError && err.message.includes(key),
+      `${key} 必须被拒绝`,
+    )
+  }
+  assert.equal(calls.length, 0)
 })

@@ -898,7 +898,7 @@ export const pages: CatalogPage[] = [
     id: 'request',
     title: '网络请求',
     path: 'pages/request/index',
-    summary: '一站点一实例：token 自动注入、失效重取重发、有序 hook、业务短路',
+    summary: '一站点一实例：token 自动注入、失效重取重发、JS 级 TTL 缓存（cacheFor / force / invalidates）、enableCache 平台透传、并发去重、有序 hook、业务短路',
     examples: [
       {
         id: 'http-global',
@@ -911,10 +911,10 @@ export const pages: CatalogPage[] = [
       {
         id: 'http-basic',
         title: '请求使用',
-        hint: 'createHttp({ baseURL }) → get/post；params 序列化、loading 可在配置/实例/单次三层开关',
+        hint: 'createHttp({ baseURL }) → get/post；params 序列化、loading 可在配置/实例/单次三层开关；enableCache 平台透传、dedupe 在飞去重',
         usage: '',
         imports: ['mp-taro-kit/core/http'],
-        renderNotes: '说明 createHttp 的参数与结果字段',
+        renderNotes: '说明 createHttp 的参数与结果字段，以及 enableCache / dedupe 与 JS 级缓存的边界',
       },
       {
         id: 'http-auth',
@@ -946,15 +946,15 @@ export const pages: CatalogPage[] = [
     id: 'weapp',
     title: '微信能力',
     path: 'pages/weapp/index',
-    summary: '一个入口转发微信 API：异步用 call、同步用 callSync，结果全看 success / data',
+    summary: '一个入口转发微信 API：call / callSync / 对象方法 callOn / callOnSync，结果全看 success / data，含 getLatestUserKey 真机确认入口',
     examples: [
       {
         id: 'weapp-call',
         title: '调用与返回值',
-        hint: '参数按位置透传，与 Taro 同名方法的入参一致',
+        hint: 'call / callSync 参数按位置透传；callOn 在接收对象原型链找方法并接管 success / fail，getLatestUserKey 走 callOn',
         usage: "const r = await weapp.call('login')",
         imports: ['mp-taro-kit/core/weapp'],
-        renderNotes: '两种调用写法与 success / data 的读法',
+        renderNotes: '四种调用写法与 success / data 的读法，含 getLatestUserKey 真机确认入口',
       },
     ],
   },

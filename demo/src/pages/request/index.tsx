@@ -144,7 +144,9 @@ export default function RequestPage() {
           <CellGroup>
             <Cell title="不发网络" value="返回上次成功值；beforeRequest / 鉴权 / onComplete 照跑" />
             <Cell title="onResponse" value="命中不再重跑；缓存里存的就是它处理后的最终值" />
-            <Cell title="键" value="方法 + 最终 URL（含 params）+ 请求体 + 显式头 + 身份 scope" />
+            <Cell title="键" value="方法 + 最终 URL（含 params，键排序归一）+ 请求体 + 显式头 + 身份 scope + responseType/dataType（归一：显式默认=不写）" />
+            <Cell title="回写裁决" value="按发送序裁决，强刷不被更早发出的旧响应覆盖；失效只按 URL 前缀压制" />
+            <Cell title="命中引用" value="与缓存共享同一引用，按只读对待；要改先复制" />
             <Cell title="TTL 归属" value="写入时定寿命；读取按条目自己的过期时间，本次传的 TTL 不参与判定" />
             <Cell title="不缓存" value="失败 / 取消 / hook 短路；无法稳定序列化的请求体" />
           </CellGroup>

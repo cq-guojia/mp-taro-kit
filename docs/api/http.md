@@ -64,11 +64,13 @@
 
 - 只缓存成功响应；失败 / 取消 / hook 短路不写。
 - `cacheFor` 是**写入时寿命**：读取只看条目自己的过期时间，本次传的时长不会改变已有条目的寿命。一个接口只应有一个 TTL；要不同新鲜度用不同 URL / 参数或 `force`。
-- 缓存键只含方法、最终 URL（含 `params`）、请求体、显式请求头与身份 scope；`beforeRequest` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。
+- 缓存键只含方法、最终 URL（含 `params`，键内按参数键排序归一，不改实际发送 URL）、请求体、显式请求头、身份 scope，以及 `responseType` / `dataType`（按归一口径入键：显式写 `dataType:'json'` / `responseType:'text'` 与不写等价）；`beforeRequest` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。归一后 `dataType:'json'` 与 `'text'`、`responseType:'text'` 与 `'arraybuffer'` 仍是不同的键。
 - 身份 scope 默认取鉴权头指纹，换 token 即换键，不会串号；实例 `cacheScope` 可传固定值或函数覆盖。
-- 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。
+- 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。命中值与缓存条目共享同一个引用，按只读对待；要改先复制，直接改会污染后续命中。
+- 回写按发送序裁决，后发出的强刷不会被更早发出的旧响应覆盖；失效按 URL 前缀判定，不相干前缀不压制在飞回写。
 - 存储在实例内存（默认 100 条，LRU，满了淘汰最久未用），不跨冷启动；实例 `maxCacheEntries` 可调。
 - 平台 `enableCache` 是另一套：缓存键、过期、失效由平台与服务端响应头控制，JS 侧看不见也清不了，不能替代这里的 JS 级缓存。
+- `upload` 不接受 `cacheFor` / `force` / `invalidates` / `enableCache` / `dedupe` 等请求字段；JS 侧显式传入按 `TypeError` 拒绝，不静默忽略。
 
 ### 返回 / 输出
 
@@ -126,3 +128,4 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 - 2026-12-09 16:01:27：新增 request-level 字段表，写清 retryOnAuth 默认值、白名单、显式覆盖与网络 retry 边界
 - 2026-12-09 16:43:29：当时曾临时注明「当前版本不提供 JS 级 TTL、由底座后续版本提供」；该口径已被 17:27 的请求级缓存落地取代，仅作历史记录，不代表现状
 - 2026-12-09 17:27:00：请求级 JS TTL 缓存落地：补 `cacheFor` / `force` / `invalidates` / `invalidateCache` 字段表、请求缓存口径与示例，实例参数为 `defaultCacheFor`（只作默认时长，不隐式开启缓存）
+- 2026-12-09：缓存键补参数键序与传输口径归一口径、命中值只读契约、按发送序与 URL 前缀裁决回写；补 upload 拒绝缓存字段的运行时口径

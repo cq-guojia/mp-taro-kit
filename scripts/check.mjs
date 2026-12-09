@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
-import { newestMtimeMs, staleDistReason } from './lib/dist-freshness.mjs'
+import { collectSourceHashes, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -215,14 +215,9 @@ async function collect(dir) {
 if (existsSync(distDir)) await collect(distDir)
 
 // 测试与 guard 都跑 dist/：源码改了没 build 就会拿旧产物验出假绿。
-// 这里显式失败，而不是让调用方自己记得构建顺序。
-const srcDir = path.join(root, 'src')
-if (artifacts > 0 && existsSync(srcDir)) {
-  const reason = staleDistReason(
-    await newestMtimeMs(srcDir),
-    await newestMtimeMs(distDir),
-    artifacts,
-  )
+// 用构建期落下的源码内容指纹判定，而不是 mtime——touch 无法伪造一致，源码回退也会被抓到。
+if (artifacts > 0) {
+  const reason = staleDistReasonByManifest(await collectSourceHashes(root), readDistManifest(root))
   if (reason !== null) errors.push(reason)
 }
 
@@ -245,6 +240,22 @@ if (release) {
   for (const required of ['index.js', 'index.cjs', 'index.d.ts']) {
     if (!existsSync(path.join(distDir, required))) {
       errors.push(`dist/ 缺少 ${required}，拒绝发布只有样式或半成品的包`)
+    }
+  }
+  // 缓存是请求契约的核心产物：文件与具名导出都要在，避免目录齐全却拿到半套实现。
+  for (const relative of [
+    'core/http/cache.js', 'core/http/cache.cjs', 'core/http/cache.d.ts', '.source-manifest.json',
+  ]) {
+    if (!existsSync(path.join(distDir, relative))) errors.push(`发布包缺 dist/${relative}`)
+  }
+  if (existsSync(path.join(distDir, 'core/http/cache.js'))) {
+    try {
+      const cacheModule = await import(pathToFileURL(path.join(distDir, 'core/http/cache.js')).href)
+      for (const name of ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']) {
+        if (typeof cacheModule[name] !== 'function') errors.push(`dist/core/http/cache.js 缺少导出 ${name}`)
+      }
+    } catch (err) {
+      errors.push(`dist/core/http/cache.js 无法加载：${err.message}`)
     }
   }
   // 生成器与插件必须随包发布，否则消费方侧 require/import 会找不到模块。

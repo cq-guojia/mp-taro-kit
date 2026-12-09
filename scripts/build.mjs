@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from '@typescript/typescript6'
 import * as sass from 'sass'
+import { writeDistManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = path.join(root, 'src')
@@ -181,4 +182,5 @@ async function collect(dir) {
   }
 }
 await collect(distDir)
+await writeDistManifest(root)
 console.log(`[build] dist/ 产物 ${artifacts} 个`)

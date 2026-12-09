@@ -1,4 +1,16 @@
+import { canonicalUrl } from '../url.js'
 import type { PlatformRequestOptions } from '../faces.js'
+
+/**
+ * 传输 / 解析口径的默认归一：不写与显式写默认值等价。
+ * 只服务于键计算，不改实际发到平台的字段；不同口径仍是不同键。
+ */
+export function normalizeTransportShape(
+  dataType: 'json' | 'text' | undefined,
+  responseType: 'text' | 'arraybuffer' | undefined,
+): { dataType: 'json' | 'text'; responseType: 'text' | 'arraybuffer' } {
+  return { dataType: dataType ?? 'json', responseType: responseType ?? 'text' }
+}
 
 /**
  * 并发去重：只合并「同一请求此刻还在飞」的调用，不做任何落地缓存。
@@ -67,14 +79,15 @@ export function stableStringify(value: unknown): string {
  * 不纳入 signal：带 signal 的请求在入口就被排除在去重之外（见 client），不会走到这里。
  */
 export function dedupeKey(options: PlatformRequestOptions): string {
+  const shape = normalizeTransportShape(options.dataType, options.responseType)
   return stableStringify({
     method: options.method,
-    url: options.url,
+    url: canonicalUrl(options.url),
     data: options.data,
     header: options.header,
     timeout: options.timeout,
-    responseType: options.responseType,
-    dataType: options.dataType,
+    responseType: shape.responseType,
+    dataType: shape.dataType,
     enableCache: options.enableCache,
   })
 }

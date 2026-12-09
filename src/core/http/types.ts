@@ -112,9 +112,9 @@ export interface RequestOverrides {
    * 5 分钟后调用方即使传 5 分钟也会命中；传更大也不会给旧条目续命。一个接口只应有一个
    * TTL；需要不同新鲜度，用不同 URL / 参数或 `force`。
    *
-   * 缓存键只含稳定字段（方法、最终 URL（含 params）、请求体、显式请求头、身份 scope），
-   * 不含 `beforeRequest` 注入的易变头（时间戳 / 签名 / trace id）；身份默认取鉴权头指纹，
-   * 换 token 即换键，避免下一个账号读到上一个账号的数据。
+   * 缓存键由稳定字段构成（方法、最终 URL 含 params 且按键排序归一、请求体、显式请求头、身份 scope、
+   * `responseType` / `dataType` 按归一口径入键），不含 `beforeRequest` 注入的易变头（时间戳 / 签名 / trace id）；
+   * 身份默认取鉴权头指纹，换 token 即换键。完整口径见 docs/api/http.md。
    */
   cacheFor?: number | true
   /**
@@ -142,6 +142,15 @@ export interface RequestOverrides {
 
 /** 上传没有请求体，字段换成文件与表单；其余覆盖项与 request 同义。上传固定不重发，不暴露请求缓存与去重。 */
 export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'responseType' | 'retryOnAuth' | 'enableCache' | 'dedupe' | 'cacheFor' | 'force' | 'invalidates'> {
+  /** 显式写成 never：变量形式传参也在编译期拒绝，运行时由 client.ts 的同名清单兜底 */
+  data?: never
+  responseType?: never
+  retryOnAuth?: never
+  enableCache?: never
+  dedupe?: never
+  cacheFor?: never
+  force?: never
+  invalidates?: never
   /** 临时文件路径（chooseImage / chooseMedia 的 tempFilePath） */
   filePath: string
   /** 服务端接收文件的字段名，必填：默认值填错只会在服务端变成难查的缺字段 */

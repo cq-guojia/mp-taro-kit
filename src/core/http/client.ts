@@ -4,7 +4,7 @@ import { currentPageKey } from '../../runtime/page-route.js'
 import { getConfigureHeadersOverride, getConfigureTimeoutOverride, getFaces } from '../configure.js'
 import { getKitConfig } from '../../runtime/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions, PlatformResponse } from '../faces.js'
-import { joinUrl, mergeHeaders, withQuery } from '../url.js'
+import { joinUrl, mergeHeaders, withQuery, withQueryCanonical } from '../url.js'
 import { dedupeKey, isDedupeMethod } from './dedupe.js'
 import { cacheKeyOf, cacheScopeOf, createHttpCache } from './cache.js'
 import { HttpError, normalizeError } from './error.js'
@@ -30,6 +30,11 @@ function nextRequestId(): number {
   requestSeq += 1
   return requestSeq
 }
+
+/** upload 不支持的请求字段：与 UploadOverrides 的 Omit 清单同源，运行时同样拒绝显式传入。 */
+const UPLOAD_FORBIDDEN_KEYS: readonly string[] = [
+  'data', 'responseType', 'retryOnAuth', 'enableCache', 'dedupe', 'cacheFor', 'force', 'invalidates',
+]
 
 interface Slot {
   defaults: HttpDefaults
@@ -258,6 +263,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   }
   /** 实例级缓存：跨实例不共享，一站点一实例的隔离口径与 authFlight / inFlight 一致。 */
   const cache = createHttpCache(maxCacheEntries)
+  /** 在飞请求持有的发送序；失效时作水印，回收不可能再被在飞回写用到的旧失效记录。 */
+  const activeSeqs = new Set<number>()
+  const minActiveSeq = (): number | undefined => activeSeqs.size === 0 ? undefined : Math.min(...activeSeqs)
   const baseHooks: Hooks = {
     beforeRequest: [...(defaults.hooks?.beforeRequest ?? [])],
     onResponse: [...(defaults.hooks?.onResponse ?? [])],
@@ -428,6 +436,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
 
     // 句柄在 try 之前开、在 finally 里关：任何退出路径（含 hook 短路、超时、取消）都不会漏减。
     const loadingId = autoLoading ? sharedLoadingSlot().show(currentPageKey()) : null
+    const ownedSeqs: number[] = []
     try {
       const beforeOk = await runHooks(hooks.beforeRequest, () => makeCtx(0, {}), () => { invalidHook = true })
       if (!beforeOk) {
@@ -453,13 +462,15 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 身份默认取鉴权头指纹（换 token 即换键）；显式 cacheScope 优先。
       let cacheUrl = ''
       let cacheKey: string | null = null
-      let cacheGeneration = 0
+      let sendSeq = 0
       const refreshCacheKey = (headers: Record<string, string>): void => {
         if (cacheFor === null) return
         cacheUrl = withQuery(joinUrl(options.baseURL, config.url), effective.params)
+        // 实际发送 URL 保持调用方的参数顺序；键用排序后的等价 URL，避免语义相同却重复缓存
+        const keyUrl = withQueryCanonical(joinUrl(options.baseURL, config.url), effective.params)
         cacheKey = cacheKeyOf({
           method,
-          url: cacheUrl,
+          url: keyUrl,
           data: effective.data,
           header: mergeHeaders(baseHeader, config.header),
           dataType: effective.dataType,
@@ -481,7 +492,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           return ctxData as T
         }
       }
-      cacheGeneration = cache.generation()
+      // 发送序在真正发出前分配：后发者才有权覆盖先发者的回写，与响应到达顺序无关
+      sendSeq = cache.nextSeq()
+      activeSeqs.add(sendSeq)
+      ownedSeqs.push(sendSeq)
 
       let response: PlatformResponse<unknown>
       try {
@@ -534,7 +548,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           authInjected = Object.keys(refreshed).length > 0
           // 重发用的是新身份：键跟着换，旧 token 下的命中与回写都不能算到新会话头上。
           refreshCacheKey(refreshed)
-          cacheGeneration = cache.generation()
+          sendSeq = cache.nextSeq()
+          activeSeqs.add(sendSeq)
+          ownedSeqs.push(sendSeq)
           try {
             response = await run.send(effective, timeout, dedupe)
           } catch (err) {
@@ -582,22 +598,24 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 带了鉴权头的 2xx 是会话可用的证据：这一轮失效告一段落，下一次失效可以再通知。
       // 公共请求（auth:'none'）与没发出鉴权头（空 token）的成功不算证据，不能拿它清标记。
       if (authActive && authInjected) exhaustedNotified = false
-      // 只缓存成功响应；写入前比对世代号，挡住「失效发生在飞行中、旧响应回来又把脏值写回」。
+      // 只缓存成功响应；写入判定交给缓存：按发送序裁决先后、按 URL 前缀裁决失效范围。
       // 缓存的是 onResponse 之后的最终值，命中时不再重跑 onResponse。
-      if (cacheFor !== null && cacheKey !== null && cache.generation() === cacheGeneration) {
+      if (cacheFor !== null && cacheKey !== null) {
         cache.set(cacheKey, {
           data: ctxData,
           statusCode: response.statusCode,
           header: lastHeader,
           url: cacheUrl,
           expiresAt: cacheFor === Infinity ? Infinity : Date.now() + cacheFor,
+          seq: sendSeq,
         })
       }
       if (invalidates.length > 0) {
-        cache.invalidate(invalidates.map((item) => joinUrl(options.baseURL, item)))
+        cache.invalidate(invalidates.map((item) => joinUrl(options.baseURL, item)), minActiveSeq())
       }
       return ctxData as T
     } finally {
+      for (const seq of ownedSeqs) activeSeqs.delete(seq)
       if (loadingId !== null) sharedLoadingSlot().hide(loadingId)
       await runHooks(hooks.onComplete, () => makeCtx(lastStatus, lastHeader), () => {}, true)
     }
@@ -621,6 +639,12 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
    */
   async function upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<T> {
     const { filePath, name, formData, onProgress, ...rest } = overrides
+    // 类型层的 Omit 只挡对象字面量；变量形式与 JS 调用仍可能带进来，必须在入口按同一清单拒绝。
+    for (const key of Object.keys(rest)) {
+      if (UPLOAD_FORBIDDEN_KEYS.includes(key)) {
+        throw new TypeError(`[mp-taro-kit/core/http] upload 不支持 ${key}：上传不暴露请求缓存与去重字段`)
+      }
+    }
     if (typeof filePath !== 'string' || filePath === '') {
       throw new Error('[mp-taro-kit/core/http] upload 必须给 filePath（chooseImage 等返回的临时路径）')
     }
@@ -682,7 +706,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     head: (url, overrides) => request({ ...overrides, url, method: 'HEAD' }),
     invalidateCache: (urls) => {
       if (urls === undefined) {
-        cache.invalidate(null)
+        cache.invalidate(null, minActiveSeq())
         return
       }
       const list = typeof urls === 'string' ? [urls] : urls
@@ -693,7 +717,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         }
         prefixes.push(joinUrl(options.baseURL, item))
       }
-      cache.invalidate(prefixes)
+      cache.invalidate(prefixes, minActiveSeq())
     },
     upload,
   }
