@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261208-1420-971b-消费方-6-点能力缺口调整方案": {"category": "架构方案", "created": "2026-12-08 14:20:26", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-09 02:42:37", "status": "doing", "tags": ["能力评估", "网络请求", "微信能力", "loading", "架构方案"], "title": "消费方 6 点能力缺口调整方案", "updated": "2026-12-09 02:42:37", "worklog": "worklog/202612/08-1420-971b-消费方-6-点能力缺口调整方案.md"}
+    "20261208-1420-971b-消费方-6-点能力缺口调整方案": {"category": "架构方案", "created": "2026-12-08 14:20:26", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-09 02:42:37", "status": "doing", "tags": ["能力评估", "网络请求", "微信能力", "loading", "架构方案"], "title": "消费方 6 点能力缺口调整方案", "updated": "2026-12-09 02:43:08", "worklog": "worklog/202612/08-1420-971b-消费方-6-点能力缺口调整方案.md"}
   },
   "version": "20261022000000"
 }
