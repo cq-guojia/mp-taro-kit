@@ -22,7 +22,7 @@ export interface HttpCacheRecord {
   readonly data: unknown
   readonly statusCode: number
   readonly header: Record<string, string>
-  /** 实际发送 URL（含 params 的原始顺序），按 URL 前缀失效时用 */
+  /** 实际发送 URL（含 params 的原始顺序），按 URL 前缀失效时与调用方给的前缀同口径比较 */
   readonly url: string
   /** 绝对过期时间戳；Infinity 表示实例存活期内不过期 */
   readonly expiresAt: number
@@ -46,7 +46,7 @@ export interface HttpCache {
   get(key: string): HttpCacheRecord | undefined
   /** 写入时按 record.seq 与失效序裁决；不满足条件的响应直接丢弃 */
   set(key: string, record: HttpCacheRecord): void
-  /** prefixes 为 null 时清空全部；否则按最终 URL 前缀匹配 */
+  /** prefixes 为 null 时清空全部；否则按最终发送 URL 的前缀匹配。minActiveSeq 省略表示没有在飞请求 */
   invalidate(prefixes: readonly string[] | null, minActiveSeq?: number): void
   /** 分配一次发送序号；与失效序同域，可直接比较先后 */
   nextSeq(): number
@@ -151,11 +151,12 @@ export function createHttpCache(maxEntries: number): HttpCache {
       for (const [key, record] of entries) {
         if (prefixes.some((prefix) => record.url.startsWith(prefix))) entries.delete(key)
       }
-      // 不再有可能在飞且更老的请求命中这些旧事件，回收其前缀记录
-      if (minActiveSeq !== undefined) {
-        for (const [prefix, value] of prefixSeq) {
-          if (value < minActiveSeq) prefixSeq.delete(prefix)
-        }
+      // 回收已不可能被在飞请求命中的旧失效记录：
+      // 有在飞请求时用其最小发送序作水印；没有在飞请求时，本次 ++clock 之后的所有发送都更晚，
+      // 用当前 clock 作水印即可。两种口径都保证「失效序 <= 水印」的事件不会再被旧响应读到。
+      const watermark = minActiveSeq ?? seq
+      for (const [prefix, value] of prefixSeq) {
+        if (value < watermark) prefixSeq.delete(prefix)
       }
     },
     nextSeq() {

@@ -81,37 +81,80 @@ export async function collectSourceHashes(root) {
   return hashes
 }
 
-/** 构建末尾原子落盘：先写临时文件再改名，避免半份清单被门禁读到。 */
-export async function writeDistManifest(root) {
-  const hashes = await collectSourceHashes(root)
-  const target = path.join(root, 'dist', MANIFEST_NAME)
-  const temporary = `${target}.tmp`
-  await writeFile(temporary, `${JSON.stringify({ version: 1, hashes }, null, 2)}\n`)
-  await rename(temporary, target)
+/** 产物内容指纹：dist/ 下除清单本身与临时文件外全部纳入，防止只改产物也能过闸。 */
+export async function collectArtifactHashes(root) {
+  const dist = path.join(root, 'dist')
+  const hashes = {}
+  async function walk(relative) {
+    const full = path.join(dist, relative)
+    let entry
+    try {
+      entry = await stat(full)
+    } catch {
+      return
+    }
+    if (entry.isDirectory()) {
+      for (const child of await readdir(full, { withFileTypes: true })) {
+        await walk(path.join(relative, child.name))
+      }
+      return
+    }
+    if (!entry.isFile()) return
+    const name = normalize(relative)
+    if (name === MANIFEST_NAME || name.endsWith('.tmp')) return
+    const bytes = await readFile(full)
+    hashes[name] = createHash('sha256').update(bytes).digest('hex')
+  }
+  await walk('')
   return hashes
 }
 
-/** 读回清单；缺失或损坏返回 null，由门禁给出明确指引。 */
+/** 构建末尾原子落盘：先写临时文件再改名，避免半份清单被门禁读到。 */
+export async function writeDistManifest(root) {
+  const sources = await collectSourceHashes(root)
+  const artifacts = await collectArtifactHashes(root)
+  const manifest = { version: 2, sources, artifacts }
+  const target = path.join(root, 'dist', MANIFEST_NAME)
+  const temporary = `${target}.tmp`
+  await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`)
+  await rename(temporary, target)
+  return manifest
+}
+
+/** 读回清单；缺失、旧版或损坏返回 null，由门禁给出明确指引。 */
 export function readDistManifest(root) {
   try {
     const parsed = JSON.parse(readFileSync(path.join(root, 'dist', MANIFEST_NAME), 'utf8'))
-    if (parsed?.version !== 1 || typeof parsed.hashes !== 'object' || parsed.hashes === null) return null
+    if (parsed?.version !== 2) return null
+    if (typeof parsed.sources !== 'object' || parsed.sources === null) return null
+    if (typeof parsed.artifacts !== 'object' || parsed.artifacts === null) return null
     return parsed
   } catch {
     return null
   }
 }
 
-/** 门禁判定：清单缺失或任一构建输入内容漂移都要拒绝。 */
-export function staleDistReasonByManifest(actual, manifest) {
-  if (manifest === null) return `dist/ 缺少 ${MANIFEST_NAME}，请先 pnpm run build`
-  const expected = manifest.hashes
+function changedNames(actual, expected) {
   const changed = []
   const names = new Set([...Object.keys(actual), ...Object.keys(expected)])
   for (const name of [...names].sort()) {
     if (actual[name] !== expected[name]) changed.push(name)
   }
-  if (changed.length === 0) return null
-  const shown = changed.slice(0, 5).join(', ')
-  return `dist/ 与源码内容不一致（${shown}${changed.length > 5 ? ` 等 ${changed.length} 个文件` : ''}），请先 pnpm run build`
+  return changed
+}
+
+/** 门禁判定：清单缺失、源码漂移或产物被改动都要拒绝。 */
+export function staleDistReasonByManifest(actualSources, manifest, actualArtifacts = {}) {
+  if (manifest === null) return `dist/ 缺少或版本过旧的 ${MANIFEST_NAME}，请先 pnpm run build`
+  const sourceChanged = changedNames(actualSources, manifest.sources)
+  if (sourceChanged.length > 0) {
+    const shown = sourceChanged.slice(0, 5).join(', ')
+    return `dist/ 与源码内容不一致（${shown}${sourceChanged.length > 5 ? ` 等 ${sourceChanged.length} 个文件` : ''}），请先 pnpm run build`
+  }
+  const artifactChanged = changedNames(actualArtifacts, manifest.artifacts)
+  if (artifactChanged.length > 0) {
+    const shown = artifactChanged.slice(0, 5).join(', ')
+    return `dist/ 产物与构建清单不一致（${shown}${artifactChanged.length > 5 ? ` 等 ${artifactChanged.length} 个文件` : ''}），请先 pnpm run build`
+  }
+  return null
 }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure, createHttp, bearerAuth, get } from '../dist/core/index.js'
+import { createHttpCache } from '../dist/core/http/cache.js'
 import { sharedLoadingSlot } from '../dist/runtime/loading-slot.js'
 import { uiState } from '../dist/ui/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -16,6 +17,16 @@ function mkFaces(requestImpl) {
     reLaunch: async (o) => calls.push({ kind: 'reLaunch', o }),
   }
   return { faces, calls }
+}
+
+async function withNow(value, fn) {
+  const original = Date.now
+  Date.now = () => value
+  try {
+    return await fn()
+  } finally {
+    Date.now = original
+  }
 }
 
 test('成功直接返回响应数据本身，不做 ok/data 包装', async () => {
@@ -1234,6 +1245,20 @@ test('去重键区分传输口径：enableCache / timeout / responseType', async
   assert.equal(calls.length, 6, '响应解析口径不同不能合并')
 })
 
+test('去重键：enableCache 不写与显式 false 等价，显式 true 仍分键', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(async () => {
+    await tick()
+    return { statusCode: 200, data: {}, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await Promise.all([api.get('/ec'), api.get('/ec', { enableCache: false })])
+  assert.equal(calls.length, 1, '默认关与显式关是同一口径，并发应合并')
+  await Promise.all([api.get('/ec', { enableCache: true }), api.get('/ec')])
+  assert.equal(calls.length, 3, '显式 true 与默认关仍是不同键，各自发一次')
+})
+
 test('无法稳定序列化的请求体不参与去重（等长二进制 / 类实例）', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
@@ -1360,6 +1385,20 @@ test('cacheFor：窗口内第二次直接返回缓存，不再发网络', async 
   assert.equal(first, second, '命中返回同一份缓存值')
 })
 
+test('缓存命中共享同一引用：按只读契约，改写会污染后续命中', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const first = await api.get('/shared', { cacheFor: 60_000 })
+  const hit = await api.get('/shared', { cacheFor: 60_000 })
+  assert.strictEqual(hit, first, '不深拷贝：命中值与缓存条目共享引用')
+  hit.n = 999
+  const polluted = await api.get('/shared', { cacheFor: 60_000 })
+  assert.equal(polluted.n, 999, '文档约定按只读对待，改写会污染后续命中')
+  assert.equal(calls.length, 1, '共享引用不等于重新发网络')
+})
+
 test('cacheFor 过期后重新发网络，并回写新值', async () => {
   resetKitForTests()
   let n = 0
@@ -1412,6 +1451,43 @@ test('invalidateCache：按 URL 前缀失效；不传清空全部', async () => 
   assert.equal(calls.length, 4, '不传清空全部')
 })
 
+test('invalidateCache 前缀按实际发送 URL 原序匹配：错序参数不清，原序与裸路径才清', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: ++n }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const params = { b: 2, a: 1 }
+  await api.get('/list', { params, cacheFor: 60_000 })
+
+  api.invalidateCache('/list?a=1&b=2')
+  await api.get('/list', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 1, '键做归一，但失效前缀不归一：错序参数不清')
+
+  api.invalidateCache('/list?b=2&a=1')
+  await api.get('/list', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 2, '与实际发送 URL 同序的完整前缀要清')
+
+  api.invalidateCache('/list')
+  await api.get('/list', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '不带 query 的路径前缀也要清')
+})
+
+test('invalidateCache 绝对 URL：有 baseURL 时按绝对前缀清，无 baseURL 时传同形相对路径', async () => {
+  for (const baseURL of ['https://api.example.com/v1', '']) {
+    resetKitForTests()
+    const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+    configure(faces)
+    const api = createHttp({ baseURL })
+    const url = baseURL === '' ? '/list' : `${baseURL}/list`
+    await api.get(url, { cacheFor: 60_000 })
+    if (baseURL === '') api.invalidateCache('/list')
+    else api.invalidateCache(`${baseURL}/list`)
+    await api.get(url, { cacheFor: 60_000 })
+    assert.equal(calls.length, 2, `baseURL=${baseURL || '(空)'} 时应只发一次新请求`)
+  }
+})
+
 test('写请求 invalidates：2xx 后自动清对应 GET 缓存，失败不清', async () => {
   resetKitForTests()
   let fail = false
@@ -1462,6 +1538,26 @@ test('缓存参数用法错误直接抛 TypeError', async () => {
   await assert.rejects(() => api.get('/x', { cacheFor: -1 }), (err) => err instanceof TypeError)
   await assert.rejects(() => api.get('/x', { cacheFor: 0 }), (err) => err instanceof TypeError)
   assert.throws(() => createHttp({ baseURL: '', defaultCacheFor: 0 }), (err) => err instanceof TypeError)
+})
+
+test('实例参数 fail-fast：三类非法取值逐项拒绝，合法边界不抛', () => {
+  for (const value of [1.5, '5', NaN, 0, -1, Infinity]) {
+    assert.throws(() => createHttp({ baseURL: '', maxCacheEntries: value }), TypeError, `maxCacheEntries=${value}`)
+  }
+  for (const value of [123, {}, true, null]) {
+    assert.throws(() => createHttp({ baseURL: '', cacheScope: value }), TypeError, `cacheScope=${String(value)}`)
+  }
+  for (const value of [NaN, -1, 0, '100', true]) {
+    assert.throws(() => createHttp({ baseURL: '', defaultCacheFor: value }), TypeError, `defaultCacheFor=${value}`)
+  }
+  assert.doesNotThrow(() => createHttp({ baseURL: '', maxCacheEntries: 1 }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', maxCacheEntries: undefined }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', cacheScope: '' }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', cacheScope: () => 'user-1' }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', cacheScope: undefined }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', defaultCacheFor: 1 }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', defaultCacheFor: Infinity }))
+  assert.doesNotThrow(() => createHttp({ baseURL: '', defaultCacheFor: undefined }))
 })
 
 test('身份隔离：换 token 即换缓存键，不串号', async () => {
@@ -1894,4 +1990,74 @@ test('upload 显式带缓存 / 去重字段按 TypeError 拒绝，不发请求',
     )
   }
   assert.equal(calls.length, 0)
+})
+
+test('缓存内部：set 拒绝已过期写入，makeRoom 先清过期项再走 LRU', async () => {
+  const record = (seq, expiresAt, data, url = `/r${seq}`) => ({
+    data, statusCode: 200, header: {}, url, expiresAt, seq,
+  })
+
+  await withNow(1000, () => {
+    const cache = createHttpCache(3)
+    const keep = record(cache.nextSeq(), 9999, 'keep')
+    cache.set('x', keep)
+    withNow(1200, () => {
+      cache.set('x', record(cache.nextSeq(), 1100, 'expired-write'))
+      assert.strictEqual(cache.get('x'), keep, 'TTL 自写入起算；已过期的响应不能覆盖未过期条目')
+    })
+  })
+
+  await withNow(2000, () => {
+    const cache = createHttpCache(3)
+    cache.set('a', record(cache.nextSeq(), 2100, 'a'))
+    cache.set('b', record(cache.nextSeq(), 9000, 'b'))
+    cache.set('c', record(cache.nextSeq(), 9000, 'c'))
+    withNow(2200, () => {
+      cache.set('d', record(cache.nextSeq(), 9000, 'd'))
+      assert.equal(cache.get('a'), undefined, '满容时先清已过期项')
+      cache.set('e', record(cache.nextSeq(), 9000, 'e'))
+      assert.equal(cache.get('b'), undefined, '清完过期项后才按 LRU 淘汰')
+      assert.equal(cache.get('c')?.data, 'c')
+      assert.equal(cache.get('d')?.data, 'd')
+      assert.equal(cache.get('e')?.data, 'e')
+    })
+  })
+})
+
+test('prefixSeq 有界：没有在飞请求时回收旧前缀，有在飞请求时仍压住旧响应', () => {
+  const cache = createHttpCache(10)
+  const staleSeq = cache.nextSeq()
+  for (let i = 0; i < 200; i += 1) cache.invalidate([`/p${i}`])
+  cache.set('stale', {
+    data: 'stale', statusCode: 200, header: {}, url: '/p0/item',
+    expiresAt: Date.now() + 60_000, seq: staleSeq,
+  })
+  assert.equal(cache.get('stale')?.data, 'stale', '无在飞请求时旧前缀记录应被当前时钟回收')
+
+  const guarded = createHttpCache(10)
+  const inflightSeq = guarded.nextSeq()
+  guarded.invalidate(['/q'], inflightSeq)
+  guarded.set('guarded', {
+    data: 'stale', statusCode: 200, header: {}, url: '/q/item',
+    expiresAt: Date.now() + 60_000, seq: inflightSeq,
+  })
+  assert.equal(guarded.get('guarded'), undefined, '有在飞请求时旧失效记录不能被回收')
+})
+
+test('resetKitForTests 只复位全局/单例，不触碰已创建 Http 实例的缓存', async () => {
+  resetKitForTests()
+  let n = 0
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: { n: ++n }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  await api.get('/reset', { cacheFor: 60_000 })
+
+  resetKitForTests()
+  configure(faces)
+  assert.deepEqual(await api.get('/reset', { cacheFor: 60_000 }), { n: 1 }, '同实例仍命中：复位不管调用方持有的实例')
+  api.invalidateCache()
+  assert.deepEqual(await api.get('/reset', { cacheFor: 60_000 }), { n: 2 }, '实例缓存由实例自己清')
+
+  const fresh = createHttp({ baseURL: '' })
+  assert.deepEqual(await fresh.get('/reset', { cacheFor: 60_000 }), { n: 3 }, '新实例没有旧缓存')
 })

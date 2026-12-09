@@ -12,6 +12,11 @@ export function normalizeTransportShape(
   return { dataType: dataType ?? 'json', responseType: responseType ?? 'text' }
 }
 
+/** 平台缓存开关默认关：不写与显式 false 等价，只有 true 才分键。 */
+function normalizeEnableCache(enableCache: boolean | undefined): boolean {
+  return enableCache ?? false
+}
+
 /**
  * 并发去重：只合并「同一请求此刻还在飞」的调用，不做任何落地缓存。
  *
@@ -75,7 +80,8 @@ export function stableStringify(value: unknown): string {
  * 出站请求的去重键。
  *
  * 纳入 header：鉴权头 / 业务身份头不同就是不同请求，不能让 A 会话的在飞响应落到 B；
- * 纳入 timeout / responseType / dataType / enableCache：传输与解析口径不同，不能互相顶替。
+ * 纳入 timeout / responseType / dataType / enableCache：传输与解析口径不同，不能互相顶替；
+ * 其中 enableCache 按「默认关」归一：不写与显式 false 等价，显式 true 仍是不同键。
  * 不纳入 signal：带 signal 的请求在入口就被排除在去重之外（见 client），不会走到这里。
  */
 export function dedupeKey(options: PlatformRequestOptions): string {
@@ -88,6 +94,6 @@ export function dedupeKey(options: PlatformRequestOptions): string {
     timeout: options.timeout,
     responseType: shape.responseType,
     dataType: shape.dataType,
-    enableCache: options.enableCache,
+    enableCache: normalizeEnableCache(options.enableCache),
   })
 }

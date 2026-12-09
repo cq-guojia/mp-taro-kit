@@ -34,7 +34,7 @@ pnpm pack --dry-run
 | 文件 | 覆盖 |
 |---|---|
 | `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
-| `tests/build-gate.test.mjs` | 产物过期门禁：mtime 旧函数三态兼容；源码内容指纹递归取值、清单缺失 / 内容漂移 / 新增删除输入都要拦，mtime 变化但内容不变不误报 |
+| `tests/build-gate.test.mjs` | 产物过期门禁：mtime 旧函数三态兼容；清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
@@ -101,3 +101,4 @@ pnpm pack --dry-run
 - 2026-12-08 12:25:07：工具链版本改为 TS 7 CLI 加 TS6 API，CSS 出口也要求 types 条件
 - 2026-12-08：自检新增 `src/` 与 `dist/` 修改时间比对（源码新于产物直接失败，防止测试跑旧产物）；补 `callOn` / `onExhausted` / `upload` 与取消接线的测试覆盖登记
 - 2026-12-09：产物新鲜度改为源码内容指纹清单（mtime 函数保留兼容）；`core-http` 覆盖补 enableCache / 并发去重与缓存回写裁决
+- 2026-12-09 21:25:49：构建门禁清单升级为源码与产物双指纹，并补接线与出口检查

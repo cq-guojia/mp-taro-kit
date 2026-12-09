@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
-import { collectSourceHashes, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
+import { collectArtifactHashes, collectSourceHashes, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -217,7 +218,11 @@ if (existsSync(distDir)) await collect(distDir)
 // 测试与 guard 都跑 dist/：源码改了没 build 就会拿旧产物验出假绿。
 // 用构建期落下的源码内容指纹判定，而不是 mtime——touch 无法伪造一致，源码回退也会被抓到。
 if (artifacts > 0) {
-  const reason = staleDistReasonByManifest(await collectSourceHashes(root), readDistManifest(root))
+  const reason = staleDistReasonByManifest(
+    await collectSourceHashes(root),
+    readDistManifest(root),
+    await collectArtifactHashes(root),
+  )
   if (reason !== null) errors.push(reason)
 }
 
@@ -248,14 +253,32 @@ if (release) {
   ]) {
     if (!existsSync(path.join(distDir, relative))) errors.push(`发布包缺 dist/${relative}`)
   }
+  const cacheExports = ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']
   if (existsSync(path.join(distDir, 'core/http/cache.js'))) {
     try {
       const cacheModule = await import(pathToFileURL(path.join(distDir, 'core/http/cache.js')).href)
-      for (const name of ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']) {
+      for (const name of cacheExports) {
         if (typeof cacheModule[name] !== 'function') errors.push(`dist/core/http/cache.js 缺少导出 ${name}`)
       }
     } catch (err) {
       errors.push(`dist/core/http/cache.js 无法加载：${err.message}`)
+    }
+  }
+  if (existsSync(path.join(distDir, 'core/http/cache.cjs'))) {
+    try {
+      const requireDist = createRequire(import.meta.url)
+      const cacheModule = requireDist(path.join(distDir, 'core/http/cache.cjs'))
+      for (const name of cacheExports) {
+        if (typeof cacheModule[name] !== 'function') errors.push(`dist/core/http/cache.cjs 缺少导出 ${name}`)
+      }
+    } catch (err) {
+      errors.push(`dist/core/http/cache.cjs 无法加载：${err.message}`)
+    }
+  }
+  if (existsSync(path.join(distDir, 'core/http/cache.d.ts'))) {
+    const declarations = readFileSync(path.join(distDir, 'core/http/cache.d.ts'), 'utf8')
+    for (const name of cacheExports) {
+      if (!declarations.includes(name)) errors.push(`dist/core/http/cache.d.ts 缺少声明 ${name}`)
     }
   }
   // 生成器与插件必须随包发布，否则消费方侧 require/import 会找不到模块。
