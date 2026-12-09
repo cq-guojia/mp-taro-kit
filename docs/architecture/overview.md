@@ -30,7 +30,7 @@
 
 ### 3.1 构建与分发
 
-1. `pnpm run build` 先跑 `gen:config --lib` 刷新 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`，再跑 `--host` 刷新宿主生成物；之后才清空并重建 `dist/`，保证编译不会读到旧配置。
+1. `pnpm run build` 先跑 `gen:config --lib` 刷新 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`，再跑 `--host` 刷新宿主三件套、跑 `--demo-assets` 刷新演示站展示数据；之后才清空并重建 `dist/`，保证编译不会读到旧配置。
 2. 第一轮 TypeScript emit 产出 ESM `.js` 与 `.d.ts`；第二轮产出 CJS，并把相对 `require('*.js')` 重写为 `.cjs`。
 3. 复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/styles/theme-{light,dark,auto,runtime}.css`，固定明那份再复制为 `dist/styles/tokens.css` 作兼容出口。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
 4. `pnpm --filter mp-taro-kit-demo build:weapp` 消费同一个 `dist/` 编译演示站；随后 `pnpm test` 跑包清单自检与 `tests/*.test.mjs` 全量 Node 断言（含 Card / Cell 组合契约专项自检）；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
@@ -106,3 +106,4 @@
 - 2026-12-08 15:07:15：单例真源路径补全为 src/utils/singleton.ts
 - 2026-12-08：补 `weapp.callOn` / `callOnSync` 的对象方法通道（对象由调用方交出，不走 `invoke`）与可选 `faces.upload`；`createHttp` 的 request / upload 共用一条 dispatch（hooks → 鉴权 → 发送 → 失效处理 → hooks），上传不继承请求超时、不自动重发
 - 2026-12-09：请求层增加平台缓存透传 `enableCache` 与发送层并发去重（GET / HEAD 在飞共享 Promise，默认开，可配置关闭）
+- 2026-12-09 22:37:00：构建链路补演示资产独立入口

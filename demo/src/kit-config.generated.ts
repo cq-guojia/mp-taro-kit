@@ -1,4 +1,4 @@
-// @mptk-inputs:8a4d3b7b19e8
+// @mptk-inputs:e27cf00ccdad
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 

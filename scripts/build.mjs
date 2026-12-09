@@ -88,6 +88,15 @@ const genHost = spawnSync(process.execPath, [
 ], { cwd: root, encoding: 'utf8' })
 if (genHost.status !== 0) fail(`gen:config --host 失败：${genHost.stderr || genHost.stdout || '未知错误'}`)
 
+// 演示资产是独立入口：只有本仓库 demo 的配置页 / 色板页需要，消费方默认不会生成。
+const genDemoAssets = spawnSync(process.execPath, [
+  path.join(root, 'scripts/gen-kit-config.mjs'), '--demo-assets',
+  '--config', 'demo/kit.config.mjs', '--out', 'demo/src',
+], { cwd: root, encoding: 'utf8' })
+if (genDemoAssets.status !== 0) {
+  fail(`gen:config --demo-assets 失败：${genDemoAssets.stderr || genDemoAssets.stdout || '未知错误'}`)
+}
+
 await rm(distDir, { recursive: true, force: true })
 await mkdir(distDir, { recursive: true })
 

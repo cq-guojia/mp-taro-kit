@@ -1,7 +1,7 @@
 // 统一配置链回归：从配置真源走到最终生效行为，断言全部取自配置，不写死默认值。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -95,16 +95,17 @@ test('库模式产物与落盘一致，且绝不读宿主差异', () => {
   assert.notEqual(config.component['--mptk-c-spinner-rotate-dur'], overrideValue)
 })
 
-test('宿主模式产物与落盘一致：差异真的进覆盖层与配置表', () => {
+test('宿主与演示资产分入口落盘一致：差异进覆盖层与配置表', () => {
   const { files, config } = generate(authorTree, overrides, { mode: 'host', outDir: 'demo/src' })
-  for (const [relative, content] of Object.entries(files)) {
+  const { files: demoFiles } = generate(authorTree, overrides, { mode: 'demo-assets', outDir: 'demo/src' })
+  for (const [relative, content] of Object.entries({ ...files, ...demoFiles })) {
     assert.ok(exists(relative), `缺生成物 ${relative}`)
     assert.equal(stripStamp(read(relative)), content, `${relative} 与配置不一致`)
   }
   const changed = Object.entries(overrides.component.spinner.geometry)[0]
   const applied = changed[1]
   assert.ok(files['demo/src/app-theme.scss'].includes(`${changed[0]}: ${applied};`), '差异没进宿主覆盖层')
-  assert.ok(files['demo/src/kit-config.generated.ts'].includes(`"value": "${applied}"`), '差异没进配置页数据')
+  assert.ok(demoFiles['demo/src/kit-config.generated.ts'].includes(`"value": "${applied}"`), '差异没进配置页数据')
   const theme = JSON.parse(files['demo/src/theme.json'])
   assert.equal(
     theme.light.bgColor,
@@ -129,6 +130,7 @@ test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals �
     },
   }
   const { files } = generate(authorTree, patch, { mode: 'host', outDir: 'demo/src' })
+  const { files: demoFiles } = generate(authorTree, patch, { mode: 'demo-assets', outDir: 'demo/src' })
   const scss = files['demo/src/app-theme.scss']
   const block = (selector) => new RegExp(`${selector}\\s*\\{[\\s\\S]*?\\n\\}`).exec(scss)?.[0] ?? ''
   assert.match(scss, /--mptk-blue: #111111;/, 'primitives 覆盖没写进明档')
@@ -141,7 +143,7 @@ test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals �
   assert.match(scss, /--mptk-surface-base: #111111;/, 'platform.surface 明档别名没按覆盖后的 primitives.blue 解析')
   assert.match(scss, /--mptk-surface-base: #222222;/, 'platform.surface 暗档别名不能沿用明档解析值')
   assert.doesNotMatch(scss, /--mptk-s-kf-40/, '关键帧 internals 只出 Sass 变量，不能写无效 CSS 声明')
-  const rows = files['demo/src/kit-config.generated.ts']
+  const rows = demoFiles['demo/src/kit-config.generated.ts']
   assert.match(rows, /"key": "page\.font-size"[\s\S]{0,160}?"value": "20px"/, '配置页页面壳行的值不生效')
   assert.match(
     rows,
@@ -411,8 +413,8 @@ test('--host --check 逐行核对宿主覆盖值：改掉 app-theme 的值必须
   }
 })
 
-test('--host --check 拒绝配置页缺 value 的行，不让值校验空转', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-host-row-'))
+test('--demo-assets --check 拒绝配置页缺 value 的行，不让值校验空转', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-demo-row-'))
   try {
     mkdirSync(path.join(dir, 'demo/src'), { recursive: true })
     cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
@@ -423,10 +425,10 @@ test('--host --check 拒绝配置页缺 value 的行，不让值校验空转', (
       '--defaults', path.join(root, 'kit.config.mjs'),
       '--config', path.join(dir, 'demo/kit.config.mjs'),
       '--out', 'demo/src',
-      '--host',
+      '--demo-assets',
     ]
     const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
-    assert.equal(run().status, 0, '宿主产物生成失败')
+    assert.equal(run().status, 0, '演示资产生成失败')
     const rows = path.join(dir, 'demo/src/kit-config.generated.ts')
     const source = readFileSync(rows, 'utf8')
     writeFileSync(rows, source.replace(/"value":\s*"[^"]*",\s*/, ''))
@@ -465,4 +467,37 @@ test('生效配置冻结：原地改 getKitConfig() 必须失败，不能绕过 
     TypeError,
     '原地改配置没有抛错，调用方可以绕过 setKitConfig',
   )
+})
+
+test('--host 与 --demo-assets 分入口生成：消费方没有演示资产时 --check 照样通过', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-split-assets-'))
+  try {
+    mkdirSync(path.join(dir, 'src'), { recursive: true })
+    cpSync(path.join(root, 'kit.config.mjs'), path.join(dir, 'kit.config.mjs'))
+    const args = [
+      path.join(root, 'scripts/gen-kit-config.mjs'),
+      '--root', dir,
+      '--defaults', path.join(root, 'kit.config.mjs'),
+      '--config', path.join(dir, 'kit.config.mjs'),
+      '--out', 'src',
+    ]
+    const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
+    const listed = () => readdirSync(path.join(dir, 'src')).sort()
+
+    assert.equal(run('--host').status, 0, '宿主产物生成失败')
+    assert.deepEqual(listed(), ['app-theme.scss', 'kit-config.runtime.generated.ts', 'theme.json'],
+      '宿主默认产物不该含演示资产')
+    const hostCheck = run('--host', '--check')
+    assert.equal(hostCheck.status, 0, `消费方没有演示资产时 --check 不该报错：${hostCheck.stderr}`)
+
+    assert.equal(run('--demo-assets').status, 0, '演示资产生成失败')
+    assert.equal(run('--demo-assets', '--check').status, 0, '演示资产独立 --check 应该通过')
+    assert.equal(listed().length, 5, '两个入口都跑过后应有 5 份产物')
+
+    const conflict = run('--host', '--demo-assets')
+    assert.notEqual(conflict.status, 0, '两个模式同时传必须失败，不能静默选一种')
+    assert.match(conflict.stderr, /不能同时传/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

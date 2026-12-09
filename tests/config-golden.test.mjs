@@ -21,12 +21,13 @@ const overrides = (await import(pathToFileURL(path.join(root, 'demo/kit.config.m
 /** 有意变更配置时用 `UPDATE_GOLDEN=1` 重铺基线；铺完必须看 git diff 确认只有声明过的差异。 */
 const UPDATE = process.env.UPDATE_GOLDEN === '1'
 
-/** 走与构建完全相同的入口，产出全部 9 个生成物文本；入参与生产一致，都是作者树。 */
+/** 走与构建完全相同的三个入口，产出全部 9 个生成物文本；入参与生产一致，都是作者树。 */
 function build(author = authorTree, hostOverrides = overrides) {
   const tokensTemplate = readTokensTemplate(root)
   const lib = generate(author, {}, { mode: 'lib', tokensTemplate })
   const host = generate(author, hostOverrides, { mode: 'host', tokensTemplate, outDir: 'demo/src' })
-  return { files: { ...lib.files, ...host.files }, config: lib.config }
+  const demoAssets = generate(author, hostOverrides, { mode: 'demo-assets', tokensTemplate, outDir: 'demo/src' })
+  return { files: { ...lib.files, ...host.files, ...demoAssets.files }, config: lib.config }
 }
 
 /** 递归列出 golden 里的生成物相对路径（注册表不是生成物，单独放）。 */
@@ -92,6 +93,21 @@ test('生成物与 golden 逐字节一致（9 个产物）', () => {
   for (const relative of goldens) {
     assert.equal(files[relative], readFileSync(path.join(fixtureDir, relative), 'utf8'), `${relative} 与 golden 不一致`)
   }
+})
+
+test('产物入口分层：宿主默认恰好 3 份，演示资产只由 demo-assets 产出', () => {
+  const options = { tokensTemplate: readTokensTemplate(root), outDir: 'demo/src' }
+  const host = generate(authorTree, overrides, { mode: 'host', ...options }).files
+  assert.deepEqual(Object.keys(host).sort(), [
+    'demo/src/app-theme.scss',
+    'demo/src/kit-config.runtime.generated.ts',
+    'demo/src/theme.json',
+  ], '宿主默认产物多了不该给的演示资产')
+  const demoAssets = generate(authorTree, overrides, { mode: 'demo-assets', ...options }).files
+  assert.deepEqual(Object.keys(demoAssets).sort(), [
+    'demo/src/kit-config.generated.ts',
+    'demo/src/kit-swatches.generated.scss',
+  ], '演示资产入口只能产出配置页与色板页两份数据')
 })
 
 test('公共名注册表：417 条声明 / 287 个去重名 / 明暗同名 130', () => {

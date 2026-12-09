@@ -230,6 +230,7 @@ if (artifacts > 0) {
 for (const args of [
   ['--lib', '--check'],
   ['--host', '--check', '--config', 'demo/kit.config.mjs', '--out', 'demo/src'],
+  ['--demo-assets', '--check', '--config', 'demo/kit.config.mjs', '--out', 'demo/src'],
 ]) {
   const result = spawnSync(process.execPath, [path.join(root, 'scripts/gen-kit-config.mjs'), ...args], {
     cwd: root,

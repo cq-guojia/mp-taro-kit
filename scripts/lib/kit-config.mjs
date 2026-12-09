@@ -1,5 +1,5 @@
 // 统一配置生成器的纯函数核心：不写盘、不读环境，只把「默认表 ⊕ 差异」算成一组产物文本。
-// 库侧（--lib）与宿主侧（--host）都调 generate()，--check 拿它的结果独立比对。
+// 库侧（--lib）、宿主侧（--host）与演示资产（--demo-assets）都调 generate()，--check 拿各自结果独立比对。
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -317,6 +317,24 @@ export function validateConfig(config) {
     const value = config.runtime?.loading?.[key]
     if (!(Number.isFinite(value) && value >= 0)) errors.push(`runtime.loading.${key} 必须是 >= 0 的毫秒数`)
   }
+  // runtime 会被每种模式序列化成字面量；循环引用在这里拦下，避免某个入口不遍历它就栈溢出。
+  const visitRuntime = (node, trail, seen = new Set()) => {
+    if (seen.has(node)) {
+      errors.push(`runtime 配置存在循环引用：runtime.${trail.join('.') || '(根)'}`)
+      return
+    }
+    if (trail.length > 6) {
+      errors.push(`runtime 配置层级超过 6 层，疑似结构写错：runtime.${trail.join('.')}`)
+      return
+    }
+    const branch = new Set(seen).add(node)
+    for (const [key, value] of Object.entries(node)) {
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        visitRuntime(value, [...trail, key], branch)
+      }
+    }
+  }
+  visitRuntime(config.runtime ?? {}, [])
   if (errors.length > 0) throw new Error(`配置校验失败：\n  - ${errors.join('\n  - ')}`)
   return config
 }
@@ -726,7 +744,7 @@ export function renderHostThemeScss(config, overrides, defaultConfig) {
   const { light, dark, page, pageDark } = hostThemeDeclarations(config, defaultConfig, overrides)
   const template = [
     '// 这里展示的是「可覆盖项清单」：取消注释即生效，值仍由生成器写入，不在样式里手写。',
-    '// 可配项示例（完整清单见 src/kit-config.generated.ts）：',
+    '// 可配项示例（完整清单见库文档 docs/api/config.md）：',
     '//   --mptk-surface-base / --mptk-radius-md / --mptk-business / --mptk-font-md',
     '//   --mptk-c-overlay-opacity / --mptk-c-spinner-rotate-dur / --mptk-s-full',
     '// 只写要改的键到项目根 kit.config.mjs，值由生成器写回这里。',
@@ -772,7 +790,9 @@ export function resolveConfig(defaults, overrides = {}) {
 
 /**
  * 渲染阶段：入参是已经归一化 / 派生 / 校验过的 IR，只产文本、不再解析配置。
- * mode='lib' 只产库侧；mode='host' 只产宿主侧；两者都不读对方的配置。
+ * mode='lib' 只产库侧；mode='host' 只产宿主运行必需产物；
+ * mode='demo-assets' 只产演示站配置页 / 色板页的展示数据，三者都不读对方的配置。
+ * 演示资产不进宿主默认产物：普通消费方不需要它，接演示页时再显式生成。
  * outDir 是宿主生成物相对项目根的目录：本仓库 demo 传 'demo/src'，
  * 真实消费方（Taro 插件）传 'src'，生成器不假设宿主目录结构。
  */
@@ -783,13 +803,16 @@ export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplat
     files['src/design/_keyframes.scss'] = renderKeyframesScss(config)
     files['src/design/kit-config.generated.ts'] = renderDesignGenerated(config)
     files['src/runtime/kit-config.generated.ts'] = renderRuntimeGenerated(config)
-  } else if (mode === 'host') {
+  } else if (mode === 'host' || mode === 'demo-assets') {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
-    files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, canonicalOverrides, defaultConfig)
-    files[`${prefix}/theme.json`] = renderThemeJson(config)
-    files[`${prefix}/kit-config.generated.ts`] = renderHostGenerated(config)
-    files[`${prefix}/kit-config.runtime.generated.ts`] = renderRuntimePatchGenerated(config)
-    files[`${prefix}/kit-swatches.generated.scss`] = renderHostSwatchesScss(config)
+    if (mode === 'host') {
+      files[`${prefix}/app-theme.scss`] = renderHostThemeScss(config, canonicalOverrides, defaultConfig)
+      files[`${prefix}/theme.json`] = renderThemeJson(config)
+      files[`${prefix}/kit-config.runtime.generated.ts`] = renderRuntimePatchGenerated(config)
+    } else {
+      files[`${prefix}/kit-config.generated.ts`] = renderHostGenerated(config)
+      files[`${prefix}/kit-swatches.generated.scss`] = renderHostSwatchesScss(config)
+    }
   } else {
     throw new Error(`未知生成模式 ${mode}`)
   }

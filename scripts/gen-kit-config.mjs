@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 统一配置生成器 CLI：编译链的第一步，消费方不需要手动执行。
-//   --lib  库侧：默认表 → _tokens.scss / design/runtime 生成物
-//   --host 宿主侧：默认表 ⊕ kit.config.mjs → app-theme.scss / theme.json / 配置数据
-//   --check 只比对不写盘；独立重算期望、结构化比对、输入指纹与变异测试一起守。
+//   --lib          库侧：默认表 → _tokens.scss / design/runtime 生成物
+//   --host         宿主侧：默认表 ⊕ kit.config.mjs → app-theme.scss / theme.json / 运行时补丁
+//   --demo-assets  演示站侧：配置页 / 色板页的展示表，接演示页的消费方才显式生成
+//   --check        只比对不写盘；独立重算期望、结构化比对、输入指纹与变异测试一起守。
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
@@ -26,18 +27,20 @@ const flagValue = (flag, fallback) => {
 // 发布后的 CLI 位于 dist/config/，同目录带 defaults.mjs；仓库内的脚本没有这个文件。
 // 两种位置的默认模式不同：发布包给消费方用，只应生成宿主产物；--lib 是库仓库内部能力。
 const packaged = existsSync(path.join(cliDir, 'defaults.mjs'))
-const mode = has('--host') ? 'host' : packaged ? 'host' : 'lib'
-const check = has('--check')
-if (packaged && has('--lib')) {
-  fail('--lib 只在 mp-taro-kit 仓库内可用（需要库源码模板）；消费方请用 --host 生成宿主产物')
+const requested = ['--lib', '--host', '--demo-assets'].filter(has)
+if (requested.length > 1) {
+  fail(`${requested.join(' 与 ')} 不能同时传：三种模式产物不同，静默选一种会让门禁失去意义`)
 }
-if (has('--lib') && has('--host')) {
-  fail('--lib 与 --host 不能同时传：两种模式产物不同，静默选一种会让门禁失去意义')
+const mode = requested[0]?.slice(2) ?? (packaged ? 'host' : 'lib')
+const hostLike = mode === 'host' || mode === 'demo-assets'
+const check = has('--check')
+if (packaged && mode === 'lib') {
+  fail('--lib 只在 mp-taro-kit 仓库内可用（需要库源码模板）；消费方请用 --host / --demo-assets 生成产物')
 }
 // scripts/gen-kit-config.mjs 在仓库 scripts/ 下；发布后是 dist/config/cli.mjs。
 // 两种位置都能定位自己的默认值表：仓库根 kit.config.mjs 或随包发布的 dist/config/defaults.mjs。
 const repoRoot = path.resolve(cliDir, '..')
-const root = flagValue('--root', mode === 'host' ? process.cwd() : repoRoot)
+const root = flagValue('--root', hostLike ? process.cwd() : repoRoot)
 const outDir = flagValue('--out', packaged ? 'src' : 'demo/src')
 const defaultsPath = flagValue('--defaults',
   existsSync(path.join(cliDir, 'defaults.mjs'))
@@ -46,7 +49,7 @@ const defaultsPath = flagValue('--defaults',
 // 仓库内根 kit.config.mjs 是库默认表，演示站的差异在 demo/kit.config.mjs；
 // 发布包里两者分处 dist 与消费者根目录，仍按消费者根 kit.config.mjs 取差异。
 const hostConfigPath = flagValue('--config',
-  !packaged && mode === 'host'
+  !packaged && hostLike
     ? path.join(root, 'demo/kit.config.mjs')
     : path.join(root, 'kit.config.mjs'))
 const corePath = path.join(cliDir, 'lib/kit-config.mjs')
@@ -61,7 +64,7 @@ function inputsFingerprint() {
   const hash = createHash('sha256')
   const inputs = [
     ['defaults', defaultsPath],
-    ['host', mode === 'host' ? hostConfigPath : ''],
+    ['host', hostLike ? hostConfigPath : ''],
     ['core', corePath],
     ['shape', path.join(cliDir, 'lib/kit-config-shape.mjs')],
     ['derive', path.join(cliDir, 'lib/derive-color.mjs')],
@@ -186,49 +189,8 @@ function expectedSwatchGroups(config) {
   return { hues, tiers, grays }
 }
 
-/** --check 的结构化比对：与生成器输出路径完全分离，避免「重跑一次再自比」的恒绿。 */
-function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config) {
-  if (mode === 'lib') {
-    const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
-    const expected = expectedTokenDeclarations(config)
-    for (const [name, want] of Object.entries(expected)) {
-      const got = declarationsOf(actual, name)
-      assert.ok(got, `_tokens.scss 缺 ${name} 哨兵或声明体为空`)
-      assert.deepEqual(got, want, `_tokens.scss 的 ${name} 声明与配置独立期望不一致`)
-    }
-    const design = readFileSync(path.join(rootDir, 'src/design/kit-config.generated.ts'), 'utf8')
-    assert.match(design, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*${JSON.stringify(config.runtime.controlSizeDefault)}`))
-    const runtime = readFileSync(path.join(rootDir, 'src/runtime/kit-config.generated.ts'), 'utf8')
-    assert.match(runtime, /export interface KitConfigDefaults/, 'runtime 生成物必须是显式接口，不能退化成 typeof 常量')
-    assert.match(runtime, new RegExp(`"timeout":\\s*${config.runtime.core.timeout}`))
-    const keyframes = readFileSync(path.join(rootDir, 'src/design/_keyframes.scss'), 'utf8')
-    for (const [key, raw] of Object.entries(config.structure)) {
-      if (!key.startsWith('--mptk-s-kf-')) continue
-      const name = key.replace('--mptk-s-', '')
-      assert.ok(
-        keyframes.includes(`$mptk-${name}: ${resolveAlias(raw, config, 'light')};`),
-        `关键帧 Sass 变量 $mptk-${name} 与配置不一致`,
-      )
-    }
-    return
-  }
-  const prefix = outDir.replace(/^\/+|\/+$/g, '')
-  const theme = JSON.parse(readFileSync(path.join(rootDir, `${prefix}/theme.json`), 'utf8'))
-  assert.deepEqual(theme, expectedThemeJson(config), 'theme.json 与配置独立期望不一致')
-  const runtimePatch = readFileSync(path.join(rootDir, `${prefix}/kit-config.runtime.generated.ts`), 'utf8')
-  assert.match(runtimePatch, /export const HOST_KIT_CONFIG/, '运行时补丁缺 HOST_KIT_CONFIG 出口')
-  for (const modeName of ['light', 'dark']) {
-    for (const [key, value] of Object.entries(theme[modeName])) {
-      assert.ok(
-        runtimePatch.includes(`${JSON.stringify(key)}: ${JSON.stringify(value)}`),
-        `运行时补丁的 window.${modeName}.${key} 没有用解析后的字面量`,
-      )
-    }
-  }
-  assert.ok(
-    runtimePatch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`),
-    '运行时补丁缺按钮对比度策略',
-  )
+/** 演示资产独立校验：只核对配置页展示表与色板类名表，不读宿主运行产物。 */
+function verifyDemoAssets(config, prefix, rootDir) {
   const generated = readFileSync(path.join(rootDir, `${prefix}/kit-config.generated.ts`), 'utf8')
   const listed = [...generated.matchAll(/"key":\s*"([^"]+)"/g)].map((hit) => hit[1]).sort()
   assert.deepEqual(listed, hostRowKeys(config), '配置页生成表的可配项集合不全')
@@ -267,27 +229,6 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     )
     assert.equal(value, expectedRowValue(key, group), `配置页 ${key}（${group}）的值与配置不一致`)
   }
-  const overrideScss = readFileSync(path.join(rootDir, `${prefix}/app-theme.scss`), 'utf8')
-  assert.match(overrideScss, /^page\s*\{/m)
-  assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
-  assert.match(overrideScss, /^\.mptk-light\s*\{/m)
-  assert.doesNotMatch(overrideScss, /background-color/, '宿主覆盖层不得给 page 写死底色')
-  // 覆盖层按「最终生效值 diff」核对：primitives 改动会带动整套 light / dark 派生，
-  // 只扫差异文件的键会漏掉假配置；关键帧 internals 没有 var() 消费者，禁止写出。
-  const expectedTheme = hostThemeDeclarations(config, defaultConfig, canonicalOverrides)
-  assert.doesNotMatch(overrideScss, /--mptk-s-kf-/, '关键帧百分比只出 Sass 变量，不写进 app-theme')
-  for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
-    assert.ok(overrideScss.includes(line), `app-theme 缺生效覆盖 ${line}`)
-  }
-  for (const line of [...expectedTheme.dark, ...expectedTheme.pageDark]) {
-    assert.ok(overrideScss.includes(line), `app-theme 暗档缺生效覆盖 ${line}`)
-  }
-  if (expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0) {
-    const lightBlock = /\.mptk-light\s*\{([\s\S]*?)\}/.exec(overrideScss)?.[1] ?? ''
-    for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
-      assert.ok(lightBlock.includes(line), `app-theme 局部明档缺回切 ${line}`)
-    }
-  }
 
   const swatchScss = readFileSync(path.join(rootDir, `${prefix}/kit-swatches.generated.scss`), 'utf8')
   const wantNames = expectedSwatchNames(config)
@@ -316,6 +257,77 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
   }
 }
 
+/** --check 的结构化比对：与生成器输出路径完全分离，避免「重跑一次再自比」的恒绿。 */
+function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config) {
+  if (mode === 'lib') {
+    const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
+    const expected = expectedTokenDeclarations(config)
+    for (const [name, want] of Object.entries(expected)) {
+      const got = declarationsOf(actual, name)
+      assert.ok(got, `_tokens.scss 缺 ${name} 哨兵或声明体为空`)
+      assert.deepEqual(got, want, `_tokens.scss 的 ${name} 声明与配置独立期望不一致`)
+    }
+    const design = readFileSync(path.join(rootDir, 'src/design/kit-config.generated.ts'), 'utf8')
+    assert.match(design, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*${JSON.stringify(config.runtime.controlSizeDefault)}`))
+    const runtime = readFileSync(path.join(rootDir, 'src/runtime/kit-config.generated.ts'), 'utf8')
+    assert.match(runtime, /export interface KitConfigDefaults/, 'runtime 生成物必须是显式接口，不能退化成 typeof 常量')
+    assert.match(runtime, new RegExp(`"timeout":\\s*${config.runtime.core.timeout}`))
+    const keyframes = readFileSync(path.join(rootDir, 'src/design/_keyframes.scss'), 'utf8')
+    for (const [key, raw] of Object.entries(config.structure)) {
+      if (!key.startsWith('--mptk-s-kf-')) continue
+      const name = key.replace('--mptk-s-', '')
+      assert.ok(
+        keyframes.includes(`$mptk-${name}: ${resolveAlias(raw, config, 'light')};`),
+        `关键帧 Sass 变量 $mptk-${name} 与配置不一致`,
+      )
+    }
+    return
+  }
+  const prefix = outDir.replace(/^\/+|\/+$/g, '')
+  if (mode === 'demo-assets') {
+    verifyDemoAssets(config, prefix, rootDir)
+    return
+  }
+  const theme = JSON.parse(readFileSync(path.join(rootDir, `${prefix}/theme.json`), 'utf8'))
+  assert.deepEqual(theme, expectedThemeJson(config), 'theme.json 与配置独立期望不一致')
+  const runtimePatch = readFileSync(path.join(rootDir, `${prefix}/kit-config.runtime.generated.ts`), 'utf8')
+  assert.match(runtimePatch, /export const HOST_KIT_CONFIG/, '运行时补丁缺 HOST_KIT_CONFIG 出口')
+  for (const modeName of ['light', 'dark']) {
+    for (const [key, value] of Object.entries(theme[modeName])) {
+      assert.ok(
+        runtimePatch.includes(`${JSON.stringify(key)}: ${JSON.stringify(value)}`),
+        `运行时补丁的 window.${modeName}.${key} 没有用解析后的字面量`,
+      )
+    }
+  }
+  assert.ok(
+    runtimePatch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`),
+    '运行时补丁缺按钮对比度策略',
+  )
+  const overrideScss = readFileSync(path.join(rootDir, `${prefix}/app-theme.scss`), 'utf8')
+  assert.match(overrideScss, /^page\s*\{/m)
+  assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
+  assert.match(overrideScss, /^\.mptk-light\s*\{/m)
+  assert.doesNotMatch(overrideScss, /background-color/, '宿主覆盖层不得给 page 写死底色')
+  // 覆盖层按「最终生效值 diff」核对：primitives 改动会带动整套 light / dark 派生，
+  // 只扫差异文件的键会漏掉假配置；关键帧 internals 没有 var() 消费者，禁止写出。
+  const expectedTheme = hostThemeDeclarations(config, defaultConfig, canonicalOverrides)
+  assert.doesNotMatch(overrideScss, /--mptk-s-kf-/, '关键帧百分比只出 Sass 变量，不写进 app-theme')
+  for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
+    assert.ok(overrideScss.includes(line), `app-theme 缺生效覆盖 ${line}`)
+  }
+  for (const line of [...expectedTheme.dark, ...expectedTheme.pageDark]) {
+    assert.ok(overrideScss.includes(line), `app-theme 暗档缺生效覆盖 ${line}`)
+  }
+  if (expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0) {
+    const lightBlock = /\.mptk-light\s*\{([\s\S]*?)\}/.exec(overrideScss)?.[1] ?? ''
+    for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
+      assert.ok(lightBlock.includes(line), `app-theme 局部明档缺回切 ${line}`)
+    }
+  }
+
+}
+
 /** 变异测试：改一个键，产物里必须且只能 diff 那一个键。 */
 function verifyMutation(defaults, files, overrides) {
   // 变异作用在已归一化 / 深合并 / 派生 / 校验过的 IR 上，再交给渲染阶段：
@@ -341,13 +353,19 @@ function verifyMutation(defaults, files, overrides) {
     const diff = Object.keys(before).filter((key) => before[key] !== after[key])
     assert.deepEqual(diff, ['--mptk-radius-md'], '改一个配置键却 diff 了别的声明')
     assert.equal(after['--mptk-radius-md'], '13px')
-  } else {
+  } else if (mode === 'host') {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
     const name = `${prefix}/theme.json`
     assert.deepEqual(JSON.parse(variant.files[name]), expectedThemeJson(mutated))
     assert.notDeepEqual(variant.files[name], files[name], '改了窗口底色，theme.json 却没变')
     const patchName = `${prefix}/kit-config.runtime.generated.ts`
     assert.notDeepEqual(variant.files[patchName], files[patchName], '改了窗口底色，运行时补丁却没变')
+  } else {
+    const prefix = outDir.replace(/^\/+|\/+$/g, '')
+    const generatedName = `${prefix}/kit-config.generated.ts`
+    assert.notDeepEqual(variant.files[generatedName], files[generatedName], '改了窗口底色，演示配置表却没变')
+    const swatchName = `${prefix}/kit-swatches.generated.scss`
+    assert.equal(variant.files[swatchName], files[swatchName], '窗口底色不该改动色板类名表')
   }
   return Object.entries(files).filter(([name, content]) => variant.files[name] !== content).length
 }
@@ -358,11 +376,11 @@ async function main() {
   }
   const defaults = await loadConfigFile(defaultsPath)
   // 库模式绝不读宿主配置：否则宿主值会经 _tokens.scss 编进 dist，污染所有项目。
-  const overrides = mode === 'host' && existsSync(hostConfigPath)
+  const overrides = hostLike && existsSync(hostConfigPath)
     ? await loadConfigFile(hostConfigPath)
     : {}
   const fingerprint = inputsFingerprint()
-  const canonicalOverrides = mode === 'host' && Object.keys(overrides).length > 0 ? toCanonicalIR(overrides) : {}
+  const canonicalOverrides = hostLike && Object.keys(overrides).length > 0 ? toCanonicalIR(overrides) : {}
   const { files, config } = generate(defaults, overrides, {
     mode,
     outDir,
@@ -386,7 +404,7 @@ async function main() {
       }
     }
     if (drift.length > 0) {
-      fail(`生成物漂移：\n  - ${drift.join('\n  - ')}\n  修复：pnpm gen:config && pnpm gen:config --host（或重新构建）`)
+      fail(`生成物漂移：\n  - ${drift.join('\n  - ')}\n  修复：重新运行对应模式的生成命令（--lib / --host / --demo-assets），或重新构建`)
     }
     try {
       verifyIndependently(config, root, canonicalOverrides, resolveConfig(defaults))

@@ -103,7 +103,7 @@
 - **取值只写一次**：颜色与尺寸值只在 `kit.config.mjs` 出现；`_tokens.scss`、组件 CSS、演示站页面与文档都不复制色值，组件样式读 `var(--mptk-*)`，演示站配置页与尺寸页读生成表。能由主色算出的档（悬停 / 按下 / 浅底 / 实心底字色 / 开关宽度）一律写 `derive` 指令，不许手写第二份。
 - **一个值只有一个归属**：原始色值进 `primitives`，语义角色进 `semantic.role`，跨组件刻度进 `foundation`，只服务单个组件的进 `component.<组件名>`；同一个叶子出现在两处由归一化阶段当场报错。
 - **组件颜色与几何分路**：`component.<组件>.color.light` / `.color.dark` 进主题 mixin，`geometry` / `motion` 进 `base`；颜色写进几何会在 `page` 上按明档解析后被固定，`.mptk-dark` 不再生效。
-- **展示清单也只写一次**：设计基础页的色相 / 档位 / 灰阶读生成表的 `KIT_SWATCH_*`，色块类名由 `kit-swatches.generated.scss` 的 mixin 提供；`app.scss` 只 `@use` + `@include`，不另写 Sass 清单。配置增删色相，页面与样式一起跟着变，`--check` 与 `tests/foundations.test.mjs` 双重核对。
+- **展示清单也只写一次**：设计基础页的色相 / 档位 / 灰阶读生成表的 `KIT_SWATCH_*`，色块类名由 `kit-swatches.generated.scss` 的 mixin 提供；`app.scss` 只 `@use` + `@include`，不另写 Sass 清单。配置增删色相，页面与样式一起跟着变，`--demo-assets --check` 与 `tests/foundations.test.mjs` 双重核对。
 - **组件只写变量、不写兜底**：组件样式禁止硬编码颜色，也禁止 `var(--mptk-x, #fff)` 形式的兜底；没引样式基线时取不到值属于接入错误，不是组件该掩盖的情况。
 - **明暗两套键同名同数**：`light` 与 `dark` 的颜色键一一对应，新增颜色必须同时给两档，否则热切换会露出色值断层。
 - **页面底色与官方窗口配置一致**：`--mptk-surface-base` 的明暗值与 `theme.json` 的 `bgColor` 两档相同，`tests/theme.test.mjs` 会核对。
@@ -152,3 +152,4 @@
 - 2026-12-07：配置真源改七键作者树（primitives / semantic / foundation / component / runtime / platform）；tokens 落点变五个 mixin（page 独立）；`fg-on-accent` 不再是恒白，改为逐色相派生 `fg-on-<tone>` 与 `control-on-<hue>`；补 `border-opaque` / `icon-fg`；色相四档、Switch 宽度改为构建期派生
 - 2026-12-08：删 `--mptk-fg-on-accent`（无消费方且名字会误导）；新增 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，Tag 与 Button 默认实心档共用深中性底，明档白字由 2.92:1 提升到 4.58:1
 - 2026-12-08 11:54:15：实心底字色候选补纯黑，修中间调对比度回退
+- 2026-12-09 22:37:00：展示清单自检口径改指向 --demo-assets --check
