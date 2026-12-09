@@ -23,9 +23,9 @@
 | `dataType` | `'json' \| 'text'` | 否 | 默认 `json` | 返回体解析口径；`upload` 默认按 JSON 试解析 |
 | `enableCache` | `boolean` | 否 | 仅 weapp / tt | 透传平台 `wx.request.enableCache`；缓存键、过期、失效由平台与服务端响应头决定，JS 侧控制不了，不是 JS 级 TTL 缓存；`upload` 不支持 |
 | `dedupe` | `boolean` | 否 | 只作用于 GET / HEAD 在飞请求 | 单次 > 实例 > `runtime.http.dedupe`；settle 即拆，不是缓存 |
-| `cacheFor` | `number \| true` | 否 | 仅 GET / HEAD；不传 = 不缓存；`true` 需实例 `defaultCacheFor`；`0` / 负数 / `false` 抛 `TypeError` | JS 级 TTL：写入后存活这么久；`Infinity` 表示实例存活期内不过期；只影响写入，不给已有条目续命 |
-| `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor` | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
-| `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError` | 写请求 2xx 后按最终 URL 前缀清 GET 缓存；失败不清 |
+| `cacheFor` | `number \| true` | 否 | 仅 GET / HEAD；不传 = 不缓存；`true` 需实例 `defaultCacheFor`；`0` / 负数 / `false` 抛 `TypeError`；`upload` 不支持 | JS 级 TTL：写入后存活这么久；`Infinity` 表示实例存活期内不过期；只影响写入，不给已有条目续命 |
+| `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor`；`upload` 不支持 | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
+| `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError`；`upload` 不支持 | 写请求 2xx 后按最终 URL 前缀清 GET 缓存；失败不清 |
 | `auth` | `'none'` | 否 | — | 本次跳过 token 注入；取 token 的端点必须用它防递归 |
 | `retryOnAuth` | `boolean` | 否 | 只决定「登录态失效」是否重放 | 见下表；`upload` 不暴露该字段，固定不重放 |
 | `loading` | `boolean` | 否 | `false` 是有效覆盖 | 只控制全局等待计数，界面由消费端订阅 |
@@ -124,5 +124,5 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 ## 更新日志
 
 - 2026-12-09 16:01:27：新增 request-level 字段表，写清 retryOnAuth 默认值、白名单、显式覆盖与网络 retry 边界
-- 2026-12-09 16:43:29：修正示例注释：删除消费方自建 TTL 缓存的旧口径，明确当前版本不提供 JS 级 TTL、由底座后续版本提供
-- 2026-12-09 17:27:00：请求级 JS TTL 缓存落地，上文 16:43 的「当前版本不提供 JS 级 TTL」作废；补 `cacheFor` / `force` / `invalidates` / `invalidateCache` 字段表、请求缓存口径与示例，实例参数为 `defaultCacheFor`（只作默认时长，不隐式开启缓存）
+- 2026-12-09 16:43:29：当时曾临时注明「当前版本不提供 JS 级 TTL、由底座后续版本提供」；该口径已被 17:27 的请求级缓存落地取代，仅作历史记录，不代表现状
+- 2026-12-09 17:27:00：请求级 JS TTL 缓存落地：补 `cacheFor` / `force` / `invalidates` / `invalidateCache` 字段表、请求缓存口径与示例，实例参数为 `defaultCacheFor`（只作默认时长，不隐式开启缓存）
