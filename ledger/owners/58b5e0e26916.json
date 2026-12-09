@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261209-0750-fd7a-补齐请求级-ttl-缓存与主动失效": {"category": "能力建设", "created": "2026-12-09 07:50:52", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-09 07:50:52", "status": "doing", "tags": ["网络请求", "缓存", "失效"], "title": "补齐请求级 TTL 缓存与主动失效", "updated": "2026-12-09 08:53:36", "worklog": "worklog/202612/09-0750-fd7a-补齐请求级-ttl-缓存与主动失效.md"}
+    "20261209-0750-fd7a-补齐请求级-ttl-缓存与主动失效": {"category": "能力建设", "created": "2026-12-09 07:50:52", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-09 07:50:52", "status": "doing", "tags": ["网络请求", "缓存", "失效"], "title": "补齐请求级 TTL 缓存与主动失效", "updated": "2026-12-09 09:03:09", "worklog": "worklog/202612/09-0750-fd7a-补齐请求级-ttl-缓存与主动失效.md"}
   },
   "version": "20261022000000"
 }
