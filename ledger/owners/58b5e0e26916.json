@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261210-0128-e30a-修复插件强制接管微信窗口主题": {"category": "缺陷修复", "created": "2026-12-10 01:28:13", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-10 01:28:13", "status": "doing", "tags": ["窗口主题", "darkmode", "插件", "导航栏", "app.json"], "title": "修复插件强制接管微信窗口主题", "updated": "2026-12-10 01:37:15", "worklog": "worklog/202612/10-0128-e30a-修复插件强制接管微信窗口主题.md"}
+    "20261210-0128-e30a-修复插件强制接管微信窗口主题": {"category": "缺陷修复", "created": "2026-12-10 01:28:13", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-10 01:28:13", "status": "doing", "tags": ["窗口主题", "darkmode", "插件", "导航栏", "app.json"], "title": "修复插件强制接管微信窗口主题", "updated": "2026-12-10 08:20:59", "worklog": "worklog/202612/10-0128-e30a-修复插件强制接管微信窗口主题.md"}
   },
   "version": "20261022000000"
 }
