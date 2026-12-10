@@ -659,7 +659,7 @@ export function renderHostGenerated(config) {
   addRuntimeRow(config.runtime, [])
   for (const mode of ['light', 'dark']) {
     for (const [key, raw] of Object.entries(config.window[mode])) {
-      rows.push({ key: `window.${mode}.${key}`, label: `窗口主题 · ${mode} · ${key}`, group: 'window', groupLabel: GROUP_LABELS.window, value: resolveAlias(raw, config, mode), alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '', unit: /Color/i.test(key) ? 'color' : '', note: `${mode}.${key}` })
+      rows.push({ key: `platform.weapp.window.${mode}.${key}`, label: `窗口主题 · ${mode} · ${key}`, group: 'window', groupLabel: GROUP_LABELS.window, value: resolveAlias(raw, config, mode), alias: typeof raw === 'string' && raw.startsWith('@') ? raw : '', unit: /Color/i.test(key) ? 'color' : '', note: `${mode}.${key}` })
     }
   }
   const swatches = swatchGroups(config)

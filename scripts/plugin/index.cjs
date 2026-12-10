@@ -11,6 +11,32 @@ const PLUGIN_NAME = 'mptk-kit-config'
 const VIRTUAL_ID = 'mp-taro-kit/config/generated'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 
+// 窗口背景由 kit 提供；导航栏不在这里，因为底座不知道宿主有没有原生导航栏。
+const WINDOW_THEME_FIELDS = {
+  backgroundColor: '@bgColor',
+  backgroundColorTop: '@bgColor',
+  backgroundColorBottom: '@bgColor',
+  backgroundTextStyle: '@bgTxtStyle',
+}
+
+/**
+ * 微信窗口主题的唯一开关是宿主 app.config.ts 里的 darkmode：
+ * - 没写 / 写了 false：一个字段都不碰，也不生成 theme.json；
+ * - 写了 true 且自带 themeLocation：主题文件归宿主，插件退回；
+ * - 写了 true 且没有 themeLocation：补 themeLocation 与缺失的窗口背景字段，宿主已写的以宿主为准。
+ * 返回是否需要 emit theme.json。导航栏字段永不代写。
+ */
+function applyWindowTheme(appJson) {
+  if (appJson.darkmode !== true) return false
+  if (appJson.themeLocation) return false
+  appJson.themeLocation = 'theme.json'
+  if (!appJson.window || typeof appJson.window !== 'object') appJson.window = {}
+  for (const [key, value] of Object.entries(WINDOW_THEME_FIELDS)) {
+    if (!(key in appJson.window)) appJson.window[key] = value
+  }
+  return true
+}
+
 module.exports = function kitConfigPlugin(ctx, options) {
   const opts = options && typeof options === 'object' ? options : {}
   const projectRoot = path.resolve(opts.root || process.cwd())
@@ -103,33 +129,26 @@ module.exports = function kitConfigPlugin(ctx, options) {
           appCss.source = `${themeCss}\n${before}`
         }
 
-        // theme.json：appConfig 不能带 themeLocation，否则 Taro 内置通道从 src 读文件再 emit，
-        // 与这里 emit 的同名资产冲突并被覆盖。改在生成期补 app.json 字段。
-        this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
+        // theme.json 只在宿主开了 darkmode 时才需要：开关归宿主 app.config.ts，
+        // themeLocation 不能由宿主写（Taro 内置通道会去 src 读文件），所以留在生成期补。
         const appJson = bundle['app.json']
-        if (appJson && appJson.type === 'asset') {
-          const before = typeof appJson.source === 'string'
-            ? appJson.source
-            : Buffer.from(appJson.source).toString('utf8')
-          try {
-            const json = JSON.parse(before)
-            json.darkmode = true
-            json.themeLocation = 'theme.json'
-            // theme.json 的 @ 变量必须由 app.json 的 window 字段引用，窗口底色才会随系统主题生效。
-            if (!json.window) json.window = {}
-            const window = json.window
-            window.backgroundColor = '@bgColor'
-            window.backgroundColorTop = '@bgColor'
-            window.backgroundColorBottom = '@bgColor'
-            window.backgroundTextStyle = '@bgTxtStyle'
-            window.navigationBarBackgroundColor = '@navBgColor'
-            window.navigationBarTextStyle = '@navTxtStyle'
-            appJson.source = JSON.stringify(json, null, 2)
-          } catch (error) {
-            throw new Error(`[mp-taro-kit/plugin] app.json 解析失败：${error.message}`)
-          }
+        if (appJson.type !== 'asset') return
+        const before = typeof appJson.source === 'string'
+          ? appJson.source
+          : Buffer.from(appJson.source).toString('utf8')
+        let json
+        try {
+          json = JSON.parse(before)
+        } catch (error) {
+          throw new Error(`[mp-taro-kit/plugin] app.json 解析失败：${error.message}`)
         }
+        if (!applyWindowTheme(json)) return
+        this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
+        appJson.source = JSON.stringify(json, null, 2)
       },
     })
   })
 }
+
+// 纯函数单独暴露给回归测试；插件默认导出不变。
+module.exports.applyWindowTheme = applyWindowTheme

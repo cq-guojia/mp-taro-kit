@@ -238,33 +238,30 @@ configureSafeArea({
 
 runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawer 读快照，把目标位置内联成内容区 `padding-top`，面板保持贴边定位。未注入时不猜，走 CSS `env(safe-area-inset-top)` 兜底。详见[遮罩与浮层 API](overlay.md)。
 
-**必须同时做官方窗口主题配置**，否则 `page` 没有底色、转场首帧露白。`app.json`：
+**运行时出口不画页面底色，需要深色首帧时在 `app.config.ts` 写 `darkmode: true`**——这是窗口主题的唯一开关。不写，插件完全不碰 `app.json`，窗口保持宿主自己的设置（单明主题项目就属于这种，什么都不用配）；写了，插件在 `generateBundle` 补 `themeLocation` 与缺失的窗口背景字段，并从 `kit.config.mjs` 生成 `theme.json`：
 
-```json
-{
-  "darkmode": true,
-  "themeLocation": "theme.json",
-  "window": {
-    "backgroundColor": "@bgColor",
-    "backgroundColorTop": "@bgColor",
-    "backgroundColorBottom": "@bgColor",
-    "backgroundTextStyle": "@bgTxtStyle",
-    "navigationBarBackgroundColor": "@navBgColor",
-    "navigationBarTextStyle": "@navTxtStyle"
-  }
+```ts
+// app.config.ts
+export default {
+  darkmode: true,
+  window: {
+    navigationBarTextStyle: '@navTxtStyle', // 导航栏字段由宿主自己声明
+  },
 }
 ```
 
-`theme.json` 不再放 `src` 根：由 `mp-taro-kit/plugin` 在 `generateBundle` 从配置 emit 到产物根，内容按 `kit.config.mjs` 算出：
+`themeLocation` 不要写在这里：Taro 内置通道会去 `src` 读同名文件，与插件 emit 到 `dist` 的资产冲突，所以由插件在生成期补。窗口背景四项（`backgroundColor` / `backgroundColorTop` / `backgroundColorBottom` / `backgroundTextStyle`）只补缺失项，宿主显式写过的以宿主为准。导航栏字段（背景色 / 文字色）插件不代写：自定义导航栏项目不需要，使用原生导航栏的项目自己写；`theme.json` 里的 `navBgColor` / `navTxtStyle` 变量照常可用。
+
+`theme.json` 内容按 `kit.config.mjs` 的 `platform.weapp.window` 两档算出：
 
 ```json
 {
-  "light": { "bgColor": "#ffffff", "bgTxtStyle": "light", "navBgColor": "#ffffff", "navTxtStyle": "black" },
+  "light": { "bgColor": "#f2f3f5", "bgTxtStyle": "light", "navBgColor": "#fff", "navTxtStyle": "black" },
   "dark":  { "bgColor": "#15181c", "bgTxtStyle": "dark",  "navBgColor": "#15181c", "navTxtStyle": "white" }
 }
 ```
 
-消费方的 `app.config.ts` **不写** `darkmode` / `themeLocation` / window 的 `@` 变量字段——插件在 `generateBundle` 里把它们补进 `app.json`（否则 Taro 内置通道会在 buildStart 从 `src` 读同名文件再 emit，与插件 emit 重复并被覆盖）。`darkmode: true` 由插件补上，同时也是 `getSystemInfoSync().theme` / `onThemeChange` 有有效值的前提。`theme.json` 的 `bgColor` 两档必须与 `--mptk-surface-base` 的明暗值一致，发布守卫与回归测试会核对，不允许两处漂移。
+`darkmode: true` 同时是 `getSystemInfoSync().theme` / `onThemeChange` 有有效值的前提。`theme.json` 的 `bgColor` 两档必须与 `--mptk-surface-base` 的明暗值一致，发布守卫与回归测试会核对，不允许两处漂移。
 
 页面**不用写主题代码**，但根容器要用库的 `<PageShell />` 替换原来的根 `<View />`（层级不增加，`PageShell` 不设 `height`，高度链仍由宿主自己的外壳类控制）：`<PageShell className="order-page">{children}</PageShell>`。`<OverlayHost />` 与页面内容是兄弟节点，它自己读同一份主题状态挂标记，Dialog 一起换色。
 
@@ -404,3 +401,4 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 - 2026-12-09 17:34:00：修正 `core/http` 行 `upload` 的排除字段清单，补 `cacheFor` / `force` / `invalidates`，与 `UploadOverrides` 的 Omit 保持一致
 - 2026-12-09：缓存键口径改为指向 http.md 的短指针并补归一口径与只读契约；upload 排除字段在运行时按同一清单拒绝
 - 2026-12-09 21:25:49：写清 resetKitForTests 不触碰已创建实例闭包状态
+- 2026-12-10：窗口主题改由宿主 app.config.ts 的 darkmode 开启，插件不再无条件写 app.json；导航栏字段由宿主自行声明，theme.json 示例明档色值改为 #f2f3f5

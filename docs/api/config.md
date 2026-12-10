@@ -10,7 +10,7 @@
 
 原因是微信小程序 WXSS 不能在运行时读 JS 配置：值必须在 Sass / TS 编译前变成 CSS 字面量与 TS 字面量。因此生成挂在**编译链第一步**，由库自己写好，消费方不需要敲任何命令。
 
-**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/runtime/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`），主题覆盖层在 `generateBundle` 前置进 `app.css`（最终落成 `app.wxss` 首块），`theme.json` 由插件 emit 到 `dist/` 并由插件给 `app.json` 补 `darkmode`/`themeLocation` 与窗口 `@` 变量。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
+**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/runtime/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`），主题覆盖层在 `generateBundle` 前置进 `app.css`（最终落成 `app.wxss` 首块）。**窗口主题默认不接管**：只有宿主在自己的 `app.config.ts` 写 `darkmode: true`，插件才把 `themeLocation` 与窗口背景 `@` 变量补进 `app.json`、把 `theme.json` emit 到 `dist/`；没写就一个主题字段都不碰。导航栏字段不代写，由宿主按需声明。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
 
 ## 接口 / 导出
 
@@ -140,7 +140,7 @@ export default {
 | `src/design/kit-config.generated.ts` | `--lib` | design 层常量字面量。 |
 | `src/runtime/kit-config.generated.ts` | `--lib` | `DEFAULT_KIT_CONFIG` 与显式 `KitConfigDefaults` 接口。 |
 | `dist/app.wxss` 首块（内存 `themeCss`，无独立文件） | `--host` + 插件 `generateBundle` | 站点覆盖层，按最终生效值写差异：`primitives` 改动连同派生色一起落到明 / 暗档；`platform.page` 的明档值落到 `page {}`、别名解析出的暗档差异写进 `.mptk-dark`，并由 `.mptk-light` 恢复明档；`platform.surface` 转成 `--mptk-surface-base`，不给 `page` 写死 `background-color`；关键帧 internals 不写这里。纯 CSS，不带 Sass 注释，前置进 `app.css` 后由 Taro 落成 `app.wxss`。 |
-| `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段，由插件 emit 到产物根；插件同时在 `app.json` 补 `darkmode` / `themeLocation` 与窗口 `@` 变量（appConfig 不写这些字段，否则 Taro 内置通道从 `src` 读文件再 emit 会重复并覆盖）。 |
+| `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段（`bgColor` / `bgTxtStyle` / `navBgColor` / `navTxtStyle`）。**只有宿主 `app.config.ts` 写了 `darkmode: true` 且没有自带 `themeLocation`** 时，插件才把它 emit 到产物根，并给 `app.json` 补 `themeLocation` 与缺失的窗口背景 `@` 变量；宿主显式写过的字段不覆盖，导航栏字段不代写。没写 `darkmode` 时完全不碰 `app.json`。 |
 | `src/<宿主>/kit-config.generated.ts` | `--demo-assets`（可选） | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。普通宿主用不到，不生成。 |
 | 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口传给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
@@ -206,3 +206,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-09 22:37:00：--host 收敛为宿主三件套，演示资产改由 --demo-assets 独立生成与核对
 - 2026-12-09 22:45:32：澄清 npm 包不含 demo、gen:config 跑三个入口与演示资产 opt-in 边界
 - 2026-12-09：消费方 src 不再落宿主生成物——runtime 配置走虚拟模块 mp-taro-kit/config/generated，主题覆盖层前置进 app.wxss，theme.json 由插件 emit 并补 app.json 窗口字段；host --check 改内存校验；按平台分流（H5 跳过小程序产物）
+- 2026-12-10：窗口主题默认不接管——宿主 app.config.ts 写 darkmode 才补 themeLocation 与缺失的窗口背景字段并生成 theme.json；导航栏字段不再代写；配置页窗口键路径改为 platform.weapp.window.*

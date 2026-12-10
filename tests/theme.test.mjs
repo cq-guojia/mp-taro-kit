@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import * as runtime from '../dist/runtime/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -99,18 +100,21 @@ test('页面底色真源分层：编译期出口由 WXSS 画，运行时出口�
   assert.equal(hex(theme.dark.bgColor), hex(darkBase), 'theme.json 暗色档必须与令牌一致')
   assert.ok(!exists('../demo/src/theme.json'), 'src 不应再有 theme.json')
 
-  // 官方窗口字段由插件在 generateBundle 补进 demo/dist/app.json。
+  // 窗口主题由宿主的 darkmode 开启；themeLocation 与窗口背景由插件在 generateBundle 补。
   const appJson = JSON.parse(read('../demo/dist/app.json'))
-  assert.equal(appJson.darkmode, true, 'app.json 必须有 darkmode')
+  assert.equal(appJson.darkmode, true, 'app.json 必须有宿主声明的 darkmode')
   assert.equal(appJson.themeLocation, 'theme.json', 'app.json 必须声明官方变量配置文件')
-  for (const field of ['backgroundColor', 'backgroundColorTop', 'backgroundColorBottom', 'navigationBarBackgroundColor']) {
+  for (const field of ['backgroundColor', 'backgroundColorTop', 'backgroundColorBottom', 'backgroundTextStyle']) {
     assert.match(appJson.window[field], /^@/, `${field} 必须引用 theme.json 变量`)
   }
-  // 源码不再写这些字段，否则 Taro 内置通道会从 src 读 theme.json 再 emit，与插件重复。
+  // 导航栏字段归宿主：插件不再代写背景色，胶囊颜色由 demo app.config.ts 自己引用。
+  assert.equal(appJson.window.navigationBarBackgroundColor, undefined, '插件不应再写导航栏背景色')
+  assert.equal(appJson.window.navigationBarTextStyle, '@navTxtStyle', '胶囊颜色应由宿主自己声明')
+  // 源码只写开关（darkmode）与导航栏，themeLocation 不能写，否则 Taro 内置通道会去 src 读文件。
   // 只查赋值语句，注释里提到字段名是允许的。
   const config = read('../demo/app.config.ts')
   assert.doesNotMatch(config, /^\s*themeLocation\s*:/m, 'app.config.ts 不应再写 themeLocation 字段')
-  assert.doesNotMatch(config, /^\s*darkmode\s*:/m, 'app.config.ts 不应再写 darkmode 字段')
+  assert.match(config, /^\s*darkmode\s*:\s*true/m, 'app.config.ts 必须写 darkmode 作为唯一开关')
 })
 
 test('主题构建链自动发现 theme-*.scss，不维护模式清单', () => {
@@ -179,4 +183,55 @@ test('主题状态订阅：变更通知、退订后不再通知', () => {
   store.setMode('light')
   assert.equal(calls, 1, '退订后不得继续通知')
   resetKitForTests()
+})
+
+test('插件窗口主题：宿主没开 darkmode 时一个字段都不写', () => {
+  const require = createRequire(import.meta.url)
+  const { applyWindowTheme } = require('../dist/plugin/index.cjs')
+  const appJson = { pages: ['pages/index/index'], window: { glassEaselWebview: true } }
+  const before = structuredClone(appJson)
+  assert.equal(applyWindowTheme(appJson), false, '未开 darkmode 不应接管')
+  assert.deepEqual(appJson, before, '未开 darkmode 不得改动 app.json')
+})
+
+test('插件窗口主题：开了 darkmode 才补 themeLocation 与缺失的窗口背景字段', () => {
+  const require = createRequire(import.meta.url)
+  const { applyWindowTheme } = require('../dist/plugin/index.cjs')
+  const appJson = { darkmode: true, window: { glassEaselWebview: true } }
+  assert.equal(applyWindowTheme(appJson), true, '开了 darkmode 应接管')
+  assert.equal(appJson.themeLocation, 'theme.json')
+  assert.deepEqual(appJson.window, {
+    glassEaselWebview: true,
+    backgroundColor: '@bgColor',
+    backgroundColorTop: '@bgColor',
+    backgroundColorBottom: '@bgColor',
+    backgroundTextStyle: '@bgTxtStyle',
+  }, '只补缺失的背景四项，导航栏一律不写')
+})
+
+test('插件窗口主题：宿主已写的字段优先，导航栏不代写', () => {
+  const require = createRequire(import.meta.url)
+  const { applyWindowTheme } = require('../dist/plugin/index.cjs')
+  const appJson = {
+    darkmode: true,
+    window: {
+      backgroundColor: '#f5f5f5',
+      navigationBarBackgroundColor: '#fff',
+      navigationBarTextStyle: 'black',
+    },
+  }
+  assert.equal(applyWindowTheme(appJson), true)
+  assert.equal(appJson.window.backgroundColor, '#f5f5f5', '宿主显式声明不能被覆盖')
+  assert.equal(appJson.window.navigationBarBackgroundColor, '#fff', '导航栏保持宿主原值')
+  assert.equal(appJson.window.navigationBarTextStyle, 'black')
+  assert.equal(appJson.window.backgroundTextStyle, '@bgTxtStyle', '缺失的背景字段仍补')
+})
+
+test('插件窗口主题：宿主自带 themeLocation 时退回，不覆盖也不重复 emit', () => {
+  const require = createRequire(import.meta.url)
+  const { applyWindowTheme } = require('../dist/plugin/index.cjs')
+  const appJson = { darkmode: true, themeLocation: 'my-theme.json', window: {} }
+  const before = structuredClone(appJson)
+  assert.equal(applyWindowTheme(appJson), false, '宿主自管主题文件时不应接管')
+  assert.deepEqual(appJson, before, '不得覆盖宿主主题配置')
 })

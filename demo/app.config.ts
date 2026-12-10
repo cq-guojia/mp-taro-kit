@@ -4,11 +4,15 @@ import { appPages } from './src/catalog'
 
 const appConfig = {
   pages: appPages,
-  // darkmode / themeLocation / window 的 @bgColor 等窗口字段由 mp-taro-kit/plugin 在
-  // generateBundle 阶段补进 app.json（值来自 kit.config.mjs）。这里不写，否则 Taro 内置通道
-  // 会在 buildStart 从 src 读 theme.json 再 emit，与插件 emit 的同名资产冲突并被覆盖。
+  // 窗口主题的唯一开关：写了 darkmode，插件才补 themeLocation、生成 theme.json 并补窗口背景字段；
+  // 不写就完全不接管 app.json。themeLocation 不能写在这里——Taro 会去 src 读 theme.json，
+  // 与插件 emit 到 dist 的同名资产冲突。
+  darkmode: true,
+  // 导航栏字段由宿主自己声明，插件不再代写：页面都是自定义导航栏，
+  // 这里只留胶囊图标颜色，让它跟着明暗主题走。
   window: {
     navigationBarTitleText: 'mp-taro-kit',
+    navigationBarTextStyle: '@navTxtStyle',
   },
   renderer: 'skyline',
   componentFramework: 'glass-easel',

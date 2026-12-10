@@ -4644,7 +4644,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "loading.hideDelay",
     },
     {
-      "key": "window.light.bgColor",
+      "key": "platform.weapp.window.light.bgColor",
       "label": "窗口主题 · light · bgColor",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4654,7 +4654,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "light.bgColor",
     },
     {
-      "key": "window.light.bgTxtStyle",
+      "key": "platform.weapp.window.light.bgTxtStyle",
       "label": "窗口主题 · light · bgTxtStyle",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4664,7 +4664,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "light.bgTxtStyle",
     },
     {
-      "key": "window.light.navBgColor",
+      "key": "platform.weapp.window.light.navBgColor",
       "label": "窗口主题 · light · navBgColor",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4674,7 +4674,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "light.navBgColor",
     },
     {
-      "key": "window.light.navTxtStyle",
+      "key": "platform.weapp.window.light.navTxtStyle",
       "label": "窗口主题 · light · navTxtStyle",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4684,7 +4684,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "light.navTxtStyle",
     },
     {
-      "key": "window.dark.bgColor",
+      "key": "platform.weapp.window.dark.bgColor",
       "label": "窗口主题 · dark · bgColor",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4694,7 +4694,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "dark.bgColor",
     },
     {
-      "key": "window.dark.bgTxtStyle",
+      "key": "platform.weapp.window.dark.bgTxtStyle",
       "label": "窗口主题 · dark · bgTxtStyle",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4704,7 +4704,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "dark.bgTxtStyle",
     },
     {
-      "key": "window.dark.navBgColor",
+      "key": "platform.weapp.window.dark.navBgColor",
       "label": "窗口主题 · dark · navBgColor",
       "group": "window",
       "groupLabel": "窗口主题",
@@ -4714,7 +4714,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "dark.navBgColor",
     },
     {
-      "key": "window.dark.navTxtStyle",
+      "key": "platform.weapp.window.dark.navTxtStyle",
       "label": "窗口主题 · dark · navTxtStyle",
       "group": "window",
       "groupLabel": "窗口主题",

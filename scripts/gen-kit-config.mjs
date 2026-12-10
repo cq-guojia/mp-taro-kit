@@ -176,7 +176,7 @@ function hostRowKeys(config) {
   }
   walkRuntime(config.runtime, [])
   for (const modeName of ['light', 'dark']) {
-    for (const key of Object.keys(config.window[modeName])) keys.push(`window.${modeName}.${key}`)
+    for (const key of Object.keys(config.window[modeName])) keys.push(`platform.weapp.window.${modeName}.${key}`)
   }
   return keys.sort()
 }
@@ -216,8 +216,8 @@ function verifyDemoAssets(config, prefix, rootDir) {
       if (node === undefined) return undefined
       return isPlainObject(node) ? '{}' : String(node)
     }
-    if (key.startsWith('window.')) {
-      const [, modeName, ...rest] = key.split('.')
+    if (key.startsWith('platform.weapp.window.')) {
+      const [, , , modeName, ...rest] = key.split('.')
       return String(resolveAlias(config.window[modeName][rest.join('.')], config, modeName))
     }
     if (group === 'page' || group === 'surface') {
