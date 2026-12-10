@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tokensOf } from './helpers/kit-config.mjs'
-import { resolveConfig } from '../scripts/lib/kit-config.mjs'
+import { resolveConfig, renderHostThemeWxss } from '../scripts/lib/kit-config.mjs'
+import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 
 function read(relative) {
@@ -16,6 +17,7 @@ const HUES = ['blue', 'green', 'orange', 'red', 'purple', 'cyan', 'pink', 'teal'
 const TIERS = ['', '-hover', '-active', '-soft']
 const MODES = ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']
 const config = resolveConfig((await import(new URL('../kit.config.mjs', import.meta.url))).default)
+const demoOverrides = (await import(new URL('../demo/kit.config.mjs', import.meta.url))).default
 
 function cssValue(css, key) {
   return new RegExp(`--mptk-${key}:\\s*([^;]+);`).exec(css)?.[1]?.trim()
@@ -176,13 +178,18 @@ test('设计基础与尺寸各成一页，合并页已删干净', () => {
   assert.doesNotMatch(sizing, /demo-swatch|const HUES/, '尺寸页不许混进色板内容')
 })
 
-test('站点主题配置：独立成文件、明暗两套、由 app.scss 引入', () => {
-  assert.ok(exists('../demo/src/app-theme.scss'), '站点必须有可覆盖的配置文件')
-  const theme = read('../demo/src/app-theme.scss')
+test('站点主题配置：构建期产内存 WXSS、落 demo/dist，src 不落生成物', () => {
+  const theme = renderHostThemeWxss(config, toCanonicalIR(demoOverrides), config)
   assert.match(theme, /^page\s*\{/m, '明色覆盖落 page')
   assert.match(theme, /^\.mptk-dark\s*\{/m, '暗色覆盖落 .mptk-dark')
-  assert.match(theme, /--mptk-surface-base/, '背景是可覆盖项，必须列出来')
-  assert.match(read('../demo/src/app.scss'), /@use '\.\/app-theme'/, 'app.scss 必须引入站点配置')
+  assert.match(theme, /--mptk-c-spinner-rotate-dur/, 'demo 差异必须进覆盖层')
+  assert.doesNotMatch(theme, /\/\//, 'WXSS 不得带 Sass 双斜线注释')
+  assert.ok(!exists('../demo/src/app-theme.scss'), 'src 不应再有 app-theme.scss')
+  assert.doesNotMatch(read('../demo/src/app.scss'), /@use '\.\/app-theme'/, 'app.scss 不再引入站点配置')
+  // 构建链产物：覆盖层前置进 app.wxss（构建先于测试，见 build-and-test.md）
+  const built = read('../demo/dist/app.wxss')
+  assert.match(built, /^page\s*\{/, 'app.wxss 首块必须是覆盖层 page')
+  assert.match(built, /--mptk-c-spinner-rotate-dur:\s*\.9s/, 'demo 差异必须落进 app.wxss')
 })
 
 test('主题配置页：色值、默认值与标准色相名都和真源一致', () => {

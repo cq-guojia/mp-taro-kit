@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -78,6 +78,11 @@
       "types": "./dist/runtime/kit-config.d.ts",
       "import": "./dist/runtime/kit-config.js",
       "require": "./dist/runtime/kit-config.cjs"
+    },
+    "./config/generated": {
+      "types": "./dist/config/generated.d.ts",
+      "import": "./dist/config/generated.js",
+      "require": "./dist/config/generated.cjs"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
@@ -177,7 +182,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "gen:config": "node scripts/gen-kit-config.mjs --lib && node scripts/gen-kit-config.mjs --host --config demo/kit.config.mjs --out demo/src && node scripts/gen-kit-config.mjs --demo-assets --config demo/kit.config.mjs --out demo/src",
+    "gen:config": "node scripts/gen-kit-config.mjs --lib && node scripts/gen-kit-config.mjs --demo-assets --config demo/kit.config.mjs --out demo/src",
     "icons": "node scripts/icons.mjs",
     "test": "node scripts/check.mjs && node --test tests/*.test.mjs && pnpm --filter mp-taro-kit-demo exec tsc --noEmit -p tsconfig.json",
     "guard": "node scripts/check.mjs --release"

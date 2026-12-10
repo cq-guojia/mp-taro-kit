@@ -14,6 +14,7 @@
 | `mp-taro-kit/storage` | `dist/storage/index.d.ts` | `dist/storage/index.js` | `dist/storage/index.cjs` | 本地存储：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })` 建实例，异步 / `*Sync` 读写统一返回 `StorageResult<T>`（`success/missing/expired/error+code`），`getMany/setMany` 返回 `ok/failed`（`getMany` 只回传读到值的条目：缺失与过期都不出现在 `ok` 也不在 `failed`，调用方按请求 key 差集判断；`setMany` 的单条失败进 `failed`）；`prefix` 是平台键前缀，不传用库内置默认值 `DEFAULT_STORAGE_PREFIX`（与 `kit.config.mjs` 的 `runtime.core.storagePrefix` 默认值同值，由自检核对），宿主自定义前缀时必须显式传，`createKitApp` 已把配置里的值注入库内 persist 实例；`toStateStorage(storage)` 给 `createKitStore(..., { persist })` 做 raw 适配，JSON 只序列化一次；`namespace` 不能含 `:`（与平台键分隔符同字符），建实例时直接抛 `invalid-key`；已有的 `order:legacy:*` 历史键 / 邻域键也不会被 `keys` / `clear` / `cleanup` 认领（业务 key 经 `encodeURIComponent`，裸 `:` 只可能是域分隔符）；值必须可 JSON 序列化，`undefined` / 函数 / Symbol 直接报 `encode`（信封的 `v` 会被 JSON 丢掉，不能谎报成功）；不传 `driver` 的实例在每次调用时读默认槽，`setDefaultStorageDriver` 可以晚于实例创建（模块加载期建实例、app 入口再注册也能用），显式传 `driver` 的实例永不被默认槽覆盖；细粒度出口 `./storage/driver`、`./storage/codec`、`./storage/ttl`、`./storage/namespace`、`./storage/result`。**不存在 `./storage/testing`**：复位只有一个出口 |
 | `mp-taro-kit/testing` | `dist/testing/index.d.ts` | `dist/testing/index.js` | `dist/testing/index.cjs` | 测试复位唯一入口 `resetKitForTests()`；生产代码不得引用。只复位全局槽与单例，**不触碰已创建实例的闭包状态**（含 `createHttp` 的 JS 缓存），实例缓存需显式 `invalidateCache()` 或每例新建实例。只提供整包复位，不导出各域碎片（碎片会拼出半套复位，留下持有旧 store 的单例）。`src/testing/` 是唯一允许放测试辅助代码的位置，业务目录出现 `testing.ts` 由自检拦下 |
 | `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `KitConfigDefaults` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
+| `mp-taro-kit/config/generated` | `dist/config/generated.d.ts` | `dist/config/generated.js` | `dist/config/generated.cjs` | 虚拟模块 `HOST_KIT_CONFIG` 的静态契约：运行时值由 `mp-taro-kit/plugin` 在构建期内联进 `app.js`，不落文件；两个 js/cjs 是空 stub，只为满足 exports 物理出口与 TS 解析。宿主入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'` 后 `setKitConfig()`，并把 `HOST_KIT_CONFIG.window` 传给 `createKitApp` 的 `theme.themeConfig` |
 | `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
 | `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作（`request` / `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack`），以及 `weapp` 与路由类型；`request` 返回 `HttpResult` 不抛，`createHttp` 在 `./core/http`、失败抛 `HttpError`——两套错误模型的分工见下方错误口径表 |
 | `mp-taro-kit/core/weapp` | `dist/core/weapp.d.ts` | `dist/core/weapp.js` | `dist/core/weapp.cjs` | 微信能力统一入口：`weapp.call(name, ...args)` 走异步方法，返回 `Promise<WeappResult<T>>`；`weapp.callSync(name, ...args)` 走 `*Sync` 方法（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 直接传），返回 `WeappResult<T>` = `{ success: true; data: T }` / `{ success: false; error: unknown }`。`call` / `callSync` 的 `success` 只表示「调用层没抛错、没 reject」，业务结果看 `data`；`data` 与 `error` 原样透传，不解析 `errMsg`、不分类、不枚举 API。`weapp.callOn(target, method, options?)` / `callOnSync(target, method, ...args)` 供「先拿对象再调对象上的方法」这类 API（如 `getUserCryptoManager().getLatestUserKey({ success })`、`getRandomValues`）：在接收对象自己的原型链上找方法（到 `Object.prototype` / `Function.prototype` 为止，类实例与自有属性都认），`callOn` 保留调用方 options 并接管 `success` / `fail`（不改写入参；调用方自己塞的同名回调不会被调用），`success` 表示平台 success 回调已触发或返回的 thenable 已 resolve，两者先到先得；方法缺失、接收对象为空、取值器抛错、方法名写成 `constructor` / `__proto__` 都落 `success:false`。两条限制：`callOn` 对既不回调也不返回 thenable 的方法会一直等待（无超时）；`callOnSync` 只接受确实同步返回结果的方法，命中 thenable 抛开发者错误，对回调式方法只能拿到 `data: undefined`。自检锁住：调用层抛错（含方法名不存在）、平台 reject 落进 `success: false`，同步 API 返回 `undefined` 落进 `data: undefined`，都不额外解释。开发者契约违例直接抛：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable；`callOn` / `callOnSync` 不依赖 `configure` / `invoke`（对象由调用方直接交出） |
@@ -254,7 +255,7 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 }
 ```
 
-`theme.json`（Taro 按 `sourceRoot` 解析，放在 `src` 根，编译后自动进产物根）：
+`theme.json` 不再放 `src` 根：由 `mp-taro-kit/plugin` 在 `generateBundle` 从配置 emit 到产物根，内容按 `kit.config.mjs` 算出：
 
 ```json
 {
@@ -263,7 +264,7 @@ runtime 的 safe-area 单例零平台依赖，只存注入快照；Popup / Drawe
 }
 ```
 
-`darkmode: true` 同时也是 `getSystemInfoSync().theme` / `onThemeChange` 有有效值的前提。`theme.json` 的 `bgColor` 两档必须与 `--mptk-surface-base` 的明暗值一致，发布守卫与回归测试会核对，不允许两处漂移。
+消费方的 `app.config.ts` **不写** `darkmode` / `themeLocation` / window 的 `@` 变量字段——插件在 `generateBundle` 里把它们补进 `app.json`（否则 Taro 内置通道会在 buildStart 从 `src` 读同名文件再 emit，与插件 emit 重复并被覆盖）。`darkmode: true` 由插件补上，同时也是 `getSystemInfoSync().theme` / `onThemeChange` 有有效值的前提。`theme.json` 的 `bgColor` 两档必须与 `--mptk-surface-base` 的明暗值一致，发布守卫与回归测试会核对，不允许两处漂移。
 
 页面**不用写主题代码**，但根容器要用库的 `<PageShell />` 替换原来的根 `<View />`（层级不增加，`PageShell` 不设 `height`，高度链仍由宿主自己的外壳类控制）：`<PageShell className="order-page">{children}</PageShell>`。`<OverlayHost />` 与页面内容是兄弟节点，它自己读同一份主题状态挂标记，Dialog 一起换色。
 

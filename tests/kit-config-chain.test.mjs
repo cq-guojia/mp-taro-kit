@@ -95,10 +95,15 @@ test('库模式产物与落盘一致，且绝不读宿主差异', () => {
   assert.notEqual(config.component['--mptk-c-spinner-rotate-dur'], overrideValue)
 })
 
-test('宿主与演示资产分入口落盘一致：差异进覆盖层与配置表', () => {
+test('宿主与演示资产分入口：host 走内存、演示资产落盘，差异都进覆盖层与配置表', () => {
   const { files, config } = generate(authorTree, overrides, { mode: 'host', outDir: 'demo/src' })
   const { files: demoFiles } = generate(authorTree, overrides, { mode: 'demo-assets', outDir: 'demo/src' })
-  for (const [relative, content] of Object.entries({ ...files, ...demoFiles })) {
+  // host 三件套不再落 src：只核对内存产物存在，磁盘不存在。
+  for (const relative of Object.keys(files)) {
+    assert.ok(!exists(relative), `host 产物不应落 ${relative}`)
+  }
+  // demo-assets 仍落盘。
+  for (const [relative, content] of Object.entries(demoFiles)) {
     assert.ok(exists(relative), `缺生成物 ${relative}`)
     assert.equal(stripStamp(read(relative)), content, `${relative} 与配置不一致`)
   }
@@ -383,7 +388,7 @@ test('--check 抓得住漂移：改值或缺声明都必须非 0 退出（门禁
   }
 })
 
-test('--host --check 逐行核对宿主覆盖值：改掉 app-theme 的值必须失败', () => {
+test('--host --check 走内存产物：src 不再参与，门禁靠独立期望与变异保持敏感', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'mptk-host-check-'))
   try {
     mkdirSync(path.join(dir, 'demo/src'), { recursive: true })
@@ -399,15 +404,24 @@ test('--host --check 逐行核对宿主覆盖值：改掉 app-theme 的值必须
     ]
     const run = (...extra) => spawnSync(process.execPath, [...args, ...extra], { encoding: 'utf8' })
     assert.equal(run().status, 0, '宿主产物生成失败')
-    assert.equal(run('--check').status, 0, '干净宿主产物不该报漂移')
+    const clean = run('--check')
+    assert.equal(clean.status, 0, `干净宿主产物不该报漂移：${clean.stderr || clean.stdout}`)
+    assert.match(clean.stdout, /变异敏感 [1-9]/, '变异门禁必须真的敏感，不能空转')
 
+    // 新模式 --check 校验内存产物：往 src 塞错值不该影响它（src 已不参与）。
     const scss = path.join(dir, 'demo/src/app-theme.scss')
-    const before = readFileSync(scss, 'utf8')
-    assert.match(before, /--mptk-c-spinner-rotate-dur:\s*\.9s/, '样本宿主覆盖值漂了')
-    writeFileSync(scss, before.replace(/(--mptk-c-spinner-rotate-dur:\s*)\.9s/, (_, prefix) => `${prefix}1.2s`))
-    const bad = run('--check')
-    assert.notEqual(bad.status, 0, '宿主覆盖值被改掉后 --check 仍然通过，逐行值校验是空转')
-    assert.match(bad.stderr, /app-theme|覆盖|不一致/)
+    writeFileSync(scss, 'page { --mptk-c-spinner-rotate-dur: 1.2s; }')
+    assert.equal(run('--check').status, 0, 'src 里的旧文件不该再被 host --check 读取')
+
+    // 指纹随配置真源变化：改动 config 后 --print 的输入指纹必须不同（刷新职责由此承担）。
+    const fpBefore = JSON.parse(run('--print').stdout).fingerprint
+    const hostCfg = path.join(dir, 'demo/kit.config.mjs')
+    const before = readFileSync(hostCfg, 'utf8')
+    writeFileSync(hostCfg, before.replace(/\.9s/, '1.2s'))
+    const fpAfter = JSON.parse(run('--print').stdout).fingerprint
+    assert.notEqual(fpAfter, fpBefore, '配置改值后输入指纹未变，产物刷新门禁会失效')
+    // 独立期望与内存产物同步从新 config 算出，仍应自洽通过。
+    assert.equal(run('--check').status, 0, '内存产物与独立期望同源，配置改值不该误报漂移')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

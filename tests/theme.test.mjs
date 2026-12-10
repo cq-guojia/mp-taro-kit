@@ -93,15 +93,24 @@ test('页面底色真源分层：编译期出口由 WXSS 画，运行时出口�
   const lightBase = cssValue(read('../dist/styles/theme-light.css'), 'surface-base')
   const darkBase = cssValue(read('../dist/styles/theme-dark.css'), 'surface-base')
   assert.ok(lightBase && darkBase, '取不到令牌的明暗底色')
-  const theme = JSON.parse(read('../demo/src/theme.json'))
+  // theme.json 由插件 emit 到 demo/dist，src 不再落盘。
+  const theme = JSON.parse(read('../demo/dist/theme.json'))
   assert.equal(hex(theme.light.bgColor), hex(lightBase), 'theme.json 明色档必须与令牌一致')
   assert.equal(hex(theme.dark.bgColor), hex(darkBase), 'theme.json 暗色档必须与令牌一致')
+  assert.ok(!exists('../demo/src/theme.json'), 'src 不应再有 theme.json')
 
-  const config = read('../demo/app.config.ts')
-  assert.match(config, /themeLocation:\s*'theme\.json'/, '必须声明官方变量配置文件')
+  // 官方窗口字段由插件在 generateBundle 补进 demo/dist/app.json。
+  const appJson = JSON.parse(read('../demo/dist/app.json'))
+  assert.equal(appJson.darkmode, true, 'app.json 必须有 darkmode')
+  assert.equal(appJson.themeLocation, 'theme.json', 'app.json 必须声明官方变量配置文件')
   for (const field of ['backgroundColor', 'backgroundColorTop', 'backgroundColorBottom', 'navigationBarBackgroundColor']) {
-    assert.match(config, new RegExp(`${field}:\\s*'@`), `${field} 必须引用 theme.json 变量`)
+    assert.match(appJson.window[field], /^@/, `${field} 必须引用 theme.json 变量`)
   }
+  // 源码不再写这些字段，否则 Taro 内置通道会从 src 读 theme.json 再 emit，与插件重复。
+  // 只查赋值语句，注释里提到字段名是允许的。
+  const config = read('../demo/app.config.ts')
+  assert.doesNotMatch(config, /^\s*themeLocation\s*:/m, 'app.config.ts 不应再写 themeLocation 字段')
+  assert.doesNotMatch(config, /^\s*darkmode\s*:/m, 'app.config.ts 不应再写 darkmode 字段')
 })
 
 test('主题构建链自动发现 theme-*.scss，不维护模式清单', () => {

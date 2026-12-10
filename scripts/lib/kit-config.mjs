@@ -758,6 +758,23 @@ export function renderHostThemeScss(config, overrides, defaultConfig) {
     `\n.mptk-light {\n  // 局部反色覆盖位：page 别名在这里恢复明档，通常无需改动。\n${lightLocal.map((line) => `  ${line}`).join('\n')}${lightLocal.length ? '\n' : ''}}\n`
 }
 
+/**
+ * 宿主覆盖层的 WXSS 形态：与 renderHostThemeScss 同源（同一份 hostThemeDeclarations），
+ * 但不写 Sass 的双斜线注释——插件把它 emit 到 dist/app-theme.wxss，WXSS 只认块注释。
+ * 纯 CSS 变量块，不需要 Sass 处理；插件在前置到 app.wxss 时也不改值。
+ */
+export function renderHostThemeWxss(config, overrides, defaultConfig) {
+  const { light, dark, page, pageDark } = hostThemeDeclarations(config, defaultConfig, overrides)
+  const darkLines = [...dark, ...pageDark]
+  // 局部明档要恢复所有可能被暗档改写的量：page 属性 + light 自定义变量（含 --mptk-surface-base）。
+  const lightLocal = dark.length > 0 || pageDark.length > 0 ? [...page, ...light] : []
+  const block = (selector, lines) =>
+    `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}${lines.length ? '\n' : ''}}\n`
+  return block('page', [...page, ...light]) + '\n' +
+    block('.mptk-dark', darkLines) + '\n' +
+    block('.mptk-light', lightLocal)
+}
+
 export function renderThemeJson(config) {
   const pick = (mode) => Object.fromEntries(
     Object.entries(config.window[mode]).map(([key, raw]) => [key, resolveAlias(raw, config, mode)]),

@@ -11,7 +11,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   generate, loadConfigFile, readTokensTemplate, renderKitFiles, resolveConfig,
-  resolveAlias, hostThemeDeclarations, SENTINEL, isPlainObject,
+  resolveAlias, hostThemeDeclarations, renderHostThemeWxss, renderThemeJson,
+  renderRuntimePatchGenerated, SENTINEL, isPlainObject,
 } from './lib/kit-config.mjs'
 import { toCanonicalIR } from './lib/kit-config-shape.mjs'
 
@@ -85,6 +86,19 @@ function stamp(files, fingerprint) {
       ? text
       : `// @mptk-inputs:${fingerprint}\n${text.replace(/^\/\/ @mptk-inputs:[0-9a-f]+\r?\n/m, '')}`,
   ]))
+}
+
+/** 宿主三件套的内存形态：插件 --print 与 --check 共用同一渲染入口，避免两份逻辑漂移。 */
+function hostAssets(config, canonicalOverrides, defaults) {
+  const runtimeTs = renderRuntimePatchGenerated(config)
+  return {
+    themeCss: renderHostThemeWxss(config, canonicalOverrides, resolveConfig(defaults)),
+    themeJson: renderThemeJson(config),
+    runtimeTs,
+    // 虚拟模块 id 无 .ts 后缀，Rollup 不做 TS 转译；as const 只服务 tsc（静态契约已由 d.ts 承担），
+    // 运行时代码里剥掉它，避免 Rollup parse 报 Unexpected token。
+    runtimeJs: runtimeTs.replace(/ as const\s*$/m, ''),
+  }
 }
 
 /** watch 期会反复触发：内容不变就不落盘，避免 mtime 抖动引发无意义的重编译循环。 */
@@ -258,7 +272,7 @@ function verifyDemoAssets(config, prefix, rootDir) {
 }
 
 /** --check 的结构化比对：与生成器输出路径完全分离，避免「重跑一次再自比」的恒绿。 */
-function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config) {
+function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config, assets = null) {
   if (mode === 'lib') {
     const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
     const expected = expectedTokenDeclarations(config)
@@ -288,9 +302,14 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     verifyDemoAssets(config, prefix, rootDir)
     return
   }
-  const theme = JSON.parse(readFileSync(path.join(rootDir, `${prefix}/theme.json`), 'utf8'))
+  const live = assets || {
+    themeJson: readFileSync(path.join(rootDir, `${prefix}/theme.json`), 'utf8'),
+    runtimeTs: readFileSync(path.join(rootDir, `${prefix}/kit-config.runtime.generated.ts`), 'utf8'),
+    themeCss: readFileSync(path.join(rootDir, `${prefix}/app-theme.scss`), 'utf8'),
+  }
+  const theme = JSON.parse(live.themeJson)
   assert.deepEqual(theme, expectedThemeJson(config), 'theme.json 与配置独立期望不一致')
-  const runtimePatch = readFileSync(path.join(rootDir, `${prefix}/kit-config.runtime.generated.ts`), 'utf8')
+  const runtimePatch = live.runtimeTs
   assert.match(runtimePatch, /export const HOST_KIT_CONFIG/, '运行时补丁缺 HOST_KIT_CONFIG 出口')
   for (const modeName of ['light', 'dark']) {
     for (const [key, value] of Object.entries(theme[modeName])) {
@@ -304,7 +323,7 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     runtimePatch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`),
     '运行时补丁缺按钮对比度策略',
   )
-  const overrideScss = readFileSync(path.join(rootDir, `${prefix}/app-theme.scss`), 'utf8')
+  const overrideScss = live.themeCss
   assert.match(overrideScss, /^page\s*\{/m)
   assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
   assert.match(overrideScss, /^\.mptk-light\s*\{/m)
@@ -388,26 +407,42 @@ async function main() {
   })
   const expected = stamp(files, fingerprint)
 
+  // --print：把宿主三件套以内存 JSON 输出到 stdout，供 Taro 插件同步取用，不写盘。
+  // 仅 host 模式有意义；插件是 CJS，无法同步 require ESM 生成器，spawnSync 取 stdout 是原生同步路径。
+  if (has('--print')) {
+    if (mode !== 'host') fail('--print 仅支持 --host 模式')
+    process.stdout.write(JSON.stringify({
+      fingerprint,
+      ...hostAssets(config, canonicalOverrides, defaults),
+    }))
+    return
+  }
+
   if (check) {
-    const drift = []
-    for (const [relative, want] of Object.entries(expected)) {
-      const target = path.join(root, relative)
-      if (!existsSync(target)) {
-        drift.push(`${relative} 不存在`)
-        continue
+    if (mode !== 'host') {
+      const drift = []
+      for (const [relative, want] of Object.entries(expected)) {
+        const target = path.join(root, relative)
+        if (!existsSync(target)) {
+          drift.push(`${relative} 不存在`)
+          continue
+        }
+        const actual = readFileSync(target, 'utf8')
+        if (actual !== want) {
+          const ek = createHash('sha256').update(want).digest('hex').slice(0, 8)
+          const ak = createHash('sha256').update(actual).digest('hex').slice(0, 8)
+          drift.push(`${relative} 与配置不一致（期望 ${ek} / 实际 ${ak}）`)
+        }
       }
-      const actual = readFileSync(target, 'utf8')
-      if (actual !== want) {
-        const ek = createHash('sha256').update(want).digest('hex').slice(0, 8)
-        const ak = createHash('sha256').update(actual).digest('hex').slice(0, 8)
-        drift.push(`${relative} 与配置不一致（期望 ${ek} / 实际 ${ak}）`)
+      if (drift.length > 0) {
+        fail(`生成物漂移：\n  - ${drift.join('\n  - ')}\n  修复：重新运行对应模式的生成命令（--lib / --demo-assets），或重新构建`)
       }
     }
-    if (drift.length > 0) {
-      fail(`生成物漂移：\n  - ${drift.join('\n  - ')}\n  修复：重新运行对应模式的生成命令（--lib / --host / --demo-assets），或重新构建`)
-    }
+    // host 模式产品不落 src，漂移检测由独立重算 + 变异承担；产物刷新由 dist/.source-manifest.json
+    // 的源码/产物双指纹门禁守护（scripts/lib/dist-freshness.mjs），这里不再逐文件读盘。
     try {
-      verifyIndependently(config, root, canonicalOverrides, resolveConfig(defaults))
+      const live = mode === 'host' ? hostAssets(config, canonicalOverrides, defaults) : null
+      verifyIndependently(config, root, canonicalOverrides, resolveConfig(defaults), live)
       const changed = verifyMutation(defaults, files, overrides)
       console.log(
         `[gen:config] --check 通过（${mode}，${Object.keys(files).length} 个生成物，` +

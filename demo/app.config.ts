@@ -4,18 +4,11 @@ import { appPages } from './src/catalog'
 
 const appConfig = {
   pages: appPages,
-  // 官方 DarkMode：darkmode 让 getSystemInfoSync().theme / onThemeChange 有有效值；
-  // themeLocation 的 @变量由框架在页面创建前解析，窗口底色与导航栏首帧就随系统主题正确。
-  darkmode: true,
-  themeLocation: 'theme.json',
+  // darkmode / themeLocation / window 的 @bgColor 等窗口字段由 mp-taro-kit/plugin 在
+  // generateBundle 阶段补进 app.json（值来自 kit.config.mjs）。这里不写，否则 Taro 内置通道
+  // 会在 buildStart 从 src 读 theme.json 再 emit，与插件 emit 的同名资产冲突并被覆盖。
   window: {
-    backgroundColor: '@bgColor',
-    backgroundColorTop: '@bgColor',
-    backgroundColorBottom: '@bgColor',
-    backgroundTextStyle: '@bgTxtStyle',
-    navigationBarBackgroundColor: '@navBgColor',
     navigationBarTitleText: 'mp-taro-kit',
-    navigationBarTextStyle: '@navTxtStyle',
   },
   renderer: 'skyline',
   componentFramework: 'glass-easel',

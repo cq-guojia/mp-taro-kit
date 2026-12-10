@@ -80,14 +80,8 @@ const gen = spawnSync(process.execPath, [path.join(root, 'scripts/gen-kit-config
 })
 if (gen.status !== 0) fail(`gen:config --lib 失败：${gen.stderr || gen.stdout || '未知错误'}`)
 
-// 本仓库的 demo 也是一个消费方：同步生成它的差异产物，保证库构建后全仓产物与配置一致。
-// 这一步只写 demo/src，不参与 dist，宿主值不会污染发布包。
-const genHost = spawnSync(process.execPath, [
-  path.join(root, 'scripts/gen-kit-config.mjs'), '--host',
-  '--config', 'demo/kit.config.mjs', '--out', 'demo/src',
-], { cwd: root, encoding: 'utf8' })
-if (genHost.status !== 0) fail(`gen:config --host 失败：${genHost.stderr || genHost.stdout || '未知错误'}`)
-
+// 宿主三件套（主题覆盖层 / theme.json / 运行时补丁）不再落 demo/src：
+// demo 与真实消费方一样走 mp-taro-kit/plugin 的虚拟模块 + generateBundle，构建期生成。
 // 演示资产是独立入口：只有本仓库 demo 的配置页 / 色板页需要，消费方默认不会生成。
 const genDemoAssets = spawnSync(process.execPath, [
   path.join(root, 'scripts/gen-kit-config.mjs'), '--demo-assets',
@@ -174,6 +168,11 @@ await cp(path.join(root, 'scripts/lib/kit-config.mjs'), path.join(configOut, 'li
 await cp(path.join(root, 'scripts/lib/kit-config-shape.mjs'), path.join(configOut, 'lib/kit-config-shape.mjs'))
 await cp(path.join(root, 'scripts/lib/derive-color.mjs'), path.join(configOut, 'lib/derive-color.mjs'))
 await cp(path.join(root, 'kit.config.mjs'), path.join(configOut, 'defaults.mjs'))
+// 虚拟模块 mp-taro-kit/config/generated 的静态契约：d.ts 真源 + 两个空实现 stub。
+// 运行时永远走 Taro 插件的 resolveId/load，stub 只为满足 exports 的物理出口规则与类型解析。
+await cp(path.join(root, 'scripts/plugin/virtual-config.d.ts'), path.join(configOut, 'generated.d.ts'))
+write(path.join(configOut, 'generated.js'), 'export {}\n')
+write(path.join(configOut, 'generated.cjs'), 'module.exports = {}\n')
 
 // Taro 插件：CJS 是唯一真源（@tarojs/service 用 require 加载），ESM 只是同步包装。
 const pluginOut = path.join(distDir, 'plugin')

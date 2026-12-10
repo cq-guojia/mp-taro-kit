@@ -14,7 +14,7 @@ const release = process.argv.includes('--release')
 const errors = []
 
 const requiredExports = [
-  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color', './ui/form/control-color',
+  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './config/generated', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color', './ui/form/control-color',
   './ui/*', './ui/*/style', './styles/tokens', './package.json',
 ]
 
@@ -227,6 +227,8 @@ if (artifacts > 0) {
 }
 
 // 生成物与配置真源一致性：独立重算期望 + 输入指纹 + 变异测试，不依赖 dist。
+// host 三件套不落 src，改由插件构建期以虚拟模块 / emit 产出，--check 在内存上校验；
+// 这里仍跑一次 host --check 以覆盖 host 渲染链的门禁，只是不再要求 demo/src 下有文件。
 for (const args of [
   ['--lib', '--check'],
   ['--host', '--check', '--config', 'demo/kit.config.mjs', '--out', 'demo/src'],
@@ -286,6 +288,7 @@ if (release) {
   for (const relative of [
     'config/cli.mjs', 'config/lib/kit-config.mjs', 'config/lib/kit-config-shape.mjs',
     'config/lib/derive-color.mjs', 'config/defaults.mjs',
+    'config/generated.d.ts', 'config/generated.js', 'config/generated.cjs',
     'plugin/index.cjs', 'plugin/index.mjs', 'plugin/index.d.ts',
     'runtime/kit-config.js', 'runtime/kit-config.cjs', 'runtime/kit-config.d.ts',
   ]) {
