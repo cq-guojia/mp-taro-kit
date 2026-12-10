@@ -186,10 +186,13 @@ test('站点主题配置：构建期产内存 WXSS、落 demo/dist，src 不落�
   assert.doesNotMatch(theme, /\/\//, 'WXSS 不得带 Sass 双斜线注释')
   assert.ok(!exists('../demo/src/app-theme.scss'), 'src 不应再有 app-theme.scss')
   assert.doesNotMatch(read('../demo/src/app.scss'), /@use '\.\/app-theme'/, 'app.scss 不再引入站点配置')
-  // 构建链产物：覆盖层前置进 app.wxss（构建先于测试，见 build-and-test.md）
-  const built = read('../demo/dist/app.wxss')
-  assert.match(built, /^page\s*\{/, 'app.wxss 首块必须是覆盖层 page')
-  assert.match(built, /--mptk-c-spinner-rotate-dur:\s*\.9s/, 'demo 差异必须落进 app.wxss')
+  // 构建链产物：app.wxss 保持纯 @import 入口，覆盖层追加到被引用的 app-origin 尾部（构建先于测试，见 build-and-test.md）
+  const entry = read('../demo/dist/app.wxss')
+  assert.match(entry, /^@import "app-origin\.wxss";/, 'app.wxss 首行必须是 app-origin 的 @import')
+  assert.doesNotMatch(entry, /^page\s*\{/m, 'app.wxss 不得前置覆盖层，否则 Skyline 会忽略 @import')
+  const origin = read('../demo/dist/app-origin.wxss')
+  const durations = [...origin.matchAll(/--mptk-c-spinner-rotate-dur:\s*([\d.]+s)/g)].map((match) => match[1])
+  assert.deepEqual(durations, ['.8s', '.9s'], 'demo 差异必须追加在库默认值之后')
 })
 
 test('主题配置页：色值、默认值与标准色相名都和真源一致', () => {

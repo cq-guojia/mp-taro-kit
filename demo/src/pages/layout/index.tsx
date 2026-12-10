@@ -7,9 +7,6 @@ import { BackToTop, FloatingAction, FloatingActionGroup, useBackToTop, scrollVie
 import type { FloatingActionPosition } from 'mp-taro-kit/ui/layout'
 import type { ButtonRadius, ButtonSize, ButtonVariant } from 'mp-taro-kit/ui/actions'
 
-import 'mp-taro-kit/ui/display/cell/style'
-import 'mp-taro-kit/ui/form/segmented/style'
-import 'mp-taro-kit/ui/icon/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const SCROLL_VIEW_ID = 'layout-demo-scroll'

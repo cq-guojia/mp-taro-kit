@@ -4,7 +4,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout` 导出 `Popup`、`ImagePopup` 及各自的类型（`PopupProps` / `PopupPosition` / `PopupCloseShape` / `PopupClosePosition` / `PopupInsetTop` / `PopupRoundSize` / `PopupSurface` / `PopupContentPadding`、`ImagePopupProps` / `ImagePopupSlide` / `ImagePopupAction` / `ImagePopupActionsAlign`、尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize` / `ResolvedImageSize`）；完整子路径清单见 [遮罩与浮层底座](overlay.md)。样式从 `mp-taro-kit/ui/layout/style` 显式引一次。
+`mp-taro-kit/ui/layout` 导出 `Popup`、`ImagePopup` 及各自的类型（`PopupProps` / `PopupPosition` / `PopupCloseShape` / `PopupClosePosition` / `PopupInsetTop` / `PopupRoundSize` / `PopupSurface` / `PopupContentPadding`、`ImagePopupProps` / `ImagePopupSlide` / `ImagePopupAction` / `ImagePopupActionsAlign`、尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize` / `ResolvedImageSize`）；完整子路径清单见 [遮罩与浮层底座](overlay.md)。`mp-taro-kit/ui/layout/popup` 导出 `Popup`、`mp-taro-kit/ui/layout/image-popup` 导出 `ImagePopup`，样式随出口自动带入；`mp-taro-kit/ui/layout` 为兼容聚合口。
 
 不传 `size` / 圆角等尺寸档时走库 token；宿主改 token 即换全库默认值，组件不写死数值。
 
@@ -12,7 +12,7 @@
 
 ### 形态与定位
 
-`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，240px，375 屏约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（320px，375 屏两边各留 27.5px）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。原独立 `Drawer` 已取消，左右滑入由 `left` / `right` 档承担。
+`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，240px，375 屏约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（320px，375 屏两边各留 27.5px）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。独立 `Drawer` 提供 `mp-taro-kit/ui/navigation/drawer`，左右滑入也可由 `left` / `right` 档承担。
 
 **高度由内容撑开，不写死、不限高。** 面板高度完全由 children 决定：内容三行就三行高，不强行撑满一截，也不写 `max-height`。这是因为 Skyline 下 `max-height` 会参与 `fixed` 面板的高度计算，把内容撑高型面板顶成上限高，表现为底部一大块空白、外置关闭按钮参照错乱——所以面板不设上限，高度纯由 children 决定；内容确实超高时由调用方在 children 里包 `scroll-view` 并给确定高来滚（Skyline 下 scroll-view 要确定高才滚）。`--mptk-c-popup-min-h` 为 0，body 一律 `View` 直出（不套 `scroll-view`），`surface` 只管底色 / 内边距 / 圆角，两档模型统一。这一点对贴顶 / 贴底尤其重要——每个 sheet 内容不同，统一 35vh 必然留空。演示站里内容偏少的例子，在示例内容上给高度即可，不要反过来在核心控件钉高度。
 
@@ -157,7 +157,6 @@ configureSafeArea({
 
 ```tsx
 import { ImagePopup } from 'mp-taro-kit/ui/layout'
-import 'mp-taro-kit/ui/layout/style'
 
 // 运营图：定宽自适应 + 文字按钮 + 图片按钮混排
 <ImagePopup
@@ -272,3 +271,4 @@ import 'mp-taro-kit/ui/layout/style'
 - 2026-11-24 23:20:36：补完全自定义的形式说明：直接用 Popup 传 surface='none' 并自行写 children；列清保留的遮罩/关闭叉全档与偏移、让位仅限 top/left/right 且依赖宿主注入真值、高度由内容撑开
 - 2026-11-25 11:56:19：登记底座整框交互锁并指向 ContentPopup 的唯一说明
 - 2026-12-07 22:40:08：关闭叉遮罩改指组件私有 Sass 变量，close-fg 改取 --mptk-icon-fg，默认值位置改指 component.popup
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

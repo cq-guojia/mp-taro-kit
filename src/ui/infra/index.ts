@@ -1,3 +1,5 @@
+import './style/index.css'
+
 export { OverlayHost, type OverlayHostProps } from './OverlayHost.js'
 export { ToastHost, type ToastHostProps } from './ToastHost.js'
 export { DialogHost, type DialogHostProps } from './DialogHost.js'

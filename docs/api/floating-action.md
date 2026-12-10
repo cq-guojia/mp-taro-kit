@@ -4,7 +4,7 @@
 
 `mp-taro-kit/ui/layout`：`FloatingAction`、`FloatingActionGroup`、`FloatingActionProps`、`FloatingActionGroupProps`、`FloatingActionPosition`
 `mp-taro-kit/ui/layout/floating-action`：同上，组件级细路径
-`mp-taro-kit/ui/layout/style`、`mp-taro-kit/ui/layout/floating-action/style`：样式出口，宿主显式引一次
+`mp-taro-kit/ui/layout/floating-action`：组件出口，自动带入自己的样式
 
 一个常驻入口由两层组成：`FloatingActionGroup` 是页面根上一个 `position: fixed` 的列容器，负责位置档、安全区、多实例竖排与层级；`FloatingAction` 是列里的按钮本体，内容轴与四轴外观全部复用核心 `Button`，只额外加受控显隐与进出场。
 
@@ -92,3 +92,4 @@
 - 2026-11-19：默认色从亮品牌蓝改为中性灰——`type` 默认 `default`（盖过 Button 的 `primary`），`--mptk-c-fab-bg` 改为引用 `--mptk-default-soft`（明暗自适应浅灰）。次要入口不抢眼。
 - 2026-11-20：补「条件触发怎么写」——三类需求（阈值显隐 / 状态切换 / 条件出现）全部用现有 `visible` + ButtonProps + className 实现，库零新增；修正旧口径「默认 pill 正圆」为「默认 md 中圆角」。
 - 2026-11-20 23:32:48：贴底离边距离改 max(呼吸, 横条) 取最大不累加，横条真值随 configureSafeArea 注入
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

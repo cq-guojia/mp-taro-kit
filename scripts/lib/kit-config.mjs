@@ -760,8 +760,8 @@ export function renderHostThemeScss(config, overrides, defaultConfig) {
 
 /**
  * 宿主覆盖层的 WXSS 形态：与 renderHostThemeScss 同源（同一份 hostThemeDeclarations），
- * 但不写 Sass 的双斜线注释——插件把它 emit 到 dist/app-theme.wxss，WXSS 只认块注释。
- * 纯 CSS 变量块，不需要 Sass 处理；插件在前置到 app.wxss 时也不改值。
+ * 但不写 Sass 的双斜线注释——WXSS 只认块注释。
+ * 纯 CSS 变量块，不需要 Sass 处理；插件把它追加到 app-origin 样式层尾部，不改值。
  */
 export function renderHostThemeWxss(config, overrides, defaultConfig) {
   const { light, dark, page, pageDark } = hostThemeDeclarations(config, defaultConfig, overrides)

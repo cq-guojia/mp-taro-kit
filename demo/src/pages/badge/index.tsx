@@ -1,7 +1,6 @@
 import { View } from '@tarojs/components'
 import { Badge } from 'mp-taro-kit/ui/display/badge'
 
-import 'mp-taro-kit/ui/display/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const SWATCH = 'demo-swatch demo-badge-swatch'

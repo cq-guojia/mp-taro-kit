@@ -4,9 +4,6 @@ import { CONTROL_SIZE_DEFAULT } from 'mp-taro-kit/design'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Tag } from 'mp-taro-kit/ui/display'
 
-import 'mp-taro-kit/ui/card/style'
-import 'mp-taro-kit/ui/display/cell/style'
-import 'mp-taro-kit/ui/display/style'
 import { DemoPage } from '../../components/DemoBlock'
 import { KIT_CONFIG_BY_KEY, KIT_CONFIG_ROWS } from '../../kit-config.generated'
 

@@ -1,3 +1,6 @@
+import '../style/index.css'
+import './style/index.css'
+
 export {
   ContentPopup,
   type ContentPopupProps,

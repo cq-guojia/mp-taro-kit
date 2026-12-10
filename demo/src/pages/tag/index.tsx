@@ -2,9 +2,7 @@ import { Text, View } from '@tarojs/components'
 import { Tag } from 'mp-taro-kit/ui/display'
 import type { TagSize, TagType } from 'mp-taro-kit/ui/display'
 
-import 'mp-taro-kit/ui/display/style'
 /* 带图标的标签要用到图标字形，字体样式得由宿主显式引一次（聚合入口转发到基础包）。 */
-import 'mp-taro-kit/ui/icon/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const SIZES: TagSize[] = ['3xs', 'xxs', 'xs', 'sm', 'md']

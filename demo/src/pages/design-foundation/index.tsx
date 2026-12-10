@@ -1,7 +1,6 @@
 import { Text, View } from '@tarojs/components'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 
-import 'mp-taro-kit/ui/display/cell/style'
 import { DemoPage } from '../../components/DemoBlock'
 import {
   KIT_CONFIG_BY_KEY,

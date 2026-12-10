@@ -2,8 +2,6 @@ import { View, Text } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/ui/actions'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 
-import 'mp-taro-kit/ui/actions/style'
-import 'mp-taro-kit/ui/display/cell/style'
 import { DemoPage } from '../../components/DemoBlock'
 import {
   KIT_CONFIG_BY_KEY,

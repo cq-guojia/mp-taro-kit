@@ -5,7 +5,7 @@
 `mp-taro-kit/ui/actions`：`Button`、`ButtonProps`、`ButtonType`、`ButtonVariant`、`ButtonSize`、`ButtonRadius`、`ButtonLoadingMode`
 `mp-taro-kit/ui/actions/button-color`（纯函数）：`resolveButtonColor`、`resolveButtonTypeOverride`、`ButtonColorStyle`、`ButtonType`、`ButtonVariant`
 `mp-taro-kit/ui/actions/color-roles`（纯函数）：`deriveButtonRoles`、`onSolidInk`、`buttonColorPolicyFromKitConfig`、`channelsOf`、`relativeLuminance`、`contrastRatio`、`assertColorValue`、`isConcreteColor`、`knownColorHue`、`KNOWN_COLOR_VAR_HUES`、`DEFAULT_BUTTON_COLOR_POLICY`，类型 `ButtonColorPolicy`、`ButtonColorRoles`、`SolidInkPolicy`、`KnownColorHue`
-`mp-taro-kit/ui/actions/style`：组件级样式出口，宿主显式引一次（转圈几何已内联，不用另引 feedback）
+`mp-taro-kit/ui/actions/button`：Button 组件出口，自动带入 `ui/actions/style`（转圈几何已内联，不用另引 feedback）
 
 触发一次操作。只负责外观与「点下去会发生什么」，文案与图标由调用方给。
 
@@ -184,3 +184,4 @@
 - 2026-12-08 10:51:36：色输入契约改为已知库变量映射语义色档、未知变量拒绝、具体色值保留
 - 2026-12-08 11:36:10：导出清单补齐本轮新增色值 helper 与类型
 - 2026-12-08 11:54:15：color-roles 出口补 buttonColorPolicyFromKitConfig
+- 2026-12-10 16:25:31：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

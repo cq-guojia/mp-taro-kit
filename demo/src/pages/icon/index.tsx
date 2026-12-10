@@ -4,7 +4,6 @@ import { CardHead } from 'mp-taro-kit/ui/card'
 import { Icon, type IconSize } from 'mp-taro-kit/ui/display/icon'
 import { iconNamesByPack } from 'mp-taro-kit/ui/icon/all'
 
-import 'mp-taro-kit/ui/display/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 // 按命名空间分组：跨框架通用库在前，本框架自有库在后；demo 自有图标不对外展示。

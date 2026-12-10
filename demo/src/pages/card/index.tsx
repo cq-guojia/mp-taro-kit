@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
 import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
 
-import 'mp-taro-kit/ui/card/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 /* 页裸展示：被演示的东西本身就是卡片，不再套示例外壳；每张卡挂 .demo-card 拿左右与间距。 */

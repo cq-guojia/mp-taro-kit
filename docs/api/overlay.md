@@ -5,7 +5,7 @@
 `mp-taro-kit/ui/layout`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`Popup`、`PopupProps`、`PopupPosition`、`PopupCloseShape`、`PopupClosePosition`、`PopupInsetTop`、`PopupRoundSize`、`PopupSurface`、`PopupContentPadding`、`ImagePopup`、`ImagePopupProps`、`ImagePopupSlide`、`ImagePopupAction`、`ImagePopupActionsAlign`、`ImageSizeInput`、`ImageWidthSpec`、`ImageHeightSpec`、`ImageFitMode`、`ImageSizeToken`、`ImageNaturalSize`、`ResolvedImageSize`、`MOTION_DURATION`
 `mp-taro-kit/ui/navigation`：`Drawer`、`Dropdown`、`NavBar`、`NavBarMenuButton`（遮罩引用 layout 那一份）
 `mp-taro-kit/ui/infra`：`OverlayHost`（命令式 Dialog 也挂同一份遮罩）；`createOverlayLifecycle` / `useOverlayLifecycle` / `OverlayLifecycle` 等通用浮层生命周期工具（外部状态源驱动显隐时用，见下）。
-`mp-taro-kit/ui/layout/style`、`mp-taro-kit/ui/navigation/style`、`mp-taro-kit/ui/infra/style`：各自组件样式出口，宿主显式引一次
+`mp-taro-kit/ui/layout/overlay`、`ui/layout/{popup,image-popup}`、`ui/navigation/{drawer,dropdown,nav-bar}`、`ui/feedback/dialog`：组件细路径，自动带入各自域样式；`mp-taro-kit/ui/navigation` 为兼容聚合口
 
 **全库只有一份遮罩实现**（`.mptk-overlay`），浮层只声明「要不要遮罩、点遮罩关不关」。谁的样式里再写 `position: fixed` 的全屏蒙层，就是又造了第二份，测试会拦。
 
@@ -169,3 +169,4 @@
 - 2026-12-06：内置等待 UI 以配置门控形式回归（`runtime.loading.defaultUi`，默认关）：全透明拦截遮罩与左下角角标同挂 `--mptk-c-layer-overlay`，角标靠 DOM 顺序压在遮罩上；它不是 `LoadingHost`，也不进 `hosts`
 - 2026-12-07 22:40:05：遮罩默认值改指 component.overlay 命名空间
 - 2026-12-07：`--mptk-c-close-mask` 退场。关闭叉形状改回组件私有 Sass 变量 `$mptk-close-glyph-mask`（`src/ui/feedback/close/style/index.scss`），不再发公共 CSS 名；`component.close` 空命名空间一并删除。
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

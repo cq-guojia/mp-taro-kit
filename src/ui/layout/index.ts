@@ -1,3 +1,5 @@
+import './style/index.css'
+
 
 export { Overlay, type OverlayOpacity, type OverlayProps, type OverlayTone } from './Overlay.js'
 export { MOTION_DURATION } from './presence.js'

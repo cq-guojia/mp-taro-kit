@@ -110,8 +110,11 @@
   display: flex;
   flex-direction: column;
   flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-zero);
+  /* 标题 / 描述列只吃内容宽，不参与收缩：负自由空间全交给 value 换行。
+     basis:auto 时它仍有正收缩权重（30:900 时分走约 3%），长 JSON 会把标题压到一字宽；
+     Skyline 不保证 min-width:auto 兜底，所以防线必须放在 shrink:0。 */
+  flex-shrink: var(--mptk-s-flex-none);
+  flex-basis: auto;
 }
 
 .mptk-cell__title {

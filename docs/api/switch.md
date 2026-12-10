@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/form/switch`：`Switch`、`SwitchProps`、`SwitchSize`、`SwitchShape`、`ControlColor`、`BuiltinControlColor`
-`mp-taro-kit/ui/form/switch/style`：组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/form/switch`：组件出口，自动带入自己的样式
 
 二元开关：`checked` 是宿主给的真值，组件完全受控；点整个控件翻转，两侧文字或图标只是开 / 关的画法，不是两个可点的候选项。需要「从 N 项里选一个」用 [Segmented 分段选择](segmented.md)。
 
@@ -77,7 +77,6 @@
 ```tsx
 import { useState } from 'react'
 import { Switch } from 'mp-taro-kit/ui/form/switch'
-import 'mp-taro-kit/ui/form/switch/style'
 
 function NoticeSwitch() {
   const [on, setOn] = useState(false)
@@ -161,3 +160,4 @@ function NoticeSwitch() {
 - 2026-12-08 10:51:36：color 契约补已知库变量与未知变量拒绝口径
 - 2026-12-08 11:36:10：补内置色名清单与 rgba 字色合成口径
 - 2026-12-08 11:54:15：修尺寸真源路径与默认主色口径，写清 rgba 页面底合成及嵌套主题切换
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

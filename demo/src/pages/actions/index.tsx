@@ -4,10 +4,7 @@ import { Button } from 'mp-taro-kit/ui/actions'
 import type { ButtonType, ButtonVariant } from 'mp-taro-kit/ui/actions'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 
-import 'mp-taro-kit/ui/actions/style'
 /* 带图标的按钮要用到图标字形，字体样式得由宿主显式引一次。 */
-import 'mp-taro-kit/ui/icon/style'
-import 'mp-taro-kit/ui/display/cell/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const

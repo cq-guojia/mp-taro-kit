@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, relative, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
 import { SOURCES } from '../scripts/icons.sources.mjs'
 import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
@@ -1093,7 +1093,8 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
   }
   const home = read('../demo/src/pages/index/index.tsx')
   assert.match(home, /CellGroup/, '首页必须用 CellGroup')
-  assert.match(home, /mp-taro-kit\/ui\/display\/cell\/style/, '首页必须引组件级样式')
+  assert.match(home, /from 'mp-taro-kit\/ui\/display\/cell'/, '首页应从 cell 细路径引组件')
+  assert.doesNotMatch(home, /import 'mp-taro-kit\/ui\/[^']*\/style'/, '首页不应再手动引组件样式')
 })
 
 test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔线分档且可覆盖', () => {
@@ -1740,6 +1741,7 @@ test('微信能力页只讲调用与返回值，菜单指向本页', () => {
   assert.equal(entry?.pageId, 'weapp', '微信能力菜单必须指向 weapp 页')
 
   const page = catalogPages.find((item) => item.id === 'weapp')
+  assert.doesNotMatch(page.summary, /真机确认|对象方法|getLatestUserKey/, '微信能力页顶部说明只讲展示内容')
   assert.deepEqual(
     page.examples.map((example) => example.id),
     ['weapp-call'],
@@ -1757,7 +1759,30 @@ test('微信能力页只讲调用与返回值，菜单指向本页', () => {
     'weapp 页的分支数必须与 catalog 示例数一致（多写或漏写都会失配）',
   )
   assert.match(pageSource, /weapp\.callSync/, 'weapp 页必须给出同步调用写法')
-  assert.match(pageSource, /import 'mp-taro-kit\/ui\/display\/cell\/style'/, 'weapp 页缺格级样式引入')
+  assert.match(pageSource, /from 'mp-taro-kit\/ui\/display\/cell'/, 'weapp 页应从 cell 细路径引组件')
+  assert.doesNotMatch(pageSource, /import 'mp-taro-kit\/ui\/[^']*\/style'/, 'weapp 页不应再手动引组件样式')
+  assert.doesNotMatch(pageSource, /对象上的方法|执行一次（真机确认）/, '演示页只留调用与返回值，说明交给 MD 文档')
+  assert.doesNotMatch(pageSource, /useState|ProbeResult|formatValue/, '演示页不再保留真机探针的状态与格式化代码')
+})
+
+test('网络请求页沿用 12-08 四示例结构，备注简短且缓存按组补充', () => {
+  const source = read('../demo/src/pages/request/index.tsx')
+  assert.equal((source.match(/id === '/g) ?? []).length, 4, '网络请求页保留四个示例分支')
+  for (const id of ['http-global', 'http-basic', 'http-auth', 'http-hooks']) {
+    assert.match(source, new RegExp(`id === '${id}'`), `${id} 分支保留`)
+  }
+  assert.doesNotMatch(source, /id === 'http-cache'/, '缓存不另起示例')
+  assert.match(source, /<View className="mptk-card__title">缓存<\/View>/, '缓存按原结构成组')
+  for (const title of ['cacheFor', 'force', 'invalidates', 'invalidateCache', 'enableCache']) {
+    assert.match(source, new RegExp(`title="${title}"`), `缓存组缺 ${title}`)
+  }
+  assert.match(source, /network \/ http \/ auth \/ timeout \/ cancelled \/ hook/, '错误类型补 auth、去 business')
+  assert.match(source, /value="bearerAuth\(getToken\)"/, 'bearerAuth 签名按当前口径')
+  assert.doesNotMatch(
+    source,
+    /绝对 URL 不参与拼接|app 入口 core\.timeout|调用方提供取 token 函数|返回 header map，由库注入|false 给轮询\/埋点|后续钩子不执行|追加至已有链/,
+    '旧版啰嗦备注不再出现',
+  )
 })
 
 test('Toast 退场计时与动画时长同值：只读配置，不复制常量', () => {
@@ -1811,4 +1836,90 @@ test('navigation 页把 NavBar 放回页面顶部真实位置，卡内只留参�
   assert.doesNotMatch(navCatalog, /id: '(?:drawer|dropdown)'/, 'catalog 仍给抽屉 / 下拉留演示位')
   assert.match(catalog, /\{ id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'planned' \}/,
     '下拉演示删了，菜单还指着 navigation 页')
+})
+
+test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 目标', () => {
+  const { readdirSync } = require('node:fs')
+  const walk = (dir, out = []) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}/${e.name}`
+      if (e.isDirectory()) walk(full, out)
+      else if (e.name === 'index.js') out.push(full)
+    }
+    return out
+  }
+  const entries = walk(resolve(root, 'dist/ui'))
+  let count = 0
+  for (const entry of entries) {
+    const rel = relative(root, entry).replace(/\\/g, '/')
+    const js = readFileSync(entry, 'utf8')
+    const hits = [...js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map((m) => m[1])
+    for (const css of hits) {
+      const cssUrl = new URL(css, pathToFileURL(entry))
+      assert.ok(existsSync(cssUrl), `${rel} 引入的样式不存在：${css}`)
+      const cssText = readFileSync(cssUrl, 'utf8')
+      assert.ok(cssText.length > 0, `${rel} 引入的样式为空：${css}`)
+      count += 1
+    }
+  }
+  assert.ok(count >= 30, `带样式的出口只找到 ${count} 处，远少于预期`)
+})
+
+
+test('组件出口的样式链覆盖它渲染的依赖组件', () => {
+  // 组件自己渲染 Button / Icon / Overlay 等，样式链必须把这些依赖带齐，否则消费方拿到裸壳。
+  const cases = {
+    'layout/content-popup': [/mptk-btn/, /koc-i-/, /mptk-popup/],
+    'feedback/dialog': [/mptk-btn/, /koc-i-/, /mptk-content-popup/, /mptk-overlay/],
+    'layout/popup': [/mptk-btn/, /mptk-close-glyph/],
+    'layout/image-popup': [/mptk-btn/],
+    'layout/floating-action': [/mptk-btn/],
+    'actions/button': [/koc-i-/, /mptk-close-glyph/],
+    'display/tag': [/koc-i-/],
+    'navigation/drawer': [/mptk-drawer/, /mptk-overlay/],
+    'navigation/dropdown': [/mptk-overlay/],
+    'feedback/loading-follow-count': [/mptk-overlay/],
+    'infra': [/mptk-content-popup/, /mptk-btn/],
+    'app': [/mptk-content-popup/, /mptk-btn/],
+  }
+  // app 出口不在 dist/ui 下，单独取入口
+  const readCssChain = (entry) => {
+    const base = entry === 'app'
+      ? '../dist/app/index.js'
+      : `../dist/ui/${entry}/index.js`
+    const js = read(base)
+    const out = []
+    for (const m of js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)) {
+      const url = new URL(m[1], new URL(base, import.meta.url))
+      out.push(readFileSync(url, 'utf8'))
+    }
+    return out.join('\n')
+  }
+  for (const [entry, patterns] of Object.entries(cases)) {
+    const css = readCssChain(entry)
+    for (const re of patterns) {
+      assert.match(css, re, `${entry} 的样式链缺 ${re}：单独引这个出口会拿到裸壳`)
+    }
+  }
+})
+
+test('演示站源码不再手写组件样式导入', () => {
+  const { readdirSync } = require('node:fs')
+  const walk = (dir, out = []) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}/${e.name}`
+      if (e.isDirectory()) walk(full, out)
+      else if (/\.(tsx|ts)$/.test(e.name)) out.push(full)
+    }
+    return out
+  }
+  const files = walk(resolve(root, 'demo/src'))
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8')
+    assert.doesNotMatch(
+      source,
+      /import\s+'mp-taro-kit\/ui\/[^']*\/style'/,
+      `${file.replace(root, '.')} 仍在手动引组件样式`,
+    )
+  }
 })

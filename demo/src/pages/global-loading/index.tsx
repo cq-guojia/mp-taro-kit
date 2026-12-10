@@ -9,10 +9,6 @@ import { Segmented } from 'mp-taro-kit/ui/form/segmented'
 import { Switch } from 'mp-taro-kit/ui/form/switch'
 import { useLoadingState } from 'mp-taro-kit/ui/infra'
 
-import 'mp-taro-kit/ui/actions/style'
-import 'mp-taro-kit/ui/display/cell/style'
-import 'mp-taro-kit/ui/form/segmented/style'
-import 'mp-taro-kit/ui/form/switch/style'
 import { DemoPage } from '../../components/DemoBlock'
 import { KIT_CONFIG_ROWS } from '../../kit-config.generated'
 

@@ -2,8 +2,6 @@ import { useState } from 'react'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 import { Overlay, type OverlayOpacity, type OverlayTone } from 'mp-taro-kit/ui/layout'
 
-import 'mp-taro-kit/ui/display/style'
-import 'mp-taro-kit/ui/layout/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 type OverlayCase = { tone: OverlayTone; opacity: OverlayOpacity; label: string; note: string }

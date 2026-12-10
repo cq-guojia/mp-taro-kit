@@ -8,7 +8,6 @@ import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 import { initialThemeMode } from './settings'
 
 import 'mp-taro-kit/styles/theme-runtime'
-import 'mp-taro-kit/ui/infra/style'
 // 对外图标样式由 Icon 组件出口带入，这里只引演示站自有的图标样式。
 import './icons/mp-taro-kit/demo/color/style/index.scss'
 import './app.scss'

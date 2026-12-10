@@ -107,6 +107,14 @@ test('控件圆角统一走语义变量，容器统一降一号', () => {
   const cell = read('../dist/ui/display/cell/style/index.css')
   assert.doesNotMatch(cell, /mptk-cell-group__body--inset/, 'CellGroup 不再自带圆角卡片形态')
   assert.doesNotMatch(cell, /border-(top|bottom)-(left|right)-radius:\s*var\(--mptk-radius-md\)/, 'Cell 不许留在 md')
+  const cellMain = /\.mptk-cell__main\s*\{([^}]*)\}/.exec(cell)
+  assert.ok(cellMain, '缺 .mptk-cell__main 规则')
+  assert.match(cellMain[1], /flex-basis:\s*auto/, '标题列基准宽必须取内容宽，否则长 value 会把它挤成竖排')
+  assert.doesNotMatch(cellMain[1], /flex-basis:\s*var\(--mptk-s-zero\)/, '标题列不许退回 basis 0')
+  assert.match(cellMain[1], /flex-grow:\s*var\(--mptk-s-flex-grow\)/, '保留 grow，有剩余空间时才把 value 推到右侧')
+  assert.match(cellMain[1], /flex-shrink:\s*var\(--mptk-s-flex-none\)/, '标题列不参与收缩，否则长 JSON 会把它挤竖')
+  assert.match(resolveCssVars(cellMain[1]), /flex-shrink:\s*0\b/, '收缩因子必须解析成 0')
+  assert.doesNotMatch(cellMain[1], /flex-shrink:\s*var\(--mptk-s-flex-shrink\)/, '不许退回 shrink:1')
 })
 
 test('Button 五档总高逐档等于 token，靠 height 不靠上下内边距', () => {

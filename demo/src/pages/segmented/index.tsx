@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import { Segmented } from 'mp-taro-kit/ui/form/segmented'
 
-import 'mp-taro-kit/ui/form/segmented/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const FILTER_ITEMS = [

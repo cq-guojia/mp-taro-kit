@@ -1,3 +1,5 @@
+import './style/index.css'
+
 export { Card } from './Card.js'
 export type { CardProps } from './Card.js'
 export { CardHead } from './CardHead.js'

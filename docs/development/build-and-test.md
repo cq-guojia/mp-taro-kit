@@ -44,7 +44,7 @@ pnpm pack --dry-run
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
-| `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性 |
+| `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
 | `tests/gate.test.mjs` | 浮层闸门 `decideGate` 唯一判定、嵌套例外合并 |
 | `tests/icons-aggregate.test.mjs` | 聚合图标入口覆盖全部对外库、不含演示站自有库 |
 | `tests/icons-registry.test.mjs` | 图标注册表记录自洽、public / demo 边界与产物 |
@@ -104,3 +104,4 @@ pnpm pack --dry-run
 - 2026-12-09 21:25:49：构建门禁清单升级为源码与产物双指纹，并补接线与出口检查
 - 2026-12-09 22:37:00：构建与自检顺序补 demo-assets 入口及三模式 check
 - 2026-12-09 22:45:32：测试表补三模式产物门禁，去掉 golden 固定计数口径
+- 2026-12-10 11:57:08：foundations 断言同步：app.wxss 纯 @import 入口与覆盖层追加顺序

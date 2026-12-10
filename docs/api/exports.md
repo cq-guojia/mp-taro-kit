@@ -4,58 +4,162 @@
 
 ## 出口清单
 
-| 子路径 | 类型条件 | ESM | CJS | 说明 |
-|---|---|---|---|---|
-| `mp-taro-kit` | `dist/index.d.ts` | `dist/index.js` | `dist/index.cjs` | design / runtime / core / ui 四个能力域的具名汇总出口；`store` 与 `testing` 是独立一级出口，不在此汇总 |
-| `mp-taro-kit/design` | `dist/design/index.d.ts` | `dist/design/index.js` | `dist/design/index.cjs` | 设计层常量：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier` |
-| `mp-taro-kit/runtime` | `dist/runtime/index.d.ts` | `dist/runtime/index.js` | `dist/runtime/index.cjs` | 单例（真源在 `src/utils/singleton`，`runtime` / `store` 都是兼容转发）、覆盖层栈（含 `phase` 与 `markExiting/finishExiting`）、loading 槽（句柄按页归属，`getSnapshot` 全局 / `getScopeSnapshot(pageKey)` 分页、`clear(scope)` 回收）、主题与安全区状态、配置契约与页面身份 provider 的单点转发（独立 `./config` 出口保留） |
-| `mp-taro-kit/store` | `dist/store/index.d.ts` | `dist/store/index.js` | `dist/store/index.cjs` | 状态底座：`createKitStore(initializer, { id, persist?, subscribeWithSelector?, immer? })` 工厂 + `KitInitializer` / `KitStateStorage` / `KitStore` / `KitStoreWithSelector` / `KitStorePersist` / `KitStoreOptions` / `KitPersistOptions` 类型；同 id 跨副本唯一，**同 id 但签名不一致直接抛错**（签名含 persist 的 name / version / skipHydration、partialize / migrate / storage 的有无，以及 selector / immer 开关；不含 migrate 实现与 allowVersionReset）；不导出 zustand 的 `StoreApi` / `StateCreator`；`id` 必填；`persist` 的落点默认用 `createKitApp` 注册的 Taro 存储（业务只写 `persist: { name }`），非 Taro 环境才显式传 `storage`；升 `version` 必须配 `migrate`（否则旧数据丢弃）或显式 `allowVersionReset: true`；水合读失败时默认 `console.warn` 并把错误交给 `persist.onRehydrateStorage`（不传该回调也不会静默）|
-| `mp-taro-kit/store/react` | `dist/store/react.d.ts` | `dist/store/react.js` | `dist/store/react.cjs` | 状态底座的 React 绑定（依赖 React peer）：`useKitStore(store, selector?)` 订阅已有 store 的快照（等价于演示站的 `useX()` / `useX(s => s.field)`），`defineKitStore(initializer, options)` 定义 store 即返回 bound hook（store 方法挂在 hook 上），`UseBoundKitStore` 类型；不订阅时经 hook 上的 `getState()` 读取快照；对齐 zustand `useStore` / `create` 两件套，不 re-export 上游 `StoreApi` / `StateCreator`；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）；`mp-taro-kit/store` 根出口仍零 React 依赖 |
-| `mp-taro-kit/storage` | `dist/storage/index.d.ts` | `dist/storage/index.js` | `dist/storage/index.cjs` | 本地存储：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })` 建实例，异步 / `*Sync` 读写统一返回 `StorageResult<T>`（`success/missing/expired/error+code`），`getMany/setMany` 返回 `ok/failed`（`getMany` 只回传读到值的条目：缺失与过期都不出现在 `ok` 也不在 `failed`，调用方按请求 key 差集判断；`setMany` 的单条失败进 `failed`）；`prefix` 是平台键前缀，不传用库内置默认值 `DEFAULT_STORAGE_PREFIX`（与 `kit.config.mjs` 的 `runtime.core.storagePrefix` 默认值同值，由自检核对），宿主自定义前缀时必须显式传，`createKitApp` 已把配置里的值注入库内 persist 实例；`toStateStorage(storage)` 给 `createKitStore(..., { persist })` 做 raw 适配，JSON 只序列化一次；`namespace` 不能含 `:`（与平台键分隔符同字符），建实例时直接抛 `invalid-key`；已有的 `order:legacy:*` 历史键 / 邻域键也不会被 `keys` / `clear` / `cleanup` 认领（业务 key 经 `encodeURIComponent`，裸 `:` 只可能是域分隔符）；值必须可 JSON 序列化，`undefined` / 函数 / Symbol 直接报 `encode`（信封的 `v` 会被 JSON 丢掉，不能谎报成功）；不传 `driver` 的实例在每次调用时读默认槽，`setDefaultStorageDriver` 可以晚于实例创建（模块加载期建实例、app 入口再注册也能用），显式传 `driver` 的实例永不被默认槽覆盖；细粒度出口 `./storage/driver`、`./storage/codec`、`./storage/ttl`、`./storage/namespace`、`./storage/result`。**不存在 `./storage/testing`**：复位只有一个出口 |
-| `mp-taro-kit/testing` | `dist/testing/index.d.ts` | `dist/testing/index.js` | `dist/testing/index.cjs` | 测试复位唯一入口 `resetKitForTests()`；生产代码不得引用。只复位全局槽与单例，**不触碰已创建实例的闭包状态**（含 `createHttp` 的 JS 缓存），实例缓存需显式 `invalidateCache()` 或每例新建实例。只提供整包复位，不导出各域碎片（碎片会拼出半套复位，留下持有旧 store 的单例）。`src/testing/` 是唯一允许放测试辅助代码的位置，业务目录出现 `testing.ts` 由自检拦下 |
-| `mp-taro-kit/config` | `dist/runtime/kit-config.d.ts` | `dist/runtime/kit-config.js` | `dist/runtime/kit-config.cjs` | 统一配置契约：`KitConfig` / `KitConfigDefaults` / `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`；见[统一配置](config.md) |
-| `mp-taro-kit/config/generated` | `dist/config/generated.d.ts` | `dist/config/generated.js` | `dist/config/generated.cjs` | 虚拟模块 `HOST_KIT_CONFIG` 的静态契约：运行时值由 `mp-taro-kit/plugin` 在构建期内联进 `app.js`，不落文件；两个 js/cjs 是空 stub，只为满足 exports 物理出口与 TS 解析。宿主入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'` 后 `setKitConfig()`，并把 `HOST_KIT_CONFIG.window` 传给 `createKitApp` 的 `theme.themeConfig` |
-| `mp-taro-kit/plugin` | `dist/plugin/index.d.ts` | `dist/plugin/index.mjs` | `dist/plugin/index.cjs` | Taro 4 构建插件，把配置生成挂进编译链；包根另有 `plugin/index.js` 物理入口供 `resolve.sync` 解析；见[统一配置](config.md) |
-| `mp-taro-kit/core` | `dist/core/index.d.ts` | `dist/core/index.js` | `dist/core/index.cjs` | `configure` 与注入式平台操作（`request` / `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack`），以及 `weapp` 与路由类型；`request` 返回 `HttpResult` 不抛，`createHttp` 在 `./core/http`、失败抛 `HttpError`——两套错误模型的分工见下方错误口径表 |
-| `mp-taro-kit/core/weapp` | `dist/core/weapp.d.ts` | `dist/core/weapp.js` | `dist/core/weapp.cjs` | 微信能力统一入口：`weapp.call(name, ...args)` 走异步方法，返回 `Promise<WeappResult<T>>`；`weapp.callSync(name, ...args)` 走 `*Sync` 方法（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 直接传），返回 `WeappResult<T>` = `{ success: true; data: T }` / `{ success: false; error: unknown }`。`call` / `callSync` 的 `success` 只表示「调用层没抛错、没 reject」，业务结果看 `data`；`data` 与 `error` 原样透传，不解析 `errMsg`、不分类、不枚举 API。`weapp.callOn(target, method, options?)` / `callOnSync(target, method, ...args)` 供「先拿对象再调对象上的方法」这类 API（如 `getUserCryptoManager().getLatestUserKey({ success })`、`getRandomValues`）：在接收对象自己的原型链上找方法（到 `Object.prototype` / `Function.prototype` 为止，类实例与自有属性都认），`callOn` 保留调用方 options 并接管 `success` / `fail`（不改写入参；调用方自己塞的同名回调不会被调用），`success` 表示平台 success 回调已触发或返回的 thenable 已 resolve，两者先到先得；方法缺失、接收对象为空、取值器抛错、方法名写成 `constructor` / `__proto__` 都落 `success:false`。两条限制：`callOn` 对既不回调也不返回 thenable 的方法会一直等待（无超时）；`callOnSync` 只接受确实同步返回结果的方法，命中 thenable 抛开发者错误，对回调式方法只能拿到 `data: undefined`。自检锁住：调用层抛错（含方法名不存在）、平台 reject 落进 `success: false`，同步 API 返回 `undefined` 落进 `data: undefined`，都不额外解释。开发者契约违例直接抛：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable；`callOn` / `callOnSync` 不依赖 `configure` / `invoke`（对象由调用方直接交出） |
-| `mp-taro-kit/core/router` | `dist/core/router/index.d.ts` | `dist/core/router/index.js` | `dist/core/router/index.cjs` | 路由治理：五个跳转方法 + 参数消费 + 栈读取、查重回栈、参数信道、守卫、`router.extend` 扩展业务方法；契约见[路由操作](router.md) |
-| `mp-taro-kit/core/http` | `dist/core/http/index.d.ts` | `dist/core/http/index.js` | `dist/core/http/index.cjs` | 网络请求内核：`createHttp` / `bearerAuth` / `HttpError` 与类型；一站点一实例，token/hooks 归实例；请求自动 ±1 全局等待计数：默认关，在网络请求层配置 `runtime.http.loading` 打开；实例 `createHttp({ loading })` 与单次 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；本身只计数不画界面（显示由独立的 `runtime.loading.defaultUi` 控制），成功直接返回响应数据，失败抛 `HttpError`（对齐 ofetch / ky）。`bearerAuth(getToken, isExpired?, { header?, scheme? })` 默认发 `Authorization: Bearer <token>`，`scheme:'jwt'` 即 `Authorization: jwt <token>`；空 token（含只有空白）不发头，token 含 CR/LF/NUL 拒绝注入（先判注入再判空）；`isExpired` 不传按 401 判定。登录态失效统一抛 `kind:'auth'`（重取 token 失败也是 `auth`，原始错误在 `cause` 上），重取 token 后重发会再判一次失效；`isExpired` 的 `auth.refreshed` / `auth.exhausted` 有真实语义（重发后的判定 `refreshed:true`；不可重发通道首轮 `exhausted:true`，重发后的判定也 `exhausted:true`），判定必须只看响应，不能按 `request.attempt` 分支。`createHttp({ onExhausted })` 在「重取失败 / 重发后仍失效」时回调一次（实例级；只有真正带出鉴权头的 2xx 才复位——刷新本身不复位，刷新出非空头只让重发请求带上新头，旧 token 常被原样返回，不能据此判定会话恢复），并发请求不会重复触发。`api.upload(url, { filePath, name, formData?, onProgress?, ...其余覆盖项 })` 复用同一链路（鉴权 / hooks / 错误 / 等待计数）；`header` / `params` / `dataType` / `timeout` / `signal` / `loading` / `hooks` / `auth` 与 `request` 同义，不含 `data` / `responseType` / `retryOnAuth` / `enableCache` / `dedupe` / `cacheFor` / `force` / `invalidates`；401 不自动重发、不继承请求默认超时、`name` 必填、默认按 JSON 解析返回体（默认泛型 `unknown`，要字符串就 `upload<string>(url, { dataType: 'text' })`）；配了 auth 时 upload 的首轮 401 一律算失效（比 `request` 多认这个信号，即使自定义 `isExpired` 返回 false）；未配 auth 时 401 按普通 HTTP 错处理，与 `request` 同口径。两套请求 API 都透传平台缓存开关：`api.get(url, { enableCache: true })` 与 `core.request({ enableCache })`（upload 不支持），只对 weapp / tt 生效。request-level 字段表（含 `retryOnAuth` 默认值 / 方法白名单 / 显式覆盖 / 上传固定不重发 / 与普通网络 retry 的边界）见[HTTP 请求契约](http.md)。`createHttp` 默认开启并发去重（`runtime.http.dedupe` 默认 `true`）：同一实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到者共享同一个 Promise 与响应对象（按只读对待），settle 即拆（不是缓存）；带 `signal` 的请求不参与，POST / PUT / PATCH / DELETE 与上传不合并；单次 `dedupe` > 实例 `createHttp({ dedupe })` > 配置，`false` 是有效覆盖；请求缓存：实例 `createHttp({ defaultCacheFor })` 只配默认时长（不默认开启缓存）；单次 `cacheFor`：不传不缓存，`true` 用 `defaultCacheFor`（未配则抛错），正数用指定时长（`0` / `false` / 负数按非法值抛错）；`cacheFor` 是写入时寿命（读取只看该条目自己的过期时间，不回看本次传的 TTL），`force: true` 跳过读、成功后按本次数字或实例默认时长回写且不参与在飞去重，写请求 `invalidates: ['/user/profile']` 在 2xx 后按 URL 前缀清，`api.invalidateCache(url?)` 手动兜底（不传清空实例全部）；缓存键组成（含 `responseType` / `dataType` 归一口径、参数键排序归一，不含 `beforeRequest` 易变头）见[HTTP 请求契约](http.md)；命中值与缓存共享引用（只读）；身份 scope 默认取鉴权头指纹（换 token 即换键），可用实例 `cacheScope` 覆盖；`maxCacheEntries` 默认 100；命中不重跑 `onResponse`，`beforeRequest` / 鉴权 / `onComplete` 照跑；只有成功响应落地，失败 / 取消 / hook 短路不写。 |
-| `mp-taro-kit/ui` | `dist/ui/index.d.ts` | `dist/ui/index.js` | `dist/ui/index.cjs` | 纯逻辑、命令式 API 与类型，不 re-export 组件；命令汇总出口，要按需改用下面的子入口 |
-| `mp-taro-kit/ui/commands/toast` / `.../dialog` / `.../loading` | 有 | 有 | 有 | 命令式 API 的按能力子入口：分别只带 toast / dialog / loading 命令，互不串入（按 ESM 导出粒度摇树；`tsc` 产出的 CJS 是整文件粒度，用 `require` 的宿主会带进同文件其余命令）；`toast` 与 `dialog` 同时导出各自宿主与载荷类型，API 与宿主同进口。`loading` 导出 `beginLoading({ key? })`（返回 `{ id, close() }`）/ `withLoading(task)`（自动收口）及 `BeginLoadingOptions` / `LoadingHandle` 类型 |
-| `mp-taro-kit/ui/feedback/loading-follow-count` / `.../style` | 有 / 有 | 有 / 无 | 有 / 无 | 配置门控的内置等待 UI 细出口：`LoadingFollowCount` 与显隐状态机（`createFollowState` / `followOnActiveChange` / `followOnTimer` / `FOLLOW_DELAYS`）；出现与消失延迟各取一项（默认 120/120：`FOLLOW_DELAYS` 是库兜底值，组件层运行时读 `runtime.loading.showDelay` / `hideDelay` 传进来，第三方直接调状态机也可用第三参显式传）；由 `KitPage` 按 `runtime.loading.defaultUi` 自动挂载（样式也由 `KitPage` 带入），消费端不需要引；真要手工挂载就按全库契约另引 `/style` |
-| `mp-taro-kit/ui/*` | `dist/ui/*/index.d.ts` | `dist/ui/*/index.js` | `dist/ui/*/index.cjs` | 子域出口；`*` 可穿透多段，组件级与图标包级细路径同走这条 |
-| `mp-taro-kit/ui/infra/popup-lock` | 有 | 有 | 有 | 浮层闸门：`decideGate` 唯一判定、`mergeNestedLock` 嵌套例外合并、`useControlGate` 控件接入协议、`PopupLockContext` / `usePopupLock` 状态广播与兼容别名；`decide.ts` 为零平台依赖的纯判定，Node 自检可直接加载 |
-| `mp-taro-kit/app` | `dist/app/index.d.ts` | `dist/app/index.js` | `dist/app/index.cjs` | `createKitApp` 装配入口，宿主唯一 Taro-aware 装配点；见 [createKitApp](app.md) |
-| `mp-taro-kit/app/create-kit-app` | `dist/app/create-kit-app.d.ts` | `dist/app/create-kit-app.js` | `dist/app/create-kit-app.cjs` | `createKitApp` 精确出口，不连带 KitPage 与浮动列样式；CJS / 不摇树场景用它替代 `./app` barrel |
-| `mp-taro-kit/app/kit-page` | `dist/app/kit-page.d.ts` | `dist/app/kit-page.js` | `dist/app/kit-page.cjs` | KitPage 精确出口，浮动列样式随它自带；ESM 摇树后只从 `./app` 引 `createKitApp` 不带这份样式，CJS 不会摇树须走 `./app/create-kit-app` |
-| `mp-taro-kit/ui/actions/color-roles` | `dist/ui/actions/color-roles.d.ts` | `dist/ui/actions/color-roles.js` | `dist/ui/actions/color-roles.cjs` | 品牌色明暗角色纯函数：`deriveButtonRoles` / `onSolidInk` / `buttonColorPolicyFromKitConfig` / `channelsOf` / `relativeLuminance` / `contrastRatio` / `assertColorValue` / `isConcreteColor` / `knownColorHue` / `KNOWN_COLOR_VAR_HUES` / `DEFAULT_BUTTON_COLOR_POLICY` 与 `ButtonColorPolicy` / `ButtonColorRoles` / `SolidInkPolicy` / `KnownColorHue` 类型 |
-| `mp-taro-kit/ui/actions/button-color` | `dist/ui/actions/button-color.d.ts` | `dist/ui/actions/button-color.js` | `dist/ui/actions/button-color.cjs` | 按钮色到行内 CSS 变量的派生与色变量归一：`resolveButtonColor` / `resolveButtonTypeOverride` / `ButtonColorStyle` / `ButtonType` / `ButtonVariant` |
-| `mp-taro-kit/ui/*/style` | 有 | 无 | 无 | 字符串出口，`*` 可穿透多段，指向对应单元的 `style/index.css`；同目录另给空模块 `.d.ts`，供 TypeScript 7 的副作用导入解析 |
-| `mp-taro-kit/ui/display/icon` | 有 | 有 | 有 | `Icon` 组件；出口同时带全量图标样式（`@font-face` 只声明不下载，字体按使用懒加载） |
-| `mp-taro-kit/ui/icon/all` / `.../all/style` | 有 / 有 | 有 / 无 | 有 / 无 | 聚合入口：`库名:图标名` 解析与全量样式；`iconPacks` / `iconNamesByPack` / `iconClassNamesByPack`（含 `-dark` 变体）/ `iconClass`；组件出口用的就是它 |
-| `mp-taro-kit/ui/icon/common/base` / `.../common/base/style` | 有 / 有 | 有 / 无 | 有 / 无 | 跨框架通用基础图标包的清单与样式；按需只引基础包时用 |
-| `mp-taro-kit/ui/icon/<命名空间>/<库名>` / `.../style` | 有 / 有 | 有 / 无 | 有 / 无 | 每个对外图标包各自的清单与样式，用哪个引哪个；`*` 可穿透多段 |
-| `mp-taro-kit/ui/icon` / `.../icon/style` | 有 / 有 | 有 / 无 | 有 / 无 | 旧出口，只转发到 `common.base`，保留兼容 |
-| `mp-taro-kit/styles/theme-light` | 有 | 无 | 无 | **固定明**：只有明色值；宿主定制配色覆盖的都是明色，没有暗色变体 |
-| `mp-taro-kit/styles/theme-dark` | 有 | 无 | 无 | **固定暗**：只写基线与暗色值，不铺明色、不做覆盖，不随系统变化 |
-| `mp-taro-kit/styles/theme-auto` | 有 | 无 | 无 | **跟随系统**：暗色值包在 `prefers-color-scheme: dark` 媒体查询里 |
-| `mp-taro-kit/styles/theme-runtime` | 有 | 无 | 无 | **运行时热切换**：明色为默认，`.mptk-dark` / `.mptk-light` 只覆盖颜色键，由 `setThemeMode` 随时切 |
-| `mp-taro-kit/styles/tokens` | 有 | 无 | 无 | 旧出口，等价于固定明；新代码从上面几项里选一 |
-| `mp-taro-kit/package.json` | 无 | 无 | 无 | 指向包清单自身 |
+```text
+mp-taro-kit/                                        # 包根：design/runtime/core/ui 汇总；store、testing 独立在外
+├── design/                                         # 设计常量：CONTROL_SIZE_DEFAULT / ControlSizeTier
+├── runtime/                                        # 单例、覆盖层栈、loading 槽、主题、安全区、配置
+├── store/                                          # 状态底座 createKitStore，零 React 依赖
+│   └── react/                                      # React 绑定：useKitStore / defineKitStore
+├── storage/                                        # 本地存储 createStorage
+│   ├── driver/                                     # 存储驱动与默认槽
+│   ├── codec/                                      # 值编解码
+│   ├── ttl/                                        # 过期计算
+│   ├── namespace/                                  # 命名空间与键编码
+│   └── result/                                     # StorageResult 类型
+├── testing/                                        # 测试复位 resetKitForTests，生产代码禁用
+├── config/                                         # 配置契约：defineKitConfig / setKitConfig / getKitConfig
+│   └── generated/                                  # HOST_KIT_CONFIG 虚拟模块，构建期内联
+├── plugin/                                         # Taro 构建插件
+├── core/                                           # configure + 注入式平台操作
+│   ├── weapp/                                      # 微信能力：call / callSync / callOn / callOnSync
+│   ├── router/                                     # 路由五跳转、参数、栈、守卫
+│   └── http/                                       # createHttp / bearerAuth / HttpError
+├── app/                                            # createKitApp 装配入口
+│   ├── create-kit-app/                             # createKitApp 精确出口，不带 KitPage
+│   └── kit-page/                                   # KitPage 精确出口，自带浮动列样式
+├── ui/                                             # 逻辑、命令、类型；不 re-export 组件
+│   ├── commands/                                   # 分组，不是出口；用下面三条细路径
+│   │   ├── toast/                                  # toast 命令 + ToastHost
+│   │   ├── dialog/                                 # dialog 命令 + DialogHost
+│   │   └── loading/                                # beginLoading / withLoading
+│   ├── feedback/                                   # 反馈组件
+│   │   ├── spinner/                                # Spinner：circular / chase
+│   │   ├── close/                                  # CloseGlyph 关闭图形
+│   │   ├── toast/                                  # ToastView
+│   │   ├── loading-follow-count/                   # 内置等待角标，KitPage 自动挂
+│   │   ├── loading/                                # Loading 声明式组件
+│   │   ├── loader/                                 # Loader 声明式组件
+│   │   ├── dialog/                                 # Dialog 声明式组件
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/feedback
+│   ├── display/                                    # 展示组件
+│   │   ├── cell/                                   # Cell / CellGroup
+│   │   ├── divider/                                # Divider
+│   │   ├── badge/                                  # Badge
+│   │   ├── tag/                                    # Tag
+│   │   ├── icon/                                   # Icon
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/display
+│   ├── card/                                       # Card 出口 + 块级细路径
+│   │   ├── content/                                # CardContent
+│   │   └── head/                                   # CardHead
+│   ├── form/                                       # 表单控件
+│   │   ├── switch/                                 # Switch
+│   │   ├── segmented/                              # Segmented
+│   │   ├── control-color                           # 平铺文件出口，解析到 dist 的 .js
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/form
+│   ├── layout/                                     # 浮层容器
+│   │   ├── content-popup/                          # ContentPopup
+│   │   ├── floating-action/                        # FloatingAction / BackToTop
+│   │   ├── popup/                                  # Popup
+│   │   ├── overlay/                                # Overlay
+│   │   ├── image-popup/                            # ImagePopup
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/layout
+│   ├── actions/                                    # 操作按钮
+│   │   ├── color-roles                             # 平铺文件出口
+│   │   ├── button-color                            # 平铺文件出口
+│   │   ├── button/                                 # Button
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/actions
+│   ├── navigation/                                 # 导航容器
+│   │   ├── drawer/                                 # Drawer
+│   │   ├── dropdown/                               # Dropdown
+│   │   ├── nav-bar/                                # NavBar
+│   │   └── .                                       # 本目录即域聚合口 mp-taro-kit/ui/navigation
+│   ├── infra/                                      # 底座逻辑
+│   │   ├── popup-lock/                             # 浮层闸门判定
+│   │   └── .                                       # 本目录即出口 mp-taro-kit/ui/infra
+│   ├── icon/                                       # 图标包
+│   │   ├── all/                                    # 全量图标清单与样式
+│   │   ├── common/                                 # 分组，不是出口
+│   │   │   ├── base/                               # 通用基础包
+│   │   │   └── logo/                               # 通用 logo 包
+│   │   ├── mp-taro-kit/                            # 分组，不是出口
+│   │   │   └── base/                               # 库自有基础包
+│   │   └── .                                       # 本目录即旧出口，转发 common.base
+│   └── .                                           # 本目录即出口 mp-taro-kit/ui
+├── styles/                                         # 主题样式
+│   ├── theme-light/                                # 固定明
+│   ├── theme-dark/                                 # 固定暗
+│   ├── theme-auto/                                 # 跟随系统
+│   ├── theme-runtime/                              # 运行时热切换
+│   └── tokens/                                     # 旧出口，等价固定明
+└── package.json                                    # 包清单自身
+```
 
-**引用单元是组件或图标包，不是子域**：小程序包体积受限，消费端用哪个就引哪个的 JS 与 `style` 出口。子域聚合出口仍在，但只作兼容过渡；`scripts/check.mjs` 会逐个对照 `src/ui` 下的 `index.ts` 与 `style/index.scss`，确保通配展开后的产物真实存在，避免解析成功却文件缺失的坏包。
+树画的是出口结构，不是每条都能直接拼路径——看清三种节点：
 
-`mp-taro-kit/ui/display` 是兼容 barrel，转发 `Cell` / `CellGroup` 与 `Divider` / `Badge` / `Tag`，不再作为推荐引用口。组件级 JS 出口分别是 `mp-taro-kit/ui/display/cell`、`.../divider`、`.../badge`、`.../tag`；`Cell` 另有自己的 `.../cell/style`，Divider / Badge / Tag 三者共用 `mp-taro-kit/ui/display/style`。Badge 的 props 与压角契约见 [Badge 徽标](badge.md)。
+- 带 `/` 的叶子（如 `spinner/`）拼到 `mp-taro-kit/` 后就是 import 路径，例如 `mp-taro-kit/ui/feedback/spinner`。
+- 标注「本目录即出口」的 `.` 节点指父目录本身，例如 `feedback/` 下的 `.` 就是 `mp-taro-kit/ui/feedback`，不写 `/index`。
+- 标注「分组」或「平铺文件出口」的节点：分组本身不可引，平铺文件（如 `control-color`）解析到 `dist` 下的同名 `.js`。
 
-`mp-taro-kit/ui/card` + `/style` 是通用卡片容器的组件级单元，导出 `Card`、`CardHead`、`CardContent` 与 `CardVariant` / `CardRadius` / `CardSize` / `CardColor` 等枚举类型，`CardContent` 另给细路径 `mp-taro-kit/ui/card/content`，见 [Card 卡片](card.md)。卡片族后续成员并列放在同一子域下、各给自己的细路径，共用壳的类名与 `--mptk-c-card-*` 变量；`ui` 顶层仍不 re-export 组件。
+组件出口已经把对应样式一起带进来，一行 import 就能用；`style` 出口保留作兼容过渡，正常情况下不需要再写。每个出口的 `style` 子路径都走通配 `mp-taro-kit/ui/*/style`，指向存在该子路径的出口对应目录，树里不重复画；共享域样式的细路径没有自己的 `style` 子路径。
 
-`Switch` 与 `Segmented` 同为组件级单元：`mp-taro-kit/ui/form/switch` + `/style`、`mp-taro-kit/ui/form/segmented` + `/style`；`mp-taro-kit/ui/form` 只作兼容 barrel。两个组件互不 import，共用 `src/ui/form/useAsyncChange.ts` 与细出口 `mp-taro-kit/ui/form/control-color`（`resolveControlColor` / `resolveControlInk` / `CONTROL_COLORS`）；引其中一个不会把另一个组件的代码与样式打进产物。
+### 怎么引一个组件（一行就够）
 
-`mp-taro-kit/ui/layout/content-popup` + `/style` 是内容弹窗的组件级单元，导出 `ContentPopup` 及形态 / 位置 / 背景 / 按钮 / 徽标相关类型，见 [ContentPopup](content-popup.md)。它与 `mp-taro-kit/ui/layout` 下的 `ImagePopup` 是兄弟：都基于 `Popup` 底座，前者管通用内容组合，后者只管图片；`ui/layout` 同时转发 ContentPopup 出口作兼容。
+```tsx
+import { Spinner } from 'mp-taro-kit/ui/feedback/spinner'
 
-自绘转圈是另一个组件级单元：`mp-taro-kit/ui/feedback/spinner` + `/style` 导出 `Spinner`，`variant` 两档 —— `circular`（默认，TDesign `t-loading theme="circular"` 的圆锥渐变弧 + 环形遮罩）与 `chase`（SpinKit `sk-chase` 的六点追逐）。转圈只用在「没有被内容占住」的等待态：`Loader` 的 `ring`、`Loading`、光板 `Switch`（`round` 且没给 `offContent` / `onContent`）共用这一份绘制，不用图标字体，也不给单边边框上色（Skyline 下单边边框上色会让 `border-radius` 失效，见[Skyline 渲染引擎](../dependencies/skyline-rendering.md)）。有内容位的控件不盖转圈，只让「选中那块滑块」呼吸（周期 `--mptk-dur-breathe`），轨道整块与文字不跟着闪，也不挤宽、不遮字。两支关键帧同在 `src/ui/form/_busy.scss`：`Segmented` 的彩色滑块走 `mptk-control-breathe`（`opacity 1 → .2 → 1`）；`Switch` 的白滑块走 `mptk-thumb-breathe`，在 `--mptk-control-thumb` 与 `--mptk-control-thumb-dim` 之间灰白换色 —— 明色下内衬也是白的，白滑块再淡也看不出来。颜色只取 `--mptk-c-spinner-active`，`light` / `dark` 各给一套；`Loader` / `Spinner` / `Loading` 都接受 `color`，不给时三种形态统一用这支主色（`blocks` 不再继承页面文字色），给了就内联覆盖容器 `color`、通过 `currentColor` 生效。圆环粗细对齐 TDesign 实测：原版 `mask: radial-gradient(transparent calc(50% - 1rpx), #fff 50%)` 的径向渐变默认 `farthest-corner`，环带约占直径 17%，这里用同一比例的环形 SVG 遮罩复刻。尺寸档跟字号一一对应，取字号的 1.6 倍（20 / 22 / 24 / 28 / 36），「圈 + 文字」并排时重心才对得上；比例同样来自 TDesign（它默认 20px 圈配 12px 文案）。
+// 不写 variant 就是 circular：一根弧在转，颜色跟容器文字色
+<Spinner />
 
-组件样式不随 JS 自动生效：宿主需显式引入对应单元的 `style` 出口。`sideEffects` 白名单为 `**/*.css`，保证 CSS 副作用导入不被摇掉。所有 CSS 出口都带一份空模块 `.d.ts`（`export {}`），`exports` 的 `types` 条件指向它，供 TypeScript 7 的副作用导入解析，不需要 `ignoreDeprecations`。CJS 路径下 `require()` 不做摇树，必须用组件级细路径，不要 `require` 子域 barrel。
+// 写 chase：六个点排队转，size 跟字号走，color 可单独给
+<Spinner variant="chase" size={24} color="#1677ff" />
+```
+
+`variant` 就两档：`circular`（默认，一根圆锥渐变弧加环形遮罩）和 `chase`（六点追逐）。它只决定“转圈长什么样”，不是加载开关——显示还是隐藏由宿主自己控制。转圈只用在没有内容占住的位置；按钮上已有文字时用按钮自己的 loading，不要再叠 Spinner。
+
+`require()` 或不摇树的项目一律引细路径，不要引 `ui/feedback`、`ui/display` 这类域聚合口，否则同域其他组件会一起进包：ESM 按导出粒度摇树，CJS 是整文件粒度。
+
+### 组件与样式的对应关系
+
+组件出口自动带样式，引哪个组件就带哪份样式。共享域样式的细路径引该域的 `style`：
+
+| 组件细路径 | 自动带入的样式 |
+|---|---|
+| `ui/infra`、`ui/commands/toast`、`ui/commands/dialog` | `ui/infra/style`（含 Popup / ContentPopup 底座） |
+| `ui/display/icon` | `ui/icon/all/style` |
+| `ui/feedback/spinner` / `close` / `toast` | 各自的 `style` |
+| `ui/feedback/loading-follow-count` | 自己的 `style`（含 Overlay 底座） |
+| `ui/feedback/loading` / `loader` / `dialog` | `ui/feedback/style`；`dialog` 另带 ContentPopup 与布局底座 |
+| `ui/display/cell` | `ui/display/cell/style` |
+| `ui/display/badge` / `divider` / `tag` | `ui/display/style`（含图标字体） |
+| `ui/form/switch` / `segmented` | 各自的 `style` |
+| `ui/layout/content-popup` | 自己的 `style` + 布局底座 |
+| `ui/layout/floating-action` | 自己的 `style` |
+| `ui/layout/popup` / `overlay` / `image-popup` | `ui/layout/style`（含 Button / 关闭图形 / 图标） |
+| `ui/actions/button` | `ui/actions/style`（含图标与关闭图形） |
+| `ui/navigation/drawer` / `dropdown` | `ui/navigation/style` + 布局底座（Overlay） |
+| `ui/navigation/nav-bar` | `ui/navigation/style` |
+| `ui/card` / `card/content` / `card/head` | `ui/card/style` |
+
+样式表按「引这个出口最终会带进哪些 CSS」写，含组件渲染时依赖的其他组件样式——只引一个出口就能完整显示，不必再补第二行。
+
+已带样式的出口再手动引一次 `style` 出口不会重复生效（模块只解析一次），但新代码不必写。CJS 不摇树时，从域聚合口引会带进整个域的组件与样式，仍应走细路径。
+
+所有 CSS 出口都带一份空模块 `.d.ts`（`export {}`），供 TypeScript 7 的副作用导入解析；`sideEffects` 白名单为 `**/*.css`，保证 CSS 不被摇掉。
+
+### 各域出口装了什么
+
+- **design**：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier`，控件默认尺寸的唯一来源。
+- **runtime**：单例、覆盖层栈（含 `phase`）、loading 槽（句柄按页归属）、主题与安全区状态、配置契约与页面身份 provider 的单点转发；独立 `config` 出口保留。
+- **store**：`createKitStore(initializer, { id, persist?, ... })` 工厂与配套类型。同 id 跨副本唯一，但签名不一致直接抛错；`id` 必填；不导出 zustand 的 `StoreApi` / `StateCreator`。`persist` 默认落在 `createKitApp` 注册的 Taro 存储上；升 `version` 必须配 `migrate` 或 `allowVersionReset: true`。
+- **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
+- **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。细出口按职责拆成 driver / codec / ttl / namespace / result。**没有 `storage/testing`**，复位只有 `testing`。
+- **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
+- **core / core/weapp / core/http / core/router**：`core` 给 `configure` 与注入式平台操作；`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。`weapp` 的 `call` / `callSync` / `callOn` / `callOnSync` 见 [平台能力](platform.md)，路由见 [路由操作](router.md)。
+- **ui / ui/commands/**：`ui` 只装逻辑、命令和类型，不 re-export 组件；命令按能力拆成 toast / dialog / loading 三个子入口，互不串入。`toast` / `dialog` 同时导出宿主与载荷类型，`loading` 导出 `beginLoading()` / `withLoading()`。
+- **app / app/create-kit-app / app/kit-page**：`createKitApp` 一条接入；后两个是精确出口，CJS 场景用 `create-kit-app` 避免带进 KitPage 的浮动列样式。
+- **styles/**：主题四选一（见下方《样式基线》），`tokens` 是等价固定明的旧出口。
+
+所有 CSS 出口都带一份空模块 `.d.ts`（`export {}`），供 TypeScript 7 的副作用导入解析；`sideEffects` 白名单为 `**/*.css`，保证 CSS 不被摇掉。
 
 `styles/theme-*` 的字号与行高成对，档位值全部取自[统一配置](config.md)的 `foundation.typography`；生成器会校验档位严格递增，宿主可在差异文件里逐档覆盖，没有「不许整体覆盖」的限制。演示站沿用库默认，不另立一套。
 
@@ -402,3 +506,7 @@ export default {
 - 2026-12-09：缓存键口径改为指向 http.md 的短指针并补归一口径与只读契约；upload 排除字段在运行时按同一清单拒绝
 - 2026-12-09 21:25:49：写清 resetKitForTests 不触碰已创建实例闭包状态
 - 2026-12-10：窗口主题改由宿主 app.config.ts 的 darkmode 开启，插件不再无条件写 app.json；导航栏字段由宿主自行声明，theme.json 示例明档色值改为 #f2f3f5
+- 2026-12-10 15:28:02：出口清单表格改为字符画树，树后补引用方法与各域说明，Spinner 给可复制示例
+- 2026-12-10 15:55:22：出口树补 Loading/Loader/Dialog、Popup/Overlay/ImagePopup、Button、导航三件套与 card/head；组件出口改为自动带样式，引用说明改一行
+- 2026-12-10 16:25:33：修正出口树的伪节点标注与样式对应表；补 infra 与命令宿主样式归属
+- 2026-12-10 16:37:14：样式对应表按最终 CSS 依赖链重写，覆盖跨组件样式

@@ -103,3 +103,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-09 16:01:38：索引补 api/http.md：请求级字段表、retryOnAuth 覆盖语义与抛错口径
 - 2026-12-09：索引 http.md 说明补 JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache），并同步平台缓存透传与并发去重口径
 - 2026-12-09 21:25:48：索引 http.md 说明补全 invalidateCache、enableCache 与并发去重
+- 2026-12-10 11:57:08：索引同步主题覆盖层注入位置变更

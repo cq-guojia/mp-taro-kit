@@ -1,7 +1,6 @@
 import { View, Text } from '@tarojs/components'
 import { Divider } from 'mp-taro-kit/ui/display'
 
-import 'mp-taro-kit/ui/display/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 export default function DividerPage() {

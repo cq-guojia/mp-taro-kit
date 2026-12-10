@@ -2,6 +2,8 @@
 
 /* Toast 跨页显示时，宿主落在当前页，卡片样式不能只跟着发起页走。
    命令宿主样式统一从这里进全局；细粒度出口 ui/feedback/toast/style 仍保留。 */
+@use '../../layout/style/index' as layout;
+@use '../../layout/content-popup/style/index' as contentPopup;
 @use '../../feedback/toast/style/index';
 
 /* PageShell 铺内容区底色与文字色：这是 Skyline 安全区的既有要求（page 的 padding 区不画背景），

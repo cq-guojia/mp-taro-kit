@@ -24,11 +24,6 @@ import {
   type ContentPopupVariant,
 } from 'mp-taro-kit/ui/layout/content-popup'
 
-import 'mp-taro-kit/ui/actions/style'
-import 'mp-taro-kit/ui/display/style'
-import 'mp-taro-kit/ui/form/segmented/style'
-import 'mp-taro-kit/ui/layout/style'
-import 'mp-taro-kit/ui/layout/content-popup/style'
 import { DemoPage } from '../../components/DemoBlock'
 import { iconMap as demoColorIcons } from '../../icons/mp-taro-kit/demo/color/names'
 

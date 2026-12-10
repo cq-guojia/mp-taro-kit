@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/display/tag`：`Tag`、`TagProps`、`TagType`、`TagSize`、`TagRadius`、`TagVariant`
-`mp-taro-kit/ui/display/style`：Divider / Badge / Tag 共用的组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/display/tag`：Tag 组件出口，自动带入共用的 `ui/display/style`
 
 标签：关键词与短文标记。只负责一块文字底衬（底色、字色、圆角、高度、图标），内容由 `children` 注入，不带业务语义。高度吃全库刻度 token，圆角吃全库圆角档，颜色直接引既有语义色与语义浅色档，不新增色值。
 
@@ -133,3 +133,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 - 2026-12-05：补「跟在文字后面」行内用法：`3xs` 配 flex 基线对齐、不撑行高，并写明刻度到 10px / 16px 为止
 - 2026-12-07 22:40:08：solid 字色改逐色相 fg-on-<type>，soft 描边改取 --mptk-border-opaque
 - 2026-12-08：默认实心档底色改 `--mptk-neutral-solid`（明 `#6f7682` / 暗 `#626a75`），字色仍由底色派生，两档都是白字；删除没有消费方的 `--mptk-fg-on-accent`
+- 2026-12-10 16:25:33：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

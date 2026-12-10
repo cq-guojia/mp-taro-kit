@@ -55,7 +55,7 @@ export default createKitApp(App, {
 
 Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
 
-两件命令宿主（`ToastHost` / `DialogHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。宿主样式需宿主应用显式引入 `mp-taro-kit/ui/infra/style`；该入口已聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。
+两件命令宿主（`ToastHost` / `DialogHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。`mp-taro-kit/app` 出口已自动带入 `ui/infra/style`；该入口聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。直接引 `ui/infra` 的宿主组件时也自动带这份样式。
 
 宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
@@ -159,7 +159,7 @@ if (!ok) return
 
 ## 按场景接入示例
 
-下面四例覆盖「新项目怎么接、某页怎么用、某页怎么关、业务弹窗写哪」。只有 `KitPage` 自带浮动列样式；命令宿主样式统一引 `mp-taro-kit/ui/infra/style`（已含 Toast 卡片依赖），命令 API 本身不必再引 style。
+下面四例覆盖「新项目怎么接、某页怎么用、某页怎么关、业务弹窗写哪」。`mp-taro-kit/app` 出口自带命令宿主样式（已含 Toast 卡片依赖），`KitPage` 另带浮动列样式，命令 API 本身不必再引 style。
 
 ### 例一：新项目 app 入口（全局只写一次）
 
@@ -306,3 +306,4 @@ async function submit() {
 - 2026-12-08：角标加底衬（`ring` 正圆 36×36 / `blocks` 横向圆角条 36×24），底色取 `runtime.loading.color`、图标反白，避免裸图标压在页面文字图片上；弹跳类挂到底衬节点，底衬与图标一体跳动。旧「color 给主色」口径作废
 - 2026-12-08：用户反馈三块档太大，`blocks` 从 Loader `xl`（36px）缩到 `md`（24px），底衬同步 56×36 → 36×24，两个维度各缩 1/3；`ring` 档不变
 - 2026-12-08：用户反馈底衬在明暗两端都过于显眼，底衬改 80% 不透明度（明档变浅、暗档变深），图标仍纯白；`blocks` 圆角从 `sm` 收到 `xs`（4px）
+- 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法

@@ -43,7 +43,6 @@ import { useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { ScrollView, View } from '@tarojs/components'
 import { FloatingActionGroup, BackToTop, useBackToTop, scrollViewToTop } from 'mp-taro-kit/ui/layout/floating-action'
-import 'mp-taro-kit/ui/layout/floating-action/style'
 
 const SCROLL_ID = 'page-scroll'
 

@@ -9,6 +9,11 @@
 - 只改文档或规则、产物不可能变化时可以不编译；其余一律编译。
 - 完整命令链与门禁顺序以 [`docs/development/build-and-test.md`](docs/development/build-and-test.md) 为准。
 
+## 演示站显示页不得擅自改动
+
+未经用户明确同意，不得改 `demo/src/pages/` 下的显示页，也不得改 `demo/src/catalog.ts` 的示例、顺序和文案。
+按既定流程编译 `demo/dist/` 只刷新产物，不算授权改展示内容。
+
 ## 新能力必须可按单元引用
 
 新增组件、命令式 API 或样式时，必须提供直接命中的细粒度出口（用哪个引哪个），不得只挂在子域或顶层聚合出口里；`ui/` 顶层不 re-export 组件。

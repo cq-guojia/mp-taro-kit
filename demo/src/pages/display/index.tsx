@@ -6,10 +6,6 @@ import { Icon } from 'mp-taro-kit/ui/display/icon'
 import { Switch } from 'mp-taro-kit/ui/form/switch'
 import { Card } from 'mp-taro-kit/ui/card'
 
-import 'mp-taro-kit/ui/display/style'
-import 'mp-taro-kit/ui/display/cell/style'
-import 'mp-taro-kit/ui/form/switch/style'
-import 'mp-taro-kit/ui/card/style'
 import { pagePathOf } from '../../catalog'
 import { DemoPage } from '../../components/DemoBlock'
 

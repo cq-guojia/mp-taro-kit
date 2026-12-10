@@ -1,3 +1,5 @@
+import './style/index.css'
+
 export { Segmented } from './Segmented.js'
 export type {
   SegmentedProps,

@@ -3,9 +3,6 @@ import { Loader, Loading, Spinner } from 'mp-taro-kit/ui/feedback'
 import { CardContent, CardHead } from 'mp-taro-kit/ui/card'
 import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
 
-import 'mp-taro-kit/ui/feedback/style'
-import 'mp-taro-kit/ui/card/style'
-import 'mp-taro-kit/ui/display/cell/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 const LOADER_SIZES = [

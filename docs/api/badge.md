@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/display/badge`：`Badge`、`BadgeProps`
-`mp-taro-kit/ui/display/style`：Divider / Badge / Tag 共用的组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/display/badge`：Badge 组件出口，自动带入共用的 `ui/display/style`
 
 徽标：在数字、文字或小红点上做角标，负责数值呈现与压角定位，不带业务语义。角标贴被标记物的右上角并外探半个身位；不给被标记物时角标自身成独立胶囊或圆点。效果展示在 `demo/` 徽标页。
 
@@ -51,3 +51,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，独立�
 - 2026-12-05 16:01:11：去掉角标 z-index，横排间距改由调用方在 Badge 根外层留
 - 2026-12-05 16:23:47：数字胶囊字号降到 10px（font-3xs），与 16px 高配对
 - 2026-12-07 22:40:08：默认字色改取 --mptk-fg-on-danger
+- 2026-12-10 16:25:31：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

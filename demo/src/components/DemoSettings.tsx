@@ -10,9 +10,6 @@ import { Popup } from 'mp-taro-kit/ui/layout'
 import { setDemoThemeMode, setMenuScope, useMenuScope } from '../settings'
 import type { MenuScope } from '../settings-core'
 
-import 'mp-taro-kit/ui/display/style'
-import 'mp-taro-kit/ui/form/segmented/style'
-import 'mp-taro-kit/ui/layout/style'
 
 // demo/config/index.js 的 defineConstants 在编译期替换。
 declare const __MTPK_VERSION__: string

@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/display/cell`：`Cell`、`CellProps`、`CellGroup`、`CellGroupProps`、`CellSize`、`CellValueSize`、`CellArrowDirection`、`CellDividerTone`、`CellGroupBorder`、`CellState`、`CellGroupState`、`resolveCellState`、`resolveCellGroupState`
-`mp-taro-kit/ui/display/cell/style`：Cell / CellGroup 样式出口，宿主显式引一次
+`mp-taro-kit/ui/display/cell`：Cell / CellGroup 组件出口，自动带入自己的样式
 
 Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、右值旁额外位、右侧图标、isLink 箭头。React 侧用 ReactNode prop 表达命名槽，写进去的仍是标签（等价于 Vant Weapp 的同名 slot）；`children` 是 `value` 的兜底，与 Vant 的 default slot 一致。
 
@@ -107,3 +107,4 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 2026-11-29 12:55:59：结构类名补 --divider-inset 默认档；Cell/CellGroup 契约去掉 inset/frame/border
 - 2026-12-08 11:36:11：示例占位类名改为宿主风格真实类名
 - 2026-12-08：恢复 `CellGroup.border`（`CellGroupBorder` 四档，默认 `both`）：只管组级上下外框线，不提供卡片外观；此前「border 已删除、卡片形态只有 Card」的口径作废，卡片形态仍只由 Card 提供。
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

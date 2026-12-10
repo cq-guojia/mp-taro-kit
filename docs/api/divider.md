@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/display/divider`：`Divider`、`DividerProps`、`DividerContentPosition`
-`mp-taro-kit/ui/display/style`：Divider / Badge / Tag 共用的组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/display/divider`：Divider 组件出口，自动带入共用的 `ui/display/style`
 
 纯展示分隔线。不传 `children` 时是一条细线；传了就把文字嵌到线中间，文字位置由 `contentPosition` 决定。
 
@@ -46,3 +46,4 @@
 
 - 2026-11-15 14:51:30：Divider 补带文字形态：children + contentPosition，演示站三处分组标题改用
 - 2026-12-05：用途段同步现状（没有页面再用带文字形态做分组标题）；补「线属于内容之间、首尾不画线」的演示口径
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

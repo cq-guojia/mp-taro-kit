@@ -4,12 +4,10 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupBadgeContent` / `ContentPopupImage` / `ContentPopupAction`；`mp-taro-kit/ui/layout/content-popup/style` 是组件级样式出口，宿主显式引一次。`mp-taro-kit/ui/layout` 也转发这些出口作兼容。
+`mp-taro-kit/ui/layout/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupBadgeContent` / `ContentPopupImage` / `ContentPopupAction`；组件级样式随出口自动带入；Popup 底座样式由 `mp-taro-kit/ui/layout/style` 提供，出口已一并带入，无需手动引。`mp-taro-kit/ui/layout` 也转发这些出口作兼容。
 
 ```tsx
 import { ContentPopup } from 'mp-taro-kit/ui/layout/content-popup'
-import 'mp-taro-kit/ui/layout/style'
-import 'mp-taro-kit/ui/layout/content-popup/style'
 ```
 
 第一条 `layout/style` 是 `Popup` 底座的定位、层级与面板基线；只引组件级样式会得到一个不浮起的空壳。
@@ -319,3 +317,4 @@ interface ContentPopupFooterConfig {
 - 2026-11-26 18:59:08：图片头外伸改首帧定高：用面板种子宽+natural比例先算好 header 高度，测量降为无感替换，去掉打开时背景框回弹
 - 2026-12-02：头图测量 id 改跨副本全局序号：主包与分包同页各弹一份时不会量到别人的图片宽度
 - 2026-12-07：深底头（`on-dark`）改用自己的固定白 token `--mptk-c-content-popup-head-ink-on-dark` / `-2` / `-divider-on-dark`，不再借 `--mptk-fg-on-accent`（后者会随主题取深墨，暗档在深渐变上不可读）；徽标色档 `yellow` 更名为 `orange`（值本来就是橙色渐变）；文档示例补 `mp-taro-kit/ui/layout/style`，只引组件级样式拿不到 Popup 底座的定位。
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

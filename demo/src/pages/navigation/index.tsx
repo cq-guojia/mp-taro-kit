@@ -6,8 +6,6 @@ import { Icon } from 'mp-taro-kit/ui/display/icon'
 import { NavBar } from 'mp-taro-kit/ui/navigation'
 import { showToast } from 'mp-taro-kit/ui/commands/toast'
 
-import 'mp-taro-kit/ui/actions/style'
-import 'mp-taro-kit/ui/navigation/style'
 import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 

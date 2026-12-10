@@ -5,7 +5,6 @@ import { NavBar } from 'mp-taro-kit/ui/navigation'
 import { DEMO_LOGO_CLASS } from '../icons/mp-taro-kit/demo/color/class'
 
 // 图标字体样式由 app.tsx 全局引入一次，这里不再重复
-import 'mp-taro-kit/ui/navigation/style'
 
 // 系统信息进程内只取一次，页面切换不重复查询
 const windowInfo = Taro.getWindowInfo()

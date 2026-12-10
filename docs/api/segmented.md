@@ -3,7 +3,7 @@
 ## 接口 / 导出
 
 `mp-taro-kit/ui/form/segmented`：`Segmented`、`SegmentedProps`、`SegmentedItem`、`SegmentedSize`、`SegmentedWidth`、`SegmentedIndicator`、`SegmentedRadius`、`ControlColor`、`BuiltinControlColor`
-`mp-taro-kit/ui/form/segmented/style`：组件级样式出口，宿主显式引一次
+`mp-taro-kit/ui/form/segmented`：组件出口，自动带入自己的样式
 
 从 N 个候选里选 1 个：`value` 是宿主给的真值，组件完全受控；点第 k 段选第 k 段，点已选中段不重复触发。段数不固定为 2，与二元翻转的 [Switch 开关](switch.md) 是两个不同组件。
 
@@ -82,7 +82,6 @@ track 与每段都挂独立 id（`<uid>-track`、`<uid>-i<index>`），测量时
 ```tsx
 import { useState } from 'react'
 import { Segmented } from 'mp-taro-kit/ui/form/segmented'
-import 'mp-taro-kit/ui/form/segmented/style'
 
 const items = [
   { value: 'mine', label: '我的待办', count: 3 },
@@ -162,3 +161,4 @@ function FilterBar() {
 - 2026-12-08 10:51:36：color 契约补已知库变量与未知变量拒绝口径
 - 2026-12-08 11:36:10：补内置色名清单与 rgba 字色合成口径
 - 2026-12-08 11:54:15：写清 rgba 页面底合成及嵌套主题切换
+- 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径

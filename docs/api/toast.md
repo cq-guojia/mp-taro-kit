@@ -84,7 +84,7 @@ import { createKitApp, ToastHost } from 'mp-taro-kit/app'
 export default createKitApp(App, { hosts: [ToastHost] })
 ```
 
-命令宿主样式统一由 `mp-taro-kit/ui/infra/style` 引入，该入口已聚合 Toast 卡片及其 Button / 基础图标依赖；**调用页不要再引 `ui/feedback/toast/style`**。`ui/feedback/toast/style` 仍保留为细粒度出口，供自定义宿主使用。演示站见 `demo/src/pages/toast/index.tsx`。
+`mp-taro-kit/app` 出口已自动带入命令宿主样式（聚合 Toast 卡片及其 Button / 基础图标依赖），直接引 `ui/infra` 的宿主组件时同样自动带；**调用页不要再引 `ui/feedback/toast/style`**。`ui/feedback/toast/style` 仍保留为细粒度出口，供自定义宿主使用。演示站见 `demo/src/pages/toast/index.tsx`。
 
 ## 变更
 
@@ -103,3 +103,4 @@ export default createKitApp(App, { hosts: [ToastHost] })
 - 2026-12-08：确认 tone 色板保持 sonner-native 自有值，不跟全局语义色联动；`stackGap` / `edgeInset` / `estimatedHeight` / `exitDuration` 收进配置，文档口径同步；`tone: 'error'` 更名为 `tone: 'danger'`，对应 token 同步改名，不留旧名
 - 2026-12-08 11:14:37：明确 visibleToasts 按位置分组后每摞裁剪，不是全屏总数
 - 2026-12-08 11:36:11：补 visibleToasts 至少 1 条的边界
+- 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法

@@ -1,9 +1,9 @@
 // Taro 4 构建插件（CJS 真源）：统一配置生成挂在编译链内部，消费方日常零操作。
 // 入口须能被 @tarojs/service 的 require(fPath) 直接加载；dist/plugin/index.mjs 由 build 生成包装。
 //
-// 新模式：宿主三件套不落消费方 src——runtime 配置走虚拟模块，主题覆盖层前置进 app.css，
-// theme.json 由 generateBundle emit。CLI --print 以 stdout 输出内存 JSON，插件同步取用
-// （CJS 无法同步 require ESM 生成器，spawnSync 是原生同步路径）。
+// 新模式：宿主三件套不落消费方 src——runtime 配置走虚拟模块，主题覆盖层追加进 app-origin 样式层，
+// theme.json 由 generateBundle emit。app.wxss 保持 Taro 原生纯 @import 入口：Skyline 只认文件头的 @import。
+// CLI --print 以 stdout 输出内存 JSON，插件同步取用（CJS 无法同步 require ESM 生成器，spawnSync 是原生同步路径）。
 const { spawnSync } = require('node:child_process')
 const path = require('node:path')
 
@@ -119,14 +119,16 @@ module.exports = function kitConfigPlugin(ctx, options) {
         if (!bundle['app.json']) return
         const { themeCss, themeJson } = assets()
 
-        // 覆盖层前置进 app.css：generateBundle 阶段 bundle 键是 app.css，
-        // Taro 后续把它落成 app.wxss，改 source 直接反映到产物首行，不走 writeBundle 改磁盘。
-        const appCss = bundle['app.css']
-        if (appCss && appCss.type === 'asset') {
-          const before = typeof appCss.source === 'string'
-            ? appCss.source
-            : Buffer.from(appCss.source).toString('utf8')
-          appCss.source = `${themeCss}\n${before}`
+        // 覆盖层追加到被 import 的实际样式层（app-origin.wxss）尾部：
+        // Taro 把 app.css 改写成纯 @import 入口，前置 CSS 块会把 @import 推离文件头，
+        // Skyline 直接忽略整份全局样式；追加到末尾既保住入口形态，也让宿主差异覆盖库默认值。
+        const appOriginKey = Object.keys(bundle).find((name) => /^app-origin\.[^.]+$/.test(name))
+        const appOrigin = appOriginKey ? bundle[appOriginKey] : undefined
+        if (appOrigin && appOrigin.type === 'asset') {
+          const before = typeof appOrigin.source === 'string'
+            ? appOrigin.source
+            : Buffer.from(appOrigin.source).toString('utf8')
+          appOrigin.source = `${before}\n${themeCss}`
         }
 
         // theme.json 只在宿主开了 darkmode 时才需要：开关归宿主 app.config.ts，

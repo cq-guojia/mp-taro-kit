@@ -1,8 +1,8 @@
 /* 演示站全局样式：颜色一律走 var(--mptk-*)，不硬编码色值。
    属性用长写，避开 Skyline 对「简写属性内 var()」尚未实机验证的行为。 */
 
-/* 站点主题覆盖层由 mp-taro-kit/plugin 在 generateBundle 前置进 app.wxss，
-   src 不再落 app-theme.scss；其余吃库默认值。 */
+/* 站点主题覆盖层由 mp-taro-kit/plugin 在 generateBundle 追加进 app-origin 样式层尾部，
+   app.wxss 保持纯 @import 入口（Skyline 只认文件头的 @import）；src 不再落 app-theme.scss。 */
 @use './kit-swatches.generated' as sw;
 
 page {

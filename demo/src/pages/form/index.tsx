@@ -3,7 +3,6 @@ import { View, Text } from '@tarojs/components'
 import { Switch } from 'mp-taro-kit/ui/form/switch'
 import { Icon } from 'mp-taro-kit/ui/display/icon'
 
-import 'mp-taro-kit/ui/form/switch/style'
 import { DemoPage } from '../../components/DemoBlock'
 
 /** 浅色模式是太阳，深色模式是月亮，正好拿来当开 / 关两面的图标。 */
