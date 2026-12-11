@@ -76,10 +76,10 @@ export const Swiper = make('swiper')
 export const SwiperItem = make('swiper-item')
 `
 
-/** Taro 运行时桩：SSR 里 useEffect 不执行，这里只需让静态 import 通过；量宽/事件 API 不会被调用。 */
+/** Taro 运行时桩：SSR 不跑 effect，量宽/事件 API 不会被调用；`useDidShow` 记录回调供断言，`getApp` 暴露测试注入的 app 配置。 */
 const taroStub = `
 const noop = () => {}
-export const useDidShow = noop
+export const useDidShow = (fn) => { (globalThis.__mptkShowHooks ??= []).push(fn) }
 export const useDidHide = noop
 export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
@@ -89,6 +89,7 @@ export default {
   getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
   getSystemInfoSync: () => ({ theme: 'light' }),
   getCurrentInstance: () => ({ page: { route: 'pages/test/index' } }),
+  getApp: () => globalThis.__mptkTestApp,
   onThemeChange: noop,
   offThemeChange: noop,
   setBackgroundColor: noop,
@@ -143,9 +144,9 @@ const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
 const { getFaces } = await import('../dist/platform/configure.js')
-const { configureSafeArea } = await import('../dist/platform/index.js')
+const { configure, configureSafeArea } = await import('../dist/platform/index.js')
 const { KitPage } = await import('../dist/kit-page/index.js')
-const { NavBar } = await import('../dist/nav-bar/index.js')
+const { NavBar, resolveHomeTarget, resolveNavBarLeft, setNavBarHomePolicy } = await import('../dist/nav-bar/index.js')
 
 /** 渲染成一行 HTML，方便按 class 切片。 */
 function render(element) {
@@ -1412,4 +1413,290 @@ test('KitPage 按整体装配 NavBar：默认关闭，开启后按注入真值�
     title: '独立标题', statusBarHeight: 8, menuButton: { top: 18, height: 36 },
   }))
   assert.match(standalone, />独立标题</, 'nav-bar 独立出口不受页面壳装配影响')
+})
+
+test('NavBar 自动左键：按栈深与两级首页策略决定返回 / 回首页 / 不渲染', (t) => {
+  resetKitForTests()
+  t.after(resetKitForTests)
+  const pages = [{ route: 'pages/game/detail/index' }]
+  let stackReads = 0
+  configure({
+    request: async () => ({ statusCode: 200, data: {} }),
+    navigateTo: async () => {},
+    redirectTo: async () => {},
+    switchTab: async () => {},
+    reLaunch: async () => {},
+    navigateBack: async () => {},
+    getPageStack: () => { stackReads += 1; return pages },
+  })
+
+  const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32 } }
+  const backGlyph = /mptk-navbar__back-icon">‹/
+  const leftSlot = /class="mptk-navbar__back"/
+
+  setNavBarHomePolicy({ home: '/pages/index/index' })
+  const home = render(h(NavBar, props))
+  assert.match(home, /koc-i-common-base-home/, '栈深 1 且配了全局首页：出首页键')
+  assert.doesNotMatch(home, backGlyph, '没有上一页时不该出返回箭头')
+
+  pages.push({ route: 'pages/game/rank/index' })
+  const back = render(h(NavBar, props))
+  assert.match(back, backGlyph, '栈深 > 1 一律返回，不看首页策略')
+  assert.doesNotMatch(back, /koc-i-common-base-home/, '有上一页时不该出首页键')
+
+  pages.length = 1
+  pages[0] = { route: 'pages/index/index' }
+  assert.doesNotMatch(render(h(NavBar, props)), leftSlot, '本页就是解析出的首页：不渲染左键')
+
+  pages[0] = { route: 'pages/game/detail/index' }
+  assert.doesNotMatch(render(h(NavBar, { ...props, isRoot: () => true })), leftSlot, 'isRoot 返回 true：不渲染左键')
+  let autoCalls = 0
+  const pageProbe = {
+    isRoot: () => { autoCalls += 1; return false },
+    resolveHome: () => { autoCalls += 1; return '/pages/index/index' },
+  }
+  stackReads = 0
+  assert.doesNotMatch(render(h(NavBar, { ...props, ...pageProbe, showBack: false })), leftSlot, 'showBack=false 压掉自动判断')
+  assert.match(render(h(NavBar, { ...props, ...pageProbe, showBack: true })), backGlyph, 'showBack=true 强制返回')
+  assert.equal(autoCalls, 0, '显式 showBack 不跑 isRoot / resolveHome')
+  assert.equal(stackReads, 0, '显式 showBack 不读页面栈')
+
+  setNavBarHomePolicy({ home: '/pages/index/index', tabPages: ['pages/mine/index'] })
+  pages[0] = { route: 'pages/mine/index' }
+  assert.doesNotMatch(render(h(NavBar, props)), leftSlot, 'tabBar 页默认不出首页键')
+  assert.match(
+    render(h(NavBar, { ...props, isRoot: () => false })),
+    /koc-i-common-base-home/,
+    'isRoot 返回 false 压过 tabBar 默认',
+  )
+
+  assert.equal(
+    resolveNavBarLeft({
+      route: 'pages/a/index',
+      stack: ['pages/a/index'],
+      page: { isRoot: () => undefined },
+      policy: { home: '/pages/index/index', isRoot: () => true },
+    }).action,
+    'none',
+    '本页 isRoot 返回 undefined 时落到全局 isRoot',
+  )
+
+  let resolvedCalls = 0
+  assert.equal(
+    resolveNavBarLeft({
+      route: 'pages/mine/index',
+      stack: ['pages/mine/index'],
+      page: { resolveHome: () => { resolvedCalls += 1; return '/pages/index/index' } },
+      policy: { home: '/pages/index/index', tabPages: ['pages/mine/index'] },
+    }).action,
+    'none',
+    'tabBar 页不渲染左键',
+  )
+  assert.equal(resolvedCalls, 0, 'tabBar 页不跑 resolveHome 回调')
+
+  assert.equal(resolveNavBarLeft({ route: 'pages/a/index', stack: [], policy: { home: '/pages/index/index' } }).action, 'none', '栈读不到时不猜')
+})
+
+test('回首页目标解析：本页 → 全局 → 注册首页，目标等于自身就降级', () => {
+  assert.equal(
+    resolveHomeTarget('pages/game/detail/index', { home: '/pages/game/index' }, { home: '/pages/index/index' })?.path,
+    'pages/game/index',
+    '本页配置优先于全局',
+  )
+  assert.equal(
+    resolveHomeTarget('pages/game/detail/index', { home: 'pages/game/detail/index' }, { home: '/pages/index/index' })?.path,
+    'pages/index/index',
+    '本页目标等于自身时降级到全局',
+  )
+  assert.equal(
+    resolveHomeTarget('pages/other/index', undefined, { entryPage: '/pages/entry/index' })?.path,
+    'pages/entry/index',
+    '没有配置时回退注册首页',
+  )
+  assert.equal(
+    resolveHomeTarget('pages/other/index', undefined, { home: 'pages/other/index', entryPage: 'pages/other/index' }),
+    null,
+    '整条链都指向自身时解析为空',
+  )
+  assert.deepEqual(
+    resolveHomeTarget('pages/a/index', undefined, { home: { path: '/pages/home/index', params: { from: 'x' } } }),
+    { path: 'pages/home/index', params: { from: 'x' } },
+    '带参数的目标原样保留，库不解析',
+  )
+  assert.equal(
+    resolveHomeTarget('/pages/a/index?x=1', undefined, { home: 'pages/a/index' }),
+    null,
+    '入参带斜杠与查询串也按同一路径比较，不会把自身当目标',
+  )
+  assert.equal(
+    resolveHomeTarget('pages/game/detail/index', { resolveHome: () => '/pages/page/index' }, { home: '/pages/index/index' })?.path,
+    'pages/page/index',
+    '本页 resolveHome 优先于本页 home',
+  )
+  assert.equal(
+    resolveHomeTarget('pages/game/detail/index', undefined, {
+      resolveHome: (route) => (route === 'pages/game/detail/index' ? '/pages/game/index' : null),
+    })?.path,
+    'pages/game/index',
+    '全局 resolveHome 按路由解析',
+  )
+  const originalWarn = console.warn
+  const warnings = []
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    assert.equal(
+      resolveHomeTarget('pages/a/index', { resolveHome: () => { throw new Error('boom') } }, { home: '/pages/index/index' })?.path,
+      'pages/index/index',
+      'resolveHome 抛错只跳过这一级',
+    )
+    assert.equal(
+      resolveHomeTarget('pages/a/index', undefined, { entryPage: () => { throw new Error('boom') } }),
+      null,
+      'entryPage 读不到时按无注册首页降级',
+    )
+  } finally {
+    console.warn = originalWarn
+  }
+  assert.match(warnings.join('\n'), /首页解析回调抛错/, 'resolveHome 抛错有告警')
+  assert.match(warnings.join('\n'), /entryPage 读取失败/, 'entryPage 抛错有告警')
+  assert.equal(
+    resolveNavBarLeft({
+      route: '/pages/mine/index?x=1',
+      stack: ['pages/mine/index'],
+      policy: { home: '/pages/index/index', tabPages: ['/pages/mine/index'] },
+    }).action,
+    'none',
+    'route 与 tabPages 都先归一化再比较',
+  )
+})
+
+test('createKitApp 注入注册首页与 tabBar 清单：NavBar 不需要额外接线', () => {
+  resetKitForTests()
+  globalThis.__mptkTestApp = {
+    config: {
+      entryPagePath: 'pages/entry-path/index',
+      pages: ['pages/entry/index'],
+      tabBar: { list: [{ pagePath: 'pages/mine/index' }] },
+    },
+  }
+  const pages = [{ route: 'pages/game/detail/index' }]
+  configure({
+    request: async () => ({ statusCode: 200, data: {} }),
+    navigateTo: async () => {},
+    redirectTo: async () => {},
+    switchTab: async () => {},
+    reLaunch: async () => {},
+    navigateBack: async () => {},
+    getPageStack: () => pages,
+  })
+  try {
+    createKitApp(() => null, { faces: { getPageStack: () => pages } })
+    const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32 } }
+
+    assert.equal(
+      resolveNavBarLeft({ route: 'pages/game/detail/index', stack: ['pages/game/detail/index'] }).target?.path,
+      'pages/entry-path/index',
+      'entryPagePath 优先于 pages[0]',
+    )
+    delete globalThis.__mptkTestApp.config.entryPagePath
+    globalThis.__mptkTestApp.config.pages[0] = 'pages/late/index'
+    assert.equal(
+      resolveNavBarLeft({ route: 'pages/game/detail/index', stack: ['pages/game/detail/index'] }).target?.path,
+      'pages/late/index',
+      'app 配置在调用时懒读，entryPagePath 缺失时回退 pages[0]',
+    )
+    assert.match(render(h(NavBar, props)), /koc-i-common-base-home/, '注册首页自动成为回首页目标')
+    pages[0] = { route: 'pages/mine/index' }
+    assert.doesNotMatch(render(h(NavBar, props)), /class="mptk-navbar__back"/, 'tabBar 清单自动生效')
+  } finally {
+    delete globalThis.__mptkTestApp
+    resetKitForTests()
+  }
+})
+
+/**
+ * NavBar 带 hook（页面显示时重算左键），不能当纯函数直接调；
+ * 借一次 SSR 渲染把返回的元素树捞出来，再手动触发 onClick。
+ */
+function navBarTree(props) {
+  let tree = null
+  function Probe() {
+    tree = NavBar(props)
+    return null
+  }
+  render(h(Probe))
+  return tree
+}
+
+/** 从 NavBar 返回的元素树里找左侧按钮。 */
+function findLeft(node) {
+  if (node === null || typeof node !== 'object') return null
+  if (node.props?.className === 'mptk-navbar__back') return node
+  const children = node.props?.children
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const hit = findLeft(child)
+    if (hit !== null) return hit
+  }
+  return null
+}
+
+/** router 的跳转是异步的且带在途锁：等一轮宏任务，避免下一次点击被锁丢弃。 */
+function settleRoute() {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+test('NavBar 默认动作：返回走 router.back，回首页走 router.reLaunch，onHome 收到载荷', async (t) => {
+  resetKitForTests()
+  t.after(resetKitForTests)
+  const pages = [{ route: 'pages/index/index' }, { route: 'pages/game/detail/index' }]
+  const calls = []
+  configure({
+    request: async () => ({ statusCode: 200, data: {} }),
+    navigateTo: async () => {},
+    redirectTo: async () => {},
+    switchTab: async () => {},
+    reLaunch: async (options) => { calls.push(['reLaunch', options.url]) },
+    navigateBack: async (delta) => { calls.push(['back', delta]) },
+    getPageStack: () => pages,
+  })
+  const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32 } }
+  globalThis.__mptkShowHooks = []
+  t.after(() => { delete globalThis.__mptkShowHooks })
+  navBarTree(props)
+  assert.equal(globalThis.__mptkShowHooks.length, 1, 'NavBar 订阅页面显示，隐藏期间重渲染后回到本页会重算左键')
+  // SSR 没有协调器，dispatch 是 no-op、观察不到重渲染；这里至少验证注册的回调能安全触发。
+  assert.doesNotThrow(() => { globalThis.__mptkShowHooks[0]() }, '页面显示回调可安全触发')
+  const warnings = []
+  const originalWarn = console.warn
+  t.after(() => { console.warn = originalWarn })
+  console.warn = (...args) => warnings.push(args.join(' '))
+
+  findLeft(navBarTree(props)).props.onClick()
+  await settleRoute()
+  assert.deepEqual(calls.pop(), ['back', 1], '栈深 > 1 且没给 onBack：默认走 router.back')
+
+  findLeft(navBarTree({ ...props, onBack: () => { throw new Error('back-boom') } })).props.onClick()
+  await settleRoute()
+  assert.match(warnings.at(-1), /onBack 回调抛错/, 'onBack 同步抛错只告警')
+  findLeft(navBarTree({ ...props, onBack: async () => { throw new Error('back-boom') } })).props.onClick()
+  await settleRoute()
+  assert.match(warnings.at(-1), /onBack 回调抛错/, 'onBack 异步 reject 只告警')
+
+  pages.length = 1
+  pages[0] = { route: 'pages/game/detail/index' }
+  setNavBarHomePolicy({ home: '/pages/index/index' })
+
+  findLeft(navBarTree(props)).props.onClick()
+  await settleRoute()
+  assert.deepEqual(calls.pop(), ['reLaunch', '/pages/index/index'], '没给 onHome：默认 reLaunch 到解析出的首页')
+
+  findLeft(navBarTree({ ...props, onHome: (payload) => calls.push(['home', payload.target.path]) })).props.onClick()
+  assert.deepEqual(calls.pop(), ['home', 'pages/index/index'], 'onHome 收到解析出的目标，库不再自己跳')
+
+  findLeft(navBarTree({ ...props, onHome: () => { throw new Error('home-boom') } })).props.onClick()
+  await settleRoute()
+  assert.match(warnings.at(-1), /onHome 回调抛错/, 'onHome 同步抛错只告警')
+  findLeft(navBarTree({ ...props, onHome: async () => { throw new Error('home-boom') } })).props.onClick()
+  await settleRoute()
+  assert.match(warnings.at(-1), /onHome 回调抛错/, 'onHome 异步 reject 只告警')
 })

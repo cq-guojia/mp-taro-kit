@@ -22,14 +22,14 @@
 | `src/platform` | 平台能力注入与读取：`configure` / `getFaces` / `getConfig` / 安全区真值注入 | `config`、`utils` | React、Taro、`app` |
 | `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto,runtime}.scss` 是四条 CSS 出口的源 | `store`、`utils` | Taro、`app` |
 | `src/hooks` | 跨出口共用的 hook：`use-layer-lock`（闸门）/ `use-page-context` / `use-presence` / `use-async-change`；不出公开出口 | `utils`、React peer | 具体组件出口、`app` |
-| `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、宿主业务模块 |
+| `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
 | `src/overlay` | 全库唯一遮罩、条目栈与通用生命周期 | `dialog`（载荷类型）、`hooks`、`store`、`utils` | `app`、宿主业务模块 |
-| `src/{button,card,cell,divider,badge,tag,icon,switch,segmented,toast,dialog,loading,popup,close-glyph,image-popup,content-popup,floating-action,drawer,dropdown,nav-bar}` | 每个组件目录一条出口，样式随出口带入 | `design` 的 CSS 变量契约、`utils` / `hooks` / `platform` / `overlay` 的共享实现 | `app`、宿主业务模块；可把别的组件当整体装配，但只从对方公开出口引入，不拿其内部零件 |
+| `src/{button,card,cell,divider,badge,tag,icon,switch,segmented,toast,dialog,loading,popup,close-glyph,image-popup,content-popup,floating-action,drawer,dropdown,nav-bar}` | 每个组件目录一条出口，样式随出口带入；`nav-bar` 另读页面栈与回首页策略，并随页面显示重算 | `design` 的 CSS 变量契约、`utils` / `hooks` / `platform` / `overlay` / `router` 的共享实现 | `app`、宿主业务模块；可把别的组件当整体装配，但只从对方公开出口引入，不拿其内部零件 |
 | `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主 | 组件出口、`app` 的宿主注册表与页面身份、`platform`、`theme` | 宿主业务模块 |
-| `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀，登记命令宿主与窗口背景同步 | 全部能力域 | 宿主业务模块 |
+| `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / 导航栏全局策略（懒读 app 配置的注册首页与 tabBar），登记命令宿主与窗口背景同步 | 全部能力域 | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；两条既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表与页面身份。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 4 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks` 与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
+依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；两条既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表与页面身份。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks` 与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
 
 ## 3. 关键链路
 
@@ -70,7 +70,7 @@
 - 禁止把 `react`、`@tarojs/taro`、`@tarojs/components` 打进产物：它们是 `peerDependencies`，由宿主提供，否则同页会出现两份运行时实例。
 - `devDependencies` 里的类型包必须只服务编译期；`files` 只能是 `dist`、`plugin` 与 README，否则发布包会混入开发依赖（`plugin` 是 Taro `resolve.sync` 的物理入口，不能删）。
 - 组件样式必须只写 `var(--mptk-*)` 且不自带兜底值；默认值唯一真源是项目根 `kit.config.mjs`（见[统一配置](../api/config.md)），`_tokens.scss` 的 `page` / `base` / `surface` / `light` / `dark` 五个 mixin 是构建期生成物；关键帧百分比是 CSS 选择器，由生成器写成 `_keyframes.scss` 的 Sass 变量再插值。改前缀会让所有已接入宿主的换肤同时失效。
-- 禁止组件 import 宿主的 router / store / constants；内容一律走 `children`、props 与回调注入。
+- 禁止组件 import 宿主业务侧的 router / store / constants（那是宿主的实现）；库内能力域按依赖方向可正常使用，如 `nav-bar` 读 `src/router` 的页面栈。内容一律走 `children`、props 与回调注入。
 - 组件可以装配组件，但只能按**整体**装配：源码内引入的是对方组件的本体文件（如 `../button/Button.js` 的 `Button`）及其公开 props 类型，或它自己的公开出口，不是该目录下的其他文件。禁止跨组件拿内部零件——未从对方出口导出的子组件、私有方法、私有样式分片一律不许直接 import（`Sass` 的 `@use` 同样算）；这类代码要么随所属组件的公开出口提供，要么升为独立组件并开细粒度出口。跨组件共享的无状态实现下沉到 `utils` / `hooks` / `overlay` / `design`。
 - 样式必须用长写属性、不得依赖 Skyline 独占手势 API：Skyline 是主路径，WebView 必须可用，简写属性内的 `var()` 不生效。
 - 所有 exports 目标必须在 `dist/` 下（`./package.json` 指向包根，是唯一例外），CSS 以外出口必须同时给出 `types` / `import` / `require` 三个条件；禁止 `miniprogram` 字段与 `./skyline` 出口。
@@ -114,3 +114,7 @@
 - 2026-12-09 22:37:00：构建链路补演示资产独立入口
 - 2026-12-11：出口按用途重划后同步架构：`runtime` / `core` / `ui` 三级目录与 `src/index.ts` 汇总口均已删除，模块表改为 config / platform / theme / hooks / http / router / native / overlay / 组件出口 / kit-page / app；依赖链、能力域定义与样式产物（不再有 `dist/styles/tokens.css`）同步；兼容组合 `OverlayHost` 删除
 - 2026-12-11：组件边界改写为「允许整体装配、禁止跨组件拿内部零件」；原「组件出口之间不得互相 import 具体组件」与 `Popup` / `ImagePopup` / `FloatingAction` 装配 `Button` 的源码冲突
+- 2026-12-12 01:15:35：组件依赖补 router：nav-bar 读页面栈做左侧按钮判定
+- 2026-12-12 02:10:13：app 装配层补导航栏全局策略注入与 app 配置懒读
+- 2026-12-12 02:32:01：nav-bar 随页面显示重算左键
+- 2026-12-12 02:38:00：组件出口 Taro 运行时直连数量同步为 5 处（含 `NavBar`）

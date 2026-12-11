@@ -14,6 +14,8 @@ import { createTaroStorageDriver } from './taro-storage-driver.js'
 import { createStorage, hasDefaultStorageDriver, setDefaultStorageDriver } from '../storage/create-storage.js'
 import { toStateStorage } from '../storage/to-state-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
+import { setNavBarHomePolicy, type NavBarHomePolicy } from '../nav-bar/home.js'
+import { readTaroAppConfig } from './taro-app-config.js'
 
 export type { CommandHost } from './kit-hosts.js'
 
@@ -43,6 +45,12 @@ export interface CreateKitAppOptions {
    * 用哪个命令就从 mp-taro-kit/app 显式 import 对应 Host 传进来；不传即不挂，调命令会抛错。
    */
   hosts?: readonly CommandHost[]
+  /**
+   * 导航栏回首页策略：全局默认首页 + 整体接管。
+   * 不传也能用——注册首页（entryPagePath / pages[0]）与 tabBar 清单自动从 app 配置读；
+   * 页面级同名配置走 KitPage 的 navBar，优先于这里。
+   */
+  navBar?: NavBarHomePolicy
 }
 
 interface KitAppSlot {
@@ -160,6 +168,23 @@ export function createKitApp<P extends { children?: ReactNode }>(
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
   setKitHosts(options.hosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
+
+  // 导航栏回首页策略：app 级一次注入，页面级同名键在 NavBar 上覆盖。
+  // 注册首页与 tabBar 清单懒读：createKitApp 执行时 App 还没构造，Taro.getApp() 取不到配置。
+  const navBar = options.navBar
+  setNavBarHomePolicy({
+    ...navBar,
+    entryPage: navBar?.entryPage ?? (() => {
+      const config = readTaroAppConfig()
+      return config?.entryPagePath ?? config?.pages?.[0]
+    }),
+    tabPages: navBar?.tabPages ?? (() => {
+      const config = readTaroAppConfig()
+      return (config?.tabBar?.list ?? [])
+        .map((item) => item.pagePath)
+        .filter((path): path is string => typeof path === 'string' && path !== '')
+    }),
+  })
 
   function KitApp(props: P) {
     return <App {...props} />

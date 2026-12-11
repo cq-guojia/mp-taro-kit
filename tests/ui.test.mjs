@@ -1900,6 +1900,7 @@ test('组件出口的样式链覆盖它渲染的依赖组件', () => {
     'drawer': [/mptk-drawer/, /\.mptk-overlay\s*\{/],
     'dropdown': [/\.mptk-overlay\s*\{/],
     'kit-page': [/\.mptk-overlay\s*\{/, /\.mptk-navbar\s*\{/],
+    'nav-bar': [/mptk-navbar/, /koc-i-/],
     'toast': [/mptk-btn/, /koc-i-/],
   }
   const readCssChain = (entry) => {

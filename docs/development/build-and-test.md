@@ -53,7 +53,7 @@ pnpm pack --dry-run
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
-| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何 |
+| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
 | `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
@@ -106,3 +106,4 @@ pnpm pack --dry-run
 - 2026-12-09 22:45:32：测试表补三模式产物门禁，去掉 golden 固定计数口径
 - 2026-12-10 11:57:08：foundations 断言同步：app.wxss 纯 @import 入口与覆盖层追加顺序
 - 2026-12-11：测试表补 KitPage 导航栏装配与跨组件整体装配边界断言
+- 2026-12-12 02:50:08：`render.test.mjs` 覆盖描述补 NavBar 自动左键、回首页解析与默认动作

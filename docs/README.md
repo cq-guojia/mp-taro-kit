@@ -13,7 +13,7 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：createKitApp、按需命令宿主、KitPage 页面壳（含可选导航栏）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：createKitApp、按需命令宿主、KitPage 页面壳（含可选导航栏与回首页策略）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
@@ -106,3 +106,10 @@ docs/                                               # 项目文档库入口
 - 2026-12-10 11:57:08：索引同步主题覆盖层注入位置变更
 - 2026-12-11：出口重划后索引同步：app.md 说明去掉登录窗注册口，改为登录与 401 的归属；api 文档全量对齐新子路径（`theme/*`、`kit-page`、`toast` / `dialog` / `loading` / `overlay` 等），overview 的能力域与依赖方向按现有目录重写
 - 2026-12-11：索引同步 `KitPage.navBar`：页面壳可按需装配导航栏；`exports.md` 补 `close-glyph` 独立出口说明
+- 2026-12-12 00:41:45：app.md 补导航栏回首页策略与 createKitApp 的 navBar 选项
+- 2026-12-12 01:15:35：索引说明补回首页策略；exports.md 补 nav-bar 策略出口与图标字体样式链，overview.md 依赖表补 `nav-bar` 读 `router`
+- 2026-12-12 02:10:13：nav-bar 策略函数与类型登记到出口说明，app.md 补 `{ path, params }` 目标形态，overview 补 app 装配层职责
+- 2026-12-12 02:32:01：索引同步 nav-bar 页面显示重算左键（app.md / overview.md）
+- 2026-12-12 02:38:00：索引同步组件出口 Taro 运行时直连数量（5 处，含 `NavBar`）
+- 2026-12-12 02:50:08：app.md 导航栏回首页独立成节，构建文档同步 render 测试覆盖
+- 2026-12-12 02:58:00：exports.md 出口计数校正、app.md 步骤顺序对齐

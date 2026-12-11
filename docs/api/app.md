@@ -1,6 +1,6 @@
 # 应用级接入（`mp-taro-kit/app`）
 
-一条接入解决三件原本要在每个应用入口重复做的事：注入平台能力、装配命令式宿主、装配页面壳。这是唯一生成 Taro 默认实现的库入口（组件出口另有 4 处运行时直连，见[平台能力](platform.md)）；没有包根汇总口，命令 API 由调用方从精确子入口 import。宿主按能力显式配置（默认不挂）。
+一条接入解决三件原本要在每个应用入口重复做的事：注入平台能力、装配命令式宿主、装配页面壳。这是唯一生成 Taro 默认实现的库入口（组件出口另有 5 处运行时直连，见[平台能力](platform.md)）；没有包根汇总口，命令 API 由调用方从精确子入口 import。宿主按能力显式配置（默认不挂）。
 
 ## 一条接入
 
@@ -23,6 +23,7 @@ export default createKitApp(App, {
 3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
 5. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
+6. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -42,6 +43,7 @@ export default createKitApp(App, {
 | `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
 | `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
 | `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；**`setKitConfig` 必须早于 `createKitApp`**，之后改前缀不会重修已有存储实例 |
+| `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
 
 ## 用哪个挂哪个（按能力）
 
@@ -123,7 +125,7 @@ function MyPage() {
 </KitPage>
 ```
 
-`navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。
+`navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack`、`home` / `homeIcon` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。左侧按钮与回首页的判定见[导航栏左侧按钮与回首页](#导航栏左侧按钮与回首页)。
 
 **不用写 `id`、不用开 `enhanced`、不用绑 `onScroll`。** 不传 `scrollViewId` 时，`KitPage` 会认领直接 children 里的第一个 `<ScrollView>`（数组会摊平；包在 `<Fragment>` 或自定义组件里的看不到），自动补上：
 
@@ -149,6 +151,44 @@ function MyPage() {
 | `hideActions` | `[]` | 按 id 屏蔽业务项；默认回顶用 `backToTop={false}` 关 |
 | `position` | `bottom-right` | 浮动列位置档 |
 | `navBar` | 不传 | 自定义导航栏配置；不传或 `false` 不渲染，几何取注入的安全区真值 |
+
+## 导航栏左侧按钮与回首页
+
+左侧按钮由 `NavBar` 自己判断，`KitPage` 只透传配置。独立引 `NavBar` 也是同一套行为：全局默认仍来自 `createKitApp` 的 `navBar`（直接 `configure` 的宿主自己调 `setNavBarHomePolicy`），页面级 props 直接传。页面与全局都没配时，`createKitApp` 仍会注入注册首页（`entryPagePath ?? pages[0]`），只有直接 `configure` 且读不到注册首页时，栈深 1 才不渲染；栈深 > 1 一律出返回键。策略是 app 级单槽，`createKitApp` 每次调用整体替换，不叠加。
+
+| 页面栈 | 本页身份 | 左侧 |
+|---|---|---|
+| 深度 > 1 | 任意 | 返回键（默认 `router.back()`，传 `onBack` 覆盖） |
+| 深度 = 1 | 解析出的首页目标 / tabBar 页 / `isRoot` 返回 `true` | 不渲染 |
+| 深度 = 1 | 有可回目标 | 首页键 |
+| 深度 = 1 | 无可回目标（没配全局、也读不到注册首页） | 不渲染 |
+
+回首页目标按「本页 `resolveHome` / `home` → 全局 `resolveHome` / `home` → 注册首页」逐页解析，不读页面栈、不存跨页状态；哪一级算出的目标等于本页就跳过、继续下一级。左键判定每次渲染重算，并在页面重新显示时再算一次：被压在栈下的页在隐藏期间重渲染不会留下过期的返回键。`home` / `resolveHome` 既接受路径字符串，也接受 `{ path, params }`；`params` 原样交给 `router.reLaunch` 拼查询串，库不解析业务含义。注册首页取 app 配置的 `entryPagePath ?? pages[0]`，tabBar 清单取 `tabBar.list`，都由 `createKitApp` 懒读注入；取不到时按无目标降级，不抛错。默认动作是 `router.reLaunch(目标)`，tab 与非 tab 页都成立，要换跳转方式用 `onHome`。
+
+全局默认在 app 入口配一次，页面级同名键优先：
+
+```tsx
+import { createKitApp } from 'mp-taro-kit/app'
+import { router } from 'mp-taro-kit/router'
+import { Icon } from 'mp-taro-kit/icon'
+import { KitPage } from 'mp-taro-kit/kit-page'
+
+createKitApp(App, {
+  navBar: {
+    home: '/pages/home/index',
+    // 以下都是逃生口，不写就按默认
+    resolveHome: (route) => route.startsWith('pages/game/') ? '/pages/game/index' : undefined,
+    // 首页是 tabBar 页时改用 switchTab（它不接受参数）
+    onHome: ({ target }) => { void router.switchTab(target.path) },
+    isRoot: (route) => route === 'pages/splash/index' ? true : undefined,
+    homeIcon: <Icon name="common.base:home" />,
+  },
+})
+
+<KitPage navBar={{ title: '游戏详情', home: '/pages/game/index' }} />
+```
+
+`isRoot` 返回 `undefined` 表示「这一级不接管」，继续走下一级或默认；返回 `false` 是显式要首页键（解析不到目标时仍不渲染）。`resolveHome` 返回 `null` / `undefined` 表示这一级没目标，继续下一级。`showBack` 是三态：不传按栈自动判断、`true` 强制返回、`false` 强制不渲染；自动返回且没给 `onBack` 时走 `router.back()`。`true` 是显式覆盖，栈深 1 时也照出返回键，此时 `router.back()` 会自行取消——根页要能返回请自己给 `onBack`。默认首页图标是图标字体 `common.base:home`，字体声明随 `nav-bar` 出口带入，字体文件在图标真正渲染时才下载。
 
 ## 登录与 401
 
@@ -301,3 +341,9 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-11：出口重划后同步：`KitPage` 改从 `mp-taro-kit/kit-page` 引，命令宿主改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取并各自带样式；删除 `LoginDialogHost` / `setLoginDialog` / `requireLogin` 与兼容组合 `OverlayHost`；登录 UI 改由 `content-popup` 自建、401 交给 `createHttp` 的 `auth`、页面权限交给路由守卫；`useLoadingState` 归 `mp-taro-kit/loading`，宿主身份口径归 `src/utils/host-mounts.ts`
 - 2026-12-11：请求级跳过鉴权改用 `auth: false`，不再用 `auth: 'none'`；自管 `Authorization` 头时按该写法
 - 2026-12-11：`KitPage` 新增 `navBar` 配置，按整体装配 `NavBar`，几何取安全区注入真值；默认不渲染，独立 `nav-bar` 出口不变
+- 2026-12-12 00:41:45：补导航栏回首页策略：左侧按钮判定、两级首页回退与整体接管
+- 2026-12-12 02:10:13：回首页目标补 `{ path, params }` 形态；`showBack: true` 在栈深 1 的行为与无配置时的降级写清
+- 2026-12-12 02:32:01：左键判定补「页面重新显示时重算」，隐藏页重渲染不再留下过期返回键
+- 2026-12-12 02:38:00：组件出口 Taro 运行时直连数量同步为 5 处
+- 2026-12-12 02:50:08：`createKitApp` 步骤补导航栏策略注入；左侧按钮与回首页独立成节，不再并入页面壳的滚动说明
+- 2026-12-12 02:58:00：`createKitApp` 步骤顺序对齐实现（先登记命令宿主，再注入导航栏策略）
