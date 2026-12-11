@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261211-1517-f5a5-全库迁移-750-设计宽度": {"category": "改造", "created": "2026-12-11 15:17:35", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-11 15:17:35", "status": "doing", "tags": ["设计宽度", "750", "Taro", "接入契约"], "title": "全库迁移 750 设计宽度", "updated": "2026-12-11 15:18:53", "worklog": "worklog/202612/11-1517-f5a5-全库迁移-750-设计宽度.md"}
+    "20261211-1517-f5a5-全库迁移-750-设计宽度": {"category": "改造", "created": "2026-12-11 15:17:35", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-11 15:17:35", "status": "doing", "tags": ["设计宽度", "750", "Taro", "接入契约"], "title": "全库迁移 750 设计宽度", "updated": "2026-12-11 15:34:38", "worklog": "worklog/202612/11-1517-f5a5-全库迁移-750-设计宽度.md"}
   },
   "version": "20261022000000"
 }
