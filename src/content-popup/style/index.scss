@@ -340,8 +340,11 @@
   /* 通栏文字按钮栏：格子已由 flex 均分整宽，Button 自带的左右内距会把文字推离格子中心，
      这里归零让文字 / 图标真正居中；圆角归零避免边框两端被吃掉。
      格子高 48（lg 档）与按钮自身 40（md 档）解耦：文字区仍是 md 的大小，
-     分隔线作为格子 border 拉到 48，比按钮略高。 */
+     分隔线作为格子 border 拉到 48，比按钮略高。
+     字号单独抬一档（font-md 15px）：Button 的 md 档只加高、字号封顶 14，
+     在 48 高的通栏格里偏小；这里只换字号，高度 / 行高都不动。 */
   --mptk-btn-px: var(--mptk-s-zero);
+  --mptk-btn-font: var(--mptk-font-md);
   height: var(--mptk-control-h-lg);
   border-radius: var(--mptk-radius-none);
 }
