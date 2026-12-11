@@ -76,17 +76,12 @@ export default {
 }
 ```
 
-宿主 app 入口引用生成物，让它们进模块图（已有主题接入的项目通常已经具备）：
-
-```scss
-// src/app.scss
-@use './app-theme';
-```
+宿主 app 入口把虚拟模块的值交给 `setKitConfig`；`src/` 里不放任何生成文件，也不需要 `@use` 生成的主题文件：
 
 ```ts
 // src/app.tsx：必须在任何组件读取配置之前
 import { setKitConfig } from 'mp-taro-kit/config'
-import { HOST_KIT_CONFIG } from './kit-config.runtime.generated'
+import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 
 setKitConfig(HOST_KIT_CONFIG)
 ```

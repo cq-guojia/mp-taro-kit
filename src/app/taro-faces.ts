@@ -23,7 +23,7 @@ function urlOf(options: NavigateOptions): string {
  * 用 Taro 原生 API 生成平台 faces。业务差异（request 的 baseURL / 鉴权等）
  * 用 overrides 覆盖；未被覆盖的一律走 Taro 默认实现。任意外部微信方法走
  * `invoke`，仍由本文件统一解析，库内不出现第二个 Taro 入口。
- * 本文件是 Taro → faces 的唯一翻译点；app 层其它文件也直接 import Taro，主出口不引用。
+ * 本文件是 Taro → faces 的唯一翻译点；app 层其它文件也直接 import Taro，app/index.ts 不引用。
  */
 export function createTaroFaces(overrides: Partial<PlatformFaces> = {}): PlatformFaces {
   const defaults: PlatformFaces = {

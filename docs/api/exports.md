@@ -145,7 +145,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 - 两者共用 `src/hooks/use-async-change.ts`：回调返回 thenable 时**立刻锁点击进入等待态，界面位置不动**，成功后由宿主把新值传回来才切换；显式 `false` 与 rejected Promise 都算失败，失败只调 `onFailed`，不做回弹（对齐 Ant Design Mobile）。
 - 宿主给回的 `checked` / `value` 始终是唯一真值，组件从不自己改它；因此没有临时显示值，原 `change-state.ts` 已删除。
 - 禁用态包含整控件、段级 `disabled`、外部 `loading` 与等待中四种，任一成立都短路回调。
-- 转圈统一由 `src/loading/spinner` 的单元自绘，不依赖图标字体包；只有光板 Switch 引 `Spinner` 本身（`mp-taro-kit/loading`），`Segmented` 不引（等待态走底色呼吸），都不引整条 `loading` 出口。等待失败的错误输出到控制台，不向页面抛出。
+- 转圈统一由 `src/loading/Spinner.tsx` 自绘，不依赖图标字体包；只有光板 Switch 引 `Spinner` 本身（`mp-taro-kit/loading`），`Segmented` 不引（等待态走底色呼吸），都不引整条 `loading` 出口。等待失败的错误输出到控制台，不向页面抛出。
 
 ### 错误口径
 

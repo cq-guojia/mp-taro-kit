@@ -78,7 +78,7 @@ for (const [key, value] of Object.entries(exportsMap)) {
   const distBuilt = existsSync(path.join(root, 'dist'))
   for (const target of targets) {
     if (!target.startsWith('./dist/')) errors.push(`exports ${key} 的目标 ${target} 不在 dist/ 下`)
-    // 通配出口由下面的 src/ui 清单逐条核对；这里只查可直接落盘的静态目标。
+    // 通配出口由下面的顶层目录出口清单逐条核对；这里只查可直接落盘的静态目标。
     if (distBuilt && !target.includes('*') && !existsSync(path.join(root, target))) {
       errors.push(`exports ${key} 的目标 ${target} 在 dist/ 里不存在`)
     }

@@ -23,7 +23,7 @@ pnpm run guard
 pnpm pack --dry-run
 ```
 
-`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建也会刷新 `demo/src` 的宿主生成物（`app-theme.scss` / `theme.json` / `kit-config.runtime.generated.ts`），并追加跑 `--demo-assets` 刷新演示站专用的 `kit-config.generated.ts` / `kit-swatches.generated.scss`，保证全仓产物与配置一致；普通消费方默认只拿到前三份。契约见[统一配置](../api/config.md)。
+`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建还会跑 `--demo-assets` 刷新演示站专用的 `kit-config.generated.ts` / `kit-swatches.generated.scss`。演示站的宿主三件套（主题覆盖层 / `theme.json` / 运行时配置）不再落 `demo/src`，由 Taro 插件在 `build:weapp` 时生成。契约见[统一配置](../api/config.md)。
 
 `pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` / `--demo-assets` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试；并把构建输入集的源码内容指纹与 `dist/.source-manifest.json` 比对，任一输入漂移或清单缺失就直接失败——测试读的是 `dist/`，旧产物只会给出假绿；判定与 mtime 无关），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发宿主三件套，不需要额外命令；演示资产 `kit-config.generated.ts` / `kit-swatches.generated.scss` 由 `pnpm run build` 的 `--demo-assets` 生成，所以库构建必须排在演示站构建之前。
 

@@ -1,6 +1,6 @@
 @use '../../design/keyframes' as kf;
 /* Toast 是跨页常驻面：卡片依赖的按钮与基础图标样式必须随它一起走，
-   否则换页后节点在、按钮/图标裸。全局入口见 ui/infra/style。 */
+   否则换页后节点在、按钮/图标裸。样式随 `mp-taro-kit/toast` 出口整体带入。 */
 @use '../../button/style/index' as actions;
 @use '../../popup/style/close-glyph';
 @use '../../icon/fonts/common-base/style/index.scss' as icons;
@@ -199,7 +199,7 @@
 }
 
 
-/* Toast 宿主只做定位与堆叠；卡片本体样式在 ui/feedback/toast/style。
+/* Toast 宿主只做定位与堆叠；卡片本体样式就在本文件，随同一出口带入。
    位置按条目分组：每摞一个 layer，各锚各的边，同屏混排不会互相顶到屏幕外。 */
 .mptk-toast-layer {
   position: absolute;

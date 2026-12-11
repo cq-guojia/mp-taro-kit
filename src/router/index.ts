@@ -1,9 +1,9 @@
-import { createSingleton } from '../utils/singleton.js'
 import { getConfig, getFaces } from '../platform/configure.js'
 import type { PageStackEntry } from '../platform/faces.js'
 import { clearParams, setParams, takeParams } from './channel.js'
 import { acquireRouteLock, releaseRouteLock } from './lock.js'
 import { currentStack, findInStack, normalizePath, pagePath, stackDepth, stackPaths } from './stack.js'
+import { routerState } from './state.js'
 import type {
   AfterHook,
   RouteActions,
@@ -45,12 +45,6 @@ export {
 } from './low-level.js'
 export { buildUrl } from './url.js'
 
-interface RouterState {
-  before: BeforeHook[]
-  after: AfterHook[]
-  extended: string[]
-}
-
 interface RunOptions {
   meta?: RouteMeta
   force?: boolean
@@ -80,10 +74,6 @@ const CORE_METHODS = new Set<keyof RouterCore>([
   'to', 'replace', 'reLaunch', 'switchTab', 'back',
   'consumeParams', 'depth', 'stack', 'beforeEach', 'afterEach', 'extend',
 ])
-
-function state(): RouterState {
-  return createSingleton<RouterState>('core/router-hooks', () => ({ before: [], after: [], extended: [] }))
-}
 
 function warn(message: string): void {
   if (getConfig().debug) console.warn(`[mp-taro-kit/router] ${message}`)
@@ -180,7 +170,7 @@ async function dispatch(
 
 async function runAfter(result: RouteResult, extra: AfterHook | AfterHook[] = []): Promise<void> {
   const extras = Array.isArray(extra) ? extra : [extra]
-  for (const hook of [...state().after, ...extras]) {
+  for (const hook of [...routerState().after, ...extras]) {
     try {
       if ((await hook(result)) === false) break
     } catch (error) {
@@ -217,7 +207,7 @@ async function run(
       try {
         const ctx: RouteHookContext = { action, to: finalPath, from, params, meta }
         const extra = options.before === undefined ? [] : Array.isArray(options.before) ? options.before : [options.before]
-        const hooks = [...state().before, ...extra]
+        const hooks = [...routerState().before, ...extra]
         for (const hook of hooks) {
           const decision: BeforeResult = await hook(ctx)
           if (decision === false) return false
@@ -277,11 +267,11 @@ function consumeParams(): RouteParams | null {
 }
 
 function beforeEach(fn: BeforeHook): void {
-  state().before.push(fn)
+  routerState().before.push(fn)
 }
 
 function afterEach(fn: AfterHook): void {
-  state().after.push(fn)
+  routerState().after.push(fn)
 }
 
 function extend(actions: Record<string, unknown>): void {
@@ -292,17 +282,8 @@ function extend(actions: Record<string, unknown>): void {
     }
   }
   Object.assign(router as unknown as Record<string, unknown>, actions)
-  const current = state()
+  const current = routerState()
   current.extended.push(...keys.filter((key) => !current.extended.includes(key)))
-}
-
-export function resetRouterForTests(): void {
-  const current = state()
-  const map = router as unknown as Record<string, unknown>
-  for (const key of current.extended) delete map[key]
-  current.before = []
-  current.after = []
-  current.extended = []
 }
 
 export const router = {
