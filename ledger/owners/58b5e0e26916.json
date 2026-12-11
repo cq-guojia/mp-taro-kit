@@ -1,7 +1,6 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261210-1153-5017-重划对外出口为按用途分组的细粒度子路径": {"category": "架构调整", "created": "2026-12-10 11:53:51", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-10 11:54:41", "status": "doing", "tags": ["对外出口", "子路径", "UI分组", "文档同步"], "title": "重划对外出口为按用途分组的细粒度子路径", "updated": "2026-12-11 13:25:58", "worklog": "worklog/202612/10-1153-5017-重划对外出口为按用途分组的细粒度子路径.md"}
   },
   "version": "20261022000000"
 }
