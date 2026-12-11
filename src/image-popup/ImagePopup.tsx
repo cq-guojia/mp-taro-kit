@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Image, ScrollView, Swiper, SwiperItem, View } from '@tarojs/components'
+// 样式在出口入口（index.ts）已引；这里再引一次同样的 CSS 模块，是因为 Taro + Vite 的
+// weapp 构建会把「纯再导出桶」的副作用导入裁掉（image-popup / content-popup 这类
+// @use 了 popup 样式的入口会被整段丢弃），组件模块内的导入才会真正进产物。
+// 同一文件被两处 import，打包按模块去重，不会产出第二份 CSS。
+import './style/index.css'
 import { Button, type ButtonProps } from '../button/Button.js'
 import { type EdgeOffset } from '../utils/edge-offset.js'
 import { Popup, type PopupClosePosition, type PopupSurface } from '../popup/Popup.js'

@@ -1890,16 +1890,16 @@ test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 
 test('组件出口的样式链覆盖它渲染的依赖组件', () => {
   // 组件自己渲染 Button / Icon / Overlay 等，样式链必须把这些依赖带齐，否则消费方拿到裸壳。
   const cases = {
-    'content-popup': [/mptk-btn/, /koc-i-/, /mptk-popup/],
-    'dialog': [/mptk-btn/, /koc-i-/, /mptk-content-popup/, /mptk-overlay/],
-    'popup': [/mptk-btn/, /mptk-close-glyph/],
-    'image-popup': [/mptk-btn/],
+    'content-popup': [/mptk-btn/, /koc-i-/, /mptk-popup/, /\.mptk-overlay\s*\{/],
+    'dialog': [/mptk-btn/, /koc-i-/, /mptk-content-popup/, /\.mptk-overlay\s*\{/],
+    'popup': [/mptk-btn/, /mptk-close-glyph/, /\.mptk-overlay\s*\{/],
+    'image-popup': [/mptk-btn/, /\.mptk-overlay\s*\{/],
     'floating-action': [/mptk-btn/],
     'button': [/koc-i-/],
     'tag': [/koc-i-/],
-    'drawer': [/mptk-drawer/, /mptk-overlay/],
-    'dropdown': [/mptk-overlay/],
-    'kit-page': [/mptk-overlay/],
+    'drawer': [/mptk-drawer/, /\.mptk-overlay\s*\{/],
+    'dropdown': [/\.mptk-overlay\s*\{/],
+    'kit-page': [/\.mptk-overlay\s*\{/],
     'toast': [/mptk-btn/, /koc-i-/],
   }
   const readCssChain = (entry) => {

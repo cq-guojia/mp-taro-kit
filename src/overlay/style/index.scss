@@ -42,18 +42,3 @@
   opacity: var(--mptk-overlay-alpha);
   pointer-events: auto;
 }
-
-
-/* 几何基线与最终定位都在 CSS：档位类给 --base-* 赋值，定位写
-   calc(基线 + 该边正向偏移 - 该边反向偏移)。调用方的四向偏移由组件写成行内 CSS 变量
-   --mptk-popup-close-shift-*，零默认值在公共双类里给——不用带 fallback 的 var（WXSS 会整条丢弃），
-   行内自定义属性已有 Overlay 的 --mptk-overlay-alpha 作为可用先例。绝不碰 transform——外置档靠它
-   按按钮自身高度移出面板。零基线必须写 0px：--mptk-s-zero 是无单位 0，calc(0 + 10px) 是无效 CSS。 */
-
-/* 内部档：离上边与离左右边都一个 space-3（12px），四边等距、看着才对称。 */
-.mptk-popup__close--top-left {
-  --mptk-popup-close-base-top: var(--mptk-space-3);
-  --mptk-popup-close-base-left: var(--mptk-space-3);
-  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
-  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
-}

@@ -3,6 +3,8 @@ import { Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { nextGlobalSeq } from '../utils/singleton.js'
 import type { CSSProperties, ReactNode } from 'react'
+// 见 image-popup：入口的样式导入在 Taro + Vite 的 weapp 构建里会被裁，组件模块内再引一次兜住。
+import './style/index.css'
 import { Button } from '../button/Button.js'
 import { Icon, type IconSize } from '../icon/Icon.js'
 import {

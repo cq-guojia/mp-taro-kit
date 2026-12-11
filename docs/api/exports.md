@@ -83,13 +83,13 @@ import { Spinner } from 'mp-taro-kit/loading'
 | `dialog` | Dialog + ContentPopup + Overlay + Button + 图标 |
 | `loading` | Loading / Loader / Spinner 样式 |
 | `overlay` | 遮罩样式 |
-| `popup` | Popup + Button + 图标 + 关闭叉 |
-| `image-popup` | ImagePopup + Popup 底座 |
-| `content-popup` | ContentPopup + Popup + 图标 + 按钮 |
+| `popup` | Popup + Overlay 遮罩 + Button + 图标 + 关闭叉 |
+| `image-popup` | ImagePopup + Popup 底座（含 Overlay 遮罩） |
+| `content-popup` | ContentPopup + Popup + Overlay 遮罩 + 图标 + 按钮 |
 | `floating-action` | 浮动按钮 + Button + 图标 |
 | `drawer` / `dropdown` | 各自的样式 + Overlay 遮罩 |
 | `nav-bar` | 自己的样式 |
-| `kit-page` | 页面底色、安全区、内置等待角标与命令宿主所需样式 |
+| `kit-page` | 页面底色、安全区、Overlay 遮罩、内置等待角标与命令宿主所需样式 |
 
 样式表按「引这个出口最终会带进哪些 CSS」写，含组件渲染时依赖的其他组件样式——只引一个出口就能完整显示，不必再补第二行。`tests/ui.test.mjs` 逐个出口断言样式链覆盖了它渲染的依赖组件。
 
@@ -449,3 +449,4 @@ export default {
 - 2026-12-10 15:55:22：出口树补 Loading/Loader/Dialog、Popup/Overlay/ImagePopup、Button、导航三件套与 card/head；组件出口改为自动带样式，引用说明改一行
 - 2026-12-10 16:25:33：修正出口树的伪节点标注与样式对应表；补 infra 与命令宿主样式归属
 - 2026-12-10 16:37:14：样式对应表按最终 CSS 依赖链重写，覆盖跨组件样式
+- 2026-12-11：出口重划后 popup 样式链漏带 Overlay，现补回；content-popup / image-popup / dialog / kit-page 经 popup 传递带入，样式对应表同步
