@@ -86,7 +86,7 @@ export default function RequestPage() {
           </CellGroup>
           <View className="mptk-card__title">请求级参数</View>
           <CellGroup>
-            <Cell title="auth: 'none'" value="不注入 token" />
+            <Cell title="auth: false" value="不注入 token" />
             <Cell title="retryOnAuth" value="失效重发" />
             <Cell title="onExhausted" value="失效到底通知" />
           </CellGroup>

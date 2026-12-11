@@ -128,8 +128,8 @@ export interface RequestOverrides {
    * `/user/login` 一起清，宁可多清不可少清）；只允许非 GET / HEAD。
    */
   invalidates?: readonly string[]
-  /** 跳过 token 注入；取 token 的端点必须用它，防递归。 */
-  auth?: 'none'
+  /** 本次跳过 token 注入；不传 = 继承实例鉴权。取 token 的端点必须传 false 防递归。 */
+  auth?: false
   /** token 失效后是否允许重发（默认按方法白名单）。 */
   retryOnAuth?: boolean
   /**

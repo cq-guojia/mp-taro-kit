@@ -86,7 +86,7 @@ Loading 有两种写法，按「谁来保证关掉」选：
 
 **内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/kit-page`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
 
-header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: 'none'`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
+header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: false`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
 打开后每个请求发出前 +1、结束时（成功 / 失败 / 取消 / hook 短路）在 `finally` 里 −1，并发累加、全部结束才归零；重试与鉴权重发只算一个请求。计数记在请求发出那一刻的**栈顶页**名下，切页返回不迁移；页面卸载会回收本页句柄，全局快照可能早于请求结束归零，当前页的 `useLoadingState()` 也看不到这次请求的等待（要读全局快照）。拿不到页面身份时记在空 scope：它不随页面卸载回收，只由 `finally` 在请求结束时关掉，读全局快照可见、按页读不可见。
 
@@ -286,3 +286,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-08：用户反馈底衬在明暗两端都过于显眼，底衬改 80% 不透明度（明档变浅、暗档变深），图标仍纯白；`blocks` 圆角从 `sm` 收到 `xs`（4px）
 - 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法
 - 2026-12-11：出口重划后同步：`KitPage` 改从 `mp-taro-kit/kit-page` 引，命令宿主改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取并各自带样式；删除 `LoginDialogHost` / `setLoginDialog` / `requireLogin` 与兼容组合 `OverlayHost`；登录 UI 改由 `content-popup` 自建、401 交给 `createHttp` 的 `auth`、页面权限交给路由守卫；`useLoadingState` 归 `mp-taro-kit/loading`，宿主身份口径归 `src/utils/host-mounts.ts`
+- 2026-12-11：请求级跳过鉴权改用 `auth: false`，不再用 `auth: 'none'`；自管 `Authorization` 头时按该写法

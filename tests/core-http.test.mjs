@@ -487,12 +487,12 @@ test('beforeRequest 改 ctx.header 真的写进出站请求', async () => {
   assert.equal(calls[0].header['x-hook'], 'v', '签名 / 时间戳头必须能由 beforeRequest 注入')
 })
 
-test("auth:'none' 不注入 token，也不触发过期重发", async () => {
+test('auth:false 不注入 token，也不触发过期重发', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 401, data: { flag: -9999 }, header: {} }))
   configure(faces)
   const api = createHttp({ baseURL: '', auth: { ensureAuth: async () => ({}), isExpired: () => true } })
-  await assert.rejects(() => api.get('/login', { auth: 'none' }))
+  await assert.rejects(() => api.get('/login', { auth: false }))
   assert.equal(calls.length, 1, '登录端点不能被过期检查递归打自身')
   assert.equal(calls[0].header.authorization, undefined)
 })
@@ -974,7 +974,7 @@ test('公共请求（auth:none）的 2xx 不能复位失效通知', async () => 
     onExhausted: () => { notified += 1 },
   })
   await assert.rejects(() => api.get('/admin'), (err) => err.kind === 'auth')
-  await api.get('/public', { auth: 'none' })
+  await api.get('/public', { auth: false })
   await assert.rejects(() => api.get('/admin2'), (err) => err.kind === 'auth')
   assert.equal(notified, 1, '公共请求成功不代表会话恢复，不能复位通知')
 })

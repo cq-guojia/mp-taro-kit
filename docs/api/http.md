@@ -26,7 +26,7 @@
 | `cacheFor` | `number \| true` | 否 | 仅 GET / HEAD；不传 = 不缓存；`true` 需实例 `defaultCacheFor`；`0` / 负数 / `false` 抛 `TypeError`；`upload` 不支持 | JS 级 TTL：写入后存活这么久；`Infinity` 表示实例存活期内不过期；只影响写入，不给已有条目续命 |
 | `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor`；`upload` 不支持 | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
 | `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError`；`upload` 不支持 | 写请求 2xx 后按最终 URL 前缀清 GET 缓存；失败不清 |
-| `auth` | `'none'` | 否 | — | 本次跳过 token 注入；取 token 的端点必须用它防递归 |
+| `auth` | `false` | 否 | 只有 `false` 是有效覆盖，不传 = 继承实例鉴权 | 本次跳过 token 注入；取 token 的端点必须传 `false` 防递归 |
 | `retryOnAuth` | `boolean` | 否 | 只决定「登录态失效」是否重放 | 见下表；`upload` 不暴露该字段，固定不重放 |
 | `loading` | `boolean` | 否 | `false` 是有效覆盖 | 只控制全局等待计数，界面由消费端订阅 |
 | `hooks` | `{ beforeRequest?, onResponse?, onError?, onComplete? }` | 否 | 数组追加 / `null` 清空 / 函数重算 | 单次补丁叠加到实例与配置链上 |
@@ -44,7 +44,7 @@
 | `upload` | 固定不重放，没有该字段；文件句柄可能已消费，失败由调用方捕获并提示 |
 | 与普通网络 retry 的区别 | 本字段只在「鉴权判定为登录态失效」后生效：重取 token 一次、重发一次、再判一次；网络错误 / 超时 / 取消 / HTTP 5xx 不会因它重试，也不提供通用网络重试 |
 
-重放前置条件：实例配了 `auth`、本次不是 `auth:'none'`。重取 token 失败或重发后仍失效会触发 `onExhausted`（一轮一次），并抛 `kind:'auth'`；`isExpired` 只看响应，不能按 `request.attempt` 分支。
+重放前置条件：实例配了 `auth`、本次不是 `auth:false`。重取 token 失败或重发后仍失效会触发 `onExhausted`（一轮一次），并抛 `kind:'auth'`；`isExpired` 只看响应，不能按 `request.attempt` 分支。
 
 ### 请求缓存
 
@@ -132,3 +132,4 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 - 2026-12-09 17:27:00：请求级 JS TTL 缓存落地：补 `cacheFor` / `force` / `invalidates` / `invalidateCache` 字段表、请求缓存口径与示例，实例参数为 `defaultCacheFor`（只作默认时长，不隐式开启缓存）
 - 2026-12-09：缓存键补参数键序与传输口径归一口径、命中值只读契约、按发送序与 URL 前缀裁决回写；补 upload 拒绝缓存字段的运行时口径
 - 2026-12-09 21:25:49：补写 TTL 起算点、失效前缀原序匹配、不可序列化请求体与复位边界
+- 2026-12-11：请求级 `auth` 从 `'none'` 字符串收敛为 `false`：不传 = 继承实例鉴权，显式 `false` 跳过 token 注入与失效重发；取 token 端点传 `false` 防递归

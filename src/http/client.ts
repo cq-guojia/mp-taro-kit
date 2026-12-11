@@ -205,7 +205,7 @@ async function resolveAuth(
   auth: HttpAuth | undefined,
   config: RequestOverrides,
 ): Promise<Record<string, string>> {
-  if (auth === undefined || config.auth === 'none') return {}
+  if (auth === undefined || config.auth === false) return {}
   return singleFlight(cell, 'before-send', () => auth.ensureAuth('before-send'))
 }
 
@@ -276,7 +276,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   /**
    * 一轮失效只通知一次：刷新失败或重发后仍失效时，N 个并发请求会同时走到这里，
    * 通知的用途是「去登录页」，重复触发就会把登录页弹很多次。
-   * 复位只认「走鉴权通道的 2xx」：`auth:'none'` 的公共请求、未配 auth 的请求
+   * 复位只认「走鉴权通道的 2xx」：`auth:false` 的公共请求、未配 auth 的请求
    * 成功并不说明会话恢复，不能拿它清标记。作用域是实例级的（一站点一实例）。
    */
   let exhaustedNotified = false
@@ -367,7 +367,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     // force 不参与合流：否则可能搭上写操作之前发出的旧请求，拿回的仍是旧值。
     const dedupe = autoDedupe === true && !force && config.signal === undefined && isDedupeMethod(method)
     // 这条请求是否走鉴权通道：只有它成功才能证明会话恢复，其它 2xx 不能复位失效通知。
-    const authActive = auth !== undefined && config.auth !== 'none' && run.expiredOf !== undefined
+    const authActive = auth !== undefined && config.auth !== false && run.expiredOf !== undefined
     const baseHeader = mergeHeaders(defaults.header, getConfigureHeadersOverride() ?? kit.core.headers, options.header)
     let ctxData: unknown = config.data
     const state: Record<string, unknown> = {}
@@ -596,7 +596,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         }))
       }
       // 带了鉴权头的 2xx 是会话可用的证据：这一轮失效告一段落，下一次失效可以再通知。
-      // 公共请求（auth:'none'）与没发出鉴权头（空 token）的成功不算证据，不能拿它清标记。
+      // 公共请求（auth:false）与没发出鉴权头（空 token）的成功不算证据，不能拿它清标记。
       if (authActive && authInjected) exhaustedNotified = false
       // 只缓存成功响应；写入判定交给缓存：按发送序裁决先后、按 URL 前缀裁决失效范围。
       // 缓存的是 onResponse 之后的最终值，命中时不再重跑 onResponse。
