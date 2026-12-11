@@ -8,9 +8,11 @@ import { resolveCssVars, tokensOf } from './helpers/kit-config.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
 
-const LAYOUT_CSS = 'dist/ui/layout/style/index.css'
-const NAV_CSS = 'dist/ui/navigation/style/index.css'
-const INFRA_CSS = 'dist/ui/infra/style/index.css'
+const LAYOUT_CSS = 'dist/popup/style/index.css'
+const OVERLAY_CSS = 'dist/overlay/style/index.css'
+const IMAGE_POPUP_CSS = 'dist/image-popup/style/index.css'
+const NAV_CSS = 'dist/drawer/style/index.css'
+const INFRA_CSS = 'dist/toast/style/index.css'
 
 function declOf(rule, prop) {
   const hit = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;]+);`).exec(rule)
@@ -29,7 +31,7 @@ function collectFiles(dir, out = []) {
 }
 
 test('浮层层级是一条链：导航栏 < 遮罩 < 面板 < 浮窗 < 挂载点，严格递增', () => {
-  const css = resolveCssVars(read('dist/styles/theme-light.css'))
+  const css = resolveCssVars(read('dist/theme/light.css'))
   const chain = ['navbar', 'overlay', 'panel', 'popover', 'host'].map((step) => {
     const hit = new RegExp(`--mptk-c-layer-${step}:\\s*(\\d+);`).exec(css)
     assert.ok(hit, `缺层级 token --mptk-c-layer-${step}`)
@@ -60,24 +62,24 @@ test('每个浮层只读层级 token：样式里不许出现写死的 z-index �
 
 test('遮罩只有一份实现：Drawer / Dropdown 不再自绘遮罩，Dialog 也挂上同一份', () => {
   assert.doesNotMatch(
-    read('src/ui/navigation/style/index.scss'),
+    read('src/drawer/style/index.scss'),
     /mptk-(?:drawer|dropdown)__(?:mask|overlay)/,
     '导航侧又自绘遮罩了，遮罩只许有一份',
   )
-  for (const file of ['src/ui/navigation/Drawer.tsx', 'src/ui/navigation/Dropdown.tsx']) {
+  for (const file of ['src/drawer/Drawer.tsx', 'src/dropdown/Dropdown.tsx']) {
     assert.match(read(file), /<Overlay\b/, `${file} 没用 layout 的 Overlay`)
   }
-  assert.match(read('src/ui/infra/DialogHost.tsx'), /<ContentPopup\b/, '命令式 Dialog 没走共用浮层底座')
+  assert.match(read('src/dialog/DialogHost.tsx'), /<ContentPopup\b/, '命令式 Dialog 没走共用浮层底座')
   // Loading 已无界面宿主，库里不该再有第二份遮罩实现。
-  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'Loading 界面宿主不该回库')
+  assert.equal(existsSync(join(root, 'src/dialog/LoadingHost.tsx')), false, 'Loading 界面宿主不该回库')
 })
 
 test('遮罩组件只剩 Overlay 一个：旧的纯定位容器已删，不许再冒出来', () => {
-  assert.equal(existsSync(join(root, 'src/ui/layout/Overlay.tsx')), true, '缺遮罩实现 src/ui/layout/Overlay.tsx')
-  assert.equal(existsSync(join(root, 'src/ui/layout/Mask.tsx')), false, 'Mask.tsx 又回来了：遮罩只能叫 Overlay')
-  const entry = read('src/ui/layout/index.ts')
-  assert.match(entry, /export \{ Overlay, type OverlayOpacity, type OverlayProps, type OverlayTone \}/, 'layout 出口没导出 Overlay 组件')
-  assert.equal((entry.match(/export \{ Overlay\b/g) ?? []).length, 1, 'layout 出口导出了两个 Overlay，定位容器和遮罩混了')
+  assert.equal(existsSync(join(root, 'src/overlay/Overlay.tsx')), true, '缺遮罩实现 src/overlay/Overlay.tsx')
+  assert.equal(existsSync(join(root, 'src/overlay/Mask.tsx')), false, 'Mask.tsx 又回来了：遮罩只能叫 Overlay')
+  const entry = read('src/overlay/index.ts')
+  assert.match(entry, /export \{ Overlay, type OverlayProps, type OverlayTone, type OverlayOpacity \}/, 'overlay 出口没导出 Overlay 组件')
+  assert.equal((entry.match(/export \{ Overlay\b/g) ?? []).length, 1, 'overlay 出口导出了两个 Overlay，定位容器和遮罩混了')
 })
 
 test('遮罩命名全库统一：src / demo / docs / 配置里不再残留 Mask 与 mptk-mask', () => {
@@ -101,7 +103,7 @@ test('遮罩命名全库统一：src / demo / docs / 配置里不再残留 Mask 
 })
 
 test('遮罩底色不取字色：暗色下 --mptk-fg 是浅灰，会把遮罩变成白蒙版', () => {
-  const css = read(LAYOUT_CSS)
+  const css = read(OVERLAY_CSS)
   const overlay = /\.mptk-overlay\s*\{([^}]*)\}/.exec(css)
   assert.ok(overlay, '缺 .mptk-overlay 根规则')
   assert.equal(declOf(overlay[1], 'background-color'), 'var(--mptk-c-overlay-color)', '遮罩底色必须走遮罩自己的 token')
@@ -111,11 +113,11 @@ test('遮罩底色不取字色：暗色下 --mptk-fg 是浅灰，会把遮罩变
 test('遮罩两轴可配：底色深/浅各一个 token，浓度三档按主题各配一套', () => {
   // 同一张黑遮罩压在浅底上更显淡：明档必须比暗档深，两套主题拉出来观感才接近。
   const opacity = {
-    'theme-light': ['\\.5', '\\.75', '\\.85'],
-    'theme-dark': ['\\.35', '\\.55', '\\.75'],
+    'light': ['\\.5', '\\.75', '\\.85'],
+    'dark': ['\\.35', '\\.55', '\\.75'],
   }
   for (const [mode, [thin, base, thick]] of Object.entries(opacity)) {
-    const css = resolveCssVars(read(`dist/styles/${mode}.css`))
+    const css = resolveCssVars(read(`dist/theme/${mode}.css`))
     assert.match(css, /--mptk-c-overlay-color:\s*#000/, `${mode} 缺深色遮罩底色`)
     assert.match(css, /--mptk-c-overlay-color-light:\s*#fff/, `${mode} 缺浅色遮罩底色`)
     assert.match(css, new RegExp(`--mptk-c-overlay-opacity-thin:\\s*${thin}`), `${mode} 薄档浓度不对`)
@@ -123,14 +125,14 @@ test('遮罩两轴可配：底色深/浅各一个 token，浓度三档按主题�
     assert.match(css, new RegExp(`--mptk-c-overlay-opacity-thick:\\s*${thick}`), `${mode} 厚档浓度不对`)
   }
   const alpha = (mode, tier = '') => {
-    const css = resolveCssVars(read(`dist/styles/${mode}.css`))
+    const css = resolveCssVars(read(`dist/theme/${mode}.css`))
     return Number(new RegExp(`--mptk-c-overlay-opacity${tier}:\\s*([\\d.]+)`).exec(css)?.[1])
   }
   for (const tier of ['-thin', '', '-thick']) {
-    assert.ok(alpha('theme-light', tier) > alpha('theme-dark', tier), `${tier || '默认'}档明色遮罩必须比暗色更深`)
+    assert.ok(alpha('light', tier) > alpha('dark', tier), `${tier || '默认'}档明色遮罩必须比暗色更深`)
   }
 
-  const css = read(LAYOUT_CSS)
+  const css = read(OVERLAY_CSS)
   assert.match(css, /\.mptk-overlay--light\s*\{[^}]*background-color:\s*var\(--mptk-c-overlay-color-light\)/, '浅色档没接 token')
   for (const tier of ['thin', 'thick']) {
     assert.match(
@@ -143,7 +145,7 @@ test('遮罩两轴可配：底色深/浅各一个 token，浓度三档按主题�
 })
 
 test('遮罩的「点击关闭」与「点击回调」是两件事，穿透另有开关', () => {
-  const src = read('src/ui/layout/Overlay.tsx')
+  const src = read('src/overlay/Overlay.tsx')
   assert.match(src, /closable\s*=\s*true/, '缺 closable 默认值')
   assert.match(src, /onClick\?\.\(\)/, '缺独立的点击回调')
   assert.match(src, /if \(closable\) onClose\?\.\(\)/, 'closable 没和 onClose 绑定')
@@ -152,22 +154,22 @@ test('遮罩的「点击关闭」与「点击回调」是两件事，穿透另�
 })
 
 test('浮层开合不回顶：靠节点层级隔离，不记位置、不切 scroll-y、不写受控 scrollTop', () => {
-  const overlay = read('src/ui/layout/Overlay.tsx')
+  const overlay = read('src/overlay/Overlay.tsx')
   assert.match(overlay, /catchMove=\{lockScroll\}/, '遮罩只管吞事件冒泡')
   assert.doesNotMatch(overlay, /getScrollTop|scrollTo\(saved\)|acquireScrollLock|useScrollLocked/, '遮罩不许记位置跳回或切 scroll-y')
   assert.doesNotMatch(overlay, /scrollTop=/, '不许把滚动位置写成受控属性')
 
   // 三套无效方案（ScrollKeeper 记录跳回 / 全局锁切 scroll-y）全部删净，不留兼容残渣。
   for (const file of [
-    'src/ui/infra/index.ts', 'src/app/KitPage.tsx',
-    'src/ui/layout/Overlay.tsx', 'src/app/scroll-inject.ts',
+    'src/dialog/index.ts', 'src/kit-page/KitPage.tsx',
+    'src/overlay/Overlay.tsx', 'src/kit-page/scroll-inject.ts',
   ]) {
     assert.doesNotMatch(read(file), /ScrollKeeper|useScrollKeeper|useScrollLocked|acquireScrollLock|scroll-lock/,
       `${file} 仍引用已废弃的滚动方案`)
   }
   for (const gone of [
-    'src/ui/infra/scroll-keeper.ts', 'src/runtime/scroll-lock.ts', 'src/ui/infra/use-scroll-lock.ts',
-    'dist/runtime/scroll-lock.js', 'dist/ui/infra/use-scroll-lock.js',
+    'src/utils/scroll-keeper.ts', 'src/utils/scroll-lock.ts', 'src/hooks/use-scroll-lock.ts',
+    'dist/utils/scroll-lock.js', 'dist/hooks/use-scroll-lock.js',
   ]) {
     assert.equal(existsSync(join(root, gone)), false, `${gone} 应删除`)
   }
@@ -185,7 +187,7 @@ test('浮层开合不回顶：靠节点层级隔离，不记位置、不切 scro
 })
 
 test('弹窗面板用抬升面 token，暗档按 iOS 分层比页面底更亮', () => {
-  const css = read('dist/ui/layout/style/index.css')
+  const css = read('dist/popup/style/index.css')
   assert.match(css, /\.mptk-popup__panel\s*\{[^}]*background-color:\s*var\(--mptk-surface-elevated\)/, '面板底色没走抬升面')
   const config = read('kit.config.mjs')
   assert.match(config, /"--mptk-surface-elevated":\s*"@white"/, '明档抬升面缺失')
@@ -195,9 +197,9 @@ test('弹窗面板用抬升面 token，暗档按 iOS 分层比页面底更亮', 
 
 test('浮层的遮罩开关跟遮罩同名：Popup / Drawer / Dropdown 暴露 overlay，不是 mask', () => {
   for (const file of [
-    'src/ui/layout/Popup.tsx',
-    'src/ui/navigation/Drawer.tsx',
-    'src/ui/navigation/Dropdown.tsx',
+    'src/popup/Popup.tsx',
+    'src/drawer/Drawer.tsx',
+    'src/dropdown/Dropdown.tsx',
   ]) {
     const src = read(file)
     assert.match(src, /overlay\?: boolean/, `${file} 没把遮罩开关叫 overlay`)
@@ -208,11 +210,11 @@ test('浮层的遮罩开关跟遮罩同名：Popup / Drawer / Dropdown 暴露 ov
 
 test('关掉不立即卸载：五个浮层都走 presence，并且有进出场过渡', () => {
   for (const file of [
-    'src/ui/layout/Overlay.tsx',
-    'src/ui/layout/Popup.tsx',
-    'src/ui/navigation/Drawer.tsx',
-    'src/ui/navigation/Dropdown.tsx',
-    'src/ui/infra/DialogHost.tsx',
+    'src/overlay/Overlay.tsx',
+    'src/popup/Popup.tsx',
+    'src/drawer/Drawer.tsx',
+    'src/dropdown/Dropdown.tsx',
+    'src/dialog/DialogHost.tsx',
   ]) {
     const src = read(file)
     if (file.endsWith('DialogHost.tsx')) {
@@ -239,14 +241,14 @@ test('关掉不立即卸载：五个浮层都走 presence，并且有进出场�
 test('面板自带 panel 层，遮罩压不住它（否则点了没反应）', () => {
   const css = resolveCssVars(read(LAYOUT_CSS))
   const panel = /\.mptk-popup__panel\s*\{([^}]*)\}/.exec(css)[1]
-  const overlay = /\.mptk-overlay\s*\{([^}]*)\}/.exec(css)[1]
+  const overlay = /\.mptk-overlay\s*\{([^}]*)\}/.exec(resolveCssVars(read(OVERLAY_CSS)))[1]
   const panelZ = declOf(panel, 'z-index')
   const overlayZ = declOf(overlay, 'z-index')
   assert.ok(panelZ, '面板没自带 z-index，会被遮罩盖住')
   const layer = Number(/\d+/.exec(panelZ)[0])
   const maskLayer = Number(/\d+/.exec(overlayZ)[0])
   assert.ok(layer > maskLayer, '面板层级必须高于遮罩，否则面板藏在遮罩底下点不到')
-  assert.match(read('src/ui/layout/style/index.scss'), /\.mptk-popup__panel\s*\{[^}]*z-index:\s*var\(--mptk-c-layer-panel\)/, '面板层级必须读 token，不写死数字')
+  assert.match(read('src/popup/style/index.scss'), /\.mptk-popup__panel\s*\{[^}]*z-index:\s*var\(--mptk-c-layer-panel\)/, '面板层级必须读 token，不写死数字')
 })
 
 test('五档位置齐全：上/中/下/左/右各有起点与展开态', () => {
@@ -256,7 +258,7 @@ test('五档位置齐全：上/中/下/左/右各有起点与展开态', () => {
     assert.match(css, new RegExp(`\\.mptk-popup--open \\.mptk-popup__panel--${pos}\\s*\\{`), `${pos} 档缺展开态`)
   }
   assert.match(
-    read('src/ui/layout/close-position.ts'),
+    read('src/popup/close-position.ts'),
     /PopupPosition = 'top' \| 'center' \| 'bottom' \| 'left' \| 'right'/,
     '位置类型没补左右',
   )
@@ -303,8 +305,8 @@ test('圆角默认：居中四角全圆，贴边平角；round 开启才圆贴�
 })
 
 test('Popup 新三轴：遮罩底色 / 浓度由 props 透传，圆角尺寸由档位类名切变量', () => {
-  const src = read('src/ui/layout/Popup.tsx')
-  const entry = read('src/ui/layout/index.ts')
+  const src = read('src/popup/Popup.tsx')
+  const entry = read('src/popup/index.ts')
   const css = read(LAYOUT_CSS)
 
   // 类型与出口齐全，宿主能拿到档位名，不必自己写圆角样式。
@@ -336,10 +338,10 @@ test('Popup 新三轴：遮罩底色 / 浓度由 props 透传，圆角尺寸由�
 
 test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env() 不可靠），公式对齐 NavBar', async () => {
   const css = read(LAYOUT_CSS)
-  const src = read('src/ui/layout/Popup.tsx')
-  const insetSrc = read('src/ui/layout/safe-inset.ts')
-  const runtime = read('src/runtime/safe-area.ts')
-  const theme = resolveCssVars(read('dist/styles/theme-light.css'))
+  const src = read('src/popup/Popup.tsx')
+  const insetSrc = read('src/utils/safe-inset.ts')
+  const runtime = read('src/utils/safe-area.ts')
+  const theme = resolveCssVars(read('dist/theme/light.css'))
   assert.equal(
     /--mptk-c-navbar-h:\s*([^;]+);/.exec(theme)?.[1],
     '44px',
@@ -364,7 +366,7 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
 
   // 几何行为：给一组真机值（状态栏 54、胶囊 top 58 / height 32），内容起点正好落在目标位置。
   const { resolveTopInset, isTopAnchored, resolveBottomInset, BOTTOM_BREATH_PX, TOP_BREATH_PX } = await import(
-    pathToFileURL(join(root, 'dist/ui/layout/safe-inset.js')).href
+    pathToFileURL(join(root, 'dist/utils/safe-inset.js')).href
   )
   // 底部留白：呼吸与横条取最大，不累加。横条 34 > 呼吸 16 时只留 34；非全面屏横条 0 时留 16。
   assert.equal(BOTTOM_BREATH_PX, 16, '呼吸间距常量必须是 16，与 --mptk-space-4 同值')
@@ -389,7 +391,7 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
     '未注入时不猜，交 CSS 兜底',
   )
   assert.equal(
-    /--mptk-space-4:\s*([^;]+);/.exec(resolveCssVars(read('dist/styles/theme-light.css')))?.[1] ?? '',
+    /--mptk-space-4:\s*([^;]+);/.exec(resolveCssVars(read('dist/theme/light.css')))?.[1] ?? '',
     '16px',
     '呼吸常量必须与 token --mptk-space-4 同值，改 token 要同步 BOTTOM_BREATH_PX',
   )
@@ -487,17 +489,17 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   assert.match(src, /panelStyle\?: CSSProperties/, 'Popup 暴露 panelStyle 供 ImagePopup 贴合图片宽')
   assert.match(src, /paddingTop: `\$\{topPad\}px`/, 'top 边距取 max 后写行内 px')
   assert.doesNotMatch(src, /bodyStyle/, '让位不再走 body，避免与面板 padding 相加')
-  const entry = read('src/ui/layout/index.ts')
-  assert.match(entry, /type PopupContentPadding/, 'layout 出口没导出 PopupContentPadding')
+  assert.match(read('src/popup/index.ts'), /type PopupContentPadding/, 'popup 出口没导出 PopupContentPadding')
   // ImagePopup 与尺寸模型的类型都要从出口可达：消费者配置 slides 时要能标注类型。
+  const imageEntry = read('src/image-popup/index.ts')
   for (const name of ['ImagePopup', 'ImagePopupSlide', 'ImagePopupAction', 'ImagePopupActionsAlign', 'ImageSizeInput', 'ImageWidthSpec', 'ImageHeightSpec', 'ImageFitMode', 'ImageNaturalSize']) {
-    assert.match(entry, new RegExp(name), `layout 出口没导出 ${name}`)
+    assert.match(imageEntry, new RegExp(name), `image-popup 出口没导出 ${name}`)
   }
 })
 
 test('抽屉顶部让位：与 Popup 左右档同一口径', () => {
   const css = read(NAV_CSS)
-  const src = read('src/ui/navigation/Drawer.tsx')
+  const src = read('src/drawer/Drawer.tsx')
   assert.match(src, /resolveTopInset\('nav-bar', snapshot\)/, '抽屉读同一份真值，让到导航栏下')
   assert.match(src, /getSafeAreaSnapshot\(\)/, '抽屉快照取自 runtime 注入')
   assert.doesNotMatch(src, /top: `\$\{/, '抽屉面板同样不许用内联 top 探出')
@@ -516,8 +518,9 @@ test('抽屉顶部让位：与 Popup 左右档同一口径', () => {
 
 test('四向偏移模型与图片头几何：纯函数、产物样式、类型出口与不变量', async () => {
   const {
-    resolveImageShift, resolveImageHeaderHeight, needsImageInset, closeOffsetVars,
-  } = await import(pathToFileURL(join(root, 'dist/ui/layout/edge-offset.js')).href)
+    resolveImageShift, resolveImageHeaderHeight, needsImageInset,
+  } = await import(pathToFileURL(join(root, 'dist/utils/edge-offset.js')).href)
+  const { closeOffsetVars } = await import(pathToFileURL(join(root, 'dist/popup/close-offset.js')).href)
   const zeroShift = {
     '--mptk-popup-close-shift-top': '0px',
     '--mptk-popup-close-shift-right': '0px',
@@ -547,7 +550,7 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
   assert.equal(resolveImageHeaderHeight({ top: -50 }, null, 3), undefined, '宽未量到不算高度')
   assert.equal(resolveImageHeaderHeight({ top: '10%' }, 300, 3), undefined, '字符串偏移不参与')
 
-  const css = read('dist/ui/layout/content-popup/style/index.css')
+  const css = read('dist/content-popup/style/index.css')
   assert.match(css, /\.mptk-content-popup__header--image\s*\{[^}]*align-items:\s*center/, '图片头默认交叉轴居中，超宽自然两边溢出')
   assert.match(css, /\.mptk-content-popup__image\s*\{[^}]*max-width:\s*none/, '图片不再被压回容器宽')
   assert.match(css, /\.mptk-content-popup__image\s*\{[^}]*position:\s*relative/, '偏移走相对定位，不碰 transform')
@@ -578,12 +581,12 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
   assert.equal((layoutCss.match(/--mptk-popup-close-base-(top|right|bottom|left):\s*0px/g) ?? []).length, 8,
     '八个零基线（跨半 2、上方 2、下方 2、图片弹窗覆盖 2）必须是 0px')
 
-  assert.match(read('src/ui/layout/index.ts'), /export type \{ EdgeOffset \}/, '公共出口要导出偏移类型')
-  assert.match(read('src/ui/layout/content-popup/index.ts'), /export type \{ EdgeOffset \}/, '子路径出口也要导出')
+  assert.match(read('src/content-popup/index.ts'), /export type \{ EdgeOffset \}/, 'content-popup 出口要导出偏移类型')
+  assert.match(read('src/image-popup/ImagePopup.tsx'), /EdgeOffset/, 'image-popup 同用一份偏移类型')
 })
 
 test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档的位置', async () => {
-  const src = read('src/ui/layout/Popup.tsx')
+  const src = read('src/popup/Popup.tsx')
   assert.match(src, /resolveClosePosition\(position, closePosition\)/, '关闭按钮位置必须按面板形态解析')
   assert.match(src, /isOutsideClosePosition\(resolvedClosePosition\)/, '跨边 / 外置档必须给面板放开 overflow')
   assert.match(src, /CloseGlyph/, '叉改成自绘几何居中的 CloseGlyph，不再用字体字形')
@@ -596,14 +599,14 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.match(src, /closeBorder = true/, '描边轴默认开')
   assert.match(src, /closeBackground = false/, '背景轴默认半透明（不是实底）')
   assert.match(
-    read('src/ui/layout/ImagePopup.tsx'),
+    read('src/image-popup/ImagePopup.tsx'),
     /closeBackground = false/,
     'ImagePopup 背景默认同 Popup：半透明',
   )
 
   assert.match(src, /closeStyle\.translucent/, '背景「否」的半透明标志接到 class 上')
   // 真跑视觉解析器：描边定 variant、背景轴只翻 translucent——切背景时叉色（fg）不变。
-  const { resolveCloseStyle } = await import(pathToFileURL(join(root, 'dist/ui/layout/close-style.js')).href)
+  const { resolveCloseStyle } = await import(pathToFileURL(join(root, 'dist/popup/close-style.js')).href)
   assert.deepEqual(resolveCloseStyle('circle', true, true), { variant: 'soft', radius: 'pill', translucent: false })
   assert.deepEqual(resolveCloseStyle('circle', false, true), { variant: 'solid', radius: 'pill', translucent: false })
   assert.deepEqual(resolveCloseStyle('rounded', true, false), { variant: 'soft', radius: 'sm', translucent: true })
@@ -612,38 +615,40 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   // 外框 26px 走 popup 私有 token，只覆盖高度轴；叉边长单独给 12.8px，两轴分开。
   assert.equal(tokensOf()['--mptk-c-popup-close-size'], '26px', '关闭按钮外框 30 → 26px（缩 4px）')
   // 自绘叉：SVG path 几何居中；遮罩是组件私有资源，留在组件样式里而不进配置表。
-  const closeStyle = read('src/ui/feedback/close/style/index.scss')
+  const closeStyle = read('src/popup/style/_close-glyph.scss')
   assert.ok(closeStyle.includes('data:image/svg+xml'), '叉遮罩走 SVG data URI（Skyline 的 mask 只认 url()）')
   assert.match(closeStyle, /path d='M22 22L78 78M78 22L22 78'/, '叉两条线关于中心对称，几何中心 = viewBox 中心')
   assert.match(closeStyle, /viewBox='0 0 100 100'/, 'viewBox 正方形，缩放不变形')
   for (const file of [
-    'dist/ui/feedback/close/index.js',
-    'dist/ui/feedback/close/index.d.ts',
-    'dist/ui/feedback/close/CloseGlyph.js',
-    'dist/ui/feedback/close/style/index.css',
+    'dist/popup/index.js',
+    'dist/popup/index.d.ts',
+    'dist/popup/CloseGlyph.js',
+    'dist/popup/style/index.css',
   ]) {
     assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `缺自绘叉产物 ${file}`)
   }
-  const closeCss = resolveCssVars(read('dist/ui/feedback/close/style/index.css'))
+  const closeCss = resolveCssVars(read('dist/popup/style/index.css'))
   assert.match(closeCss, /background-color:\s*currentColor/, '叉色取 currentColor，由按钮字色注入')
   assert.match(closeCss, /mask-image:\s*url\(/, 'Skyline 的 mask 只认 url()，叉遮罩必须有')
   assert.match(closeCss, /mask-size:\s*100% 100%/, '叉遮罩铺满组件')
-  assert.doesNotMatch(closeCss, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
-  const glyphSrc = read('src/ui/feedback/close/CloseGlyph.tsx')
+  const glyphRule = /\.mptk-close-glyph\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
+  assert.notEqual(glyphRule, '', '缺 .mptk-close-glyph 规则')
+  assert.doesNotMatch(glyphRule, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
+  const glyphSrc = read('src/popup/CloseGlyph.tsx')
   assert.match(glyphSrc, /size \?\? '1em'/, '叉默认边长 1em，跟随按钮字号')
   assert.match(
-    read('src/ui/actions/Button.tsx'),
+    read('src/button/Button.tsx'),
     /glyph !== undefined \? \(\s*<View className="mptk-btn__glyph">\{glyph\}<\/View>/,
     'Button 图标位优先渲染自绘 glyph 槽位',
   )
   assert.match(
-    read('dist/ui/actions/style/index.css'),
+    read('dist/button/style/index.css'),
     /\.mptk-btn__glyph\s*\{[^}]*color:\s*var\(--mptk-btn-fg\)/,
     '按钮把字色喂给自绘图标槽位',
   )
   // 背景「否」= 非实底：只换 --mptk-btn-bg，不碰 --mptk-btn-fg（叉色）。
   // 遮罩加深后底色没有补偿作用，明暗都透明；底色若是纯色会把「透明」变成另一层实底。
-  const closeBg = (mode) => /--mptk-c-popup-close-bg-translucent:\s*([^;]+);/.exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`)))?.[1]?.trim()
+  const closeBg = (mode) => /--mptk-c-popup-close-bg-translucent:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`)))?.[1]?.trim()
   assert.equal(closeBg('light'), 'transparent', '明色关闭按钮非实底档透明')
   assert.equal(closeBg('dark'), 'transparent', '暗色关闭按钮非实底档也透明')
   assert.match(
@@ -657,11 +662,11 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     '半透明档不许改叉色',
   )
   // 描边与叉同色：default soft 档原本 fg=fg-2、border=不透明灰两色分叉，是「描边和叉不是同一色」的根因。
-  const actionsCss = read('dist/ui/actions/style/index.css')
+  const actionsCss = read('dist/button/style/index.css')
   const defaultSoft = /\.mptk-btn--default\.mptk-btn--soft\s*\{([^}]*)\}/.exec(actionsCss)?.[1] ?? ''
   assert.equal(declOf(defaultSoft, '--mptk-btn-fg'), 'var(--mptk-fg-2)', 'default soft 叉色取 fg-2')
   assert.equal(declOf(defaultSoft, '--mptk-btn-border'), 'var(--mptk-border-opaque)', 'default soft 描边取不透明描边色，与叉不同色')
-  const theme = resolveCssVars(read('dist/styles/theme-light.css'))
+  const theme = resolveCssVars(read('dist/theme/light.css'))
   assert.notStrictEqual(
     /--mptk-fg-2:\s*([^;]+);/.exec(theme)?.[1],
     /--mptk-border-opaque:\s*([^;]+);/.exec(theme)?.[1],
@@ -678,7 +683,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-c-popup-close-fg\)/,
     '关闭按钮叉色取组件私有 token，明暗各自配档',
   )
-  const themeDark = resolveCssVars(read('dist/styles/theme-dark.css'))
+  const themeDark = resolveCssVars(read('dist/theme/dark.css'))
   const lum = (hex) => {
     const n = Number.parseInt(hex.replace('#', ''), 16)
     return 0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)
@@ -690,11 +695,11 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.ok(lum(fg3Light) > lum(fg2Light), '明色下 fg-3 比 fg-2 浅（不再偏深）')
   assert.ok(lum(fg3Dark) < lum(fg2Dark), '暗色下 fg-3 比 fg-2 暗（不再偏白）')
   // 面板内与跨半档的叉/描边按主题取对称的亮暗档：明色白面板取 gray-8，暗色深面板取主文字亮档。
-  const closeFg = (mode) => /--mptk-c-popup-close-fg:\s*([^;]+);/.exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`), mode))?.[1]?.trim()
+  const closeFg = (mode) => /--mptk-c-popup-close-fg:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`), mode))?.[1]?.trim()
   const gray8Light = /--mptk-gray-8:\s*([^;]+);/.exec(theme)?.[1]?.trim()
   const gray7Light = /--mptk-gray-7:\s*([^;]+);/.exec(theme)?.[1]?.trim()
-  const gray6DarkResolved = /--mptk-gray-6:\s*([^;]+);/.exec(resolveCssVars(read('dist/styles/theme-dark.css'), 'dark'))?.[1]?.trim()
-  const fgDark = /--mptk-fg:\s*([^;]+);/.exec(resolveCssVars(read('dist/styles/theme-dark.css'), 'dark'))?.[1]?.trim()
+  const gray6DarkResolved = /--mptk-gray-6:\s*([^;]+);/.exec(resolveCssVars(read('dist/theme/dark.css'), 'dark'))?.[1]?.trim()
+  const fgDark = /--mptk-fg:\s*([^;]+);/.exec(resolveCssVars(read('dist/theme/dark.css'), 'dark'))?.[1]?.trim()
   assert.equal(closeFg('light'), gray8Light, '明色面板内叉色取 gray-8，浅底上才看得清')
   assert.equal(closeFg('dark'), fgDark, '暗色面板内与跨半档取主文字亮档，白边白叉与浅色主题对称')
   assert.ok(lum(fgDark) > lum(gray6DarkResolved) * 2, '暗色叉色明显比旧 gray-6 亮，不再是灰的')
@@ -705,7 +710,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--on-overlay\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-c-popup-close-fg-on-overlay\)/,
     '遮罩上的关闭按钮四类名取独立亮灰 token，压过面板内档',
   )
-  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`), mode))?.[1]?.trim()
+  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`), mode))?.[1]?.trim()
   assert.match(overlayFg('light') ?? '', /^rgba\(255, 255, 255, 0?\.82\)$/, '遮罩上的叉是白 82%，不是纯白')
   assert.equal(overlayFg('dark'), overlayFg('light'), '遮罩在明暗下同为黑色，叉色不分主题')
   // 「有背景」档的底色同样按落点走：外置档在黑遮罩上必须换深底，
@@ -715,7 +720,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--solid-bg\.mptk-popup__close--on-overlay\s*\{[^}]*--mptk-btn-bg:\s*var\(--mptk-c-popup-close-bg-solid-on-overlay\)/,
     '实底档落在外置档时取独立深底 token，四类名压过 Button 与 translucent 规则',
   )
-  const overlayBg = (mode) => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`), mode))?.[1]?.trim()
+  const overlayBg = (mode) => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`), mode))?.[1]?.trim()
   assert.equal(overlayBg('light'), '#262b32', '明色主题下外置实底也取深色，不跟页面主题的近白灰')
   assert.equal(overlayBg('dark'), overlayBg('light'), '外置实底明暗同值：容器同为黑遮罩')
   const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
@@ -735,7 +740,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     '面板内有背景档仍走 Button 主题实底，不许被外置深底覆盖',
   )
   assert.match(
-    read('src/ui/layout/close-position.ts'),
+    read('src/popup/close-position.ts'),
     /export function isOnOverlayClosePosition\([^)]*\): boolean\s*\{[^}]*above-right[^}]*above-center[^}]*below-center[^}]*below-right/s,
     '只有面板上方 / 下方的外置档算「完全落在遮罩上」，跨半档不算',
   )
@@ -756,12 +761,12 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     assert.match(rule, /--mptk-popup-close-base-(?:left|right):\s*var\(--mptk-space-4\)/, `${name} 左右距基线要收到 space-4（16px）`)
   }
   assert.match(
-    read('src/ui/actions/Button.tsx'),
+    read('src/button/Button.tsx'),
     /hoverClass="mptk-btn--pressed"/,
     'Button 挂恒定按压态：按压过程中改 hoverClass 会让小程序漏掉抬手那次移除，按压态永久残留',
   )
   assert.match(
-    read('dist/ui/actions/style/index.css'),
+    read('dist/button/style/index.css'),
     /\.mptk-btn--pressed\s*\{[^}]*opacity:\s*var\(--mptk-c-btn-pressed-opacity\)/,
     '按压态要吃配置里的变色 token',
   )
@@ -779,7 +784,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
 
   // 行为断言：真跑一遍产物里的解析器，验证按形态收口、默认值与「设置无效」。
   const { resolveClosePosition, isOutsideClosePosition } = await import(
-    pathToFileURL(join(root, 'dist/ui/layout/close-position.js')).href
+    pathToFileURL(join(root, 'dist/popup/close-position.js')).href
   )
   const bottom = ['top-left', 'edge-top-left', 'top-right', 'edge-top-right', 'above-right', 'above-center']
   const center = ['top-right', 'edge-top-right', 'above-right', 'below-center', 'below-right']
@@ -866,7 +871,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-popup--close-outside \.mptk-popup__panel\s*\{[^}]*overflow:\s*visible/,
     '外置档面板必须放开 overflow，否则按钮被裁掉',
   )
-  const actionCss = read('dist/ui/actions/style/index.css')
+  const actionCss = read('dist/button/style/index.css')
   assert.match(
     actionCss,
     /\.mptk-btn--radius-pill\s*\{[^}]*border-radius:\s*var\(--mptk-radius-pill\)/,
@@ -880,12 +885,12 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
 })
 
 test('退场完成信号只有一个真源：presence 用同一个 timer 卸载并回调，不监听 transitionend', () => {
-  const source = read('src/ui/layout/presence.ts')
+  const source = read('src/hooks/use-presence.ts')
   assert.match(source, /onExited\?: \(\) => void/, '缺 onExited 契约')
   assert.match(source, /onExitedRef\.current = onExited/, '回调必须存 ref，不能放进 effect deps 让计时重跑')
   assert.match(source, /duration <= 0/, 'duration=0 也要触发完成回调')
   assert.doesNotMatch(source, /transitionend|afterClose/, '完成点不能用 transitionend，也不该再叫 afterClose')
-  const host = read('src/ui/infra/DialogHost.tsx')
+  const host = read('src/dialog/DialogHost.tsx')
   assert.doesNotMatch(host, /MOTION_DURATION/, '宿主不应再自己持有时长常量')
   assert.match(host, /onExited=\{\(\) => finish\(id\)\}/, '宿主应由 onExited 驱动物理清理')
   assert.doesNotMatch(host, /busy=\{busyIds\.includes\(id\) \|\| exiting\}/, '退场帧翻转 busy 给同一个 panel 加 mptk-popup--blocked，打断 CSS transition')
@@ -894,7 +899,7 @@ test('退场完成信号只有一个真源：presence 用同一个 timer 卸载�
 })
 
 test('异步 confirm 成功：busy 保持到 onExited，退场帧不翻 loading/catchMove', () => {
-  const host = read('src/ui/infra/DialogHost.tsx')
+  const host = read('src/dialog/DialogHost.tsx')
   const success = /\(value\) => \{([\s\S]*?)\n\s+\},\n\s+\(\) => \{/.exec(host)?.[1] ?? ''
   assert.match(success, /if \(!isSuccess\(value\)\)/, '闸门拒绝必须单独分支，保持打开可重试')
   assert.equal(
@@ -915,21 +920,21 @@ test('异步 confirm 成功：busy 保持到 onExited，退场帧不翻 loading/
   )
   const finish = /const finish = \(id: number\): void => \{([\s\S]*?)\n[ ]{2}\}/.exec(host)?.[1] ?? ''
   assert.match(finish, /activeRef\.current\.delete\(id\)/, 'busy 只在 finish（onExited 驱动）整批清理')
-  assert.match(finish, /dialogLifecycle\.finish\(id\)/, 'finish 做物理清理')
+  assert.match(finish, /lifecycle\.finish\(id\)/, 'finish 做物理清理')
 })
 
 test('进出场时长只有一个真源：JS 毫秒值与配置 token 必须同值', () => {
-  const source = read('src/ui/layout/presence.ts')
+  const source = read('src/utils/motion.ts')
   const constant = Number(/MOTION_DURATION = (\d+)/.exec(source)?.[1])
-  assert.ok(Number.isFinite(constant), 'presence.ts 缺 MOTION_DURATION 常量')
-  const css = resolveCssVars(read('dist/styles/theme-light.css'))
+  assert.ok(Number.isFinite(constant), 'motion.ts 缺 MOTION_DURATION 常量')
+  const css = resolveCssVars(read('dist/theme/light.css'))
   const raw = /--mptk-c-motion-duration:\s*([^;]+);/.exec(css)?.[1]
   assert.match(raw ?? '', /^\d+ms$/, `CSS 时长必须带 ms 单位，裸数字会被当无效声明丢弃、动画失效；实际 ${String(raw)}`)
   assert.equal(constant, Number.parseInt(raw, 10), 'JS 卸载延时与 CSS 过渡时长对不上，动画会被截断或多挂一会儿')
 })
 
 test('遮罩退场期让出命中测试：底层不接收点击，展开态才恢复', () => {
-  const css = read(LAYOUT_CSS)
+  const css = read(OVERLAY_CSS)
   const baseRule = /\.mptk-overlay\s*\{([^}]+)\}/.exec(css)?.[1] ?? ''
   const openRule = /\.mptk-overlay--open\s*\{([^}]+)\}/.exec(css)?.[1] ?? ''
   assert.equal(declOf(baseRule, 'pointer-events'), 'none', '遮罩底层必须 pointer-events:none，否则退场期透明节点吞掉底下按钮点击')
@@ -953,11 +958,11 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   // 高度模型：面板高度由 children 撑开，贴顶/贴底不写死 35vh；sheet-h token 删除。
   // surface 只差底色 / 内边距 / 圆角，两档 body 都是 View 直出、内容撑高（不抢剩余空间）。
   assert.equal(
-    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read('dist/styles/theme-light.css'))?.[1],
+    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read('dist/theme/light.css'))?.[1],
     '0',
     '面板最小高度必须是 0，否则内容少时仍留空一截',
   )
-  assert.doesNotMatch(read('dist/styles/theme-light.css'), /--mptk-c-popup-sheet-h/, '35vh 固定高 token 应删除')
+  assert.doesNotMatch(read('dist/theme/light.css'), /--mptk-c-popup-sheet-h/, '35vh 固定高 token 应删除')
   for (const pos of ['top', 'bottom']) {
     assert.doesNotMatch(
       new RegExp(`\\.mptk-popup__panel--${pos}\\s*\\{[^}]*\\}`).exec(css)?.[0] ?? '',
@@ -972,7 +977,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   const barePanel = /\.mptk-popup--surface-none \.mptk-popup__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.equal(declOf(barePanel, 'max-height'), 'none', '裸壳面板不该限高，内容自己决定')
   assert.equal(declOf(barePanel, 'overflow'), 'visible', '裸壳面板不该裁切内容')
-  const popupSrc = read('src/ui/layout/Popup.tsx')
+  const popupSrc = read('src/popup/Popup.tsx')
   assert.match(
     popupSrc,
     /<View className="mptk-popup__body">/,
@@ -1001,7 +1006,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
     /\.mptk-drawer__tail\s*\{[^}]*padding-bottom:\s*var\(--mptk-space-4\)/,
     '呼吸兜底该在滚动内容末尾的尾距上，不在面板上',
   )
-  const drawerSrc = read('src/ui/navigation/Drawer.tsx')
+  const drawerSrc = read('src/drawer/Drawer.tsx')
   assert.match(
     drawerSrc,
     /<View className="mptk-drawer__tail" style=\{tailStyle\} \/>/,
@@ -1025,16 +1030,16 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
     '.demo-page 必须是滚动区里的内容节点，尾距才随滚动滑上去',
   )
   assert.match(popupSrc, /resolveBottomInset\(getSafeAreaSnapshot\(\)\)/, 'Popup 没读注入的底部真值')
-  assert.match(read('src/ui/navigation/Drawer.tsx'), /resolveBottomInset\(snapshot\)/, 'Drawer 没读注入的底部真值')
+  assert.match(read('src/drawer/Drawer.tsx'), /resolveBottomInset\(snapshot\)/, 'Drawer 没读注入的底部真值')
 
   // 贴边定位：负 top 会把浮层整块顶出 Skyline 的可视区，三处都必须贴边。
-  assert.match(read(LAYOUT_CSS), /\.mptk-overlay\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '遮罩没贴边')
+  assert.match(read(OVERLAY_CSS), /\.mptk-overlay\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '遮罩没贴边')
   assert.match(read(LAYOUT_CSS), /\.mptk-popup__panel--top\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '贴顶面板没贴边')
   assert.match(read(NAV_CSS), /\.mptk-drawer__panel\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '抽屉没贴边')
 })
 
 test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入确定值', () => {
-  const css = read(LAYOUT_CSS)
+  const css = read(IMAGE_POPUP_CSS)
   const slide = /\.mptk-image-popup__slide\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.ok(slide.length > 0, '缺多图每屏容器 .mptk-image-popup__slide')
   assert.equal(declOf(slide, 'justify-content'), 'center', '每屏图片要垂直居中，不能贴顶被裁')
@@ -1048,7 +1053,7 @@ test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入
   assert.equal(declOf(swiperRule, 'transition-duration'), 'var(--mptk-dur)', '高度动画时长走库通用 token')
   assert.equal(declOf(swiperRule, 'transition-timing-function'), 'var(--mptk-ease)', '高度动画缓动走库通用 token')
 
-  const src = read('src/ui/layout/ImagePopup.tsx')
+  const src = read('src/image-popup/ImagePopup.tsx')
   assert.match(src, /height: typeof swiperHeight === 'number'/, 'Swiper 必须挂确定高度：像素值转 px，px / vh 交给 CSS')
   assert.match(src, /const swiperHeight = multi \? viewportOf\(size\) : 0/, 'Swiper 高度跟随当前页，不取全局最大值')
   assert.doesNotMatch(src, /Math\.max\(\.\.\.sized\.map/, '不能再取所有页最大高度，否则切页框高不随图片变')
@@ -1080,7 +1085,7 @@ test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入
   assert.match(declOf(actionsRule, 'row-gap') ?? '', /--mptk-c-image-popup-action-gap/, '换行后的行间距走同一 token')
 
   // 回归②：尺寸引擎区分显示宽 / 显示高，定高 widthPx 用 height×ratio。
-  const resolver = read('src/ui/layout/image-size.ts')
+  const resolver = read('src/utils/image-size.ts')
   assert.match(resolver, /displayHeight: number \| null/, '解析结果含显示高，供视口定高')
   assert.match(resolver, /widthPx: ratio === null \? null : Math\.round\(heightPx \* ratio\)/, '定高显示宽 = 最终高度 × 比例（maxHeight 折算后）')
   assert.doesNotMatch(resolver, /mode: 'aspectFit'/, '不再用 aspectFit 压盒子')
@@ -1299,8 +1304,8 @@ test('演示站按使用者分页：遮罩页只演遮罩，弹出层页只留�
 })
 
 test('ContentPopup 源码与出口契约', () => {
-  const source = read('src/ui/layout/content-popup/ContentPopup.tsx')
-  const index = read('src/ui/layout/content-popup/index.ts')
+  const source = read('src/content-popup/ContentPopup.tsx')
+  const index = read('src/content-popup/index.ts')
   assert.match(source, /export type ContentPopupVariant = 'title' \| 'image' \| 'badge'/, '头部只能三档')
   assert.match(source, /export type ContentPopupPosition = 'top' \| 'center' \| 'bottom'/, '位置只做上中下三档')
   assert.match(source, /export type ContentPopupFooterLayout = 'stack' \| 'row'/, 'footer 排布两档')
@@ -1314,7 +1319,7 @@ test('ContentPopup 源码与出口契约', () => {
   assert.match(source, /badge\??:\s*ContentPopupBadge/, '徽标收进单一对象')
   assert.match(source, /kind:\s*'icon'\s*\|\s*\{ kind:\s*'iconClass'|kind: 'iconClass'/, '第三方类名有独立内容形态')
   assert.match(index, /type ContentPopupBadge(?:Radius|,|\n)/, '徽标类型没导出')
-  assert.match(read('src/ui/layout/index.ts'), /from '\.\/content-popup\/index\.js'/, 'layout 出口没转发 ContentPopup')
+  assert.match(read('src/content-popup/index.ts'), /ContentPopup/, 'content-popup 出口必须点到自己')
 
   // 图片头量宽调度：必须随 open 重启、旧代次回调作废、onLoad 只是补充触发。
   assert.match(source, /const measureGen = useRef\(0\)/, '测量要有代次，隔离上一轮已发出的 query 回调')
@@ -1331,7 +1336,7 @@ test('ContentPopup 源码与出口契约', () => {
 })
 
 test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', () => {
-  const own = read('dist/ui/layout/content-popup/style/index.css')
+  const own = read('dist/content-popup/style/index.css')
   assert.match(own, /\.mptk-popup__panel\.mptk-content-popup__panel/, '外伸徽标需要双类放开面板 overflow')
   assert.match(own, /\.mptk-popup__panel\.mptk-content-popup__panel--transparent-header\s*\{[^}]*background-color:\s*transparent/,
     '透明头档面板底色必须去掉')
@@ -1354,7 +1359,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
   assert.doesNotMatch(own, /\.mptk-content-popup__title-text--raised\s*\{/, '标题已挪到独立 __headline，不再塞进图标文案块')
   assert.match(own, /\.mptk-content-popup__headline\s*\{[^}]*padding-top:\s*var\(--mptk-space-4\)\s*;[^}]*padding-left:\s*var\(--mptk-space-4\)\s*;[^}]*padding-right:\s*var\(--mptk-space-4\)/, '独立标题行上下左右留白同一档')
   assert.doesNotMatch(own, /mptk-content-popup__badge-title|mptk-content-popup__badge-icon|mptk-content-popup__badge-image/, 'badge 专属标题/图标类已并入 __lead-*，不许复活')
-  assert.match(read('src/ui/layout/content-popup/index.ts'), /type ContentPopupHeaderIcon/, '统一图标类型没导出')
+  assert.match(read('src/content-popup/index.ts'), /type ContentPopupHeaderIcon/, '统一图标类型没导出')
   assert.match(own, /\.mptk-content-popup__title-text\s*\{[^}]*min-width:\s*0/, '长文案换行需要 min-width:0')
   assert.match(own, /\.mptk-content-popup__title,\s*\.mptk-content-popup__subtitle\s*\{[^}]*white-space:\s*normal/, '标题与副标题必须允许换行')
   assert.match(own, /\.mptk-content-popup__header--title\s*\{[^}]*column-gap:\s*var\(--mptk-space-4\)/, '图标与文字的左右间距加大')
@@ -1398,7 +1403,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
   assert.doesNotMatch(own, /mptk-content-popup__action--divided[^{]*:(?:first|last)-child/, '分隔线由渲染期类名给，不用伪类')
 
   const toneBg = (mode, tone) => new RegExp(`--mptk-c-content-popup-badge-bg-${tone}:\\s*([^;]+);`)
-    .exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`)))?.[1]?.trim()
+    .exec(resolveCssVars(read(`dist/theme/${mode}.css`)))?.[1]?.trim()
   for (const tone of ['blue', 'green', 'red', 'orange']) {
     const lightBg = toneBg('light', tone)
     const darkBg = toneBg('dark', tone)
@@ -1407,7 +1412,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
     assert.notEqual(lightBg, darkBg, `${tone} 明暗必须反色，不能同一套色值`)
   }
   const typeFg = (mode, type) => new RegExp(`--mptk-c-dialog-type-fg-${type}:\\s*([^;]+);`)
-    .exec(resolveCssVars(read(`dist/styles/theme-${mode}.css`)))?.[1]?.trim()
+    .exec(resolveCssVars(read(`dist/theme/${mode}.css`)))?.[1]?.trim()
   for (const type of ['success', 'error', 'warning', 'info']) {
     assert.match(typeFg('light', type) ?? '', /^#/, `${type} inline 图标明档色没进产物`)
     assert.match(typeFg('dark', type) ?? '', /^#/, `${type} inline 图标暗档色没进产物`)
@@ -1418,7 +1423,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
 test('演示页与文档同步 ContentPopup 三档', () => {
   const page = read('demo/src/pages/popup/index.tsx')
   const catalog = read('demo/src/catalog.ts')
-  assert.match(page, /from 'mp-taro-kit\/ui\/layout\/content-popup'/, '演示页没走组件级细路径')
+  assert.match(page, /from 'mp-taro-kit\/content-popup'/, '演示页没走组件级细路径')
   for (const title of ['文字头', '图片头', '外伸icon']) {
     assert.match(page, new RegExp(`title="${title}"`), `演示页缺 ${title} 的 Cell`)
   }

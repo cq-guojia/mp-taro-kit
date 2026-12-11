@@ -11,7 +11,7 @@ import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
 import { channelsOf, contrastRatio, relativeLuminance } from '../scripts/lib/derive-color.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const { KNOWN_COLOR_VAR_HUES } = await import(pathToFileURL(path.join(root, 'dist/ui/actions/color-roles.js')).href)
+const { KNOWN_COLOR_VAR_HUES } = await import(pathToFileURL(path.join(root, 'dist/utils/color-roles.js')).href)
 const fixtureDir = path.join(root, 'tests/fixtures/config-v1')
 const REGISTRY_FILE = 'public-names.json'
 
@@ -178,7 +178,7 @@ test('每个产物都跟着配置走：改对应键，目标产物必须变化',
   )
   expectChanged(
     'Toast 时长',
-    'src/runtime/kit-config.generated.ts',
+    'src/config/kit-config.generated.ts',
     mutate((tree) => { tree.runtime.ui.toast.duration = 9999 }),
   )
   const windowFiles = mutate((tree) => { tree.platform.weapp.window.light.bgColor = '#123456' })

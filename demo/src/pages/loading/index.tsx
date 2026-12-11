@@ -1,7 +1,7 @@
 import { View, Text } from '@tarojs/components'
-import { Loader, Loading, Spinner } from 'mp-taro-kit/ui/feedback'
-import { CardContent, CardHead } from 'mp-taro-kit/ui/card'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
+import { Loader, Loading, Spinner } from 'mp-taro-kit/loading'
+import { CardContent, CardHead } from 'mp-taro-kit/card'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 import { DemoPage } from '../../components/DemoBlock'
 

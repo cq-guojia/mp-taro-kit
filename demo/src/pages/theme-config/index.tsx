@@ -1,8 +1,8 @@
 import { View, Text } from '@tarojs/components'
-import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead } from 'mp-taro-kit/card'
 import { CONTROL_SIZE_DEFAULT } from 'mp-taro-kit/design'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
-import { Tag } from 'mp-taro-kit/ui/display'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { Tag } from 'mp-taro-kit/tag'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { KIT_CONFIG_BY_KEY, KIT_CONFIG_ROWS } from '../../kit-config.generated'
@@ -107,10 +107,10 @@ function Swatches({ token }: { token: string }) {
 }
 
 const EXPORT_ROWS = [
-  { name: '固定明色', label: 'styles/theme-light', value: '引入即锁明色' },
-  { name: '固定暗色', label: 'styles/theme-dark', value: '引入即锁暗色' },
-  { name: '跟随系统', label: 'styles/theme-auto', value: '按系统偏好切换' },
-  { name: '运行时切换', label: 'styles/theme-runtime', value: 'setThemeMode 三态' },
+  { name: '固定明色', label: 'mp-taro-kit/theme/light', value: '引入即锁明色' },
+  { name: '固定暗色', label: 'mp-taro-kit/theme/dark', value: '引入即锁暗色' },
+  { name: '跟随系统', label: 'mp-taro-kit/theme/auto', value: '按系统偏好切换' },
+  { name: '运行时切换', label: 'mp-taro-kit/theme/runtime', value: 'setThemeMode 三态' },
 ]
 
 export default function ThemeConfigPage() {

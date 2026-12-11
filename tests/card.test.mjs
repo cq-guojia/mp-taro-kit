@@ -4,8 +4,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from '@typescript/typescript6'
-import * as cardState from '../dist/ui/card/state.js'
-import * as cellState from '../dist/ui/display/cell/state.js'
+import * as cardState from '../dist/card/state.js'
+import * as cellState from '../dist/cell/state.js'
 import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -41,11 +41,10 @@ function catalog() {
 
 test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
-    assert.ok(exists(`../dist/ui/card/${name}`), `card 组件级出口缺 ${name}`)
+    assert.ok(exists(`../dist/card/${name}`), `card 组件级出口缺 ${name}`)
   }
-  assert.ok(exists('../dist/ui/card/style/index.css'), 'card 组件级样式出口缺失')
-  assert.ok(exists('../dist/ui/card/content/index.js'), 'CardContent 细路径出口缺失')
-  const css = read('../dist/ui/card/style/index.css')
+  assert.ok(exists('../dist/card/style/index.css'), 'card 组件级样式出口缺失')
+  const css = read('../dist/card/style/index.css')
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, '组件 CSS 不许硬编码颜色')
   assert.doesNotMatch(css, /--mp-/, '不许出现旧前缀')
   assert.match(css, /border-top-left-radius:\s*var\(--mptk-c-card-radius\)/, '四角圆角走语义键')
@@ -71,9 +70,9 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   assert.doesNotMatch(css, /mptk-card--frameless|mptk-card--flush/, '旧形态开关不留双口径')
   assert.doesNotMatch(css, /\.mptk-card--(?:edge-(?:top|bottom|content)|cover)\s*\{/, '壳无留白，贴边归零规则已删')
 
-  const types = read('../dist/ui/card/index.d.ts')
+  const types = read('../dist/card/index.d.ts')
   assert.doesNotMatch(types, /\b(title|subtitle|extra|headerDivider)\??:/, 'CardProps 不再支持老标题槽位')
-  const cellTypes = read('../dist/ui/display/cell/index.d.ts')
+  const cellTypes = read('../dist/cell/index.d.ts')
   assert.doesNotMatch(cellTypes, /\b(inset|frame|border)\??:/, 'CellGroup / Cell 的旧形态参数已删')
 
   const blue = ruleOf(css, '.mptk-card--blue')
@@ -112,13 +111,13 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   assert.match(tokens, /--mptk-c-card-radius:\s*var\(--mptk-radius-md\)/, '默认圆角与控件同档')
   assert.match(tokens, /--mptk-c-card-spacing:\s*var\(--mptk-space-3\)/, '分区间距只写一次')
   for (const mode of ['light', 'dark', 'runtime']) {
-    const theme = read(`../dist/styles/theme-${mode}.css`)
+    const theme = read(`../dist/theme/${mode}.css`)
     assert.match(theme, /--mptk-c-card-bg:\s*var\(--mptk-surface-1\)/, `${mode} 缺卡片面色键`)
     assert.match(theme, /--mptk-c-card-border:\s*var\(--mptk-border\)/, `${mode} 缺卡片描边键`)
     assert.match(theme, /--mptk-block-inset:\s*var\(--mptk-space-4\)/, `${mode} 缺通用块内缩键`)
     assert.match(theme, /--mptk-block-edge-w:\s*var\(--mptk-c-border-w\)/, `${mode} 缺组级外框键`)
   }
-  const darkPress = read('../dist/styles/theme-dark.css').match(/--mptk-c-card-press:\s*([^;]+);/)
+  const darkPress = read('../dist/theme/dark.css').match(/--mptk-c-card-press:\s*([^;]+);/)
   assert.ok(darkPress && /rgba\(255, 255, 255/.test(darkPress[1]), '暗色下按压层改为提亮')
 })
 
@@ -179,8 +178,8 @@ test('Card 状态：形态派生、颜色双路、点击与等待态', () => {
 })
 
 test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫描与贴边声明', () => {
-  const css = read('../dist/ui/card/style/index.css')
-  const cellCss = read('../dist/ui/display/cell/style/index.css')
+  const css = read('../dist/card/style/index.css')
+  const cellCss = read('../dist/cell/style/index.css')
   assert.match(css, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/, '卡片内切到 card-spacing')
   assert.match(css, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/, '卡片内组级外框归零')
   assert.match(css, /\.mptk-card__divider\s*\{[^}]*background-color:\s*var\(--mptk-border\)/)
@@ -195,9 +194,9 @@ test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫
   assert.doesNotMatch(cellCss, /mptk-cell-group--inset|mptk-cell-group--frameless|--in-card|--edge-content/)
   assert.doesNotMatch(cellCss, /margin-(?:top|bottom):\s*(?:calc\(|-)/, '不许负 margin 反抵消父级 padding')
   for (const stale of [
-    '../dist/ui/card/edge.js',
-    '../dist/ui/infra/card-edge.js',
-    '../dist/ui/infra/card-context.js',
+    '../dist/card/edge.js',
+    '../dist/card/card-edge.js',
+    '../dist/card/card-context.js',
   ]) {
     assert.equal(exists(stale), false, `旧机制产物未清干净：${stale}`)
   }
@@ -236,7 +235,7 @@ test('Card 契约在宿主真类型环境下可作为 JSX 组件使用', () => {
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe-card.tsx')
-  const entry = JSON.stringify(resolve(root, 'dist/ui/card/index'))
+  const entry = JSON.stringify(resolve(root, 'dist/card/index'))
   const source = `import { Card, CardHead, CardContent } from ${entry};
 import type { CardProps, CardHeadProps, CardContentProps, CardVariant, CardRadius, CardSize, CardColor, BuiltinCardColor } from ${entry};
 const variant: CardVariant = 'outline';

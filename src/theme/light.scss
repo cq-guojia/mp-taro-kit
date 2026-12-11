@@ -1,0 +1,9 @@
+// 固定明：只有基线与明色值，不存在暗色变体。
+@use '../design/tokens' as t;
+
+page {
+  @include t.page;
+  @include t.base;
+  @include t.light;
+  @include t.surface;
+}

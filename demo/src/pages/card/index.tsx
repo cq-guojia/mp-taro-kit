@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View, Text, Image } from '@tarojs/components'
-import { Card, CardContent, CardHead } from 'mp-taro-kit/ui/card'
+import { Card, CardContent, CardHead } from 'mp-taro-kit/card'
 
 import { DemoPage } from '../../components/DemoBlock'
 

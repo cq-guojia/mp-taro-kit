@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/display/tag`：`Tag`、`TagProps`、`TagType`、`TagSize`、`TagRadius`、`TagVariant`
-`mp-taro-kit/ui/display/tag`：Tag 组件出口，自动带入共用的 `ui/display/style`
+`mp-taro-kit/tag`：`Tag`、`TagProps`、`TagType`、`TagSize`、`TagRadius`、`TagVariant`
+`mp-taro-kit/tag`：Tag 组件出口，自动带入自己的样式
 
 标签：关键词与短文标记。只负责一块文字底衬（底色、字色、圆角、高度、图标），内容由 `children` 注入，不带业务语义。高度吃全库刻度 token，圆角吃全库圆角档，颜色直接引既有语义色与语义浅色档，不新增色值。
 
@@ -85,7 +85,7 @@
 
 纯图标不接宽度参数：方向就是「宽度 = 档位高度」。想让图标块更大，换 `size` 档，不要给宽度。
 
-图标是字体图标，字形走宿主引入的图标包样式（`mp-taro-kit/ui/icon/<命名空间>/<库名>/style`，基础包也可用聚合入口 `mp-taro-kit/ui/icon/style`）；没引样式时标签仍然排版正确，只是字形不显示。
+图标是字体图标，`mp-taro-kit/icon` 出口自带六个对外库的全量样式；没引这条出口时标签仍然排版正确，只是字形不显示。
 
 ## 参数 / 输入
 

@@ -1,0 +1,29 @@
+@use './loading-follow-count';
+
+// 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
+
+/* Toast 跨页显示时，宿主落在当前页，卡片样式不能只跟着发起页走。
+   命令宿主样式随 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 出口带入，两件宿主共用的固定层定义在 toast 样式里。 */
+
+/* 页面根容器铺内容区底色与文字色：这是 Skyline 安全区的既有要求（page 的 padding 区不画背景），
+   不是首帧白闪的解法——首帧底色由 app.json + theme.json 的窗口配置在页面创建前决定。
+   高度链仍归宿主外壳，不额外引入满屏包裹层。 */
+.mptk-page-shell {
+  background-color: var(--mptk-surface-base);
+  color: var(--mptk-fg);
+}
+
+
+.mptk-safe-area {
+  width: var(--mptk-s-full);
+}
+
+
+.mptk-safe-area--top {
+  padding-top: env(safe-area-inset-top);
+}
+
+
+.mptk-safe-area--bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

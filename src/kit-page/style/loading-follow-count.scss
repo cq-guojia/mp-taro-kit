@@ -1,0 +1,101 @@
+@use '../../popup/style/index';
+@use '../../loading/style/index' as feedback;
+@use '../../design/keyframes' as kf;
+
+/* 跟随计数的内置等待提示：全透明拦截层由 Overlay 负责，这里只画左下角角标。
+   角标让开命中测试，点击由 Overlay 承接；Skyline 不认 pointer-events 时角标自己接同一 handler，
+   bumpingRef 这道同步闸门保证一次点击只演一遍。 */
+.mptk-fb-loading-follow {
+  position: fixed;
+  left: var(--mptk-space-4);
+  bottom: var(--mptk-space-4);
+  z-index: var(--mptk-c-layer-overlay);
+  pointer-events: none;
+}
+
+/* 角标：外层管形状与弹跳，内层只铺半透明主色底，图标单独保持纯白。
+   明档被浅底冲淡、暗档被深底压深；opacity 绝不能挂在外层，否则图标一起淡掉。
+   形状按形态分两档——ring 圆形包住转圈，blocks 横向圆角条包住三块。 */
+.mptk-fb-loading-follow__badge {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+.mptk-fb-loading-follow__badge-bg {
+  left: 0;
+  position: absolute;
+  top: 0;
+}
+
+.mptk-fb-loading-follow__ink {
+  position: relative;
+  z-index: 1;
+}
+
+.mptk-fb-loading-follow__badge--ring {
+  border-radius: var(--mptk-s-radius-full);
+  height: 36px;
+  width: 36px;
+}
+
+.mptk-fb-loading-follow__badge--blocks {
+  border-radius: var(--mptk-radius-xs);
+  height: 24px;
+  width: 36px;
+}
+
+/* 两个壳层交替使用同一条关键帧：重放动画不重挂 Loader，转圈相位不会被重置。 */
+.mptk-fb-loading-follow__bump-a,
+.mptk-fb-loading-follow__bump-b {
+  animation-duration: 820ms;
+  /* 逐帧 linear：ease-in-out 会让每个关键帧处速度归零，球会在落地前「悬停」一下；
+     重力感靠关键帧密度表达（上升逐段变慢、下落逐段变快）。 */
+  animation-timing-function: linear;
+  animation-iteration-count: 1;
+  /* 落地压扁以底边为原点，否则整块会从中心缩、底部离地。 */
+  transform-origin: 50% 100%;
+}
+
+.mptk-fb-loading-follow__bump-a { animation-name: mptk-fb-loading-follow-bump-a; }
+.mptk-fb-loading-follow__bump-b { animation-name: mptk-fb-loading-follow-bump-b; }
+
+/* 弹珠三下：一次起跳（14px）+ 两次回弹（10px、7px），第一下和第二下高度不拉开；
+   每落一次压扁随即弹起，上升/下落各自近似等时（按 √h 递减）。
+   角标必须渲染在 Overlay 之后：两者同层（--mptk-c-layer-overlay），靠 DOM 顺序压在遮罩上。
+   @keyframes 里不能写 var()（WXSS 编译期固化），位移与缩放一律字面量。 */
+@keyframes mptk-fb-loading-follow-bump-a {
+  #{kf.$mptk-kf-0} { transform: translateY(0) scaleX(1) scaleY(1); }
+  8% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  19% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  28% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  37% { transform: translateY(0) scaleX(1.1) scaleY(0.88); }
+  49% { transform: translateY(-7px) scaleX(1) scaleY(1); }
+  55% { transform: translateY(-10px) scaleX(1) scaleY(1); }
+  61% { transform: translateY(-6px) scaleX(1) scaleY(1); }
+  68% { transform: translateY(0) scaleX(1.07) scaleY(0.93); }
+  79% { transform: translateY(-5px) scaleX(1) scaleY(1); }
+  84% { transform: translateY(-7px) scaleX(1) scaleY(1); }
+  89% { transform: translateY(-4px) scaleX(1) scaleY(1); }
+  94% { transform: translateY(0) scaleX(1.03) scaleY(0.97); }
+  #{kf.$mptk-kf-full} { transform: translateY(0) scaleX(1) scaleY(1); }
+}
+@keyframes mptk-fb-loading-follow-bump-b {
+  #{kf.$mptk-kf-0} { transform: translateY(0) scaleX(1) scaleY(1); }
+  8% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  19% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  28% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  37% { transform: translateY(0) scaleX(1.1) scaleY(0.88); }
+  49% { transform: translateY(-7px) scaleX(1) scaleY(1); }
+  55% { transform: translateY(-10px) scaleX(1) scaleY(1); }
+  61% { transform: translateY(-6px) scaleX(1) scaleY(1); }
+  68% { transform: translateY(0) scaleX(1.07) scaleY(0.93); }
+  79% { transform: translateY(-5px) scaleX(1) scaleY(1); }
+  84% { transform: translateY(-7px) scaleX(1) scaleY(1); }
+  89% { transform: translateY(-4px) scaleX(1) scaleY(1); }
+  94% { transform: translateY(0) scaleX(1.03) scaleY(0.97); }
+  #{kf.$mptk-kf-full} { transform: translateY(0) scaleX(1) scaleY(1); }
+}
+
+/* shortcut: 原生 tabBar 高度没有平台真值，宿主页面的角标如需上移请自行给 bottom 加 offset，库不猜。 */

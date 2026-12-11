@@ -1,5 +1,5 @@
 import { View } from '@tarojs/components'
-import { Badge } from 'mp-taro-kit/ui/display/badge'
+import { Badge } from 'mp-taro-kit/badge'
 
 import { DemoPage } from '../../components/DemoBlock'
 

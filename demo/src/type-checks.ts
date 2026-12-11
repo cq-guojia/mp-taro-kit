@@ -1,7 +1,7 @@
 // 类型契约守门：本文件不参与小程序打包，仅由 demo tsc 检查（package.json test）。
-import { navigateTo, router } from 'mp-taro-kit/core/router'
+import { navigateTo, router } from 'mp-taro-kit/router'
 
-declare module 'mp-taro-kit/core/router' {
+declare module 'mp-taro-kit/router' {
   interface RouteMeta {
     permission?: string
   }

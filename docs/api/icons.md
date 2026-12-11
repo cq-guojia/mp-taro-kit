@@ -2,14 +2,14 @@
 
 图标不画在本库里：矢量与字形由 iconfont 平台托管，本库只承诺「字体在线加载 + 类名」这一层，**字体文件不进包**。图标按命名空间分库，消费方引哪个库，才把哪个库的样式打进产物；跨框架通用的 `common.*` 与本框架自有的 `mp-taro-kit.*` 对外，`mp-taro-kit.demo*` 只服务本演示站。
 
-例外是转圈：内容位没被占住的等待态（`Loader` 的 `ring`、`Loading`、光板 `Switch`）走组件级单元 `ui/feedback/spinner` 自绘（`circular` 圆环 / `chase` 六点追逐），不占图标码位，也不受字体在线加载影响。有内容位的控件不盖转圈，改由选中滑块呼吸（`Segmented` 走 `opacity`，白滑块 `Switch` 走灰白换色），见[对外契约](exports.md)。颜色由 `--mptk-c-spinner-active` 给明暗两套。
+例外是转圈：内容位没被占住的等待态（`Loader` 的 `ring`、`Loading`、光板 `Switch`）走 `mp-taro-kit/loading` 的 `Spinner` 自绘（`circular` 圆环 / `chase` 六点追逐），不占图标码位，也不受字体在线加载影响。有内容位的控件不盖转圈，改由选中滑块呼吸（`Segmented` 走 `opacity`，白滑块 `Switch` 走灰白换色），见[对外契约](exports.md)。颜色由 `--mptk-c-spinner-active` 给明暗两套。
 
 ## Icon 组件
 
 消费端默认只用组件，不自己拼类名：
 
 ```tsx
-import { Icon } from 'mp-taro-kit/ui/display/icon'
+import { Icon } from 'mp-taro-kit/icon'
 
 <Icon name="common.base:home" />
 <Icon name="common.base:shanchu" size="lg" />
@@ -29,7 +29,7 @@ import { Icon } from 'mp-taro-kit/ui/display/icon'
 {rows.map((row) => <Icon key={row.id} name={row.icon} />)}
 ```
 
-找不到库或名字时返回 `null` 并告警一次，不跨库回落 —— 显示错图标比空白更难查。字体样式随组件出口一起进包，消费端不用再写样式 import；要精细控制样式（例如只引基础包）时，改引 `mp-taro-kit/ui/icon/<命名空间>/<库名>/style`，不要引组件出口。
+找不到库或名字时返回 `null` 并告警一次，不跨库回落 —— 显示错图标比空白更难查。字体样式随 `mp-taro-kit/icon` 出口一起进包（六个对外库一份聚合样式），消费端不用再写样式 import；库不提供单包样式出口，要只引其中几个库，需自备 `@font-face` 与类名。
 
 组件出口带的是全部对外库（6 个），当前全量 CSS 约 9 KB 原始 / 1.6 KB gzip；按每图标约 70 B 推，1000 个图标约 66 KB 原始 / 8 KB gzip。`@font-face` 只声明不下载，元素真正用上某个库的类名时引擎才下载该库字体，所以全量引不会把 8 个字体都下下来。
 
@@ -41,20 +41,20 @@ import { Icon } from 'mp-taro-kit/ui/display/icon'
 | `mp-taro-kit.base*` | 本框架提供的基础图标 | 下游消费方可直接使用 |
 | `mp-taro-kit.demo*` | 仅本演示站展示用，不对外展示与开源 | 不允许下游引用 |
 
-一条注册表记录 = 一个 iconfont 项目 = 一种字体 = 一套类名。`scripts/icons.sources.mjs` 的 `SOURCES` 是唯一真源：`id` 用「命名空间.库名[.color]」，点号直接映射目录层级与 exports 路径（`common.base.color` → `src/ui/icon/common/base/color` → `mp-taro-kit/ui/icon/common/base/color`）；`visibility` 取 `public` 或 `demo`，决定落 `src/ui/icon/` 还是 `demo/src/icons/`、是否生成包出口、是否进发布内容。
+一条注册表记录 = 一个 iconfont 项目 = 一种字体 = 一套类名。`scripts/icons.sources.mjs` 的 `SOURCES` 是唯一真源：`id` 用「命名空间.库名[.color]」，id 的点号换连字符即字体目录（`common.base.color` → `src/icon/fonts/common-base-color` → `dist/icon/fonts/common-base-color`）；`visibility` 取 `public` 或 `demo`，决定落 `src/icon/fonts/` 还是 `demo/src/icons/`、是否进发布内容。每个包只生成 `names.ts` 与 `style/index.scss`，不生成包出口。
 
-`package.json` 的 `./ui/*` 与 `./ui/*/style` 通配可穿透多段，所以新增一个图标库只加一条记录，不改生成器、单测与包清单。
+`package.json` 只有一条 `./icon` 出口；新增一个图标库只加一条记录并重跑 `pnpm run icons`，聚合样式与注册表自动刷新，不改生成器、单测与包清单。
 
 当前八个平台项目：
 
 | id | 平台项目 id | Font Family | 图标数 | 性质 | 落点 |
 |---|---|---|---|---|---|
-| `common.base` | `5252971` | `koc-i-common-base` | 47 | 单色 | `src/ui/icon/common/base` |
-| `common.base.color` | `5252972` | `koc-i-common-base-c` | 1（占位 `_`） | 彩色 | `src/ui/icon/common/base/color` |
-| `common.logo` | `5252974` | `koc-i-common-logo` | 4 | 单色 | `src/ui/icon/common/logo` |
-| `common.logo.color` | `5252975` | `koc-i-common-logo-c` | 1（占位 `_`） | 彩色 | `src/ui/icon/common/logo/color` |
-| `mp-taro-kit.base` | `5251349` | `mptk-i-base` | 1（占位 `_`） | 单色 | `src/ui/icon/mp-taro-kit/base` |
-| `mp-taro-kit.base.color` | `5252363` | `mptk-i-base-c` | 1（占位 `_`） | 彩色 | `src/ui/icon/mp-taro-kit/base/color` |
+| `common.base` | `5252971` | `koc-i-common-base` | 47 | 单色 | `src/icon/fonts/common-base` |
+| `common.base.color` | `5252972` | `koc-i-common-base-c` | 1（占位 `_`） | 彩色 | `src/icon/fonts/common-base-color` |
+| `common.logo` | `5252974` | `koc-i-common-logo` | 4 | 单色 | `src/icon/fonts/common-logo` |
+| `common.logo.color` | `5252975` | `koc-i-common-logo-c` | 1（占位 `_`） | 彩色 | `src/icon/fonts/common-logo-color` |
+| `mp-taro-kit.base` | `5251349` | `mptk-i-base` | 1（占位 `_`） | 单色 | `src/icon/fonts/mp-taro-kit-base` |
+| `mp-taro-kit.base.color` | `5252363` | `mptk-i-base-c` | 1（占位 `_`） | 彩色 | `src/icon/fonts/mp-taro-kit-base-color` |
 | `mp-taro-kit.demo` | `5252365` | `mptk-i-demo` | 1（占位 `_`） | 单色 | `demo/src/icons/mp-taro-kit/demo` |
 | `mp-taro-kit.demo.color` | `5252364` | `mptk-i-demo-c` | 1（`logo`） | 彩色 | `demo/src/icons/mp-taro-kit/demo/color` |
 
@@ -66,7 +66,7 @@ import { Icon } from 'mp-taro-kit/ui/display/icon'
 
 彩色与单色必须分成两个项目，不能合：平台的「彩色」是项目级导出选项，勾了之后连单色线稿也会被包成 COLR 字形，包内所有图标的 `color` 一并失效。这是物理约束，不是命名偏好。
 
-demo 包只生成本站用的 `style/index.scss` 与 `names.ts`，不生成 `index.ts`，也就不产生包出口、不进 `dist/`；类名由生成物 `iconMap` 提供，演示站不再手写全类名。品牌标不进组件库，否则整个基础包会被迫做成彩色。
+对外包与 demo 包都只生成 `style/index.scss` 与 `names.ts`，不生成包出口；demo 包不进 `dist/`，对外包只有聚合样式进 `dist/icon/fonts/`；类名由生成物 `iconMap` 提供，演示站不再手写全类名。品牌标不进组件库，否则整个基础包会被迫做成彩色。
 
 空项目在平台上自带一个名为 `_` 的占位图标。它按正常图标进 `iconNames` / `iconMap`，类名与真图标一样可拼（如 `iconClass('mp-taro-kit.base:_')`），样式里的类按平台原文照留。它的字形是空的，渲染出来是空白或空心方框，只用来核对「这个包接上了没有」，不当作可用图标。
 
@@ -86,39 +86,32 @@ demo 包只生成本站用的 `style/index.scss` 与 `names.ts`，不生成 `ind
 
 ### 迁移与待定
 
-- 旧扁平路径 `mp-taro-kit/ui/icon/base` 与其 `style` 已删除，改用 `mp-taro-kit/ui/icon/common/base` 与对应 `style`。
-- 根出口 `mp-taro-kit/ui/icon` 与 `mp-taro-kit/ui/icon/style` 保留兼容，只转发到 `common.base`；新代码不要再用。
-- 类名随平台设置整体变化：旧 `mptk-icons-base mptk-i-*` → 新 `koc-i-common-base koc-i-common-base-*`。已接入宿主若手写过类名，按新库的 `iconClass()` 输出替换；回滚路径是把注册表对应 `source` 换回旧链接并重跑 `pnpm run icons`。
-- 消费端旧写法 `iconClass('home')`（包级、无库名）不再推荐，改用 `<Icon name="common.base:home" />` 或聚合入口 `iconClass('common.base:home')`。
+- 包级与域级旧出口（`mp-taro-kit/ui/icon/...`、`mp-taro-kit/ui/display/icon`）已删除，改用唯一出口 `mp-taro-kit/icon`。
+- 类名随平台设置整体变化：旧 `mptk-icons-base mptk-i-*` → 新 `koc-i-common-base koc-i-common-base-*`。已接入宿主若手写过类名，按 `iconClass()` 输出替换；回滚路径是把注册表对应 `source` 换回旧链接并重跑 `pnpm run icons`。
+- 消费端旧写法 `iconClass('home')`（包级、无库名）不再可用，改用 `<Icon name="common.base:home" />` 或 `iconClass('common.base:home')`。
 - 待定：`mp-taro-kit.demo` 的平台 font-family 仍是 `dshpc-i-demo`，与命名空间不一致，是否统一由维护方决定；`common.*` 是否抽成跨仓库独立包也未定，当前先以独立注册表文件作为本仓库内的真源。
 
 ## 出口
 
 | 子路径 | 提供什么 |
 |---|---|
-| `mp-taro-kit/ui/display/icon` | `Icon` 组件；出口同时带全量图标样式，引这一条就够 |
-| `mp-taro-kit/ui/icon/all` / `.../all/style` | 聚合入口：`库名:图标名` 解析与全量样式；组件出口用的就是它 |
-| `mp-taro-kit/ui/icon/common/base` | 通用基础图标包的 `iconNames`、`iconClass`、`iconBaseClass`、`iconPrefix`、`iconMap` |
-| `mp-taro-kit/ui/icon/common/base/style` | 该包 `@font-face` 与全部图标类；按需只引基础包时用 |
-| `mp-taro-kit/ui/icon/<命名空间>/<库名>` / `.../style` | 每个 public 包各自的清单、拼类名与样式，用哪个引哪个 |
-| `mp-taro-kit/ui/icon/<命名空间>/<库名>/color` / `.../color/style` | 彩色项目的清单与样式，用哪个引哪个 |
-| `mp-taro-kit/ui/icon` / `.../icon/style` | 旧出口，只转发到 `common.base`，保留兼容；新代码不要再用 |
+| `mp-taro-kit/icon` | `Icon` 组件、`iconClass` / `iconNamesByPack` / `iconClassNamesByPack` / `iconPacks` 注册表，以及六个对外库的全量 `@font-face` 与类名；引这一条就够 |
+
+只有这一条图标出口。库不再提供包级清单与单包样式出口：每包只生成 `names.ts` 与 `style/index.scss`，由 `mp-taro-kit/icon` 的聚合样式统一转发；引哪个包由 `Icon name` 的库名决定，不影响打包。
 
 组件不静态依赖任何扩展包：组件需要扩展图标时由调用方用 `ReactNode` 注入，并在演示站该组件的 `imports` 里把「组件 + 对应图标包」列全。引了组件没引图标包只会图标位置空白，不会把没用的字体样式打进包。
 
 ## 高级用法：直接拼类名
 
-不走组件、或需要自己控制标签时，用聚合入口的 `iconClass`：
+不走组件、或需要自己控制标签时，用 `iconClass`：
 
 ```tsx
-import { iconClass } from 'mp-taro-kit/ui/icon/all'
+import { iconClass } from 'mp-taro-kit/icon'
 
 <Text className={iconClass('common.base:shanchu')} />
 ```
 
-聚合入口同样只认 `库名:图标名`，输出 `koc-i-common-base koc-i-common-base-shanchu`。它不带样式，样式要自己引（例如 `mp-taro-kit/ui/icon/common/base/style`）。
-
-包级出口 `mp-taro-kit/ui/icon/<命名空间>/<库名>` 也导出同名 `iconClass(name)`，但那个只接受图标名、不接受冒号；跨包混用时容易写错，新代码统一用聚合入口。
+它只认 `库名:图标名`，输出 `koc-i-common-base koc-i-common-base-shanchu`。样式已随同一个出口带齐，不需要再引任何 style 子路径。
 
 ## 契约
 
@@ -138,7 +131,7 @@ import { iconClass } from 'mp-taro-kit/ui/icon/all'
 
 | 图标类型 | `color` | 明暗 | 说明 |
 |---|---|---|---|
-| 单色 | 生效 | 跟随 | 用 `var(--mptk-fg)` 等变量时，随宿主所选的 `styles/theme-*` 模式切换 |
+| 单色 | 生效 | 跟随 | 用 `var(--mptk-fg)` 等变量时，随宿主所选的 `theme/*` 模式切换 |
 | 多色 | **无效** | 不跟随 | 颜色固化在字体的 COLR/CPAL 调色板里，改不了，暗色下不协调 |
 
 多色字形要在暗色下协调，只能由平台另出暗色字形或改用单色图标；本库不做运行时换色。
@@ -191,7 +184,7 @@ const dark = useThemeDark()
 <Text className={iconClass(dark ? 'logo-dark' : 'logo')} />
 ```
 
-`useThemeDark()` 从 `mp-taro-kit/ui/infra` 导出，读的是 `runtime` 层同一份跨副本单例，不新建 React Context。没有 `-dark` 变体的图标仍用主名，明暗共用同一字形。彩色图标的颜色固化在 CPAL 表，不响应 `color`，只能靠变体字形切换。
+`useThemeDark()` 从 `mp-taro-kit/theme` 导出，读的是 `runtime` 层同一份跨副本单例，不新建 React Context。没有 `-dark` 变体的图标仍用主名，明暗共用同一字形。彩色图标的颜色固化在 CPAL 表，不响应 `color`，只能靠变体字形切换。
 
 已验证 / 未验证：
 

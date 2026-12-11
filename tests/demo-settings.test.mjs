@@ -28,13 +28,13 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   assert.match(panel, /closeable/, '缺关闭叉')
   assert.doesNotMatch(panel, /closePosition/, '关闭按钮该用核心默认值（外上中），不自己指定')
   assert.match(
-    read('src/ui/layout/close-position.ts'),
+    read('src/popup/close-position.ts'),
     /bottom:\s*'above-center'/,
     '核心默认必须是外上中（面板外上方居中），不是面板内右上',
   )
 
   // 根因：贴顶/贴底不写死 height，body 统一 View 按内容撑高。
-  const sheet = read('src/ui/layout/style/index.scss')
+  const sheet = read('src/popup/style/index.scss')
   for (const pos of ['top', 'bottom']) {
     const matched = new RegExp(`\\.mptk-popup__panel--${pos}\\s*\\{([^}]*)\\}`).exec(sheet)
     assert.ok(matched, `找不到 .mptk-popup__panel--${pos} 规则`)
@@ -56,7 +56,7 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   assert.ok(bottomMatched, '找不到 .mptk-popup__panel--bottom 规则')
   assert.doesNotMatch(bottomMatched[1], /padding-bottom\s*:\s*calc\(/, '贴底档不该写 calc(呼吸 + env)，两笔留白相加会白留一截')
   assert.match(
-    read('src/ui/layout/Popup.tsx'),
+    read('src/popup/Popup.tsx'),
     /resolveBottomInset\(getSafeAreaSnapshot\(\)\)/,
     '贴底弹窗该读注入的底部真值算 max(呼吸, 横条)',
   )
@@ -97,7 +97,7 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
 test('编译模式：confirm 确认后重启，如实标注引擎切换路径', () => {
   const panel = read('demo/src/components/DemoSettings.tsx')
 
-  assert.match(panel, /import \{ confirm \} from 'mp-taro-kit\/ui\/commands\/dialog'/, '没用库的对话框子入口')
+  assert.match(panel, /import \{ confirm \} from 'mp-taro-kit\/dialog'/, '没用库的对话框子入口')
   assert.match(panel, /confirm\(/, '切换前没弹 confirm')
   assert.match(panel, /\.then\(\(ok\) =>/, 'confirm 的 Promise 结果没被处理')
   assert.match(panel, /if \(!ok\) return/, '取消重启后仍继续执行')

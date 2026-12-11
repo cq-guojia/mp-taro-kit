@@ -9,7 +9,7 @@ import {
   followOnActiveChange,
   followOnTimer,
   FOLLOW_DELAYS,
-} from '../dist/ui/feedback/loading-follow-count/state.js'
+} from '../dist/kit-page/state.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(resolve(root, path), 'utf8')
@@ -132,7 +132,7 @@ function keyframesBody(style, name) {
 }
 
 test('发布产物里：全透明拦截、角标样式、弹珠三下与零时长命中都在', () => {
-  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  const js = read('dist/kit-page/LoadingFollowCount.js')
   for (const token of ['opacity: 0', 'color: "transparent"', 'closable: false', 'lockScroll: false', 'onClick: onBlockedClick']) {
     assert.ok(js.includes(token), `发布产物缺 ${token}`)
   }
@@ -140,19 +140,24 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
   assert.match(js, /contextKey \?\? ''/, '页身份未就绪时不能退回全局快照')
   /* 全库契约：组件样式不随 JS 自动生效，宿主显式引 style 出口；内置 UI 唯一的挂载点是 KitPage。 */
   for (const file of ['LoadingFollowCount.js', 'LoadingFollowCount.cjs']) {
-    assert.doesNotMatch(read(`dist/ui/feedback/loading-follow-count/${file}`), /\.css['"]/, `${file} 不得自带样式导入`)
+    assert.doesNotMatch(read(`dist/kit-page/${file}`), /\.css['"]/, `${file} 不得自带样式导入`)
   }
   assert.match(
-    read('dist/app/KitPage.js'),
-    /\.\.\/ui\/feedback\/loading-follow-count\/style\/index\.css/,
-    'KitPage 必须带入内置等待 UI 的样式，否则角标与弹珠动画不会被加载',
+    read('dist/kit-page/KitPage.js'),
+    /\.\/style\/index\.css/,
+    'KitPage 必须带入聚合样式，内置等待 UI 的角标与弹珠动画才被加载',
+  )
+  assert.match(
+    read('dist/kit-page/style/index.css'),
+    /mptk-fb-loading-follow/,
+    'KitPage 聚合样式必须包含内置等待 UI',
   )
   assert.match(js, /bump === 0 \? '' :/, '首次显示不得自动蹦动')
   assert.match(js, /mountedRef\.current/, 'timer 回调必须挡住卸载后更新')
   assert.match(js, /stateRef\.current\.visible \|\| bumpingRef\.current/, '点击闸门必须读权威 visible，且动画期间不重放')
   assert.equal((js.match(/onClick: onBlockedClick/g) ?? []).length, 2, '遮罩与角标各挂一份点击（Skyline 不保证认 pointer-events）')
 
-  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+  const style = read('dist/kit-page/style/loading-follow-count.css')
   assert.match(style, /\.mptk-spinner/, '细出口样式必须带 Spinner 绘制')
   assert.match(style, /mptk-spinner-rotate/, '细出口样式必须带 Spinner 旋转')
   assert.match(style, /pointer-events: none/)
@@ -229,8 +234,8 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
 })
 
 test('动画时长单一真源：JS 节流窗口与 CSS animation-duration 同值', () => {
-  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
-  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+  const js = read('dist/kit-page/LoadingFollowCount.js')
+  const style = read('dist/kit-page/style/loading-follow-count.css')
   const jsMs = Number(/BUMP_DURATION_MS = (\d+)/.exec(js)?.[1])
   const cssMs = Number(/animation-duration:\s*(\d+)ms/.exec(style)?.[1])
   assert.ok(Number.isFinite(jsMs) && Number.isFinite(cssMs), '两侧时长都必须能解析出来')
@@ -238,12 +243,12 @@ test('动画时长单一真源：JS 节流窗口与 CSS animation-duration 同�
 })
 
 test('拦截层必须真的吃点击：透明靠 opacity、拦截靠 --open 的 pointer-events', () => {
-  const overlay = read('dist/ui/layout/style/index.css')
+  const overlay = read('dist/overlay/style/index.css')
   assert.match(overlay, /\.mptk-overlay--open\s*\{[^}]*pointer-events:\s*auto/, '拦截层一旦丢了 pointer-events:auto，loading 期间用户就能点到下面的按钮')
 })
 
 test('角标外观走配置：形态从 runtime.loading 读，底衬半透明主色、图标纯白', () => {
-  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
+  const js = read('dist/kit-page/LoadingFollowCount.js')
   assert.match(js, /getKitConfig\(\)\.runtime\.loading/, '形态与主色必须读运行时配置')
   assert.match(js, /variant: variant/, 'Loader 形态不得写死 ring')
   assert.match(js, /className: `mptk-fb-loading-follow__badge-bg mptk-fb-loading-follow__badge--\$\{variant\}`/, '底衬单独成层，形态类仍跟随配置')
@@ -260,8 +265,8 @@ test('角标外观走配置：形态从 runtime.loading 读，底衬半透明主
 })
 
 test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬节点上', () => {
-  const js = read('dist/ui/feedback/loading-follow-count/LoadingFollowCount.js')
-  const style = read('dist/ui/feedback/loading-follow-count/style/index.css')
+  const js = read('dist/kit-page/LoadingFollowCount.js')
+  const style = read('dist/kit-page/style/loading-follow-count.css')
 
   /* 底衬节点自身带形态类与 bump 类；图标是它的子节点，起跳时整块一起动。 */
   assert.match(js, /mptk-fb-loading-follow__badge mptk-fb-loading-follow__badge--\$\{variant\}/, '角标缺底衬节点')
@@ -282,10 +287,10 @@ test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬�
 })
 
 test('内置 UI 按配置挂在 KitPage 内，命令入口不带界面', () => {
-  const kitPage = read('src/app/KitPage.tsx')
+  const kitPage = read('src/kit-page/KitPage.tsx')
   assert.match(kitPage, /runtime\.loading\.defaultUi \? <LoadingFollowCount \/>/)
-  assert.match(kitPage, /KitPageKeyContext\.Provider/)
-  const commands = read('src/ui/commands/loading/index.ts')
+  assert.match(kitPage, /PageKeyContext\.Provider/)
+  const commands = read('src/loading/commands.ts')
   assert.doesNotMatch(commands, /LoadingFollowCount/, '计数命令不得连带 UI')
 })
 

@@ -1,7 +1,7 @@
 import Taro from '@tarojs/taro'
 import { Text } from '@tarojs/components'
-import { Icon } from 'mp-taro-kit/ui/display/icon'
-import { NavBar } from 'mp-taro-kit/ui/navigation'
+import { Icon } from 'mp-taro-kit/icon'
+import { NavBar } from 'mp-taro-kit/nav-bar'
 import { DEMO_LOGO_CLASS } from '../icons/mp-taro-kit/demo/color/class'
 
 // 图标字体样式由 app.tsx 全局引入一次，这里不再重复

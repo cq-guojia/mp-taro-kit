@@ -8,7 +8,7 @@ import { createStore } from 'zustand/vanilla'
 import { createJSONStorage, persist, subscribeWithSelector } from 'zustand/middleware'
 import { immer } from 'zustand/middleware/immer'
 import { registry } from './registry.js'
-import { createSingleton } from './singleton.js'
+import { createSingleton } from '../utils/singleton.js'
 
 /** 存储适配：与 zustand StateStorage 同形但自有定义，不泄漏上游类型。 */
 export interface KitStateStorage {

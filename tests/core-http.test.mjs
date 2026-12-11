@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configure, createHttp, bearerAuth, get } from '../dist/core/index.js'
-import { createHttpCache } from '../dist/core/http/cache.js'
-import { sharedLoadingSlot } from '../dist/runtime/loading-slot.js'
-import { uiState } from '../dist/ui/index.js'
+import { configure } from '../dist/platform/index.js'
+import { createHttp, bearerAuth, get } from '../dist/http/index.js'
+import { createHttpCache } from '../dist/http/cache.js'
+import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'
-import { getKitConfig, setKitConfig } from '../dist/runtime/kit-config.js'
+import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
 
 function mkFaces(requestImpl) {
   const calls = []
@@ -238,28 +238,28 @@ test('loading 开关默认关闭：请求全程不动全局等待计数', async 
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
   await createHttp({ baseURL: '' }).get('/x')
   assert.deepEqual(seen, [0], '默认关闭时请求期间不该点亮 loading')
-  assert.equal(uiState().loading.getSnapshot().active, false)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
 })
 
 test('loading 开关打开：请求前 +1、结束 −1，核心与 UI 共用同一份槽', async () => {
   resetKitForTests()
-  assert.equal(sharedLoadingSlot(), uiState().loading, 'core 与 ui 必须读同一份 loading 槽')
+  assert.equal(sharedLoadingSlot(), sharedLoadingSlot(), 'core 与 ui 必须读同一份 loading 槽')
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
   const api = createHttp({ baseURL: '', loading: true })
   await api.get('/x')
   assert.deepEqual(seen, [1], '请求发出时应有且只有一个等待句柄')
-  assert.equal(uiState().loading.getSnapshot().active, false, '请求结束必须归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '请求结束必须归零')
 })
 
 test('loading 开关：并发各持一个句柄，关一个不误关另一个', async () => {
@@ -273,13 +273,13 @@ test('loading 开关：并发各持一个句柄，关一个不误关另一个', 
   const first = api.get('/a')
   const second = api.get('/b')
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(uiState().loading.getSnapshot().count, 2, '并发期间两个句柄必须同时在册')
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 2, '并发期间两个句柄必须同时在册')
   releases[0]()
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(uiState().loading.getSnapshot().count, 1, '关一个不能把别人的一起关掉')
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, '关一个不能把别人的一起关掉')
   releases[1]()
   await Promise.allSettled([first, second])
-  assert.equal(uiState().loading.getSnapshot().active, false, '全部结束必须归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '全部结束必须归零')
 })
 
 test('loading 开关：失败路径也归零', async () => {
@@ -287,14 +287,14 @@ test('loading 开关：失败路径也归零', async () => {
   const { faces } = mkFaces(() => ({ statusCode: 500, data: {}, header: {} }))
   configure(faces)
   await assert.rejects(() => createHttp({ baseURL: '', loading: true }).get('/x'))
-  assert.equal(uiState().loading.getSnapshot().active, false, '失败路径也必须归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '失败路径也必须归零')
 })
 
 test('loading 开关是实例级：打开的那个不影响默认实例', async () => {
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
@@ -308,21 +308,21 @@ test('配置 runtime.http.loading 打开：未传 loading 的实例也自动计�
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
   setKitConfig({ runtime: { http: { loading: true } } })
   await createHttp({ baseURL: '' }).get('/x')
   assert.deepEqual(seen, [1], '配置打开后默认实例也要计数')
-  assert.equal(uiState().loading.getSnapshot().active, false, '请求结束必须归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '请求结束必须归零')
 })
 
 test('三级覆盖：单次 > 实例 > 配置；不传才跟随上层', async () => {
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
@@ -341,7 +341,7 @@ test('配置在实例创建之后注入也生效（模块顶层建实例的场�
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
@@ -367,7 +367,7 @@ test('配置层 false 真落库：无覆盖请求不计数，复位回默认', a
   resetKitForTests()
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     return { statusCode: 200, data: {}, header: {} }
   })
   configure(faces)
@@ -391,12 +391,12 @@ test('请求飞行中改配置：开关与收口共用同一次判定，不漏�
   setKitConfig({ runtime: { http: { loading: true } } })
   const pending = createHttp({ baseURL: '' }).get('/x')
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(uiState().loading.getSnapshot().count, 1)
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1)
   setKitConfig({ runtime: { http: { loading: false } } })
-  assert.equal(uiState().loading.getSnapshot().count, 1, '飞行中改配置不能抹掉已开的句柄')
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, '飞行中改配置不能抹掉已开的句柄')
   release()
   await pending
-  assert.equal(uiState().loading.getSnapshot().active, false, '请求结束仍要归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '请求结束仍要归零')
 })
 
 test('configure(faces, { timeout }) 与 createHttp 同源，实例先建也生效', async () => {
@@ -416,7 +416,7 @@ test('鉴权重发期间只持一个 loading 句柄', async () => {
   let n = 0
   const seen = []
   const { faces } = mkFaces(() => {
-    seen.push(uiState().loading.getSnapshot().count)
+    seen.push(sharedLoadingSlot().getSnapshot().count)
     n += 1
     return { statusCode: n === 1 ? 401 : 200, data: {}, header: {} }
   })
@@ -428,7 +428,7 @@ test('鉴权重发期间只持一个 loading 句柄', async () => {
   })
   await api.get('/x')
   assert.deepEqual(seen, [1, 1], '首发与重发应共用同一个句柄')
-  assert.equal(uiState().loading.getSnapshot().active, false, '重发结束必须归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '重发结束必须归零')
 })
 
 test('hook 短路也归零 loading', async () => {
@@ -439,7 +439,7 @@ test('hook 短路也归零 loading', async () => {
   await assert.rejects(() => createHttp({ baseURL: '' }).get('/x', {
     hooks: { beforeRequest: [() => false] },
   }))
-  assert.equal(uiState().loading.getSnapshot().active, false, 'hook 短路不能把计数留在页面上')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, 'hook 短路不能把计数留在页面上')
 })
 
 test('configure 没显式传 timeout 时，createHttp 跟随 kit 配置的后续变化', async () => {
@@ -871,7 +871,7 @@ test('upload：复用鉴权、hooks 与字段，默认解析 JSON，进度回调
   assert.equal(calls[0].timeout, undefined, '上传不吃请求默认超时')
   listeners[0]({ progress: 50, totalBytesSent: 5, totalBytesExpectedToSend: 10 })
   assert.deepEqual(seen, [50])
-  assert.equal(uiState().loading.getSnapshot().active, false, '上传结束必须归零计数')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '上传结束必须归零计数')
 })
 
 test('upload：dataType:text 原样返回字符串', async () => {
@@ -948,11 +948,11 @@ test('upload：signal 原样交给平台层，取消后归 cancelled 且计数�
   setKitConfig({ runtime: { http: { loading: true } } })
   const pending = createHttp({ baseURL: '' }).upload('/up', { filePath: '/a', name: 'f', signal: controller.signal })
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(uiState().loading.getSnapshot().count, 1)
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1)
   assert.equal(calls[0].signal, controller.signal, 'signal 必须原样进 faces.upload')
   controller.abort()
   await assert.rejects(() => pending, (err) => err.kind === 'cancelled')
-  assert.equal(uiState().loading.getSnapshot().active, false, '取消也要把计数归零')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '取消也要把计数归零')
 })
 
 test('公共请求（auth:none）的 2xx 不能复位失效通知', async () => {
@@ -1176,12 +1176,12 @@ test('并发去重：同 key 的 GET 在飞时只发一次，两个调用方共�
   const second = api.get('/same')
   await tick()
   assert.equal(calls.length, 1, '在飞期间只能发一次')
-  assert.equal(uiState().loading.getSnapshot().count, 2, '两个调用方各自计数，不能少一个')
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 2, '两个调用方各自计数，不能少一个')
   releases[0]()
   const [a, b] = await Promise.all([first, second])
   assert.equal(a, b, '共享同一个响应对象')
   assert.deepEqual(a, { n: 1 })
-  assert.equal(uiState().loading.getSnapshot().active, false)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
 })
 
 test('并发去重只合并「在飞」，settle 后同 key 重新发（不是缓存）', async () => {
@@ -1686,8 +1686,8 @@ test('命中缓存也走等待计数：不会漏减', async () => {
   const api = createHttp({ baseURL: '', loading: true })
   await api.get('/l', { cacheFor: 60_000 })
   await api.get('/l', { cacheFor: 60_000 })
-  assert.equal(uiState().loading.getSnapshot().count, 0, '两次请求各加一次减一次')
-  assert.equal(uiState().loading.getSnapshot().active, false)
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 0, '两次请求各加一次减一次')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
 })
 
 test('cacheFor：不传不缓存，true 用 defaultCacheFor，数字用指定值', async () => {

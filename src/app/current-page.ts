@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro'
-import { createSingleton, nextGlobalSeq } from '../store/singleton.js'
+import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 
 type TaroWithStack = typeof Taro & {
   getCurrentPages?: () => unknown[]

@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/core/http`
+`mp-taro-kit/http`
 
 `createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；导出面与子路径见[导出总览](exports.md)。
 
@@ -86,7 +86,7 @@
 ### 示例
 
 ```ts
-import { createHttp, bearerAuth } from 'mp-taro-kit/core/http'
+import { createHttp, bearerAuth } from 'mp-taro-kit/http'
 
 // getTokenFromStorage / goLogin 是宿主自己的实现，库不假设 token 来源或登录页路由
 const api = createHttp({

@@ -1,4 +1,4 @@
-import { createSingleton } from '../runtime/singleton.js'
+import { createSingleton } from '../utils/singleton.js'
 
 interface WindowBackgroundSlot {
   /** createKitApp 写入的同步函数；未配 themeConfig 时为 null。 */

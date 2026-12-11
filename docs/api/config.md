@@ -16,13 +16,13 @@
 
 | 出口 | 形态 | 说明 |
 |---|---|---|
-| `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/runtime/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
+| `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/config/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
 | `mp-taro-kit/config/generated` | `.d.ts` + 空 stub（ESM/CJS） | 虚拟模块的静态契约：`HOST_KIT_CONFIG`。运行时由 `mp-taro-kit/plugin` 用 `resolveId` + `load` 提供字面量，不落文件；物理 stub 只为满足 exports 出口规则与 TS 解析。宿主 app 入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'`。 |
 | `mp-taro-kit/plugin` | ESM / CJS / `.d.ts` | Taro 4 构建插件。`@tarojs/service` 用 `resolve.sync()` 加载插件，不认 `package.json#exports` 子路径，因此包根另有物理入口 `plugin/index.js` 转发到 `dist/plugin/index.cjs`；两条路是同一份实现。 |
 | `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。发布包默认 `--host`：用默认表 ⊕ 差异算出宿主三件套；`--print` 以 JSON 输出到 stdout 供 Taro 插件同步取用（不写盘），也是插件的常规通道；不带 `--print` 则仍落盘到 `--out`（仓库内迁移 / 排障用）。`--demo-assets` 单独生成演示页需要的 2 份展示数据；`--check` 按当前模式只比对不写盘，host 走内存产物。`--lib` 需要库源码模板，只在 mp-taro-kit 仓库内可用。三个模式互斥。CLI、纯函数依赖 `dist/config/lib/*` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
-| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import runtime，保持 `utils/store/runtime/design → {core,ui} → 宿主` 的依赖方向。 |
+| `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import 其他能力域，只读同层生成物。 |
 
-`--mptk-*` 变量名、四个 `styles/theme-*` 出口、exports 子路径、props 名与命令式 API 名是对外契约。
+`--mptk-*` 变量名、四条 `theme/*` CSS 出口、exports 子路径、props 名与命令式 API 名是对外契约。
 
 ## 配置形状
 
@@ -166,7 +166,7 @@ export default {
 
 | 环节 | 谁做 | 消费方要做什么 |
 |---|---|---|
-| 库默认表 → `_tokens.scss` → `dist/styles/theme-*.css` | 库发布前 `pnpm run build` 自动跑 `--lib` | 无感 |
+| 库默认表 → `_tokens.scss` → `dist/theme/*.css` | 库发布前 `pnpm run build` 自动跑 `--lib` | 无感 |
 | 宿主差异 → 虚拟模块 `HOST_KIT_CONFIG` + `dist/theme.json` + `app-origin.wxss` 尾部覆盖层 | Taro 插件 `onBuildStart` / Vite `buildStart` 用 `--print` 取内存产物并缓存；`resolveId`/`load` 提供虚拟模块，`generateBundle` 按平台注入 CSS / emit JSON / 补 `app.json`；`watchChange` 监听 `kit.config.mjs` 并重算 | 保存配置文件即可，`src/` 不变 |
 | 演示资产 → `kit-config.generated.ts` / `kit-swatches.generated.scss` | 只有接演示页时显式跑 `mptk-gen-config --demo-assets`；本仓库 `pnpm run build` 已为 demo 自动执行 | 不接演示页则无需任何动作 |
 | CI 一次性构建 | 同一次 `taro build` 内完成 | 无需额外步骤 |
@@ -175,7 +175,7 @@ export default {
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
-组件样式（`src/ui/**/*.scss`）与演示站 `app.scss` 的设计取值已全部改走 `var(--mptk-*)`：数值、尺寸、颜色、时长、角度、层级、函数式取值与动画关键字都来自配置；只保留布局枚举关键字、图标字形码与平台函数。`flex` / `margin` 等简写拆成长写，避开简写属性内 `var()` 可能静默失效的情形。演示站主题配置页、尺寸页、设计基础页与 `catalog.ts` 读 `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY` 及三个 `KIT_SWATCH_*` 清单，色块类名由 `kit-swatches.generated.scss` 提供；页面与 `app.scss` 都不复制任何色值、尺寸数字或色板清单。`--demo-assets --check` 会独立重算这份清单：配置增删色相 / 档位 / 灰阶而生成物没刷新，当场报漂移。
+组件样式（`src/**/style/*.scss`）与演示站 `app.scss` 的设计取值已全部改走 `var(--mptk-*)`：数值、尺寸、颜色、时长、角度、层级、函数式取值与动画关键字都来自配置；只保留布局枚举关键字、图标字形码与平台函数。`flex` / `margin` 等简写拆成长写，避开简写属性内 `var()` 可能静默失效的情形。演示站主题配置页、尺寸页、设计基础页与 `catalog.ts` 读 `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY` 及三个 `KIT_SWATCH_*` 清单，色块类名由 `kit-swatches.generated.scss` 提供；页面与 `app.scss` 都不复制任何色值、尺寸数字或色板清单。`--demo-assets --check` 会独立重算这份清单：配置增删色相 / 档位 / 灰阶而生成物没刷新，当场报漂移。
 
 ## 验证边界
 

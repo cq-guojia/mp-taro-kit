@@ -1,0 +1,304 @@
+/* Segmented：容器高度吃控件高度轴，段宽由 width 轴三选一。
+   fit   = 段宽 = 内容 + 左右内边距，底片宽 = 各段之和，整块按内容宽（普通 View，不需要滚动）；
+   ratio = 撑满确定宽的父级，段先按内容占宽、剩余均摊（两字窄、四字宽），超出横滚；
+   equal = 撑满确定宽的父级，严格 100 / N 等分（唯一不需要测量的模式），超出横滚。
+   根节点背景透明、不带圆角底色，视觉上的那条底片是 track：fit 时按内容宽，ratio / equal 时撑满。
+   fit 刻意不用 scroll-view：底片宽 = 各段之和，没有可滚的溢出量；而 Skyline 下 scroll-view
+   必须显式宽高，放进 Cell 值位那种按内容取宽的父级会被算成 0、整块消失（真机宽松才看得到）。
+   ratio / equal 轨道是 100%、确有横滚需求，仍用 ScrollView，并要求父级确定宽。
+   滑块 / 下划线都是 track 内的绝对定位元素，滚动时自然跟随。
+   圆角引用 --mptk-control-radius，半圆由组件加 --radius-pill 类切到 pill token。
+   等待态不盖转圈：段里全是文字 / 图标，转圈会把段挤宽或压住字，
+   改成滑块（下划线形态是线本身）的底色呼吸，见文件顶部 @use。 */
+@use '../../design/_busy.scss' as busy;
+
+.mptk-seg {
+  /* 指示器内缩：滑块四边各让一个内缩 token（细分视觉值，不是间距档）。上下两条读这里的
+     变量，左右两条在组件内联里读同一个 --mptk-seg-inset，不再各写一份数值。
+     下划线左右各缩 one step。 */
+  --mptk-seg-inset: var(--mptk-c-segmented-inset);
+  --mptk-seg-line-inset: var(--mptk-space-3);
+  --mptk-seg-item-pad: var(--mptk-space-3);
+  --mptk-seg-item-min: var(--mptk-control-h-sm);
+  position: relative;
+  display: flex;
+  width: var(--mptk-s-full);
+  height: var(--mptk-control-h-sm);
+  border-radius: var(--mptk-control-radius);
+  overflow: hidden;
+}
+
+/* 最小档 24px：段内留白与字号同步收到最小档，否则 14px 的字在 24px 轨道里顶满。 */
+.mptk-seg--xs {
+  --mptk-seg-item-pad: var(--mptk-space-2);
+  --mptk-seg-item-min: var(--mptk-control-h-xs);
+  height: var(--mptk-control-h-xs);
+}
+
+.mptk-seg--xs .mptk-seg__item {
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+.mptk-seg--sm {
+  --mptk-seg-item-pad: var(--mptk-space-3);
+  --mptk-seg-item-min: var(--mptk-control-h-sm);
+  height: var(--mptk-control-h-sm);
+}
+
+.mptk-seg--md {
+  --mptk-seg-item-pad: var(--mptk-space-3);
+  --mptk-seg-item-min: var(--mptk-control-h-md);
+  height: var(--mptk-control-h-md);
+}
+
+.mptk-seg--lg { height: var(--mptk-control-h-lg); }
+
+.mptk-seg--xl {
+  --mptk-seg-item-min: var(--mptk-control-h-xl);
+  height: var(--mptk-control-h-xl);
+}
+
+.mptk-seg--blue { --mptk-control-active: var(--mptk-control-blue); --mptk-control-on: var(--mptk-control-on-blue); }
+.mptk-seg--green { --mptk-control-active: var(--mptk-control-green); --mptk-control-on: var(--mptk-control-on-green); }
+.mptk-seg--orange { --mptk-control-active: var(--mptk-control-orange); --mptk-control-on: var(--mptk-control-on-orange); }
+.mptk-seg--red { --mptk-control-active: var(--mptk-control-red); --mptk-control-on: var(--mptk-control-on-red); }
+
+/* 自定义具体色：组件给出明 / 暗两组字色候选，容器选择器决定吃哪组。
+   双向嵌套都要切到最内层，不能靠全局主题状态猜。 */
+.mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-dark .mptk-light .mptk-seg.mptk-seg--custom,
+.mptk-light .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
+.mptk-light .mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+/* 三层 / 四层交错：特异性逐级抬高，让最内层容器胜出，不靠源码顺序猜。 */
+.mptk-dark .mptk-light .mptk-dark .mptk-seg.mptk-seg--custom,
+.mptk-light .mptk-dark .mptk-light .mptk-dark .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-dark); }
+.mptk-light .mptk-dark .mptk-light .mptk-seg.mptk-seg--custom,
+.mptk-dark .mptk-light .mptk-dark .mptk-light .mptk-seg.mptk-seg--custom { --mptk-control-on: var(--mptk-control-on-light); }
+
+/* 半圆形态：容器、底片与滑块一起切到 pill；下划线形态不需要圆角，那条规则写在后面靠后，
+   同特异性下后者胜出，所以 --line 一定能盖掉 --radius-pill。 */
+.mptk-seg--radius-pill { border-radius: var(--mptk-radius-pill); }
+.mptk-seg--radius-pill .mptk-seg__track { border-radius: var(--mptk-radius-pill); }
+.mptk-seg--radius-pill .mptk-seg__thumb,
+.mptk-seg--radius-pill .mptk-seg__self-thumb { border-radius: var(--mptk-radius-pill); }
+
+.mptk-seg--line {
+  border-radius: var(--mptk-radius-none);
+}
+
+.mptk-seg--line .mptk-seg__track {
+  border-radius: var(--mptk-radius-none);
+  background-color: var(--mptk-s-transparent);
+}
+
+.mptk-seg--locked {
+  opacity: var(--mptk-c-locked-opacity);
+}
+
+/* 容器：ratio / equal 是 ScrollView，轨道 100%，由根节点（width:100% 且父级确定宽）
+   给出确定宽，flex:1 1 0 撑满；fit 是普通 View，按内容宽，flex:0 1 auto 由内容给出宽度。 */
+.mptk-seg__scroll {
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-basis: var(--mptk-s-zero);
+  min-width: var(--mptk-s-zero);
+  height: var(--mptk-s-full);
+  white-space: var(--mptk-s-white-space-nowrap);
+}
+
+/* fit 的根节点按内容宽，不能吃父级百分比：Cell 值位是不定宽 flex 子项，
+   width:100% 在开发者工具 Skyline 里会解析成 0（真机按内容宽），整块消失。
+   里面是普通 View，配 flex-basis:auto，整条宽度链都由内容给出，不依赖父级是否确定宽，
+   也不触发 scroll-view「必须显式宽高」的约束。Skyline 下普通 View 默认纵向 flex，
+   这里显式改横向，track 才按主轴内容宽解析、不被交叉轴拉成父级宽。
+   ratio / equal 的根节点仍保持 width:100%——轨道 100%，必须撑满确定宽的父级。 */
+.mptk-seg--fit {
+  width: auto;
+}
+
+.mptk-seg--fit .mptk-seg__scroll {
+  display: flex;
+  flex-direction: row;
+  flex-grow: var(--mptk-s-flex-none);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  /* 字面量 auto：不为一个值往全局刻度层加 token（schemaVersion 3 结构未变），
+     也不用 margin-auto 那个 token——语义是外边距，挪用会给宿主留坑。 */
+  flex-basis: auto;
+}
+
+
+/* 底片：fit 时按内容宽（inline-flex 收缩），ratio / equal 时被 100% 撑满。
+   底色与圆角都在这一层，根节点只负责占位与裁剪 —— 见文件顶部说明。 */
+.mptk-seg__track {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--mptk-s-full);
+  border-radius: var(--mptk-control-radius);
+  background-color: var(--mptk-control-track);
+  overflow: hidden;
+}
+
+.mptk-seg--ratio .mptk-seg__track,
+.mptk-seg--equal .mptk-seg__track {
+  display: flex;
+  width: var(--mptk-s-full);
+  min-width: var(--mptk-s-full);
+}
+
+.mptk-seg__thumb {
+  position: absolute;
+  top: var(--mptk-seg-inset);
+  bottom: var(--mptk-seg-inset);
+  border-radius: var(--mptk-radius-xs);
+  background-color: var(--mptk-control-active);
+  transition-property: left, width;
+  transition-duration: var(--mptk-dur);
+  transition-timing-function: var(--mptk-ease);
+}
+
+/* 测量不到段宽时的兜底指示器（thumb / line 共用）：每个段内常驻一个，默认透明，
+   只有选中段的那一个由 --on 态提到不透明。切换时旧的渐隐、新的渐显，形成交叉淡入淡出；
+   过渡只作用在 opacity 上，位置和宽高始终跟随所在段，不做任何位移。 */
+.mptk-seg__self {
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--mptk-dur);
+  transition-timing-function: var(--mptk-ease);
+}
+
+.mptk-seg__item--on .mptk-seg__self {
+  opacity: 1;
+}
+
+/* 兜底滑块：四边内缩同一个 token，几何跟随段宽，不靠 boundingClientRect 猜位置。
+   段本身 position:relative、z-index 高于绝对轨滑块，而这里的底色压到 0、
+   文字/图标抬到 raised，保证 Skyline 下白字不被蓝底整块盖住。 */
+.mptk-seg__self-thumb {
+  position: absolute;
+  z-index: var(--mptk-s-zero);
+  top: var(--mptk-seg-inset);
+  right: var(--mptk-seg-inset);
+  bottom: var(--mptk-seg-inset);
+  left: var(--mptk-seg-inset);
+  border-radius: var(--mptk-radius-xs);
+  background-color: var(--mptk-control-active);
+}
+
+/* 段：fit 下按内容撑开（min-width 兜住触控热区），ratio 让剩余均摊，equal 严格等分。 */
+.mptk-seg__item {
+  position: relative;
+  z-index: var(--mptk-s-z-raised);
+  box-sizing: border-box;
+  display: flex;
+  flex-grow: var(--mptk-s-flex-none);
+  flex-shrink: var(--mptk-s-flex-none);
+  flex-basis: var(--mptk-s-margin-auto);
+  align-items: center;
+  justify-content: center;
+  min-width: var(--mptk-seg-item-min);
+  padding-right: var(--mptk-seg-item-pad);
+  padding-left: var(--mptk-seg-item-pad);
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-sm);
+  line-height: var(--mptk-line-sm);
+}
+
+.mptk-seg--ratio .mptk-seg__item {
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-basis: var(--mptk-s-margin-auto);
+}
+
+.mptk-seg--equal .mptk-seg__item {
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-basis: var(--mptk-s-zero);
+  min-width: var(--mptk-s-zero);
+}
+
+.mptk-seg--thumb .mptk-seg__item--on {
+  color: var(--mptk-control-on);
+}
+
+.mptk-seg--line .mptk-seg__item--on {
+  color: var(--mptk-control-active);
+}
+
+.mptk-seg__item--disabled {
+  color: var(--mptk-fg-4);
+}
+
+.mptk-seg--thumb .mptk-seg__item--on .mptk-seg__count,
+.mptk-seg--thumb .mptk-seg__item--on .mptk-seg__desc {
+  color: var(--mptk-control-on);
+}
+
+/* 文字 / 图标必须压在段内兜底背景之上：两者都提升为定位元素并给正 z-index，
+   与 __self-thumb / __self-line 的 0 形成确定的前后关系，不依赖渲染引擎差异。 */
+.mptk-seg__icon {
+  position: relative;
+  z-index: var(--mptk-s-z-raised);
+  display: flex;
+  align-items: center;
+  margin-right: var(--mptk-space-1);
+}
+
+.mptk-seg__text {
+  position: relative;
+  z-index: var(--mptk-s-z-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mptk-seg__label {
+  display: flex;
+  align-items: center;
+}
+
+.mptk-seg__count {
+  margin-left: var(--mptk-space-1);
+  color: var(--mptk-fg-3);
+  font-size: var(--mptk-font-xs);
+}
+
+.mptk-seg__desc {
+  color: var(--mptk-fg-3);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+/* 下划线是容器级元素（不是选中段的子元素），切换时在段之间滑过去，而不是瞬移。 */
+.mptk-seg__line {
+  position: absolute;
+  bottom: var(--mptk-s-zero);
+  height: var(--mptk-c-segmented-line-h);
+  background-color: var(--mptk-control-active);
+  transition-property: left, width;
+  transition-duration: var(--mptk-dur);
+  transition-timing-function: var(--mptk-ease);
+}
+
+/* 下划线形态量不到时的兜底：画在选中段自己底部，左右各缩一个间距档。 */
+.mptk-seg__self-line {
+  position: absolute;
+  z-index: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  right: var(--mptk-seg-line-inset);
+  left: var(--mptk-seg-line-inset);
+  height: var(--mptk-c-segmented-line-h);
+  background-color: var(--mptk-control-active);
+}
+
+/* 等待态：滑块自己的底色呼吸，文字、段宽、指示器位置一律不动。
+   下划线形态没有滑块，呼吸的就是那条线；两者同一份关键帧（见文件顶部 @use）。 */
+/* static 轨每段都常驻指示器，呼吸只给选中段那一个：用 --on 态收窄，
+   否则未选中段的透明指示器也会一起闪。 */
+.mptk-seg--busy .mptk-seg__thumb,
+.mptk-seg--busy .mptk-seg__line,
+.mptk-seg--busy .mptk-seg__item--on .mptk-seg__self {
+  animation: mptk-control-breathe var(--mptk-dur-breathe) var(--mptk-ease) var(--mptk-s-infinite);
+}

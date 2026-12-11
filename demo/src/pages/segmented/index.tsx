@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
-import { Segmented } from 'mp-taro-kit/ui/form/segmented'
+import { Segmented } from 'mp-taro-kit/segmented'
 
 import { DemoPage } from '../../components/DemoBlock'
 

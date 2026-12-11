@@ -1,5 +1,5 @@
 import { View, Text } from '@tarojs/components'
-import { Divider } from 'mp-taro-kit/ui/display'
+import { Divider } from 'mp-taro-kit/divider'
 
 import { DemoPage } from '../../components/DemoBlock'
 

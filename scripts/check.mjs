@@ -13,25 +13,44 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const release = process.argv.includes('--release')
 const errors = []
 
+// 40 条出口 = 37 条 src 入口 + config/generated + plugin + package.json。
+// 没有域聚合出口：宿主用哪件引哪件，禁止再从 ui / core / runtime 这类大口袋取。
 const requiredExports = [
-  '.', './design', './runtime', './store', './store/react', './storage', './storage/driver', './storage/codec', './storage/ttl', './storage/namespace', './storage/result', './config', './config/generated', './testing', './plugin', './core', './core/weapp', './core/http', './core/router', './ui', './app', './app/create-kit-app', './app/kit-page', './ui/actions/color-roles', './ui/actions/button-color', './ui/form/control-color',
-  './ui/*', './ui/*/style', './styles/tokens', './package.json',
+  './app', './config', './http', './router', './platform', './native', './design',
+  './theme', './theme/light', './theme/dark', './theme/auto', './theme/runtime',
+  './storage', './store', './store/react', './testing',
+  './button', './card', './cell', './divider', './badge', './tag', './icon',
+  './switch', './segmented', './toast', './dialog', './loading', './overlay',
+  './popup', './image-popup', './content-popup', './floating-action', './drawer',
+  './dropdown', './nav-bar', './kit-page',
+  './config/generated', './plugin', './package.json',
 ]
 
 if (!pkg.files?.includes('dist')) errors.push('files 未包含 dist')
 // Taro 4 用 resolve.sync 解析插件名，只认包根的物理目录；漏了它 plugins: ['mp-taro-kit/plugin'] 会找不到。
 if (!pkg.files?.includes('plugin')) errors.push('files 未包含 plugin（Taro 插件物理入口）')
 if ('miniprogram' in pkg) errors.push('不应存在 miniprogram 字段')
-if (!pkg.types?.startsWith('./dist/')) errors.push('types 未指向 dist/')
+// 根入口与 main/module/types 已撤：任何东西都必须从细粒度子路径进，避免整包被一次拖进来。
+for (const field of ['main', 'module', 'types']) {
+  if (field in pkg) errors.push(`不应存在 ${field} 字段（出口只走子路径）`)
+}
 
 const exportsMap = pkg.exports ?? {}
 for (const key of requiredExports) {
   if (!(key in exportsMap)) errors.push(`exports 缺少 ${key}`)
 }
+// 反向也查：旧聚合口 / 域前缀出口残留会让「只准走细路径」的规则形同虚设。
+for (const key of Object.keys(exportsMap)) {
+  if (!requiredExports.includes(key)) errors.push(`exports 残留未登记出口 ${key}`)
+}
 if ('./skyline' in exportsMap) errors.push('不应存在 ./skyline 出口')
 // store/registry.ts 与 testing 的内部模块只能通过相对路径被内部引用，不能成为公开子路径。
 // ./storage/testing 同理：复位只有一个出口（./testing），按业务域拆出的碎片出口会让人拼出半套复位。
-for (const internal of ['./store/registry', './testing/reset', './storage/testing']) {
+// utils / hooks 是跨出口共享的内部代码、没有 barrel：任何形似的子路径都不能出现在 exports 里。
+for (const internal of [
+  './store/registry', './testing/reset', './storage/testing',
+  './utils', './utils/*', './hooks', './hooks/*',
+]) {
   if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块）`)
 }
 
@@ -73,11 +92,10 @@ for (const [key, value] of Object.entries(exportsMap)) {
   }
 }
 
-// exports 用通配（`./ui/*`、`./ui/*/style`），坏路径在清单自洽性里看不出来：
-// 解析能成功、文件却不存在，照样能发版。逐个对照 src/ui 下的出口单元，
-// 保证每个 index.ts / style/index.scss 在 dist 里都有对应产物。
-const srcUiDir = path.join(root, 'src', 'ui')
-const distUiDir = path.join(root, 'dist', 'ui')
+// 细出口没有通配可以兜底：每个顶层目录出口的 index.ts 与组件样式都要在 dist 里落地。
+// utils / hooks 不是出口，只被内部相对引用，跳过。
+const srcRoot = path.join(root, 'src')
+const distRoot = path.join(root, 'dist')
 async function collectFiles(dir, out = []) {
   if (!existsSync(dir)) return out
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -87,23 +105,26 @@ async function collectFiles(dir, out = []) {
   }
   return out
 }
-for (const file of await collectFiles(srcUiDir)) {
-  const rel = path.relative(srcUiDir, file)
-  if (rel === 'index.ts' || rel.endsWith(`${path.sep}index.ts`)) {
-    const dir = path.dirname(path.join(distUiDir, rel))
+for (const entry of await readdir(srcRoot, { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue
+  if (entry.name === 'utils' || entry.name === 'hooks') continue
+  const srcDir = path.join(srcRoot, entry.name)
+  const distDirOfEntry = path.join(distRoot, entry.name)
+  if (existsSync(path.join(srcDir, 'index.ts'))) {
     for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
-      if (!existsSync(path.join(dir, name))) {
-        errors.push(`通配出口 ${rel} 在 dist 里缺 ${name}`)
+      if (!existsSync(path.join(distDirOfEntry, name))) {
+        errors.push(`出口 ${entry.name} 在 dist 里缺 ${name}`)
       }
     }
   }
-  if (rel.endsWith(`style${path.sep}index.scss`)) {
-    const target = path.join(distUiDir, rel.replace(/\.scss$/, '.css'))
-    if (!existsSync(target)) errors.push(`通配样式出口 ${rel} 在 dist 里缺 index.css`)
+  const styleSource = path.join(srcDir, 'style', 'index.scss')
+  if (existsSync(styleSource)) {
+    const target = path.join(distDirOfEntry, 'style', 'index.css')
+    if (!existsSync(target)) errors.push(`出口 ${entry.name} 在 dist 里缺 style/index.css`)
     const declaration = target.replace(/\.css$/, '.d.ts')
-    if (!existsSync(declaration)) errors.push(`通配样式出口 ${rel} 在 dist 里缺 index.d.ts`)
+    if (!existsSync(declaration)) errors.push(`出口 ${entry.name} 在 dist 里缺 style/index.d.ts`)
     else if (readFileSync(declaration, 'utf8').trim() !== 'export {}') {
-      errors.push(`通配样式出口 ${rel} 的 index.d.ts 不是空模块`)
+      errors.push(`出口 ${entry.name} 的 style/index.d.ts 不是空模块`)
     }
   }
 }
@@ -127,13 +148,13 @@ for (const file of await collectFiles(path.join(root, 'src'))) {
 // 优先比运行时值（构建后才有），没有 dist 时退回读源码文本，两种情况都要能查出漂移。
 let configPrefix
 let storageDefaultPrefix
-if (existsSync(path.join(root, 'dist/storage/prefix.js')) && existsSync(path.join(root, 'dist/runtime/kit-config.js'))) {
+if (existsSync(path.join(root, 'dist/storage/prefix.js')) && existsSync(path.join(root, 'dist/config/kit-config.js'))) {
   const prefixModule = await import(pathToFileURL(path.join(root, 'dist/storage/prefix.js')).href)
-  const configModule = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const configModule = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   storageDefaultPrefix = prefixModule.DEFAULT_STORAGE_PREFIX
   configPrefix = configModule.DEFAULT_KIT_CONFIG?.runtime?.core?.storagePrefix
 } else {
-  const generatedConfig = readFileSync(path.join(root, 'src/runtime/kit-config.generated.ts'), 'utf8')
+  const generatedConfig = readFileSync(path.join(root, 'src/config/kit-config.generated.ts'), 'utf8')
   configPrefix = /"storagePrefix":\s*"([^"]*)"/.exec(generatedConfig)?.[1]
   const storagePrefixSource = readFileSync(path.join(root, 'src/storage/prefix.ts'), 'utf8')
   storageDefaultPrefix = /DEFAULT_STORAGE_PREFIX\s*=\s*'([^']*)'/.exec(storagePrefixSource)?.[1]
@@ -145,6 +166,7 @@ if (configPrefix === undefined || storageDefaultPrefix === undefined) {
 }
 
 // 图标库注册表：新增一条记录即纳入校验。public 包必须进 dist，demo 包不得进 dist。
+// 字体包已并进 icon 出口：源码只留 names.ts 与样式，dist 侧核对 names 三件套与样式。
 try {
   validateRegistry(SOURCES)
 } catch (error) {
@@ -157,8 +179,8 @@ for (const pack of SOURCES) {
     errors.push(`图标库 ${pack.id} 缺样式生成物`)
   }
   if (pack.visibility === 'public') {
-    if (!existsSync(path.join(srcDirOfPack, 'index.ts'))) errors.push(`图标库 ${pack.id} 缺包出口`)
-    for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
+    if (!existsSync(path.join(srcDirOfPack, 'names.ts'))) errors.push(`图标库 ${pack.id} 缺 names.ts`)
+    for (const name of ['names.js', 'names.cjs', 'names.d.ts']) {
       if (!existsSync(path.join(distDirOfPack, name))) {
         errors.push(`图标库 ${pack.id} 在 dist 缺 ${name}`)
       }
@@ -171,36 +193,36 @@ for (const pack of SOURCES) {
   }
 }
 
-// 主题出口自动校验：扫 src/design/theme-*.scss，逐条核对 exports 与 dist 产物。
+// 主题出口自动校验：扫 src/theme/*.scss，逐条核对 exports 与 dist 产物。
 // 新增一个主题文件即自动纳入，漏配 export 或漏编译当场拦下，不维护模式清单。
-const themeSources = (await collectFiles(path.join(root, 'src', 'design')))
-  .filter((file) => path.basename(file).startsWith('theme-') && file.endsWith('.scss'))
+const themeSources = (await collectFiles(path.join(root, 'src', 'theme')))
+  .filter((file) => path.extname(file) === '.scss')
 for (const source of themeSources) {
   const name = path.basename(source).replace(/\.scss$/, '')
-  const key = `./styles/${name}`
+  const key = `./theme/${name}`
   if (!(key in exportsMap)) errors.push(`主题文件 ${path.basename(source)} 缺 exports ${key}`)
-  if (!existsSync(path.join(root, 'dist', 'styles', `${name}.css`))) {
-    errors.push(`主题出口 ${key} 在 dist/styles 里缺 ${name}.css`)
+  if (!existsSync(path.join(root, 'dist', 'theme', `${name}.css`))) {
+    errors.push(`主题出口 ${key} 在 dist/theme 里缺 ${name}.css`)
   }
 }
 
 // 主题产物分层：编译期三选一由 WXSS 自己画页面底色；运行时出口交给微信官方窗口主题配置。
 // 防止把 background-color 重新塞回 page —— 那会让首帧白闪复发。
-for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
-  const target = path.join(root, 'dist', 'styles', `${mode}.css`)
+for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+  const target = path.join(root, 'dist', 'theme', `${mode}.css`)
   if (!existsSync(target)) continue // 产物缺失已由上一段报错
   const css = readFileSync(target, 'utf8')
   const pageRule = /page\s*\{([^}]*)\}/.exec(css)
   if (!pageRule) {
-    errors.push(`${mode}.css 缺 page 规则`)
+    errors.push(`theme/${mode}.css 缺 page 规则`)
     continue
   }
   const paints = /background-color/.test(pageRule[1])
-  if (mode === 'theme-runtime' && paints) {
-    errors.push('theme-runtime.css 的 page 不得声明 background-color：页面底色须交给官方窗口主题配置')
+  if (mode === 'runtime' && paints) {
+    errors.push('theme/runtime.css 的 page 不得声明 background-color：页面底色须交给官方窗口主题配置')
   }
-  if (mode !== 'theme-runtime' && !paints) {
-    errors.push(`${mode}.css 的 page 必须自己声明页面底色`)
+  if (mode !== 'runtime' && !paints) {
+    errors.push(`theme/${mode}.css 的 page 必须自己声明页面底色`)
   }
 }
 
@@ -245,43 +267,38 @@ for (const args of [
 
 if (release) {
   if (artifacts === 0) errors.push('dist/ 没有构建产物，拒绝发布空包；请先落源码并接入 TS/SCSS 编译器')
-  for (const required of ['index.js', 'index.cjs', 'index.d.ts']) {
-    if (!existsSync(path.join(distDir, required))) {
-      errors.push(`dist/ 缺少 ${required}，拒绝发布只有样式或半成品的包`)
-    }
-  }
   // 缓存是请求契约的核心产物：文件与具名导出都要在，避免目录齐全却拿到半套实现。
   for (const relative of [
-    'core/http/cache.js', 'core/http/cache.cjs', 'core/http/cache.d.ts', '.source-manifest.json',
+    'http/cache.js', 'http/cache.cjs', 'http/cache.d.ts', '.source-manifest.json',
   ]) {
     if (!existsSync(path.join(distDir, relative))) errors.push(`发布包缺 dist/${relative}`)
   }
   const cacheExports = ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']
-  if (existsSync(path.join(distDir, 'core/http/cache.js'))) {
+  if (existsSync(path.join(distDir, 'http/cache.js'))) {
     try {
-      const cacheModule = await import(pathToFileURL(path.join(distDir, 'core/http/cache.js')).href)
+      const cacheModule = await import(pathToFileURL(path.join(distDir, 'http/cache.js')).href)
       for (const name of cacheExports) {
-        if (typeof cacheModule[name] !== 'function') errors.push(`dist/core/http/cache.js 缺少导出 ${name}`)
+        if (typeof cacheModule[name] !== 'function') errors.push(`dist/http/cache.js 缺少导出 ${name}`)
       }
     } catch (err) {
-      errors.push(`dist/core/http/cache.js 无法加载：${err.message}`)
+      errors.push(`dist/http/cache.js 无法加载：${err.message}`)
     }
   }
-  if (existsSync(path.join(distDir, 'core/http/cache.cjs'))) {
+  if (existsSync(path.join(distDir, 'http/cache.cjs'))) {
     try {
       const requireDist = createRequire(import.meta.url)
-      const cacheModule = requireDist(path.join(distDir, 'core/http/cache.cjs'))
+      const cacheModule = requireDist(path.join(distDir, 'http/cache.cjs'))
       for (const name of cacheExports) {
-        if (typeof cacheModule[name] !== 'function') errors.push(`dist/core/http/cache.cjs 缺少导出 ${name}`)
+        if (typeof cacheModule[name] !== 'function') errors.push(`dist/http/cache.cjs 缺少导出 ${name}`)
       }
     } catch (err) {
-      errors.push(`dist/core/http/cache.cjs 无法加载：${err.message}`)
+      errors.push(`dist/http/cache.cjs 无法加载：${err.message}`)
     }
   }
-  if (existsSync(path.join(distDir, 'core/http/cache.d.ts'))) {
-    const declarations = readFileSync(path.join(distDir, 'core/http/cache.d.ts'), 'utf8')
+  if (existsSync(path.join(distDir, 'http/cache.d.ts'))) {
+    const declarations = readFileSync(path.join(distDir, 'http/cache.d.ts'), 'utf8')
     for (const name of cacheExports) {
-      if (!declarations.includes(name)) errors.push(`dist/core/http/cache.d.ts 缺少声明 ${name}`)
+      if (!declarations.includes(name)) errors.push(`dist/http/cache.d.ts 缺少声明 ${name}`)
     }
   }
   // 生成器与插件必须随包发布，否则消费方侧 require/import 会找不到模块。
@@ -290,7 +307,7 @@ if (release) {
     'config/lib/derive-color.mjs', 'config/defaults.mjs',
     'config/generated.d.ts', 'config/generated.js', 'config/generated.cjs',
     'plugin/index.cjs', 'plugin/index.mjs', 'plugin/index.d.ts',
-    'runtime/kit-config.js', 'runtime/kit-config.cjs', 'runtime/kit-config.d.ts',
+    'config/kit-config.js', 'config/kit-config.cjs', 'config/kit-config.d.ts',
   ]) {
     if (!existsSync(path.join(distDir, relative))) errors.push(`发布包缺统一配置产物 dist/${relative}`)
   }

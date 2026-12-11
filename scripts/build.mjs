@@ -132,32 +132,16 @@ for (const file of files.filter((entry) => entry.endsWith('.css'))) {
 }
 for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const name = path.basename(file)
-  // partial 只被 @use，design/theme-*.scss 单独编译到 styles/，都不走通用映射。
-  if (name.startsWith('_') || name.startsWith('theme-')) continue
+  // 下划线开头的是只被 @use 的 partial，不单独出产物。
+  if (name.startsWith('_')) continue
   const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir] })
   const target = path.join(distDir, path.relative(srcDir, file).replace(/\.scss$/, '.css'))
   write(target, result.css)
   writeCssTypeDeclaration(target)
 }
 
-// 主题出口：唯一真源是 design/_tokens.scss 里的 page / base / surface / light / dark 五个 mixin。
-// 扫描 design/theme-*.scss，新增一个主题文件就自动多一份产物，不再维护模式清单。
-// 编译期三选一（light / dark / auto）与运行时热切换（runtime）都走这里。
-const stylesDir = path.join(distDir, 'styles')
-await mkdir(stylesDir, { recursive: true })
-const designDir = path.join(srcDir, 'design')
-const themeSources = files
-  .filter((file) => path.dirname(file) === designDir)
-  .filter((file) => path.basename(file).startsWith('theme-') && file.endsWith('.scss'))
-  .sort()
-for (const source of themeSources) {
-  const result = sass.compile(source, { style: 'expanded', loadPaths: [srcDir] })
-  const target = path.join(stylesDir, path.basename(source).replace(/\.scss$/, '.css'))
-  writeFileSync(target, result.css)
-  writeCssTypeDeclaration(target)
-}
-await cp(path.join(stylesDir, 'theme-light.css'), path.join(stylesDir, 'tokens.css'))
-writeCssTypeDeclaration(path.join(stylesDir, 'tokens.css'))
+// 主题出口走通用 SCSS 映射：src/theme/*.scss 各自编到 dist/theme/*.css，
+// 不再从 design/theme-*.scss 复制分类到 styles/——一份主题真源只留一处产物。
 
 // 发布生成器：CLI 与它的纯函数依赖、库默认表都要进包，否则消费方侧 ERR_MODULE_NOT_FOUND。
 // cli.mjs 用 './lib/kit-config.mjs' 相对定位，复制时保持这一层目录结构。

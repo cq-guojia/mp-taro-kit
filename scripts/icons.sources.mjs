@@ -1,6 +1,6 @@
 // 图标库注册表：唯一真源。一条记录 = 一个 iconfont 项目 = 一种字体 = 一套类名。
 // id 用「命名空间.库名[.color]」，点号直接映射目录层级与 exports 路径：
-//   common.base.color → src/ui/icon/common/base/color → mp-taro-kit/ui/icon/common/base/color
+//   common.base.color → src/icon/fonts/common-base-color（随 `mp-taro-kit/icon` 出口带入）
 // visibility: public 进组件库并对外发布；demo 只进演示站，不进 npm 包。
 // common.* 是跨开源框架共用的图标基础库，mp-taro-kit.* 是本框架自有，demo 不对外。
 // 新增图标库只加一条记录，不改生成器、单测与 package.json。

@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/form/switch`：`Switch`、`SwitchProps`、`SwitchSize`、`SwitchShape`、`ControlColor`、`BuiltinControlColor`
-`mp-taro-kit/ui/form/switch`：组件出口，自动带入自己的样式
+`mp-taro-kit/switch`：`Switch`、`SwitchProps`、`SwitchSize`、`SwitchShape`、`ControlColor`、`BuiltinControlColor`
+`mp-taro-kit/switch`：组件出口，自动带入自己的样式
 
 二元开关：`checked` 是宿主给的真值，组件完全受控；点整个控件翻转，两侧文字或图标只是开 / 关的画法，不是两个可点的候选项。需要「从 N 项里选一个」用 [Segmented 分段选择](segmented.md)。
 
@@ -76,7 +76,7 @@
 
 ```tsx
 import { useState } from 'react'
-import { Switch } from 'mp-taro-kit/ui/form/switch'
+import { Switch } from 'mp-taro-kit/switch'
 
 function NoticeSwitch() {
   const [on, setOn] = useState(false)
@@ -109,7 +109,7 @@ function NoticeSwitch() {
 
 | 形状与内容 | 等待态 |
 |---|---|
-| `round`，`offContent` / `onContent` 都没给（光板开关） | 滑块里转圈，用全库共用的自绘 `Spinner`（`ui/feedback/spinner`，默认 `circular` 圆环，颜色跟随开关主色） |
+| `round`，`offContent` / `onContent` 都没给（光板开关） | 滑块里转圈，用全库共用的自绘 `Spinner`（`mp-taro-kit/loading` 的 `Spinner`，默认 `circular` 圆环，颜色跟随开关主色） |
 | `round` 带图标 / 文字，或 `block`（两侧就是内容位） | **不盖转圈**：只有选中那块白滑块在 `--mptk-control-thumb` 与 `--mptk-control-thumb-dim` 之间灰白换色（`@keyframes mptk-thumb-breathe`，周期 `--mptk-dur-breathe`），轨道底色与两侧文字都不动 |
 
 转圈压在有内容的控件上会把图标遮掉，或者把格子撑大；呼吸只加在滑块上（周期 1120ms），轨道整块、文字、位置与命中区都不变。不整块一起闪，是因为整块淡下去既看不出「等待」，还会让文字跟着忽明忽暗。

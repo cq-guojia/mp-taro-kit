@@ -2,10 +2,13 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`Popup`、`PopupProps`、`PopupPosition`、`PopupCloseShape`、`PopupClosePosition`、`PopupInsetTop`、`PopupRoundSize`、`PopupSurface`、`PopupContentPadding`、`ImagePopup`、`ImagePopupProps`、`ImagePopupSlide`、`ImagePopupAction`、`ImagePopupActionsAlign`、`ImageSizeInput`、`ImageWidthSpec`、`ImageHeightSpec`、`ImageFitMode`、`ImageSizeToken`、`ImageNaturalSize`、`ResolvedImageSize`、`MOTION_DURATION`
-`mp-taro-kit/ui/navigation`：`Drawer`、`Dropdown`、`NavBar`、`NavBarMenuButton`（遮罩引用 layout 那一份）
-`mp-taro-kit/ui/infra`：`OverlayHost`（命令式 Dialog 也挂同一份遮罩）；`createOverlayLifecycle` / `useOverlayLifecycle` / `OverlayLifecycle` 等通用浮层生命周期工具（外部状态源驱动显隐时用，见下）。
-`mp-taro-kit/ui/layout/overlay`、`ui/layout/{popup,image-popup}`、`ui/navigation/{drawer,dropdown,nav-bar}`、`ui/feedback/dialog`：组件细路径，自动带入各自域样式；`mp-taro-kit/ui/navigation` 为兼容聚合口
+`mp-taro-kit/overlay`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`createOverlayLifecycle`、`OverlayLifecycle`、`OverlayScope`、`OverlayEntry`、`OverlayPhase`、`OverlayStack`、`useOverlayEntries`（外部状态源驱动显隐时用，见下）
+`mp-taro-kit/popup`：`Popup`、`PopupProps`、`PopupPosition`、`PopupCloseShape`、`PopupClosePosition`、`PopupInsetTop`、`PopupRoundSize`、`PopupSurface`、`PopupContentPadding`
+`mp-taro-kit/image-popup`：`ImagePopup`、`ImagePopupProps`、`ImagePopupSlide`、`ImagePopupAction`、`ImagePopupActionsAlign` 与尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize`
+`mp-taro-kit/drawer` / `mp-taro-kit/dropdown` / `mp-taro-kit/nav-bar`：`Drawer`、`Dropdown`、`NavBar`、`NavBarMenuButton`，遮罩都引同一条 `overlay` 出口
+`mp-taro-kit/dialog`：`DialogHost` 与 `alert` / `confirm`，命令式 Dialog 也挂同一份遮罩
+
+各组件出口都自动带入自己的样式，没有 `style` 子路径，也没有域聚合口。
 
 **全库只有一份遮罩实现**（`.mptk-overlay`），浮层只声明「要不要遮罩、点遮罩关不关」。谁的样式里再写 `position: fixed` 的全屏蒙层，就是又造了第二份，测试会拦。
 
@@ -16,7 +19,7 @@
 遮罩只叫 `Overlay`，没有第二个名字：
 
 - `mask` 一词在本库已被 Spinner 的原生 `mask-image` / `mask-size` 占用，那是浏览器属性，改不了名；遮罩再叫 `Mask`，同一个词就有两种含义。
-- 四家成熟实现里三家（Vant Weapp、NutUI、TDesign）遮罩都叫 `overlay`；本库文档本就归在 `docs/api/overlay.md`，命令式栈叫 `overlay-stack`，挂载点叫 `OverlayHost`，遮罩归到同一个词上，全库只有一套语汇。
+- 四家成熟实现里三家（Vant Weapp、NutUI、TDesign）遮罩都叫 `overlay`；本库文档本就归在 `docs/api/overlay.md`，命令式栈叫 `overlay-stack`，遮罩归到同一个词上，全库只有一套语汇。
 - 原先另有一个纯定位容器也叫 `Overlay`（`.mptk-overlay`，只做全屏定位 + 层级，无任何使用方）。它与遮罩重名，已删除；遮罩独占这个名字。
 
 ## 设计依据
@@ -51,13 +54,13 @@
 | `onClose` | () => void | — | `closable` 为真时被调用 |
 | `onClick` | () => void | — | 任何点击都回调，不管关不关 |
 | `lockScroll` | boolean | `true` | 遮罩挂 `catchMove` 吞掉背后页面的触摸冒泡 |
-| `duration` | number | `MOTION_DURATION`（300） | 进出场时长，`0` = 立即卸载 |
+| `duration` | number | `MOTION_DURATION`（300，`src/utils/motion.ts`） | 进出场时长，`0` = 立即卸载 |
 | `onExited` | () => void | — | 退场动画完成、节点卸载后触发一次；外部状态源据此做物理清理 |
 | `className` | string | — | 追加根类名 |
 
 ## 外部状态源驱动的浮层：通用生命周期
 
-凡是“显隐由 store / 命令控制”的浮层（命令弹窗、登录窗，以及消费端自绘的 Loading 层等），统一走两层，禁止为某个能力单独造一套：
+凡是“显隐由 store / 命令控制”的浮层（命令弹窗，以及消费端自绘的 Loading 层等），统一走两层，禁止为某个能力单独造一套：
 
 1. **视觉层**：所有动画底座都用 `usePresence`，并在真正承载退场的节点上接 `onExited`。关闭信号只翻 `open=false`，不许直接卸载节点或删数据。
 2. **状态层**：`createOverlayLifecycle(stack)` 把“逻辑关闭 → 等 `onExited` → 物理清理”做成通用状态机，对外方法：
@@ -75,7 +78,7 @@
 | `release(owner)` | 宿主卸载时释放它认领的全部条目，交还 id 供调用方结算；**不做物理删除** |
 | `getSnapshot()` / `subscribe()` | 稳定引用快照与订阅，供 `useSyncExternalStore` 直接消费 |
 
-`useOverlayLifecycle(lifecycle, { token, scope })` 负责订阅与按 scope 认领。它在 render 期调用 `claim` / `owns` / `getSnapshot`；自定义 `OverlayLifecycle` 实现在这三个方法里**不得通知订阅者**，否则等于 render 期同步更新 store，会触发 React #185 无限更新。内置实现已满足。
+`useOverlayLifecycle(lifecycle, { token, scope })`（`src/dialog/use-dialog-lifecycle.ts`，命令宿主内部使用）负责订阅与按 scope 认领。它在 render 期调用 `claim` / `owns` / `getSnapshot`；自定义 `OverlayLifecycle` 实现在这三个方法里**不得通知订阅者**，否则等于 render 期同步更新 store，会触发 React #185 无限更新。内置实现已满足。
 
 `runtime/overlay-stack` 只加 `phase` 与 `markExiting/finishExiting`，`dismiss` 仍是“立即物理删除”的强制路径；runtime 不持计时器、CSS 或 React 回调。`scope` 语义沿用页面身份：`undefined` = 全局宿主只认无归属条目，`null` = 不认领，`string` = 只认同名页面。新接一个命令式浮层只需实现它的 `open/finish` 适配 + 接 `onExited`，不再复制状态机。
 
@@ -92,7 +95,7 @@
 | `--mptk-c-layer-overlay` | 900 | 遮罩（内置等待 UI 的全透明拦截遮罩与左下角角标也挂这一档，角标靠 DOM 顺序压在遮罩上） |
 | `--mptk-c-layer-panel` | 910 | 面板 / Dialog 面板 |
 | `--mptk-c-layer-popover` | 920 | 下拉面板、锚定浮窗 |
-| `--mptk-c-layer-host` | 1000 | `OverlayHost` / `ToastHost` / `DialogHost`（命令宿主挂载点；Loading 已无宿主） |
+| `--mptk-c-layer-host` | 1000 | `ToastHost` / `DialogHost`（命令宿主挂载点；Loading 已无宿主） |
 
 同一档出现多个实例时，按挂载顺序后进在上（DOM 顺序天然满足）；跨档一律以上表为准。
 
@@ -109,7 +112,7 @@
 | `--mptk-c-overlay-opacity-thin` | `.5` | `.35` | 浓度：薄 |
 | `--mptk-c-overlay-opacity` | `.75` | `.55` | 浓度：默认（暗色对齐 Vant / antd 的 .55~.6） |
 | `--mptk-c-overlay-opacity-thick` | `.85` | `.75` | 浓度：厚 |
-| `--mptk-c-motion-duration` | `300ms` | `300ms` | 浮层进出场时长，主题无关；必须带 CSS 单位（裸数字会被丢弃、动画失效）；数值与 JS 的 `MOTION_DURATION`（300，毫秒）一致，测试断言 |
+| `--mptk-c-motion-duration` | `300ms` | `300ms` | 浮层进出场时长，主题无关；必须带 CSS 单位（裸数字会被丢弃、动画失效）；数值与 JS 的 `MOTION_DURATION`（300，毫秒，`src/utils/motion.ts`）一致，测试断言 |
 
 ## 行为契约
 
@@ -140,7 +143,7 @@
 - 2026-11-18：关闭按钮外框走 `--mptk-c-popup-close-size`（26px）、叉字号仍 xs 12px；`rounded` 档改半径 4px（`radius-xs`，原来 md=12px 在 24px 方块上看着还是正圆，两档分不出）；半跨左右距 ×1.5 落到 `--mptk-space-3`（12px）避开圆角。让位只对 top/left/right 生效，bottom/center 传了也强制 none。新增 `contentPadding`（数字四边统一 / 对象按边给），替换面板预留 16px、不替换让位，两者相加；撤销旧「让位档面板 padding-top 归零」。
 - 2026-11-18：关闭按钮外框 26 → 30px（叉仍 xs 12px 不放大）；所有位置的左右离边距离统一到 12px（`--mptk-space-3`，原 8px 的 1.5 倍，覆盖内部 / 跨半 / 外置靠右档）；背景「否」重定义为半透明档（`--mptk-c-popup-close-bg-translucent` = `rgba(0,0,0,.55)`），由 `.mptk-popup__close--translucent` 只换 `--mptk-btn-bg`、不碰叉色 `--mptk-btn-fg`，`resolveCloseStyle` 的 variant 只由描边轴定。
 - 2026-11-18：`soft` 档描边改为跟随叉色（`.mptk-btn.mptk-popup__close.mptk-btn--soft` 把 `--mptk-btn-border` 指向 `--mptk-btn-fg`）——`default` soft 原本描边 gray-5、叉 fg-2 两色不一致，细笔画的叉看着更淡；归一同色，与库内 tone 档 soft 约定一致。
-- 2026-11-18：叉从字体图标换成自绘 `CloseGlyph`，根治跨端偏上。实测字体字形墨迹中心偏离 hhea 内容区、iOS/Android 基线度量不同，固定位移无法通吃；自绘叉把两笔 path 画在 viewBox 正中，几何中心 = 容器中心，跨端绝对居中。资产落 feedback 域公共组件（`mp-taro-kit/ui/feedback/close`），形状走 `--mptk-c-close-mask` token、色走 currentColor（由 Button 的 `--mptk-btn-fg` 注入）；Button 新增通用 `glyph` 槽位（与 `icon` 互斥、优先），自绘图标不必再走字体通道。圈、描边、背景三轴 CSS 全保留。
+- 2026-11-18：叉从字体图标换成自绘 `CloseGlyph`，根治跨端偏上。实测字体字形墨迹中心偏离 hhea 内容区、iOS/Android 基线度量不同，固定位移无法通吃；自绘叉把两笔 path 画在 viewBox 正中，几何中心 = 容器中心，跨端绝对居中。资产落 feedback 域公共组件（`mp-taro-kit/loading/close`），形状走 `--mptk-c-close-mask` token、色走 currentColor（由 Button 的 `--mptk-btn-fg` 注入）；Button 新增通用 `glyph` 槽位（与 `icon` 互斥、优先），自绘图标不必再走字体通道。圈、描边、背景三轴 CSS 全保留。
 - 2026-11-18：叉边长 1em → 1.4em（按钮外框 30px 不变，叉从 12px 放大到约 16.8px）；跨半档左右离边 12 → 16px（`space-3` → `space-4`，往内收一档避开圆角）；内部档上边距 8 → 12px，使离上边与离左右边相等（四边等距）。其它位置档不变。
 - 2026-11-18：按钮外框与叉各缩 4px——外框 30 → 26px、叉 16.8 → 12.8px（改固定值，不吃字号档）；`rounded` 圆角档 xs → sm（4 → 8px，统一圆角档大一号）；default 档字色（叉与描边）从 fg-2 盖到中灰 fg-3，明色变浅、暗色变暗，两端收敛到灰。
 - 2026-11-18：`closePosition` 支持表扩展——`bottom` 增右侧内部 / 跨半两档（`top-right` / `edge-top-right`）、`top` 档新增面板下方两档（`below-center` / `below-right`，默认 `below-center`）；演示站关闭按钮位置按底部 / 中部 / 顶部合并成三个 Cell 行、行内横排按钮，只演示代表位置，底层已有支持不变。

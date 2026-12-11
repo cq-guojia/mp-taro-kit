@@ -36,16 +36,16 @@ test('注册表当前八条记录自洽，public / demo 边界清楚', () => {
   assert.equal(SOURCES.filter((pack) => isColorId(pack.id)).length, 4)
 })
 
-test('id 点号直接映射源码目录与 exports 路径', () => {
-  assert.equal(pathOf(PACK), 'src/ui/icon/common/base')
-  assert.equal(exportPathOf(PACK), 'ui/icon/common/base')
+test('id 点号直接映射字体目录与 dist 路径', () => {
+  assert.equal(pathOf(PACK), 'src/icon/fonts/common-base')
+  assert.equal(exportPathOf(PACK), 'icon/fonts/common-base')
   assert.equal(
     pathOf({ id: 'common.base.color', visibility: 'public' }),
-    'src/ui/icon/common/base/color',
+    'src/icon/fonts/common-base-color',
   )
   assert.equal(
     exportPathOf({ id: 'common.base.color', visibility: 'public' }),
-    'ui/icon/common/base/color',
+    'icon/fonts/common-base-color',
   )
   assert.equal(
     pathOf({ id: 'mp-taro-kit.demo.color', visibility: 'demo' }),

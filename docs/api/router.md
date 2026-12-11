@@ -1,11 +1,11 @@
 # 路由操作
 
-`mp-taro-kit/core/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/core` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有锁定与 URL 拼装、没有查重、信道与守卫，且一律抢锁、不提供跳过锁的开关；页面代码使用本模块。
+`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有锁定与 URL 拼装、没有查重、信道与守卫，且一律抢锁、不提供跳过锁的开关；页面代码使用本模块。
 
 ## 接口 / 导出
 
 ```ts
-import { router } from 'mp-taro-kit/core/router'
+import { router } from 'mp-taro-kit/router'
 
 router.to(path, params?, options?): Promise<boolean>
 router.replace(path, params?, options?): Promise<boolean>
@@ -36,7 +36,7 @@ router.extend(actions): void
 | `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
-`RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/core/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份；字段口径见下节「后置钩子」。
+`RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份；字段口径见下节「后置钩子」。
 
 `meta` 是**本次跳转载荷**，随调用传入、钩子读完即弃，页面不可读取；这与 vue-router 挂在路由表上、页面可用 `useRoute().meta` 读取的静态 `meta` 不同——本库按定稿不做全局路由表，故无法提供静态元数据。字段名与可扩展类型写法借鉴 vue-router，语义是 per-call 载荷。
 
@@ -90,10 +90,10 @@ router.extend(actions): void
 
 ```ts
 // src/router-actions.ts
-import { router } from 'mp-taro-kit/core/router'
+import { router } from 'mp-taro-kit/router'
 import { requireAuth } from './auth'
 
-declare module 'mp-taro-kit/core/router' {
+declare module 'mp-taro-kit/router' {
   interface RouteActions {
     toAuth(scope?: string): Promise<boolean>
     toOrderDetail(id: string): Promise<boolean>
@@ -120,7 +120,7 @@ router.toOrderDetail('42')
 ### 示例
 
 ```ts
-declare module 'mp-taro-kit/core/router' {
+declare module 'mp-taro-kit/router' {
   interface RouteMeta {
     permission?: string
   }

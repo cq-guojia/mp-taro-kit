@@ -198,11 +198,11 @@ test('发布链：CLI / 纯函数 / 默认表与源码逐字一致，两个出�
   const plugin = require(path.join(root, 'plugin/index.js'))
   assert.equal(typeof plugin, 'function', 'Taro resolve.sync 找到的入口必须是可 require 的函数')
   assert.equal(plugin, require(path.join(root, 'dist/plugin/index.cjs')), '物理入口与 exports 入口必须是同一份实现')
-  assert.equal(typeof require(path.join(root, 'dist/runtime/kit-config.cjs')).setKitConfig, 'function')
+  assert.equal(typeof require(path.join(root, 'dist/config/kit-config.cjs')).setKitConfig, 'function')
 })
 
 test('运行时契约：默认表、core 默认值与命令式 API 都读同一份配置', async () => {
-  const config = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const config = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   assert.equal(config.getKitConfig().runtime.core.timeout, defaults.runtime.core.timeout)
 })
 
@@ -227,7 +227,7 @@ test('宿主补丁带 runtime.http.loading：配置页显示的值与注入后�
   assert.ok(literal, '补丁必须导出 HOST_KIT_CONFIG')
   const hostConfig = JSON.parse(literal.replace(/,\s*([}\]])/g, '$1'))
   assert.equal(hostConfig.runtime.http.loading, true, '补丁文本里的值必须是 true')
-  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   setKitConfig(hostConfig)
   assert.equal(getKitConfig().runtime.http.loading, true, '把补丁原样注入后，请求层读到同一值')
 })
@@ -247,7 +247,7 @@ test('runtime.loading.defaultUi 是独立开关：校验、生成表、宿主补
   const patched = mergeConfig(defaults, { runtime: { loading: { defaultUi: true } } })
   assert.equal(patched.runtime.http.loading, false, '显示开关不能顺手打开请求计数')
   assert.match(renderRuntimePatchGenerated(patched), /"defaultUi": true/)
-  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   setKitConfig({ runtime: { http: { loading: true }, loading: { defaultUi: true } } })
   assert.equal(getKitConfig().runtime.loading.defaultUi, true)
   assert.equal(getKitConfig().runtime.http.loading, true, '显示开关不能关掉已有的请求计数')
@@ -275,11 +275,11 @@ test('runtime.loading 的角标形态与主色：校验、生成表、宿主补�
   assert.equal(patched.runtime.loading.defaultUi, false, '改外观不能顺手打开内置 UI')
 
   /* 生成的 interface 少写一个联合成员时，tsc 才会炸；这里先一步挡住。 */
-  const declaration = read('src/runtime/kit-config.generated.ts')
+  const declaration = read('src/config/kit-config.generated.ts')
   assert.match(declaration, /variant: 'ring' \| 'blocks'/)
   assert.match(declaration, /color: string/)
 
-  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   /* 显式把开关打开再只改颜色：断言不依赖上一条用例留下的槽状态。 */
   setKitConfig({ runtime: { loading: { defaultUi: true } } })
   setKitConfig({ runtime: { loading: { color: '#12a594' } } })
@@ -311,7 +311,7 @@ test('runtime.loading 的显隐延迟：0 合法、负数与非数拦下、生�
   assert.equal(patched.runtime.loading.defaultUi, false, '改延迟不能顺手打开内置 UI')
   assert.match(renderRuntimePatchGenerated(patched), /"showDelay": 400/)
 
-  const declaration = read('src/runtime/kit-config.generated.ts')
+  const declaration = read('src/config/kit-config.generated.ts')
   assert.match(declaration, /showDelay: number/)
   assert.match(declaration, /hideDelay: number/)
 })
@@ -334,7 +334,7 @@ test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼�
   assert.match(generated, /"key": "runtime\.http\.dedupe"/)
   assert.match(generated, /"label": "运行时默认 · http\.dedupe"/)
   assert.match(generated, /"key": "runtime\.http\.dedupe",\s*"label": "运行时默认 · http\.dedupe",[\s\S]*?"value": "true"/)
-  assert.match(read('src/runtime/kit-config.generated.ts'), /dedupe: boolean/)
+  assert.match(read('src/config/kit-config.generated.ts'), /dedupe: boolean/)
   const patched = mergeConfig(defaults, { runtime: { http: { dedupe: false } } })
   assert.equal(patched.runtime.http.dedupe, false)
   assert.equal(patched.runtime.http.loading, defaults.runtime.http.loading, '关去重不能顺手改请求计数')
@@ -342,7 +342,7 @@ test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼�
 })
 
 test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子组自动纳管）', async () => {
-  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   setKitConfig(DEFAULT_KIT_CONFIG)
   for (const [group, value] of Object.entries(DEFAULT_KIT_CONFIG.runtime)) {
     if (typeof value !== 'object' || value === null) continue
@@ -472,7 +472,7 @@ test('仓库内裸 --host 默认读 demo/kit.config.mjs，不必显式传 --conf
 })
 
 test('生效配置冻结：原地改 getKitConfig() 必须失败，不能绕过 setKitConfig 的合并语义', async () => {
-  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/runtime/kit-config.js')).href)
+  const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   setKitConfig(DEFAULT_KIT_CONFIG)
   assert.equal(Object.isFrozen(getKitConfig()), true, '配置根对象没冻结')
   assert.equal(Object.isFrozen(getKitConfig().runtime.toast), true, '嵌套对象没冻结')

@@ -1,0 +1,406 @@
+@use '../../button/style/index.scss' as actions;
+@use './close-glyph';
+
+
+.mptk-popup {
+  position: relative;
+  z-index: var(--mptk-c-layer-panel);
+}
+
+
+.mptk-popup__panel {
+  position: fixed;
+  /* 面板必须自带 panel 层：否则在 .mptk-popup 的层叠上下文里层级为 auto，会被遮罩盖住。 */
+  z-index: var(--mptk-c-layer-panel);
+  display: flex;
+  flex-direction: column;
+  min-height: var(--mptk-c-popup-min-h);
+  /* 不写 max-height：Skyline 下它会参与 fixed 面板的高度计算，把「内容撑高」的面板顶成上限高
+     （底部大块空白 + 外置关闭按钮的百分比参照错乱）。高度纯由 children 撑开；
+     内容确实超高由调用方在 children 里包 scroll-view 并给确定高来滚。 */
+  overflow: hidden;
+  background-color: var(--mptk-surface-elevated);
+  /* 弹窗里组透出面板面，不铺第二层。 */
+  --mptk-c-cell-group-bg: var(--mptk-s-transparent);
+  padding-top: var(--mptk-space-4);
+  padding-right: var(--mptk-space-4);
+  padding-bottom: var(--mptk-space-4);
+  padding-left: var(--mptk-space-4);
+  transition-property: transform, opacity;
+  transition-duration: var(--mptk-c-motion-duration);
+  transition-timing-function: var(--mptk-ease);
+}
+
+
+/* 内容区按内容撑高：面板高度由 children 决定，不写死、不默认滚。
+   要滚的调用方（长列表 / 长图）自己在 children 里包 scroll-view 并给高，
+   与裸壳档、ImagePopup 长图档同一套模型；不在这里抢剩余空间。 */
+.mptk-popup__body {
+  flex: 0 0 auto;
+  min-height: var(--mptk-s-zero);
+}
+
+
+/* 整框屏蔽：WebView 靠 pointer-events 命中判定，Skyline 另由面板 catchMove + 控件逻辑门兜底；
+   只有登记在 lockExceptions 的按钮恢复命中，其余子树一律不响应。 */
+.mptk-popup--blocked .mptk-popup__body,
+.mptk-popup--blocked .mptk-popup__foot {
+  pointer-events: none;
+}
+
+
+/* 例外子树恢复命中：Button / Switch / Segmented / Cell 四类可交互控件同口径，
+   与各自 useControlGate 的逻辑门双端一致；没有这条，WebView 下逻辑放行也收不到点击。 */
+.mptk-popup--blocked .mptk-btn--lock-exempt,
+.mptk-popup--blocked .mptk-switch--lock-exempt,
+.mptk-popup--blocked .mptk-seg--lock-exempt,
+.mptk-popup--blocked .mptk-cell--lock-exempt {
+  pointer-events: auto;
+}
+
+
+/* 顶部让位：注入生效时由 JS 把 max(呼吸 16px, 让位真值) 写进面板 padding-top 行内；
+   下面两条是**未注入时的兜底**，同样落在面板上——让位与预留内边距同一目的，占同一层取较大者，
+   不另起 body 一层相加。面板贴边定位（top: 0），不要把安全区偏移混进 fixed 的 top：
+   Skyline 下负 top 会把整块顶出可视区。 */
+.mptk-popup--inset-status-bar .mptk-popup__panel {
+  padding-top: env(safe-area-inset-top);
+}
+
+
+.mptk-popup--inset-nav-bar .mptk-popup__panel {
+  padding-top: calc(env(safe-area-inset-top) + var(--mptk-c-navbar-h));
+}
+
+
+/* 贴底：通栏，从底边升起；贴底两角留直角以对齐屏幕边缘。
+   高度由 children 撑开，不写死 35vh：每个 sheet 内容不同，统一高度必然留空。
+   要滚由调用方在 children 里包 scroll-view 并给高，见 docs/api/popup.md。
+   底部留白只给一个呼吸档：横条安全区由 JS 注入真值后按 max(呼吸, 横条) 写行内覆盖，
+   不在这里写 calc(16px + env())——两笔是同一目的（内容离底多远），相加会白留一截，
+   且 Skyline 下 env() 不可靠。未注入（如 node 自检）时保持呼吸，真机走 createKitApp 注入。 */
+.mptk-popup__panel--bottom {
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  padding-bottom: var(--mptk-space-4);
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+
+.mptk-popup--open .mptk-popup__panel--bottom {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+
+/* 贴顶：通栏，从屏幕顶起；贴顶两角留直角。高度同贴底档由 children 撑开。
+   面板贴边定位（top: 0），自身不写安全区 padding；让位单独加在内容区 padding-top
+   （见 safe-inset.ts 与上面的 .mptk-popup--inset-* 规则）。 */
+.mptk-popup__panel--top {
+  top: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+
+.mptk-popup--open .mptk-popup__panel--top {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+
+/* 居中：默认宽取 token，最大不超屏；左右 0 配 margin auto 才真的居中。
+   Vant 用 fit-content，Skyline 不支持，所以给默认宽而不是撑满整屏。
+   居中档默认带圆角（四角全圆），这与贴边档默认平角相反。 */
+/* 居中档从目标位置偏下 48px 起、往上浮进场；退场反向。token 改一处全库跟随。 */
+.mptk-popup__panel--center {
+  top: var(--mptk-s-center);
+  left: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  width: var(--mptk-c-popup-center-w);
+  max-width: calc(100vw - var(--mptk-space-4) - var(--mptk-space-4));
+  margin-right: auto;
+  margin-left: auto;
+  border-top-left-radius: var(--mptk-c-popup-radius);
+  border-top-right-radius: var(--mptk-c-popup-radius);
+  border-bottom-left-radius: var(--mptk-c-popup-radius);
+  border-bottom-right-radius: var(--mptk-c-popup-radius);
+  transform: translateY(calc(var(--mptk-s-half-neg) + var(--mptk-c-popup-center-rise)));
+  opacity: 0;
+}
+
+
+.mptk-popup--open .mptk-popup__panel--center {
+  transform: translateY(var(--mptk-s-half-neg));
+  opacity: 1;
+}
+
+
+/* 侧滑：全高抽屉，横向进出；宽度取抽屉 token，左右各自写全不共用选择器。 */
+.mptk-popup__panel--left {
+  top: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  width: var(--mptk-c-drawer-w);
+  /* 抽屉必须全高，不能吃基础类的 80vh 限高，否则底下留一截。 */
+  max-height: 100%;
+  padding-bottom: var(--mptk-space-4);
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+
+.mptk-popup--open .mptk-popup__panel--left {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+
+.mptk-popup__panel--right {
+  top: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  width: var(--mptk-c-drawer-w);
+  max-height: 100%;
+  padding-bottom: var(--mptk-space-4);
+  transform: translateX(100%);
+  opacity: 0;
+}
+
+
+.mptk-popup--open .mptk-popup__panel--right {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+
+/* 圆角尺寸档：由 Popup 的 roundSize 派生类名，改这一处变量，下面各档的圆角声明无需改。
+   none 给平角（0），sm / md / lg 取对应 radius 档；md 是默认值，与 token 初值一致。 */
+.mptk-popup--radius-none { --mptk-c-popup-radius: var(--mptk-radius-none); }
+.mptk-popup--radius-sm { --mptk-c-popup-radius: var(--mptk-radius-sm); }
+.mptk-popup--radius-md { --mptk-c-popup-radius: var(--mptk-radius-md); }
+.mptk-popup--radius-lg { --mptk-c-popup-radius: var(--mptk-radius-lg); }
+
+/* 圆角：居中档默认四角全圆（写在自己档位里）；贴边档默认平角，round 开启才圆内侧两角。
+   尺寸统一读 --mptk-c-popup-radius，改一处全库跟随。 */
+.mptk-popup--round .mptk-popup__panel--bottom {
+  border-top-left-radius: var(--mptk-c-popup-radius);
+  border-top-right-radius: var(--mptk-c-popup-radius);
+}
+
+
+.mptk-popup--round .mptk-popup__panel--top {
+  border-bottom-left-radius: var(--mptk-c-popup-radius);
+  border-bottom-right-radius: var(--mptk-c-popup-radius);
+}
+
+
+.mptk-popup--round .mptk-popup__panel--left {
+  border-top-right-radius: var(--mptk-c-popup-radius);
+  border-bottom-right-radius: var(--mptk-c-popup-radius);
+}
+
+
+.mptk-popup--round .mptk-popup__panel--right {
+  border-top-left-radius: var(--mptk-c-popup-radius);
+  border-bottom-left-radius: var(--mptk-c-popup-radius);
+}
+
+
+/* 关闭按钮复用核心 Button：xs 档尺寸、按压变色都由 --mptk-btn-* 与 mptk-btn--pressed 提供；
+   plain 用 ghost（只有叉），circle / rounded 用 soft + radius，见 Popup.tsx。
+   这里只保留浮层里的绝对定位与层级，不再另写一套按钮皮肤。
+   绝对定位必须写在双类 .mptk-btn.mptk-popup__close 上（权重 0,2,0）：单类 .mptk-popup__close
+   会被后加载的 .mptk-btn{position:relative}（同权重、后者胜）覆盖，absolute 失效 → 按钮退回
+   文档流、right 丢失、各档位置全部错乱。与下面外框同用双类，不依赖样式表加载顺序。 */
+.mptk-btn.mptk-popup__close {
+  position: absolute;
+  z-index: var(--mptk-c-layer-popover);
+  /* 外框走 popup 私有的尺寸 token，只覆盖高度轴；叉由 Popup.tsx 传固定的 CloseGlyph size，
+     不随外框放大——「圆变大、叉不变」。 */
+  --mptk-btn-h: var(--mptk-c-popup-close-size);
+  height: var(--mptk-c-popup-close-size);
+  /* 四向偏移的零默认值；调用方给值时由行内同名变量覆盖，档位 CSS 直接参与 calc。 */
+  --mptk-popup-close-shift-top: 0px;
+  --mptk-popup-close-shift-right: 0px;
+  --mptk-popup-close-shift-bottom: 0px;
+  --mptk-popup-close-shift-left: 0px;
+}
+
+
+/* 背景「否」= 非实底：只换底色变量，叉色（--mptk-btn-fg）由下面的位置轴决定、这里不碰。
+   遮罩加深后底色默认 transparent，不再靠按钮底色补偿；传 closeBackground 才走 Button 实底。
+   三类名压过 .mptk-btn--default.mptk-btn--soft / --solid 的双类名，不依赖加载顺序。 */
+.mptk-btn.mptk-popup__close.mptk-popup__close--translucent {
+  --mptk-btn-bg: var(--mptk-c-popup-close-bg-translucent);
+}
+
+
+/* 面板内的档位（top-* / edge-top-*）：按钮压在面板底色上，叉与描边按主题取色——
+   明色 gray-8 在白面板上看得清，暗色 gray-6 不刺眼。solid 档的叉也跟着变。 */
+.mptk-btn.mptk-popup__close.mptk-btn--default {
+  --mptk-btn-fg: var(--mptk-c-popup-close-fg);
+}
+
+
+/* 面板上方 / 下方的外置档完全落在遮罩上：遮罩明暗都是黑，叉与描边统一取亮灰（白 82%，非纯白），
+   两套主题观感一致。四类名压过上面的面板内档；内部档不受影响，白面板上不会变成看不见的亮叉。 */
+.mptk-btn.mptk-popup__close.mptk-popup__close--on-overlay.mptk-btn--default {
+  --mptk-btn-fg: var(--mptk-c-popup-close-fg-on-overlay);
+}
+
+
+/* 「有背景」档的底色也要按落点走，不能只按页面主题：外置档挂在黑遮罩上，若沿用明色主题的
+   近白实底，亮灰叉叠上去只有 1.29:1、等于消失。四类名带 solid-bg（与 translucent 互斥），
+   压过 Button 的 default soft/solid 双类名；面板内有背景档仍走 Button 主题实底，不在这里覆盖。 */
+.mptk-btn.mptk-popup__close.mptk-popup__close--solid-bg.mptk-popup__close--on-overlay {
+  --mptk-btn-bg: var(--mptk-c-popup-close-bg-solid-on-overlay);
+}
+
+
+/* 描边跟随叉色：default soft 档原本描边取 gray-5、叉取 fg-2，两色不一致。
+   库内 tone 档 soft 本就是 fg / border 同色，这里让 default 档也归一——描边 = 叉色，
+   细笔画的叉与边框看起来才是同一个颜色。三类名压过 .mptk-btn--default.mptk-btn--soft 的双类名。 */
+.mptk-btn.mptk-popup__close.mptk-btn--soft {
+  --mptk-btn-border: var(--mptk-btn-fg);
+}
+
+
+/* 几何基线与最终定位都在 CSS：档位类给 --base-* 赋值，定位写
+   calc(基线 + 该边正向偏移 - 该边反向偏移)。调用方的四向偏移由组件写成行内 CSS 变量
+   --mptk-popup-close-shift-*，零默认值在公共双类里给——不用带 fallback 的 var（WXSS 会整条丢弃），
+   行内自定义属性已有 Overlay 的 --mptk-overlay-alpha 作为可用先例。绝不碰 transform——外置档靠它
+   按按钮自身高度移出面板。零基线必须写 0px：--mptk-s-zero 是无单位 0，calc(0 + 10px) 是无效 CSS。 */
+
+/* 内部档：离上边与离左右边都一个 space-3（12px），四边等距、看着才对称。 */
+.mptk-popup__close--top-left {
+  --mptk-popup-close-base-top: var(--mptk-space-3);
+  --mptk-popup-close-base-left: var(--mptk-space-3);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+}
+
+
+.mptk-popup__close--top-right {
+  --mptk-popup-close-base-top: var(--mptk-space-3);
+  --mptk-popup-close-base-right: var(--mptk-space-3);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
+}
+
+
+/* 外挂档要越过面板边界，面板不能再裁切它；按钮自身水平位置仍保留内侧间距。 */
+.mptk-popup--close-outside .mptk-popup__panel {
+  overflow: visible;
+}
+
+
+/* 跨半：只向面板外跨自身高度的一半，左右离边 16px（space-4，比其它档再往内收一档），
+   避免盖住面板圆角——半跨只出现在 bottom / center，这两档常带圆角。 */
+.mptk-popup__close--edge-top-left {
+  --mptk-popup-close-base-top: 0px;
+  --mptk-popup-close-base-left: var(--mptk-space-4);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+  transform: translateY(var(--mptk-s-half-neg));
+}
+
+
+.mptk-popup__close--edge-top-right {
+  --mptk-popup-close-base-top: 0px;
+  --mptk-popup-close-base-right: var(--mptk-space-4);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
+  transform: translateY(var(--mptk-s-half-neg));
+}
+
+
+/* 面板上方 / 下方：与面板留一个间距档；靠右档留右间距，居中档水平居中。
+   定位锚在面板边缘内侧（top / bottom: 0），再用 transform 按**按钮自身高度**移出面板：
+   translateY 的百分比参照按钮自身（确定量），不参照面板高度，面板高度变化也不影响按钮位置。
+   位置是否正确的前提是 absolute 生效（见 .mptk-btn.mptk-popup__close 的双类声明）。 */
+.mptk-popup__close--above-right {
+  --mptk-popup-close-base-top: 0px;
+  --mptk-popup-close-base-right: var(--mptk-space-3);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
+  transform: translateY(calc(var(--mptk-s-full-neg) - var(--mptk-space-3)));
+}
+
+
+.mptk-popup__close--above-center {
+  --mptk-popup-close-base-top: 0px;
+  --mptk-popup-close-base-left: var(--mptk-s-half);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+  transform: translate(var(--mptk-s-half-neg), calc(var(--mptk-s-full-neg) - var(--mptk-space-3)));
+}
+
+
+.mptk-popup__close--below-center {
+  --mptk-popup-close-base-bottom: 0px;
+  --mptk-popup-close-base-left: var(--mptk-s-half);
+  bottom: calc(var(--mptk-popup-close-base-bottom) + var(--mptk-popup-close-shift-bottom) - var(--mptk-popup-close-shift-top));
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+  transform: translate(var(--mptk-s-half-neg), calc(var(--mptk-s-full) + var(--mptk-space-3)));
+}
+
+
+.mptk-popup__close--below-right {
+  --mptk-popup-close-base-bottom: 0px;
+  --mptk-popup-close-base-right: var(--mptk-space-3);
+  bottom: calc(var(--mptk-popup-close-base-bottom) + var(--mptk-popup-close-shift-bottom) - var(--mptk-popup-close-shift-top));
+  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
+  transform: translateY(calc(var(--mptk-s-full) + var(--mptk-space-3)));
+}
+
+
+/* 裸壳：只留浮层能力（遮罩 / 进场 / 关闭按钮 / 定位），面板本身不画底色、内边距、圆角。
+   放文件末尾、双类名压过基础面板与各档位（含 --round）声明，不依赖样式表顺序。
+   min-height / max-height / overflow 全撤：高度由 children 决定，不限高、不裁切。
+   两档 body 现在都是 View 直出（见 .mptk-popup__body），高度统一由内容撑开，
+   surface 只管底色 / 内边距 / 圆角，不再出现「panel 档写死高、裸壳撑高」的分裂。
+   要滚由调用方自己在 children 里包 scroll-view 并给高。 */
+.mptk-popup--surface-none .mptk-popup__panel {
+  background-color: transparent;
+  min-height: var(--mptk-s-zero);
+  max-height: none;
+  overflow: visible;
+  padding-top: var(--mptk-s-zero);
+  padding-right: var(--mptk-s-zero);
+  padding-bottom: var(--mptk-s-zero);
+  padding-left: var(--mptk-s-zero);
+  border-top-left-radius: var(--mptk-s-zero);
+  border-top-right-radius: var(--mptk-s-zero);
+  border-bottom-left-radius: var(--mptk-s-zero);
+  border-bottom-right-radius: var(--mptk-s-zero);
+}
+
+
+/* 裸壳内容是 View，flex:0 0 auto 让它按自身内容撑高、不去抢剩余空间。 */
+.mptk-popup--surface-none .mptk-popup__body {
+  flex: 0 0 auto;
+}
+
+
+/* 图片弹窗专用覆盖：裸壳面板宽度已内联贴合图片，关闭按钮在左右档时不再留内侧间距，
+   左右边缘与图片齐平——否则外框虽贴图片，叉仍比图片更靠里/靠外，看着很怪。
+   双类选择器压过基础单类规则；只改左右轴，上下间距 / 跨半垂直位移 / 居中档与其它 Popup 形态都不动。 */
+.mptk-image-popup__panel .mptk-popup__close--top-right,
+.mptk-image-popup__panel .mptk-popup__close--edge-top-right,
+.mptk-image-popup__panel .mptk-popup__close--above-right,
+.mptk-image-popup__panel .mptk-popup__close--below-right {
+  --mptk-popup-close-base-right: 0px;
+  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
+}
+
+
+.mptk-image-popup__panel .mptk-popup__close--top-left,
+.mptk-image-popup__panel .mptk-popup__close--edge-top-left {
+  --mptk-popup-close-base-left: 0px;
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+}

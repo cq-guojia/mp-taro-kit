@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configure } from '../dist/core/index.js'
-import { buildUrl, navigateTo, router } from '../dist/core/router/index.js'
+import { configure } from '../dist/platform/index.js'
+import { buildUrl, navigateTo, router } from '../dist/router/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 function routeOf(url) {

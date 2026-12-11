@@ -11,24 +11,26 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => readFileSync(join(root, file), 'utf8')
 
 /** app 出口是 Taro-aware 的唯一装配点；主出口不许静态 import Taro。 */
-test('mp-taro-kit/app 出口存在，主出口仍不 import Taro', () => {
+test('mp-taro-kit/app 出口存在，且仍是唯一 Taro-aware 装配入口', () => {
   assert.equal(existsSync(join(root, 'dist/app/index.js')), true, 'dist/app/index.js 不存在')
   assert.match(read('src/app/index.ts'), /createKitApp/)
-  assert.match(read('src/app/index.ts'), /KitPage/)
-  assert.match(read('src/app/index.ts'), /setLoginDialog/)
-  assert.doesNotMatch(read('src/index.ts'), /@tarojs\/taro/, '主出口不许 import Taro')
+  assert.doesNotMatch(read('src/app/index.ts'), /KitPage|LoginDialogHost/, '页面壳与登录宿主不该再经 app 出口')
   assert.match(read('src/app/create-kit-app.tsx'), /from '@tarojs\/taro'/, 'app 出口必须自己 import Taro')
   assert.match(read('package.json'), /"\.\/app"/, 'package.json 缺 ./app 出口')
+  const pkg = JSON.parse(read('package.json'))
+  for (const field of ['main', 'module', 'types']) {
+    assert.equal(pkg[field], undefined, `package.json 不该再有顶层 ${field} 字段`)
+  }
 })
 
 /** 浮动列样式随 KitPage 精确出口自带，只引 createKitApp 的 app 出口不带你不需要的样式。 */
 test('浮动列样式随 KitPage 自带，app 装配出口不再顶层带样式', () => {
-  const src = read('src/app/KitPage.tsx')
-  assert.match(src, /import ['"]\.\.\/ui\/layout\/floating-action\/style\/index\.css['"]/, 'KitPage 没自带浮动列样式')
+  const src = read('src/kit-page/KitPage.tsx')
+  assert.match(src, /from '\.\.\/floating-action\/index\.js'/, 'KitPage 没引浮动列组件')
+  assert.match(read('src/floating-action/index.ts'), /import '\.\/style\/index\.css'/, '浮动列出口没自带样式')
   const indexSrc = read('src/app/index.ts')
-  assert.doesNotMatch(indexSrc, /floating-action\/style\/index\.css/, 'app 出口不该顶层带浮动列样式')
-  assert.equal(existsSync(join(root, 'dist/ui/layout/floating-action/style/index.css')), true, 'dist 缺浮动列 css')
-  assert.equal(existsSync(join(root, 'dist/app/kit-page.js')), true, 'dist 缺 app/kit-page 精确出口')
+  assert.doesNotMatch(indexSrc, /style\/index\.css/, 'app 出口不该顶层带样式')
+  assert.equal(existsSync(join(root, 'dist/floating-action/style/index.css')), true, 'dist 缺浮动列 css')
   assert.doesNotMatch(read('dist/app/index.d.ts'), /\.css/, '声明文件不该残留 css import')
   // demo 是消费方：显式 import KitPage 后，全局 wxss 必须有规则。
   const globalCss = read('demo/dist/common.wxss')
@@ -37,26 +39,21 @@ test('浮动列样式随 KitPage 自带，app 装配出口不再顶层带样式'
 
 /** 命令宿主按能力拆开：遮罩只进 DialogHost；Loading 不再有界面宿主。 */
 test('toast / dialog 宿主独立，Loading 界面已移除，对话框遮罩由 ContentPopup 底座提供', () => {
-  for (const name of ['ToastHost', 'DialogHost']) {
-    assert.equal(existsSync(join(root, `src/ui/infra/${name}.tsx`)), true, `缺 ${name}.tsx`)
-    assert.match(read(`src/ui/infra/index.ts`), new RegExp(`export \\{ ${name}`), `${name} 没导出`)
+  for (const [file, name] of [['src/toast/ToastHost.tsx', 'ToastHost'], ['src/dialog/DialogHost.tsx', 'DialogHost']]) {
+    assert.equal(existsSync(join(root, file)), true, `缺 ${file}`)
+    assert.match(read(file.replace(/\/[^/]+$/, '/index.ts')), new RegExp(`export \\{ ${name}`), `${name} 没从自己的出口导出`)
   }
-  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'Loading 界面宿主应从库里移除')
-  assert.doesNotMatch(read('src/ui/infra/index.ts'), /LoadingHost/, 'infra 出口还在导出 LoadingHost')
-  assert.doesNotMatch(read('src/app/index.ts'), /LoadingHost/, 'app 出口还在导出 LoadingHost')
-  const dialogHost = read('src/ui/infra/DialogHost.tsx')
+  assert.equal(existsSync(join(root, 'src/dialog/OverlayHost.tsx')), false, '兼容宿主层应已删除')
+  assert.doesNotMatch(read('src/app/index.ts'), /LoadingHost|OverlayHost/, 'app 出口还挂着已删的宿主')
+  const dialogHost = read('src/dialog/DialogHost.tsx')
   assert.match(dialogHost, /<ContentPopup\b/, 'DialogHost 没走 ContentPopup 底座')
   assert.match(dialogHost, /closable=\{payload\.maskClosable\}/, '对话框遮罩开关没接载荷')
-  assert.doesNotMatch(read('src/ui/infra/ToastHost.tsx'), /<Overlay\b/, 'Toast 带了遮罩')
-  assert.doesNotMatch(read('src/ui/infra/OverlayHost.tsx'), /<Overlay\b/, '兼容层不该重复实现遮罩')
-  assert.match(read('src/ui/infra/OverlayHost.tsx'), /<ToastHost/, '兼容层没组合 ToastHost')
-  assert.match(read('src/ui/infra/OverlayHost.tsx'), /<DialogHost/, '兼容层没组合 DialogHost')
-  assert.doesNotMatch(read('src/ui/infra/OverlayHost.tsx'), /LoadingHost/, '兼容层不该再组合 LoadingHost')
+  assert.doesNotMatch(read('src/toast/ToastHost.tsx'), /<Overlay\b/, 'Toast 带了遮罩')
 })
 
 /** 命令宿主都有全屏定位，否则命令式弹层只在 App 根节点里生成、不进页面视口。 */
 test('命令宿主都有全屏定位，空宿主不吃页面点击', () => {
-  const css = read('dist/ui/infra/style/index.css')
+  const css = read('dist/toast/style/index.css')
   const group = css.match(/\.mptk-overlay-host,[\s\S]*?\.mptk-dialog-host\s*\{([\s\S]*?)\}/)
   assert.ok(group, '命令宿主没进同一条全屏定位选择器')
   assert.match(group[1], /position:\s*fixed/, '宿主缺全屏定位，命令式弹层不会显示')
@@ -72,7 +69,7 @@ test('命令宿主都有全屏定位，空宿主不吃页面点击', () => {
 
 /** Toast 跨页保留：页面卸载不销毁条目；卡片样式必须从全局命令入口进，不能只跟发起页。 */
 test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依赖', () => {
-  const host = read('src/ui/infra/ToastHost.tsx')
+  const host = read('src/toast/ToastHost.tsx')
   assert.match(host, /retargetToasts\(scope\)/, '宿主没把显示权交给当前页')
   assert.match(host, /isToastExpanded\(scope\)/, '展开态没按当前页 scope 判定')
   assert.match(host, /useDidHide/, '页面隐藏时没收起本页的展开视图')
@@ -82,27 +79,27 @@ test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依�
     /lifecycle\.scopeOf\(entry\.id\)\s*===\s*scope\)\s*closeToast/,
     '宿主卸载仍在清理本页 toast，返回页面会丢',
   )
-  assert.match(read('src/ui/commands.ts'), /expandedScope/, '展开态缺 owner scope')
-  assert.match(read('src/ui/commands.ts'), /syncToastTimers/, '计时缺统一同步器')
+  assert.match(read('src/toast/commands.ts'), /expandedScope/, '展开态缺 owner scope')
+  assert.match(read('src/toast/commands.ts'), /syncToastTimers/, '计时缺统一同步器')
 
-  const css = read('dist/ui/infra/style/index.css')
+  const css = read('dist/toast/style/index.css')
   assert.match(css, /\.mptk-toast__body\s*\{/, '全局命令样式缺 Toast 卡片规则')
   assert.match(css, /\.mptk-btn\s*\{/, '全局命令样式缺 Toast action 的 Button 规则')
   assert.match(
-    read('src/ui/feedback/toast/style/index.scss'),
-    /@use ['"][^'"]*actions\/style\/index['"]/,
+    read('src/toast/style/index.scss'),
+    /@use ['"][^'"]*button\/style\/index['"]/,
     'Toast 样式没带 Button 依赖',
   )
   assert.doesNotMatch(
     read('demo/src/pages/toast/index.tsx'),
-    /ui\/feedback\/toast\/style/,
+    /toast\/style/,
     '演示页仍在按页引 Toast 样式，跨页验证会被掩盖',
   )
 })
 
 /** loading 槽是请求内核的依赖：必须保持零依赖，否则 zustand / immer 会被拖进 core/http。 */
 test('loading 槽保持零依赖，不挂 store', () => {
-  const src = read('src/runtime/loading-slot.ts')
+  const src = read('src/loading/state.ts')
   assert.doesNotMatch(src, /from '\.\.\/store\//, 'loading 槽不能 import store')
   assert.doesNotMatch(src, /zustand|immer/, 'loading 槽不能引入第三方状态库')
 })
@@ -110,19 +107,21 @@ test('loading 槽保持零依赖，不挂 store', () => {
 /** 按能力判定挂载：没挂 DialogHost 就调 alert 必须当场抛；loading 不依赖界面。 */
 test('命令式 API 按能力校验宿主，loading 不参与', async () => {
   resetKitForTests()
-  const ui = { ...await import(join(root, 'dist/ui/index.js')) }
-  const { markHostMounted, markHostUnmounted, isHostMounted } = ui
+  const dialog = await import(join(root, 'dist/dialog/commands.js'))
+  const loading = await import(join(root, 'dist/loading/commands.js'))
+  const { markHostMounted, markHostUnmounted, isHostMounted } = await import(join(root, 'dist/utils/host-mounts.js'))
+  const { sharedLoadingSlot } = await import(join(root, 'dist/loading/state.js'))
 
   markHostUnmounted('dialog')
   assert.equal(isHostMounted('dialog'), false, 'dialog 初始不该挂载')
 
   let error = ''
-  try { ui.alert('x') } catch (caught) { error = String(caught.message) }
+  try { dialog.alert('x') } catch (caught) { error = String(caught.message) }
   assert.match(error, /DialogHost/, 'dialog 错误信息没点名 DialogHost')
 
   // 库不再有 Loading 界面：没挂任何宿主时调用也不该抛，否则少配 UI 会打断业务。
-  const handle = ui.beginLoading()
-  assert.equal(ui.uiState().loading.getSnapshot().count, 1, 'loading 不该依赖宿主校验')
+  const handle = loading.beginLoading()
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, 'loading 不该依赖宿主校验')
   assert.equal(handle.close(), true)
 
   markHostMounted('dialog')
@@ -144,10 +143,10 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   assert.match(src, /options\.hosts \?\? \[\]/, '默认宿主不是空，违背按需配置')
   assert.match(src, /setKitHosts\(options\.hosts \?\? \[\]\)/, '宿主没登记到页面壳')
   assert.doesNotMatch(src, /hosts\.map\(/, '宿主不该留在 App 根节点，Taro 不投影到页面')
-  const page = read('src/app/KitPage.tsx')
+  const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /kitHosts\(\)/, 'KitPage 没读取宿主注册表')
   assert.match(page, /<Host key=\{`mptk-command-host-/, 'KitPage 没在页面树里渲染宿主')
-  assert.match(page, /uiState\(\)\.loading\.clear\(scope\)/, 'KitPage 没在卸载时回收本页等待句柄')
+  assert.match(page, /sharedLoadingSlot\(\)\.clear\(scope\)/, 'KitPage 没在卸载时回收本页等待句柄')
   assert.match(page, /scope !== ''/, '空 scope 是共用桶，卸载时不许清')
 })
 
@@ -161,7 +160,7 @@ test('窗口背景色按页重刷，覆盖自设主题与系统相反的转场�
     '未配 themeConfig 时必须登记 null，不越权改窗口色',
   )
 
-  const page = read('src/app/KitPage.tsx')
+  const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /useDidShow\(/, 'KitPage 没挂页面显示生命周期')
   assert.match(page, /syncWindowBackground\(getThemeSnapshot\(\)\.dark\)/, '页面显示时没按当前主题重刷窗口色')
 
@@ -170,12 +169,12 @@ test('窗口背景色按页重刷，覆盖自设主题与系统相反的转场�
   assert.match(registry, /slot\(\)\.sync\?\.\(dark\)/, '未登记时同步必须静默无效')
 
   assert.equal(existsSync(join(root, 'dist/app/kit-window-background.js')), true, 'dist 缺窗口色注册表')
-  assert.match(read('dist/app/KitPage.js'), /syncWindowBackground/, '产物丢了按页重刷')
+  assert.match(read('dist/kit-page/KitPage.js'), /syncWindowBackground/, '产物丢了按页重刷')
 })
 
 /** KitPage：每页包一层的页面壳，默认回顶可关、业务项可加，不碰受控 scrollTop。 */
 test('KitPage 默认回顶可关可加，滚动回执只读不回写', () => {
-  const src = read('src/app/KitPage.tsx')
+  const src = read('src/kit-page/KitPage.tsx')
   assert.match(src, /<BackToTop/, 'KitPage 没默认挂回顶')
   assert.match(src, /hideActions/, '缺屏蔽开关')
   assert.match(src, /actions\?:/, '缺业务追加项')
@@ -190,8 +189,8 @@ test('KitPage 默认回顶可关可加，滚动回执只读不回写', () => {
  * 找不到静默无效；传了 id 走原路径。注入逻辑是零平台依赖纯函数，产物必须存在。
  */
 test('回顶自动认领第一个 ScrollView，找不到静默无效，显式 id 仍走原路径', () => {
-  const kit = read('src/app/KitPage.tsx')
-  const inject = read('src/app/scroll-inject.ts')
+  const kit = read('src/kit-page/KitPage.tsx')
+  const inject = read('src/kit-page/scroll-inject.ts')
 
   // KitPage：默认 id 不再写死，两条路径分流。
   assert.doesNotMatch(kit, /scrollViewId\s*=\s*'mptk-page-scroll'/, '默认 id 写死会盖掉自动认领')
@@ -210,46 +209,8 @@ test('回顶自动认领第一个 ScrollView，找不到静默无效，显式 id
   assert.doesNotMatch(kit, /ScrollKeeper|lastTopRef|getScrollTop|useScrollLocked|scrollY/, '页面壳仍用已废弃的滚动方案')
 
   // 产物齐全：纯函数必须真进 dist，否则 app 出口运行时报错。
-  assert.equal(existsSync(join(root, 'dist/app/scroll-inject.js')), true, 'dist 缺 scroll-inject.js')
-  assert.match(read('dist/app/scroll-inject.js'), /cloneElement/, 'dist 注入逻辑丢了 cloneElement')
-})
-
-/** 登录窗真行为：未注册 reject、注册后 resolve、替换组件兑现旧 pending、无 Taro/React 依赖。 */
-test('登录窗协议真行为', async () => {
-  const src = read('src/app/login-dialog.ts')
-  assert.doesNotMatch(src, /@tarojs\/taro/, '登录窗协议不许依赖 Taro')
-  assert.doesNotMatch(src, /from 'react'/, '登录窗协议不许依赖 React')
-
-  const login = await import(join(root, 'dist/app/login-dialog.js'))
-
-  // 未注册即 reject。
-  await assert.rejects(() => login.requireLogin(), /未注册登录窗/)
-
-  // 注册后 resolve(true) 兑现，重复 resolve 无副作用。
-  login.setLoginDialog(() => null)
-  const first = login.requireLogin()
-  login.resolveLogin(true)
-  assert.equal(await first, true)
-  login.resolveLogin(false) // 无 pending，不该影响后续
-
-  // 替换组件先把旧 pending 兑现成 false，不永久挂起。
-  login.setLoginDialog(() => null)
-  const pending = login.requireLogin()
-  login.setLoginDialog(() => null)
-  assert.equal(await pending, false)
-
-  // 注销后再次调用又走 reject。
-  login.setLoginDialog(null)
-  await assert.rejects(() => login.requireLogin(), /未注册登录窗/)
-})
-
-/** 登录窗渲染宿主：注册的 UI 必须被真正渲染，resolve 接库协议。 */
-test('登录窗有渲染宿主，注册 UI 不再无处挂', () => {
-  assert.equal(existsSync(join(root, 'dist/app/LoginDialogHost.js')), true, '缺 LoginDialogHost 产物')
-  const host = read('src/app/LoginDialogHost.tsx')
-  assert.match(host, /useSyncExternalStore/, '宿主没订阅注册变化')
-  assert.match(host, /resolve/, '宿主没把 resolve 接给业务 UI')
-  assert.match(read('src/app/index.ts'), /LoginDialogHost/, 'app 出口没导出登录宿主')
+  assert.equal(existsSync(join(root, 'dist/kit-page/scroll-inject.js')), true, 'dist 缺 scroll-inject.js')
+  assert.match(read('dist/kit-page/scroll-inject.js'), /cloneElement/, 'dist 注入逻辑丢了 cloneElement')
 })
 
 /** demo 入口一条接入，且所有 demo 页都经 KitPage 得到右侧列。 */
@@ -305,7 +266,7 @@ test('页面栈为空时当前页身份为空串，不猜一个页面', () => {
 })
 
 test('页面宿主身份只在首帧取一次，拿不到走有限次重试', () => {
-  const source = read('src/app/KitPage.tsx')
+  const source = read('src/kit-page/KitPage.tsx')
   assert.doesNotMatch(source, /mptk-debug/, '诊断日志不许留在源码')
   assert.doesNotMatch(source, /const pageKey = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/, '不能每次渲染重取宿主身份')
   assert.match(

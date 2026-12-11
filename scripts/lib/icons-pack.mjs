@@ -7,15 +7,19 @@ export function isColorId(id) {
   return id.endsWith('.color')
 }
 
-/** 一条注册表记录 → 源码目录；id 的点号就是目录层级，不在别处再拼一遍。 */
+/**
+ * 一条注册表记录 → 源码目录。
+ * 对外库按「一个字体项目一个目录」收纳：id 的点号换成连字符，如 common.base.color → src/icon/fonts/common-base-color。
+ * 演示站自有图标仍按 id 分层放 demo/src/icons，不占对外目录。
+ */
 export function pathOf(pack) {
-  const base = pack.visibility === 'demo' ? 'demo/src/icons' : 'src/ui/icon'
-  return [base, ...pack.id.split('.')].join('/')
+  if (pack.visibility === 'demo') return ['demo/src/icons', ...pack.id.split('.')].join('/')
+  return ['src/icon/fonts', pack.id.split('.').join('-')].join('/')
 }
 
-/** public 包的 exports 子路径（去掉开头的 ./）。 */
+/** public 包在 dist 里的目录（相对 dist/）：字体目录随 icon 出口整体编译。 */
 export function exportPathOf(pack) {
-  return `ui/icon/${pack.id.split('.').join('/')}`
+  return `icon/fonts/${pack.id.split('.').join('-')}`
 }
 
 /** 注册表自洽性：id 形状、唯一性、可见性、链接形状。新增一条记录即纳入校验。 */

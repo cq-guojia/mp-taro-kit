@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createOverlayStack } from '../dist/runtime/index.js'
-import { createOverlayLifecycle } from '../dist/ui/infra/overlay-lifecycle.js'
+import { createOverlayStack } from '../dist/overlay/overlay-stack.js'
+import { createOverlayLifecycle } from '../dist/overlay/overlay-lifecycle.js'
 
 test('生命周期：close 只标 exiting 且结算一次，finish 才物理移除', () => {
   const stack = createOverlayStack()

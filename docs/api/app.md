@@ -26,9 +26,9 @@ export default createKitApp(App, {
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
-`KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/app/kit-page` 或 `mp-taro-kit/app` 引 `KitPage` 即生效，不必单独引 `ui/layout/floating-action/style`。只引 `createKitApp` 不带这份样式。
+`KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/kit-page` 引 `KitPage` 即生效，没有单独样式子路径。只引 `createKitApp` 不带这份样式。
 
-仍需留在消费方的：`config/index.js` 的插件行、主题样式 import（`styles/theme-runtime`）、`app.json` / `theme.json`。这些是编译期或业务自己的资产，不属于库。
+仍需留在消费方的：`config/index.js` 的插件行、主题样式 import（`mp-taro-kit/theme/runtime`）、`app.json` / `theme.json`。这些是编译期或业务自己的资产，不属于库。
 
 ### 参数
 
@@ -39,37 +39,37 @@ export default createKitApp(App, {
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto` |
 | `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步 |
 | `theme.onDarkChange` | 自定义暗色副作用，覆盖默认的窗口背景同步 |
-| `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；要哪个就从 `mp-taro-kit/app` import 哪个传进来 |
+| `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
 | `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
 | `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；**`setKitConfig` 必须早于 `createKitApp`**，之后改前缀不会重修已有存储实例 |
 
 ## 用哪个挂哪个（按能力）
 
-命令宿主按能力拆开，各自只挂需要的那份，且**都从 `mp-taro-kit/app` 导出**：
+命令宿主按能力拆开，各自只挂需要的那份，**与自己那组命令同一个出口**（`app` 只负责登记，不转发宿主）：
 
-| 宿主 | 能力 | 遮罩 |
-|---|---|---|
-| `ToastHost` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
-| `DialogHost` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
-| `LoginDialogHost` | 渲染 `setLoginDialog` 注册的业务登录窗 | 由业务 UI 决定 |
+| 宿主 | 出口 | 能力 | 遮罩 |
+|---|---|---|---|
+| `ToastHost` | `mp-taro-kit/toast` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
+| `DialogHost` | `mp-taro-kit/dialog` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
 
 Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
 
-两件命令宿主（`ToastHost` / `DialogHost`）加兼容组合 `OverlayHost` 共用 `ui/infra/style` 里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这几件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。`mp-taro-kit/app` 出口已自动带入 `ui/infra/style`；该入口聚合 Toast 卡片及其 Button / 基础图标依赖，调用页无需再引 toast style。直接引 `ui/infra` 的宿主组件时也自动带这份样式。
+两件宿主共用 `mp-taro-kit/toast` 样式里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这两件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。两份样式随各自出口带入，调用页与 `app` 入口都不用再引任何 style。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`ui/infra/host-scope`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
-默认一件都不挂。用哪个命令就从 `mp-taro-kit/app` 显式 import 对应宿主，传进 `hosts`：
+默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `hosts`：
 
 ```tsx
-import { createKitApp, DialogHost } from 'mp-taro-kit/app'
+import { createKitApp } from 'mp-taro-kit/app'
+import { DialogHost } from 'mp-taro-kit/dialog'
 
 export default createKitApp(App, {
   hosts: [DialogHost],  // 只挂 Dialog
 })
 ```
 
-`hosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 另走精确子入口，由调用方在自己文件里 import**：`.../toast`（`showToast` / `hideToast` / `closeToast`）、`.../dialog`（`alert` / `confirm`）、`.../loading`（`beginLoading` / `withLoading`）。`mp-taro-kit/ui` 的汇总出口保留作兼容，但会带进全部命令代码，要按需就用子入口。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`hosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
 Loading 有两种写法，按「谁来保证关掉」选：
 
@@ -78,13 +78,13 @@ Loading 有两种写法，按「谁来保证关掉」选：
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
 | `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/ui/infra`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
+句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
 **请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
 
 三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
 
-**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/ui/feedback/loading-follow-count`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
+**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/kit-page`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
 
 header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: 'none'`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
@@ -99,7 +99,7 @@ header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴
 每页包一层，就得到右侧浮动列：默认带回顶按钮，业务按钮从 `actions` 进，不需要的项用 `hideActions` 关。**这是每页一层组件，不是"在 app 里配一次就自动出现在所有页"**——小程序没有跨页共享的 React 树，页面壳必须落在页面上。
 
 ```tsx
-import { KitPage } from 'mp-taro-kit/app'
+import { KitPage } from 'mp-taro-kit/kit-page'
 import { ScrollView, View } from '@tarojs/components'
 
 function MyPage() {
@@ -137,29 +137,17 @@ function MyPage() {
 | `hideActions` | `[]` | 按 id 屏蔽业务项；默认回顶用 `backToTop={false}` 关 |
 | `position` | `bottom-right` | 浮动列位置档 |
 
-## 业务弹窗注册口
+## 登录与 401
 
-登录窗这类业务弹窗不进核心库。业务在入口注册一次 UI，并把 `LoginDialogHost` 加进 `hosts` 让它能渲染：
+登录 UI 不进核心库：库不提供登录弹窗，也不导出 `setLoginDialog` / `requireLogin` 这类调度协议。
 
-```tsx
-import { createKitApp, DialogHost, LoginDialogHost, setLoginDialog, requireLogin } from 'mp-taro-kit/app'
-
-setLoginDialog(({ resolve }) => <MyLoginDialog onDone={resolve} />)
-
-export default createKitApp(App, {
-  hosts: [DialogHost, LoginDialogHost],
-})
-
-// 业务任意位置：未登录时弹窗，登录成功才继续
-const ok = await requireLogin()
-if (!ok) return
-```
-
-库只调度 Promise（同一时刻只挂一个 pending，后来者会先收到 `false`；换组件/注销会兑现旧 pending），UI 与登录实现全归业务。未注册就调 `requireLogin()` 会 reject 并给修复指引——不静默放行，避免未登录继续执行业务。
+- 登录界面用 `mp-taro-kit/popup` / `mp-taro-kit/content-popup` 自建，放在自己的页面或浮层容器里。
+- 登录态失效（401）由 `createHttp` 的 `auth` 处理：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效都落成 `HttpError.kind === 'auth'`，业务在 `onError` 里跳登录页即可，见[请求能力](http.md)。
+- 页面级权限用 `mp-taro-kit/router` 的守卫拦，见[路由操作](router.md)。
 
 ## 按场景接入示例
 
-下面四例覆盖「新项目怎么接、某页怎么用、某页怎么关、业务弹窗写哪」。`mp-taro-kit/app` 出口自带命令宿主样式（已含 Toast 卡片依赖），`KitPage` 另带浮动列样式，命令 API 本身不必再引 style。
+下面三例覆盖「新项目怎么接、某页怎么用、某页怎么关」。`mp-taro-kit/toast` / `mp-taro-kit/dialog` 出口自带命令宿主样式（含 Toast 卡片依赖），`KitPage` 另带浮动列样式，命令 API 本身不必再引 style。
 
 ### 例一：新项目 app 入口（全局只写一次）
 
@@ -167,7 +155,7 @@ if (!ok) return
 // app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
 import themeConfig from './theme.json'
-import 'mp-taro-kit/styles/theme-runtime'
+import 'mp-taro-kit/theme/runtime'
 
 function App({ children }) { return <>{children}</> }
 
@@ -184,7 +172,7 @@ export default createKitApp(App, {
 ```tsx
 // pages/index/index.tsx
 import { ScrollView, View } from '@tarojs/components'
-import { KitPage } from 'mp-taro-kit/app'
+import { KitPage } from 'mp-taro-kit/kit-page'
 
 export default function IndexPage() {
   return (
@@ -204,8 +192,8 @@ export default function IndexPage() {
 ```tsx
 // pages/settings/index.tsx
 import { ScrollView, View } from '@tarojs/components'
-import { KitPage } from 'mp-taro-kit/app/kit-page'
-import { alert } from 'mp-taro-kit/ui/commands/dialog'
+import { KitPage } from 'mp-taro-kit/kit-page'
+import { alert } from 'mp-taro-kit/dialog'
 
 export default function SettingsPage() {
   return (
@@ -241,33 +229,23 @@ export default function SettingsPage() {
 
 显式路径下 id、`enhanced`、`onScroll` 都由你负责；传了 `scrollViewId` 就不会触发自动注入。
 
-### 例四：自定义弹窗（登录窗）写哪
+### 例四：登录与权限写哪
 
-业务 UI 和注册放业务代码，不进库：
-
-```tsx
-// app.tsx：注册 + 把渲染宿主加进 hosts
-import { createKitApp, DialogHost, LoginDialogHost, setLoginDialog } from 'mp-taro-kit/app'
-import MyLoginDialog from './components/MyLoginDialog'
-
-setLoginDialog(({ resolve }) => <MyLoginDialog onDone={resolve} />)
-
-export default createKitApp(App, {
-  hosts: [DialogHost, LoginDialogHost],
-})
-```
+登录界面用 `content-popup` 自建，401 交给 `createHttp` 的 `auth`，页面权限交给路由守卫：
 
 ```tsx
-// 任意业务页：需要登录的地方调协议
-import { requireLogin } from 'mp-taro-kit/app'
+// 任意业务页：自建登录浮层
+import { ContentPopup } from 'mp-taro-kit/content-popup'
 
-async function submit() {
-  if (!(await requireLogin())) return
-  // 登录成功后才执行提交
-}
+<ContentPopup
+  open={loginOpen}
+  title="登录"
+  actions={[{ key: 'login', text: '微信登录', onClick: () => login() }]}
+  onClose={() => setLoginOpen(false)}
+/>
 ```
 
-`MyLoginDialog` 是你的组件（长什么样、怎么登录都归你），只接一个 `resolve(ok)` 回调。库负责调度 Promise：同一时刻只弹一个，换组件/注销会兑现旧请求。
+`login()` 里自己调 `Taro.login` / 业务登录接口，成功后再关闭浮层。库不调度登录 Promise，也不提供登录窗注册口；`HttpError.kind === 'auth'` 时由业务的 `onError` 把 `loginOpen` 打开。
 
 ## 更新日志
 
@@ -307,3 +285,4 @@ async function submit() {
 - 2026-12-08：用户反馈三块档太大，`blocks` 从 Loader `xl`（36px）缩到 `md`（24px），底衬同步 56×36 → 36×24，两个维度各缩 1/3；`ring` 档不变
 - 2026-12-08：用户反馈底衬在明暗两端都过于显眼，底衬改 80% 不透明度（明档变浅、暗档变深），图标仍纯白；`blocks` 圆角从 `sm` 收到 `xs`（4px）
 - 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法
+- 2026-12-11：出口重划后同步：`KitPage` 改从 `mp-taro-kit/kit-page` 引，命令宿主改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取并各自带样式；删除 `LoginDialogHost` / `setLoginDialog` / `requireLogin` 与兼容组合 `OverlayHost`；登录 UI 改由 `content-popup` 自建、401 交给 `createHttp` 的 `auth`、页面权限交给路由守卫；`useLoadingState` 归 `mp-taro-kit/loading`，宿主身份口径归 `src/utils/host-mounts.ts`

@@ -7,7 +7,7 @@ import type {
   PlatformFaces,
   PlatformRequestOptions,
   PlatformResponse,
-} from '../core/faces.js'
+} from '../platform/faces.js'
 
 function urlOf(options: NavigateOptions): string {
   if (options.params === undefined) return options.url

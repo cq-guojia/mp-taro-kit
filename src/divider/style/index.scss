@@ -1,0 +1,44 @@
+/* Divider：分隔线与带文字档。 */
+.mptk-divider {
+  width: var(--mptk-s-full);
+  height: var(--mptk-c-border-w);
+  background-color: var(--mptk-border);
+}
+
+
+/* 有文字时改横向两段线，高度交给文字撑；短边比例走结构常量。 */
+.mptk-divider--text {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  height: auto;
+  background-color: var(--mptk-s-transparent);
+}
+
+
+.mptk-divider__line {
+  flex: 1;
+  height: var(--mptk-c-border-w);
+  background-color: var(--mptk-border);
+}
+
+
+.mptk-divider__text {
+  padding-right: var(--mptk-c-divider-content-gap);
+  padding-left: var(--mptk-c-divider-content-gap);
+  color: var(--mptk-fg-3);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+
+.mptk-divider--content-left .mptk-divider__line:first-child {
+  flex: none;
+  width: var(--mptk-c-divider-stub);
+}
+
+
+.mptk-divider--content-right .mptk-divider__line:last-child {
+  flex: none;
+  width: var(--mptk-c-divider-stub);
+}

@@ -1,0 +1,53 @@
+/* Badge：角标与计数点。 */
+
+/* 根收缩到被标记物宽高，角标才能贴它的右上角；块级满宽会把角标甩到行尾。 */
+.mptk-badge {
+  position: relative;
+  display: inline-block;
+}
+
+
+/* 角标中心落在被标记物右上角，一半压住主体；横排间距由调用方留。 */
+.mptk-badge__dot,
+.mptk-badge__count {
+  position: absolute;
+  top: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  transform: translate(var(--mptk-s-half), var(--mptk-s-half-neg));
+}
+
+
+.mptk-badge__dot {
+  width: var(--mptk-space-2);
+  height: var(--mptk-space-2);
+  border-radius: var(--mptk-radius-pill);
+  background-color: var(--mptk-danger);
+}
+
+
+/* 数字胶囊描边取页面底色，压在内容上时与底分开，沿用 Vant 的 badge-border。 */
+.mptk-badge__count {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--mptk-control-h-3xs);
+  min-width: var(--mptk-control-h-3xs);
+  padding-right: var(--mptk-space-1);
+  padding-left: var(--mptk-space-1);
+  border: var(--mptk-c-border-w) solid var(--mptk-surface-2);
+  border-radius: var(--mptk-radius-pill);
+  background-color: var(--mptk-danger);
+  color: var(--mptk-fg-on-danger);
+  font-size: var(--mptk-font-3xs);
+  line-height: var(--mptk-s-line-flat);
+  text-align: center;
+}
+
+
+/* 独立展示时根即角标：撤掉压角偏移，回到常规文档流。 */
+.mptk-badge--standalone.mptk-badge__dot,
+.mptk-badge--standalone.mptk-badge__count {
+  position: static;
+  transform: none;
+}

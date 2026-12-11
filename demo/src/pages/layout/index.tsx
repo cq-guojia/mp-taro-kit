@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { View } from '@tarojs/components'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
-import { Segmented } from 'mp-taro-kit/ui/form/segmented'
-import { BackToTop, FloatingAction, FloatingActionGroup, useBackToTop, scrollViewToTop } from 'mp-taro-kit/ui/layout'
-import type { FloatingActionPosition } from 'mp-taro-kit/ui/layout'
-import type { ButtonRadius, ButtonSize, ButtonVariant } from 'mp-taro-kit/ui/actions'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { Segmented } from 'mp-taro-kit/segmented'
+import { BackToTop, FloatingAction, FloatingActionGroup, useBackToTop, scrollViewToTop } from 'mp-taro-kit/floating-action'
+import type { FloatingActionPosition } from 'mp-taro-kit/floating-action'
+import type { ButtonRadius, ButtonSize, ButtonVariant } from 'mp-taro-kit/button'
 
 import { DemoPage } from '../../components/DemoBlock'
 

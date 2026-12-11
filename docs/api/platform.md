@@ -1,6 +1,6 @@
 # 平台能力注入
 
-`mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/core` 的 `configure(faces, options?)` 是它的低层实现，不使用 `createKitApp` 时才直接调用。
+`mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/platform` 的 `configure(faces, options?)` 是它的低层实现，不使用 `createKitApp` 时才直接调用。
 
 peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`react >= 18.0.0`。Taro 是 peer 依赖，不进库的 `dist`，由宿主提供；宿主必须只解析到一份 Taro 实例。
 
@@ -47,15 +47,17 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 
 | 层 | 是否 import Taro | 说明 |
 |---|---|---|
-| `core` / `runtime` / `store` / `storage` | 否 | 只认注入的 faces 或回调 |
-| `ui` | 3 处例外 | ToastHost、ContentPopup、Segmented 用测量与窗口事件 API |
+| `config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` | 否 | 只认注入的 faces 或回调 |
+| 组件出口 | 4 处例外 | `ToastHost`、`ContentPopup`、`Segmented`、`KitPage` 直接用 Taro 运行时 API（页面栈 / 测量 / 窗口事件）；其余组件只 import `@tarojs/components` 的视图组件 |
 | `app` | 是 | 唯一 Taro 适配层，生成 faces 并装配 |
 | 发布产物 | 不打包 Taro | ESM 保留 `import`，CJS 保留 `require` |
 
 ### 示例
 
 ```tsx
-import { createKitApp, ToastHost, DialogHost } from 'mp-taro-kit/app'
+import { createKitApp } from 'mp-taro-kit/app'
+import { DialogHost } from 'mp-taro-kit/dialog'
+import { ToastHost } from 'mp-taro-kit/toast'
 
 export default createKitApp(App, {
   faces: { request: customRequest },
@@ -81,7 +83,7 @@ export default createKitApp(App, {
 1. 在对应 faces 接口增加函数；需要 Taro 默认实现时同步 `createTaroFaces`。
 2. 更新必填表、测试替身、`docs/api/platform.md` 的函数清单；不在多处写死数量。
 3. 新增可选能力时，同时补[对外出口](exports.md)的出口行与错误口径（失败是折成结果对象还是照抛要说清），并确认 `scripts/check.mjs` 的必需出口清单与产物路径一致。
-4. `ui` 的 3 处 Taro 直连仅用于测量与窗口事件，不作为新增平台能力的落点。
+4. 组件出口的 4 处 Taro 运行时直连仅用于页面栈、测量与窗口事件，不作为新增平台能力的落点；新能力先进 faces / `configure`。
 
 ### 无障碍属性的实际边界
 
@@ -100,3 +102,4 @@ Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-08：补「无障碍属性的实际边界」：Taro 4.3.2 微信模板不转发 aria，本库不提供读不到任何东西的 `label` prop
 - 2026-12-08：可选 faces 增加 `upload(options)`（返回 `{ task, response }`，进度与取消从 `task` 拿），供 `HttpInstance.upload` 使用；缺它时 `upload` 抛带修复指引的 Error
 - 2026-12-09：`request(options)` 增加可选 `enableCache`，透传平台 HTTP 缓存开关（仅 weapp / tt）；缓存键与过期由平台和服务端响应头决定，库不提供强制刷新与失效 API
+- 2026-12-11：出口重划后同步：宿主示例改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取命令宿主；分层边界表按现有目录重写（`config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` 不 import Taro，组件出口 4 处运行时直连：`ToastHost` / `ContentPopup` / `Segmented` / `KitPage`）

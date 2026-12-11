@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { iconClass, iconClassNamesByPack, iconNamesByPack, iconPacks } from '../dist/ui/icon/all/index.js'
+import { iconClass, iconClassNamesByPack, iconNamesByPack, iconPacks } from '../dist/icon/registry.js'
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8')
 
@@ -34,7 +34,7 @@ test('每个库的清单与类名拼装互相对齐', () => {
 
 test('iconClass 的已注册名含 -dark 变体：集合等于各包 iconMap 的全集', async () => {
   for (const [id, registered] of Object.entries(iconClassNamesByPack)) {
-    const names = await import(`../dist/ui/icon/${id.split('.').join('/')}/names.js`)
+    const names = await import(`../dist/icon/fonts/${id.split('.').join('-')}/names.js`)
     const variants = names.iconPaired.map((name) => `${name}-dark`)
     assert.deepEqual(
       [...registered].sort(),
@@ -60,10 +60,10 @@ test('库名:图标名 → className；库名不可省，未知库返回空串',
 })
 
 test('Icon 组件出口把全量样式带进包，声明文件不残留样式 import', () => {
-  assert.match(read('../dist/ui/display/icon/index.js'), /icon\/all\/style\/index\.css/)
-  assert.doesNotMatch(read('../dist/ui/display/icon/index.d.ts'), /\.css/)
-  assert.ok(read('../dist/ui/icon/all/style/index.css').includes('@font-face'))
-  assert.match(read('../dist/ui/display/icon/Icon.js'), /iconClass/)
+  assert.match(read('../dist/icon/index.js'), /style\/index\.css/)
+  assert.doesNotMatch(read('../dist/icon/index.d.ts'), /\.css/)
+  assert.ok(read('../dist/icon/style/index.css').includes('@font-face'))
+  assert.match(read('../dist/icon/Icon.js'), /iconClass/)
 })
 
 test('演示站自有图标只由消费端引用，基础包不得依赖', () => {
@@ -78,10 +78,10 @@ test('演示站自有图标只由消费端引用，基础包不得依赖', () =>
 
   // 库本体（源码与产物）不许出现 demo 图标的类名、源链接或 tool-kit 名字。
   for (const file of [
-    '../src/ui/layout/content-popup/ContentPopup.tsx',
-    '../dist/ui/layout/content-popup/ContentPopup.js',
-    '../dist/ui/icon/all/index.js',
-    '../dist/ui/icon/all/style/index.css',
+    '../src/content-popup/ContentPopup.tsx',
+    '../dist/content-popup/ContentPopup.js',
+    '../dist/icon/registry.js',
+    '../dist/icon/style/index.css',
     '../kit.config.mjs',
   ]) {
     const text = read(file)
@@ -108,7 +108,7 @@ test('演示站不再手写图标样式或包级 iconClass', () => {
 // 这条守住两件事：不许再冒出图标专用的像素数字，档位指向的变量必须真的在主题产物里。
 test('图标尺寸档就是字号档：档名与 token 一一对应，不留独立像素表', () => {
   const TIERS = ['xs', 'sm', 'md', 'lg', 'xl', 'nav']
-  const js = read('../dist/ui/display/icon/Icon.js')
+  const js = read('../dist/icon/Icon.js')
 
   for (const tier of TIERS) {
     assert.match(
@@ -119,9 +119,9 @@ test('图标尺寸档就是字号档：档名与 token 一一对应，不留独�
   }
   assert.doesNotMatch(js, /\d+px/, '图标档位不许写固定像素，取值只能来自字号 token')
 
-  const tokens = read('../dist/styles/theme-light.css')
+  const tokens = read('../dist/theme/light.css')
   for (const tier of TIERS) {
     assert.match(tokens, new RegExp(`--mptk-font-${tier}:\\s*\\d+px`), `tokens 缺 --mptk-font-${tier}`)
   }
-  assert.match(read('../dist/ui/display/icon/Icon.d.ts'), /IconSize/, 'Icon 的 d.ts 缺 IconSize')
+  assert.match(read('../dist/icon/Icon.d.ts'), /IconSize/, 'Icon 的 d.ts 缺 IconSize')
 })

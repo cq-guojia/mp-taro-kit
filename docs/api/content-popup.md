@@ -4,10 +4,10 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupBadgeContent` / `ContentPopupImage` / `ContentPopupAction`；组件级样式随出口自动带入；Popup 底座样式由 `mp-taro-kit/ui/layout/style` 提供，出口已一并带入，无需手动引。`mp-taro-kit/ui/layout` 也转发这些出口作兼容。
+`mp-taro-kit/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupBadgeContent` / `ContentPopupImage` / `ContentPopupAction`；Popup 底座样式随出口一并带入，无需手动引，也没有 `style` 子路径。
 
 ```tsx
-import { ContentPopup } from 'mp-taro-kit/ui/layout/content-popup'
+import { ContentPopup } from 'mp-taro-kit/content-popup'
 ```
 
 第一条 `layout/style` 是 `Popup` 底座的定位、层级与面板基线；只引组件级样式会得到一个不浮起的空壳。

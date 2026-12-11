@@ -1,5 +1,5 @@
 import { View, Text } from '@tarojs/components'
-import { getConfig } from 'mp-taro-kit/core'
+import { getConfig } from 'mp-taro-kit/platform'
 
 import { DemoPage } from '../../components/DemoBlock'
 

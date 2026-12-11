@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import { Button } from 'mp-taro-kit/ui/actions'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
-import { Segmented } from 'mp-taro-kit/ui/form/segmented'
-import { showToast, setToastConfig, type ToastActionDescriptor, type ToastPosition, type ToastTone } from 'mp-taro-kit/ui/commands/toast'
+import { Button } from 'mp-taro-kit/button'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { Segmented } from 'mp-taro-kit/segmented'
+import { showToast, setToastConfig, type ToastActionDescriptor, type ToastPosition, type ToastTone } from 'mp-taro-kit/toast'
 
 import { catalogPages, pageTitleOf } from '../../catalog'
 import { DemoBlock } from '../../components/DemoBlock'

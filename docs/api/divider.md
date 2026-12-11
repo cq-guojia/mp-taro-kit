@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/display/divider`：`Divider`、`DividerProps`、`DividerContentPosition`
-`mp-taro-kit/ui/display/divider`：Divider 组件出口，自动带入共用的 `ui/display/style`
+`mp-taro-kit/divider`：`Divider`、`DividerProps`、`DividerContentPosition`
+`mp-taro-kit/divider`：Divider 组件出口，自动带入自己的样式
 
 纯展示分隔线。不传 `children` 时是一条细线；传了就把文字嵌到线中间，文字位置由 `contentPosition` 决定。
 

@@ -1,4 +1,4 @@
-import { createSingleton } from './singleton.js'
+import { createSingleton } from '../utils/singleton.js'
 import type { KitStore } from './index.js'
 
 /**

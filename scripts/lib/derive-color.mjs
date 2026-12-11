@@ -3,7 +3,7 @@
  *
  * CSS 里算不了对比度（WXSS 没有 color-contrast()，运行时 color-mix 也不支持），
  * 所以凡是依赖对比度的字色都必须在生成阶段算好，产物里是 #rrggbb 字面量。
- * 这里的公式与 src/ui/actions/color-roles.ts 同源（WCAG 2.x 相对亮度），
+ * 这里的公式与 src/utils/color-roles.ts 同源（WCAG 2.x 相对亮度），
  * 只是不依赖运行时配置对象——生成器要能独立跑。
  */
 

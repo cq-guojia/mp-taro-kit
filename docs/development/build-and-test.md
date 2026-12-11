@@ -33,13 +33,13 @@ pnpm pack --dry-run
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、登录窗协议、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
+| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、页面身份与宿主 scope、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
 | `tests/build-gate.test.mjs` | 产物过期门禁：mtime 旧函数三态兼容；清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、产物入口分层（宿主恰好 3 份 / 演示资产恰好 2 份）、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
-| `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`WeappMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
+| `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
@@ -54,7 +54,7 @@ pnpm pack --dry-run
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
-| `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider 单点出口 |
+| `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
 | `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
 | `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter / 读失败告警与 `onRehydrateStorage`、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |

@@ -1,0 +1,29 @@
+@use '../../content-popup/style/index.scss' as contentPopup;
+@use '../../design/keyframes' as kf;
+
+/* 对话框：标题与正文；宿主定位与声明式弹窗样式随 ContentPopup 带入。 */
+
+
+.mptk-fb-dialog__title {
+  color: var(--mptk-fg);
+  font-size: var(--mptk-font-xl);
+  line-height: var(--mptk-line-xl);
+}
+
+.mptk-fb-dialog__body {
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-md);
+  line-height: var(--mptk-line-md);
+}
+
+/* 命令宿主全屏层：容器不吃点击，只有弹出的子树恢复命中。 */
+
+
+
+/* 命令式对话框的面板 / 头 / 底栏全走 ContentPopup，这里只管 body 内的说明。 */
+.mptk-dialog__description {
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-md);
+  line-height: var(--mptk-line-md);
+}
+

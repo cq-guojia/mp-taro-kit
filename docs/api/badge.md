@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/display/badge`：`Badge`、`BadgeProps`
-`mp-taro-kit/ui/display/badge`：Badge 组件出口，自动带入共用的 `ui/display/style`
+`mp-taro-kit/badge`：`Badge`、`BadgeProps`
+`mp-taro-kit/badge`：Badge 组件出口，自动带入自己的样式
 
 徽标：在数字、文字或小红点上做角标，负责数值呈现与压角定位，不带业务语义。角标贴被标记物的右上角并外探半个身位；不给被标记物时角标自身成独立胶囊或圆点。效果展示在 `demo/` 徽标页。
 

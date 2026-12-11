@@ -22,10 +22,10 @@ function walk(relative) {
   })
 }
 
-const SPINNER_CSS = 'dist/ui/feedback/spinner/style/index.css'
+const SPINNER_CSS = 'dist/loading/style/index.css'
 
 test('库源码里再没有「用图标字体转圈」的调用', () => {
-  const sources = walk('src/ui').filter(
+  const sources = walk('src').filter(
     (file) => /\.(ts|tsx)$/.test(file) && !file.includes(`${path.sep}icon${path.sep}`),
   )
   for (const file of sources) {
@@ -35,22 +35,22 @@ test('库源码里再没有「用图标字体转圈」的调用', () => {
       `${file} 还在用 loading 字形`,
     )
   }
-  const loader = read('src/ui/feedback/Loader.tsx')
+  const loader = read('src/loading/Loader.tsx')
   assert.doesNotMatch(loader, /iconClass|<Text/, 'Loader 不该再有裸字形节点')
   assert.match(loader, /<Spinner\b/, 'Loader 的 ring 必须渲染自绘 Spinner')
-  assert.doesNotMatch(read('src/ui/feedback/style/index.scss'), /mptk-i-loading/)
+  assert.doesNotMatch(read('src/loading/style/index.scss'), /mptk-i-loading/)
 })
 
 test('自绘 Spinner 组件级出口与样式齐全，颜色只吃主题变量', () => {
   for (const file of [
-    'dist/ui/feedback/spinner/index.js',
-    'dist/ui/feedback/spinner/index.d.ts',
-    'dist/ui/feedback/spinner/Spinner.js',
-    'dist/ui/feedback/spinner/style/index.css',
+    'dist/loading/index.js',
+    'dist/loading/index.d.ts',
+    'dist/loading/Spinner.js',
+    'dist/loading/style/index.css',
   ]) {
     assert.ok(exists(file), `缺 ${file}`)
   }
-  assert.match(read('dist/ui/feedback/spinner/index.d.ts'), /SpinnerVariant/, '形态类型要一起导出')
+  assert.match(read('dist/loading/index.d.ts'), /SpinnerVariant/, '形态类型要一起导出')
   const css = read(SPINNER_CSS)
   assert.match(css, /--mptk-c-spinner-active/)
   assert.match(css, /mptk-spinner-rotate/)
@@ -82,7 +82,7 @@ test('两种形态都照抄开源实现：circular 走圆锥渐变 + 环形遮�
     assert.match(css, new RegExp(`@keyframes ${frame}`), `缺关键帧 ${frame}`)
   }
 
-  const source = read('src/ui/feedback/spinner/Spinner.tsx')
+  const source = read('src/loading/Spinner.tsx')
   assert.match(source, /variant = 'circular'/, '默认形态必须是 circular')
   assert.match(source, /const CHASE_DOTS = 6/, 'chase 是六个点')
 })
@@ -95,15 +95,15 @@ test('不给单边 border 上色，避开 Skyline 让圆角失效的限制', () 
     'Skyline 下单边 border 上色会让 border-radius 失效，不许再用 border 画环',
   )
   for (const file of [
-    'dist/ui/feedback/style/index.css',
-    'dist/ui/form/switch/style/index.css',
+    'dist/loading/style/index.css',
+    'dist/switch/style/index.css',
   ]) {
     const built = read(file)
     assert.match(built, /\.mptk-spinner__ring\s*\{/, `${file} 的圆环几何没跟上`)
     assert.doesNotMatch(built, /border-top-color/, `${file} 又用了单边边框上色`)
   }
   assert.doesNotMatch(
-    read('dist/ui/form/segmented/style/index.css'),
+    read('dist/segmented/style/index.css'),
     /\.mptk-spinner/,
     'Segmented 不再盖转圈（改底色呼吸），产物里不该再带圆环几何',
   )
@@ -111,8 +111,8 @@ test('不给单边 border 上色，避开 Skyline 让圆角失效的限制', () 
 
 test('转圈只留在光板控件里，有内容位的一律改底色呼吸', () => {
   for (const file of [
-    'dist/ui/feedback/style/index.css',
-    'dist/ui/form/switch/style/index.css',
+    'dist/loading/style/index.css',
+    'dist/switch/style/index.css',
   ]) {
     const css = read(file)
     assert.match(css, /\.mptk-spinner\s*\{/, `${file} 没带进自绘几何`)
@@ -124,8 +124,8 @@ test('转圈只留在光板控件里，有内容位的一律改底色呼吸', ()
     )
   }
 
-  /* 两份关键帧都在 src/ui/form/_busy.scss：白滑块走灰白换色，彩色滑块走 opacity。 */
-  const switchCss = read('dist/ui/form/switch/style/index.css')
+  /* 两份关键帧都在 src/design/_busy.scss：白滑块走灰白换色，彩色滑块走 opacity。 */
+  const switchCss = read('dist/switch/style/index.css')
   assert.match(
     switchCss,
     /\.mptk-switch--breathe \.mptk-switch__thumb\s*\{[^}]*mptk-thumb-breathe/,
@@ -137,41 +137,41 @@ test('转圈只留在光板控件里，有内容位的一律改底色呼吸', ()
     '白滑块必须在白与灰之间换色，不能只调透明度',
   )
   assert.doesNotMatch(switchCss, /mptk-switch--breathe[^{]*track\s*\{/, 'Switch 不该让整条轨道一起呼吸')
-  assert.match(read('dist/styles/theme-light.css'), /--mptk-control-thumb-dim:/, '明色缺灰值')
-  assert.match(read('dist/styles/theme-dark.css'), /--mptk-control-thumb-dim:/, '暗色缺灰值')
+  assert.match(read('dist/theme/light.css'), /--mptk-control-thumb-dim:/, '明色缺灰值')
+  assert.match(read('dist/theme/dark.css'), /--mptk-control-thumb-dim:/, '暗色缺灰值')
 
-  const segCss = resolveCssVars(read('dist/ui/form/segmented/style/index.css'))
+  const segCss = resolveCssVars(read('dist/segmented/style/index.css'))
   assert.match(segCss, /\.mptk-seg--busy \.mptk-seg__thumb[\s\S]{0,240}mptk-control-breathe/, 'Segmented 的滑块没挂呼吸')
   assert.match(segCss, /@keyframes mptk-control-breathe/, 'Segmented 没带进彩色滑块关键帧')
   assert.match(segCss, /50%\s*\{\s*opacity:\s*0?\.2/, '彩色滑块的呼吸谷值不够明显')
   assert.doesNotMatch(segCss, /mptk-seg--busy[^{]*track\s*\{/, 'Segmented 不该让整条轨道一起呼吸')
 
   /* 组件侧：有内容位时不许再把转圈塞进滑块；Segmented 彻底不引转圈。 */
-  const switchSrc = read('src/ui/form/switch/Switch.tsx')
+  const switchSrc = read('src/switch/Switch.tsx')
   assert.match(switchSrc, /<Spinner\b/, '光板开关仍要用共用 Spinner')
   assert.match(switchSrc, /busy && !hasContent/, '转圈只能在没有内容位时出现')
   assert.match(switchSrc, /busy && hasContent \? 'mptk-switch--breathe'/, '有内容位时要挂呼吸类')
-  assert.doesNotMatch(read('src/ui/form/segmented/Segmented.tsx'), /<Spinner\b/, 'Segmented 不该再有转圈')
+  assert.doesNotMatch(read('src/segmented/Segmented.tsx'), /<Spinner\b/, 'Segmented 不该再有转圈')
 })
 
 test('白滑块呼吸靠灰白换色：明暗各给一支灰，都不等于滑块白', () => {
   const pick = (mode, key) =>
-    new RegExp(`--mptk-${key}:\\s*([^;]+);`).exec(read(`dist/styles/${mode}.css`))?.[1]?.trim()
-  for (const mode of ['theme-light', 'theme-dark']) {
+    new RegExp(`--mptk-${key}:\\s*([^;]+);`).exec(read(`dist/theme/${mode}.css`))?.[1]?.trim()
+  for (const mode of ['light', 'dark']) {
     const white = pick(mode, 'control-thumb')
     const dim = pick(mode, 'control-thumb-dim')
     assert.ok(white && dim, `${mode} 缺滑块白 / 呼吸灰`)
     assert.notEqual(dim.toLowerCase(), white.toLowerCase(), `${mode} 的灰值不能还是滑块白`)
   }
-  assert.notEqual(pick('theme-light', 'control-thumb-dim'), pick('theme-dark', 'control-thumb-dim'), '明暗灰值要各给一支')
-  for (const mode of ['theme-auto', 'theme-runtime']) {
-    assert.match(read(`dist/styles/${mode}.css`), /--mptk-control-thumb-dim:/, `${mode} 缺灰值`)
+  assert.notEqual(pick('light', 'control-thumb-dim'), pick('dark', 'control-thumb-dim'), '明暗灰值要各给一支')
+  for (const mode of ['auto', 'runtime']) {
+    assert.match(read(`dist/theme/${mode}.css`), /--mptk-control-thumb-dim:/, `${mode} 缺灰值`)
   }
 })
 
 test('两种形态共用一个默认主色，且都能被 color 覆盖', () => {
   assert.match(
-    read('dist/ui/feedback/style/index.css'),
+    read('dist/loading/style/index.css'),
     /\.mptk-fb-loader\s*\{[^}]*color:\s*var\(--mptk-c-spinner-active\)/,
     'blocks 必须吃与圆环同一支默认主色，不许继承页面文字色',
   )
@@ -180,15 +180,15 @@ test('两种形态共用一个默认主色，且都能被 color 覆盖', () => {
     /\.mptk-spinner\s*\{[^}]*color:\s*var\(--mptk-c-spinner-active\)/,
     '圆环默认主色',
   )
-  const loader = read('src/ui/feedback/Loader.tsx')
+  const loader = read('src/loading/Loader.tsx')
   assert.match(loader, /color\?: string/, 'Loader 要暴露 color')
   assert.match(loader, /<Spinner size=\{side\} color=\{color\}/, 'ring 要把 color 交给 Spinner')
   assert.match(loader, /if \(color !== undefined\) box\.color = color/, 'blocks 用内联 color 覆盖')
-  assert.match(read('src/ui/feedback/Loading.tsx'), /color=\{color\}/, 'Loading 要透传 color')
+  assert.match(read('src/loading/Loading.tsx'), /color=\{color\}/, 'Loading 要透传 color')
 })
 
 test('尺寸档跟着字号走：圈径约是字号的 1.6 倍', () => {
-  const body = /const SIZE_PX[^=]*=\s*\{([^}]+)\}/.exec(read('src/ui/feedback/Loader.tsx'))?.[1]
+  const body = /const SIZE_PX[^=]*=\s*\{([^}]+)\}/.exec(read('src/loading/Loader.tsx'))?.[1]
   assert.ok(body, '缺 SIZE_PX')
   const fonts = { xs: 12, sm: 14, md: 15, lg: 17, xl: 22 }
   const pairs = [...body.matchAll(/([a-z]+):\s*(\d+)/g)]
@@ -204,15 +204,15 @@ test('尺寸档跟着字号走：圈径约是字号的 1.6 倍', () => {
 
 test('明暗两套给全转圈主色，取值不相同', () => {
   const pick = (mode) => {
-    const css = read(`dist/styles/${mode}.css`)
+    const css = read(`dist/theme/${mode}.css`)
     return /--mptk-c-spinner-active:\s*([^;]+);/.exec(css)?.[1]?.trim()
   }
-  const light = pick('theme-light')
-  const dark = pick('theme-dark')
+  const light = pick('light')
+  const dark = pick('dark')
   assert.ok(light, '明色缺转圈主色')
   assert.ok(dark, '暗色缺转圈主色')
   assert.notEqual(light, dark, '明暗主色必须分开给')
-  for (const mode of ['theme-auto', 'theme-runtime']) {
-    assert.match(read(`dist/styles/${mode}.css`), /--mptk-c-spinner-active:/, `${mode} 缺主色键`)
+  for (const mode of ['auto', 'runtime']) {
+    assert.match(read(`dist/theme/${mode}.css`), /--mptk-c-spinner-active:/, `${mode} 缺主色键`)
   }
 })

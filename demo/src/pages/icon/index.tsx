@@ -1,8 +1,8 @@
 import { Fragment } from 'react'
 import { View, Text } from '@tarojs/components'
-import { CardHead } from 'mp-taro-kit/ui/card'
-import { Icon, type IconSize } from 'mp-taro-kit/ui/display/icon'
-import { iconNamesByPack } from 'mp-taro-kit/ui/icon/all'
+import { CardHead } from 'mp-taro-kit/card'
+import { Icon, type IconSize } from 'mp-taro-kit/icon'
+import { iconNamesByPack } from 'mp-taro-kit/icon'
 
 import { DemoPage } from '../../components/DemoBlock'
 

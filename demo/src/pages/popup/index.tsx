@@ -1,28 +1,26 @@
 import { Fragment, useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import { Button } from 'mp-taro-kit/ui/actions'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
-import { Segmented } from 'mp-taro-kit/ui/form/segmented'
-import { useThemeSnapshot } from 'mp-taro-kit/ui/infra'
+import { Button } from 'mp-taro-kit/button'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { Segmented } from 'mp-taro-kit/segmented'
+import { useThemeSnapshot } from 'mp-taro-kit/theme'
+import { ImagePopup, type ImagePopupSlide } from 'mp-taro-kit/image-popup'
+import type { OverlayOpacity, OverlayTone } from 'mp-taro-kit/overlay'
 import {
-  ImagePopup,
   Popup,
-  type ImagePopupSlide,
-  type OverlayOpacity,
-  type OverlayTone,
   type PopupClosePosition,
   type PopupCloseShape,
   type PopupInsetTop,
   type PopupPosition,
   type PopupRoundSize,
-} from 'mp-taro-kit/ui/layout'
+} from 'mp-taro-kit/popup'
 import {
   ContentPopup,
   type ContentPopupFooterConfig,
   type ContentPopupHeaderTone,
   type ContentPopupPosition,
   type ContentPopupVariant,
-} from 'mp-taro-kit/ui/layout/content-popup'
+} from 'mp-taro-kit/content-popup'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { iconMap as demoColorIcons } from '../../icons/mp-taro-kit/demo/color/names'

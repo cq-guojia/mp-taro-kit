@@ -15,7 +15,7 @@ function exists(relative) {
 
 const HUES = ['blue', 'green', 'orange', 'red', 'purple', 'cyan', 'pink', 'teal']
 const TIERS = ['', '-hover', '-active', '-soft']
-const MODES = ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']
+const MODES = ['light', 'dark', 'auto', 'runtime']
 const config = resolveConfig((await import(new URL('../kit.config.mjs', import.meta.url))).default)
 const demoOverrides = (await import(new URL('../demo/kit.config.mjs', import.meta.url))).default
 
@@ -33,7 +33,7 @@ function hex(value) {
 
 test('基础色板：四份主题产物都有 8 级灰阶与 8 支色相的四档', () => {
   for (const mode of MODES) {
-    const css = read(`../dist/styles/${mode}.css`)
+    const css = read(`../dist/theme/${mode}.css`)
     for (let level = 1; level <= 8; level += 1) {
       assert.match(css, new RegExp(`--mptk-gray-${String(level)}:`), `${mode} 缺灰阶 ${String(level)}`)
     }
@@ -56,7 +56,7 @@ test('明暗两套颜色键同名同数，新增颜色不许只给一档', () =>
 })
 
 test('明色三级面都不纯白，页面底色与官方窗口配置一致', () => {
-  const light = read('../dist/styles/theme-light.css')
+  const light = read('../dist/theme/light.css')
   assert.equal(cssValue(light, 'surface-base'), '#f2f3f5', '页面底色是浅灰，不是纯白')
   assert.notEqual(cssValue(light, 'surface-2'), '#fff', '次级面不能还是纯白')
   assert.notEqual(cssValue(light, 'surface-3'), '#fff', '下沉面不能还是纯白')
@@ -65,7 +65,7 @@ test('明色三级面都不纯白，页面底色与官方窗口配置一致', ()
 })
 
 test('语义色与控件主色轴引用同一组色板值，不产生第二份真值', () => {
-  const light = read('../dist/styles/theme-light.css')
+  const light = read('../dist/theme/light.css')
   const pairs = [
     ['business', 'blue'], ['success', 'green'], ['warning', 'orange'], ['danger', 'red'],
     ['control-blue', 'blue'], ['control-green', 'green'],
@@ -113,7 +113,7 @@ test('演示站色板清单由配置生成，Sass 与页面都不再各写一份
 
 test('页面默认正文字号由框架统一给：四主题 page 都带 14/20，demo 不重复设', () => {
   for (const mode of MODES) {
-    const page = /(?:^|\})\s*page\s*\{([^}]*)\}/.exec(read(`../dist/styles/${mode}.css`))?.[1]
+    const page = /(?:^|\})\s*page\s*\{([^}]*)\}/.exec(read(`../dist/theme/${mode}.css`))?.[1]
     assert.ok(page, `${mode} 缺 page 规则`)
     assert.match(page, /(?:^|\n)\s*color:\s*var\(--mptk-fg\)/, `${mode} 缺默认正文色`)
     assert.match(page, /font-size:\s*var\(--mptk-font-sm\)/, `${mode} 缺默认字号 14`)
@@ -129,7 +129,7 @@ test('页面默认正文字号由框架统一给：四主题 page 都带 14/20�
 test('尺寸标尺逐档吃控件高度 token，档位数值与真源一致', () => {
   const page = read('../demo/src/pages/sizing/index.tsx')
   const app = read('../demo/src/app.scss')
-  const light = read('../dist/styles/theme-light.css')
+  const light = read('../dist/theme/light.css')
   const generated = read('../demo/src/kit-config.generated.ts')
   const tokens = tokensOf()
   assert.match(page, /from '\.\.\/\.\.\/kit-config\.generated'/, '尺寸页必须读生成表，不许写死档位数值')
@@ -166,7 +166,7 @@ test('设计基础与尺寸各成一页，合并页已删干净', () => {
     assert.match(colors, new RegExp(`id === '${id}'`), `设计基础页缺块：${id}`)
   }
   assert.doesNotMatch(colors, /id === 'layers'/, '层级与动效不许塞进设计基础页')
-  assert.doesNotMatch(colors, /from 'mp-taro-kit\/ui\/card'/, '页内不许自建 Card，DemoBlock 已给壳')
+  assert.doesNotMatch(colors, /from 'mp-taro-kit\/card'/, '页内不许自建 Card，DemoBlock 已给壳')
   assert.doesNotMatch(colors, /<CellGroup inset>/, 'CellGroup 放 Card 里，不需要 inset 自带卡')
   assert.match(colors, /KIT_SWATCH_HUES/, '色相名单必须从生成表派生，不许写死')
   assert.match(colors, /tokenValue\(/, '色值必须从生成表读，不许写死')
@@ -200,8 +200,8 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
   for (const title of ['基础配置', '颜色配置', '默认值', '可配分组', '配置文件', '主题接入与生效链路']) {
     assert.match(page, new RegExp(`<View className="mptk-card__title">${title}</View>`), `缺分类卡片：${title}`)
   }
-  assert.match(page, /from 'mp-taro-kit\/ui\/card'/, '圆角块用 Card，不手搓')
-  assert.match(page, /from 'mp-taro-kit\/ui\/display\/cell'/, '列表用现成的 Cell，不手搓')
+  assert.match(page, /from 'mp-taro-kit\/card'/, '圆角块用 Card，不手搓')
+  assert.match(page, /from 'mp-taro-kit\/cell'/, '列表用现成的 Cell，不手搓')
   assert.match(page, /mptk-\$\{[^}]*mode[^}]*\}/, '必须展示明暗两条色块')
   assert.match(page, /CONTROL_SIZE_DEFAULT/, '默认尺寸取常量，不硬编码')
   assert.match(page, /radiusTierOf\('--mptk-control-radius'\)/, '默认圆角档从语义键反查，改配置时页面自己跟随')
@@ -213,15 +213,15 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
 
   /* 页面只读生成表；生成表里的色值必须与编译产物同值，改配置时这里会先红。 */
   assert.match(page, /from '\.\.\/\.\.\/kit-config\.generated'/, '主题配置页必须读生成表，不许复制色值')
-  const light = read('../dist/styles/theme-light.css')
-  const dark = read('../dist/styles/theme-dark.css')
+  const light = read('../dist/theme/light.css')
+  const dark = read('../dist/theme/dark.css')
   const generated = read('../demo/src/kit-config.generated.ts')
   const listed = [...generated.matchAll(/"value":\s*"([^"]+)"/g)].map((hit) => hex(hit[1]))
   for (const key of ['surface-base', 'surface-1', 'surface-2', 'surface-3', 'fg', 'fg-2', 'fg-3', 'business', 'success', 'warning', 'danger']) {
     assert.ok(listed.includes(hex(cssValue(light, key))), `生成表缺 ${key} 的明色值`)
     assert.ok(listed.includes(hex(cssValue(dark, key))), `生成表缺 ${key} 的暗色值`)
   }
-  assert.match(read('../dist/styles/theme-runtime.css'), /\.mptk-light\s*\{/, '局部反色能力由主题产物提供')
+  assert.match(read('../dist/theme/runtime.css'), /\.mptk-light\s*\{/, '局部反色能力由主题产物提供')
 })
 
 test('控件默认尺寸只有一处定义，三个控件都引用它', () => {
@@ -233,7 +233,7 @@ test('控件默认尺寸只有一处定义，三个控件都引用它', () => {
   assert.match(generated, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*"${tier}"`), '生成物没写对默认档')
   assert.match(design, /export \{[^}]*CONTROL_SIZE_DEFAULT[^}]*\} from '\.\/kit-config\.generated\.js'/, 'design 层只转发生成物')
   assert.doesNotMatch(design, /export const CONTROL_SIZE_DEFAULT\s*=/, 'design 层不许再写第二份默认值')
-  for (const file of ['../src/ui/actions/Button.tsx', '../src/ui/form/switch/Switch.tsx', '../src/ui/form/segmented/Segmented.tsx']) {
+  for (const file of ['../src/button/Button.tsx', '../src/switch/Switch.tsx', '../src/segmented/Segmented.tsx']) {
     const source = read(file)
     assert.match(source, /size = CONTROL_SIZE_DEFAULT/, `${file} 没引用默认档常量`)
     assert.doesNotMatch(source, /size = 'lg'/, `${file} 还在各写一次默认档`)

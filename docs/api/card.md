@@ -2,11 +2,10 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/card`：`Card`、`CardProps`、`CardHead`、`CardHeadProps`、`CardContent`、`CardContentProps`、`CardVariant`、`CardRadius`、`CardSize`、`CardColor`、`BuiltinCardColor`、`CardState`、`CardStateInput`、`CardColorParts`、`CardInlineStyle`、`CARD_VARIANTS`、`CARD_RADII`、`CARD_SIZES`、`CARD_COLORS`、`resolveCardState`、`resolveCardColor`
-`mp-taro-kit/ui/card/content`：`CardContent` 的细路径出口
-`mp-taro-kit/ui/card`：Card 组件出口，自动带入 `ui/card/style`；`mp-taro-kit/ui/card/head` 导出 `CardHead`、`mp-taro-kit/ui/card/content` 导出 `CardContent`，均为块级细路径
+`mp-taro-kit/card`：`Card`、`CardProps`、`CardHead`、`CardHeadProps`、`CardContent`、`CardContentProps`、`CardVariant`、`CardRadius`、`CardSize`、`CardColor`、`BuiltinCardColor`、`CardState`、`CardStateInput`、`CardColorParts`、`CardInlineStyle`、`CARD_VARIANTS`、`CARD_RADII`、`CARD_SIZES`、`CARD_COLORS`、`resolveCardState`、`resolveCardColor`
+`mp-taro-kit/card` 自动带入卡片样式；没有 `card/head`、`card/content` 这类子路径，也没有聚合口。
 
-通用卡片容器：只负责「一层壳」（形态、圆角、面、描边、裁切）。`cover` / `footer` 是固定边缘槽位 props；`children` 是块序列，顶层块为 `CardHead` / `CardContent` / `CellGroup`，以及自动包进 `CardContent` 的原始字符串 / 数字。Card 在相邻块之间插入一条 `mptk-card__divider`，块自身不画线；壳四向 padding 恒为 0，留白由块各自持有。Card 与 Cell 在代码层零耦合，组合只靠继承的通用 CSS 变量 `--mptk-block-inset` / `--mptk-block-edge-w`。props 类型以 `dist/ui/card/index.d.ts` 为真源。
+通用卡片容器：只负责「一层壳」（形态、圆角、面、描边、裁切）。`cover` / `footer` 是固定边缘槽位 props；`children` 是块序列，顶层块为 `CardHead` / `CardContent` / `CellGroup`，以及自动包进 `CardContent` 的原始字符串 / 数字。Card 在相邻块之间插入一条 `mptk-card__divider`，块自身不画线；壳四向 padding 恒为 0，留白由块各自持有。Card 与 Cell 在代码层零耦合，组合只靠继承的通用 CSS 变量 `--mptk-block-inset` / `--mptk-block-edge-w`。props 类型以 `dist/card/index.d.ts` 为真源。
 
 ## 设计依据
 
@@ -57,7 +56,7 @@
 - 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-c-card-spacing)`、`--mptk-block-edge-w: 0` 与 `--mptk-c-cell-group-bg: transparent`；Cell 行缩进、CellGroup 组级外框与组底色继承这三个变量，不再有 Card 上下文、贴边识别或边界提示。
 - 圆角默认 `--mptk-c-card-radius`；按压反馈是叠在根底上的半透明层 `--mptk-c-card-press`，四种形态都能看到。
 - 颜色：内置色名走修饰类切 `--mptk-<name>-soft`，任意 CSS 色值走内联；有面染底、只有边染线、`plain` 不参与。
-- 样式随 `ui/card` 出口自动带入，无需再显式引 `ui/card/style`。
+- 样式随 `mp-taro-kit/card` 出口自动带入，没有 `style` 子路径。
 
 ## 结构类名
 
@@ -68,8 +67,8 @@
 `Card` 提供壳，`CellGroup` 只管行。消费方不传形态参数，直接把 `CellGroup` 作为 Card 的顶层块：
 
 ```tsx
-import { Card, CardHead, CardContent } from 'mp-taro-kit/ui/card'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
+import { Card, CardHead, CardContent } from 'mp-taro-kit/card'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 // 正例
 <Card>

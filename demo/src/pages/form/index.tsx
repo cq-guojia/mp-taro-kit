@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View, Text } from '@tarojs/components'
-import { Switch } from 'mp-taro-kit/ui/form/switch'
-import { Icon } from 'mp-taro-kit/ui/display/icon'
+import { Switch } from 'mp-taro-kit/switch'
+import { Icon } from 'mp-taro-kit/icon'
 
 import { DemoPage } from '../../components/DemoBlock'
 

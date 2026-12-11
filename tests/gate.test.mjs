@@ -10,15 +10,15 @@ import { join } from 'node:path'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const { decideGate, mergeNestedLock, UNLOCKED_GATE } = await import(
-  pathToFileURL(join(root, 'dist/ui/infra/popup-lock/decide.js')).href
+  pathToFileURL(join(root, 'dist/utils/gate-decide.js')).href
 )
 
 const read = (relative) => readFileSync(join(root, relative), 'utf8')
 
 test('闸门判定只有一个真源：零依赖 decide 模块可独立加载', () => {
-  const source = read('src/ui/infra/popup-lock/decide.ts')
+  const source = read('src/utils/gate-decide.ts')
   assert.doesNotMatch(source, /from ['"](react|@tarojs|react-dom)/, '判定真源不得依赖平台或 React')
-  assert.ok(existsSync(join(root, 'dist/ui/infra/popup-lock/decide.js')), '判定真源须进 dist')
+  assert.ok(existsSync(join(root, 'dist/utils/gate-decide.js')), '判定真源须进 dist')
 })
 
 test('decideGate：未锁时恒可交互，锁定时只有白名单 key 放行', () => {
@@ -65,21 +65,21 @@ test('嵌套锁例外取交集：内层不能放行外层没放的 key', () => {
   assert.equal(decideGate(innerOnly, 'save').locked, true, '只有内层锁时未放行的 key 一律锁住')
 })
 
-test('控件统一从 useControlGate 接入，不再散写闸门判定', () => {
+test('控件统一从 useGate 接入，不再散写闸门判定', () => {
   for (const file of [
-    'src/ui/actions/Button.tsx',
-    'src/ui/form/switch/Switch.tsx',
-    'src/ui/form/segmented/Segmented.tsx',
-    'src/ui/display/cell/Cell.tsx',
+    'src/button/Button.tsx',
+    'src/switch/Switch.tsx',
+    'src/segmented/Segmented.tsx',
+    'src/cell/Cell.tsx',
   ]) {
     const source = read(file)
-    assert.match(source, /useControlGate\(/, `${file} 必须从统一协议接入闸门`)
+    assert.match(source, /useGate\(/, `${file} 必须从统一协议接入闸门`)
     assert.doesNotMatch(source, /isPopupLockExempt|usePopupLock\(/, `${file} 不得自建第二套判定`)
   }
 })
 
 test('命令式动作与 UI 层共用同一判定，cancel 不再绕过闸门', () => {
-  const host = read('src/ui/infra/DialogHost.tsx')
+  const host = read('src/dialog/DialogHost.tsx')
   assert.match(host, /decideGate\(gateFor\(/, '所有按钮动作经统一闸门判定')
   const run = /const runAction = ([\s\S]*?)\n[ ]{2}const actionsOf/.exec(host)?.[1] ?? ''
   const gateCheck = run.indexOf('decideGate(')
@@ -94,7 +94,7 @@ test('命令式动作与 UI 层共用同一判定，cancel 不再绕过闸门', 
   const thenableCheck = run.indexOf('if (!isThenable(result))')
   assert.ok(thenableCheck >= 0 && start > thenableCheck, 'startAction 必须排在 thenable 判定之后')
   assert.match(run, /if \(!isThenable\(result\)\) \{[\s\S]*?return\n[ ]{4}\}/, '同步返回直接结算，不登记转圈')
-  assert.match(host, /import \{ isThenable, isSuccess \} from '\.\.\/\.\.\/runtime\/thenable\.js'/, '复用全库 thenable 判定，不另写一套')
+  assert.match(host, /import { isThenable, isSuccess } from '\.\.\/utils\/thenable\.js'/, '复用全库 thenable 判定，不另写一套')
   assert.match(host, /disabled:\s*decision\.locked && !spinning/, '其余被锁按钮置灰，转圈的那个不灰')
   assert.doesNotMatch(host, /loading:\s*decideGate\([^)]*\)\.locked/, '闸门判定结果不能直接当 loading')
   // 例外允许并发：按弹窗 + key 记在飞行动作数，同 key 重入也不能被先结束者提前解锁。
@@ -105,24 +105,24 @@ test('命令式动作与 UI 层共用同一判定，cancel 不再绕过闸门', 
   // 命令式分派：默认 confirm 走 onConfirm；自定义集合（含 key=confirm）走 onAction。
   assert.match(host, /!payload\.customActions && key === 'confirm'\s*\n\s*\? payload\.onConfirm/, '默认集合才走 onConfirm')
   assert.match(host, /payload\.onAction\s*\n\s*\? \(\) => payload\.onAction/, '自定义按钮都走 onAction')
-  const commandSource = read('src/ui/commands.ts')
+  const commandSource = read('src/dialog/commands.ts')
   assert.match(commandSource, /customActions:\s*options\.actions !== undefined/, '载荷带上是否自定义集合')
   assert.match(commandSource, /onAction:\s*options\.onAction/, 'alert 也透传 onAction，不再只给 confirm')
-  const button = read('src/ui/actions/Button.tsx')
+  const button = read('src/button/Button.tsx')
   assert.match(button, /disabled \|\| \(gate\.locked && !loading\) \? 'mptk-btn--disabled'/, '按钮自身也按闸门显禁用态，转圈例外')
   // 按压中改 hoverClass，小程序会漏掉抬手那次移除：按压态永久挂在节点上（loading 结束后仍发灰）。
   assert.doesNotMatch(button, /hoverClass=\{[^}]*loading/, 'hoverClass 不许依赖 loading')
   assert.match(button, /if \(!isThenable\(result\)\) \{[\s\S]*?onFailed\?\.\(\)/, '同步 false 也兑现 onFailed')
   assert.match(button, /\(error: unknown\) => \{[\s\S]*?onFailed\?\.\(\)/, 'Promise 拒绝也要兑现 onFailed')
   assert.doesNotMatch(button, /throw error/, '拒绝不能再抛：事件回调里会变成未捕获拒绝')
-  const options = read('src/ui/commands.ts')
+  const options = read('src/dialog/commands.ts')
   assert.match(options, /onFailed:\s*options\.onFailed/, '失败反馈进入命令式契约')
-  const popup = read('src/ui/layout/Popup.tsx')
-  assert.match(popup, /isPopupLockExempt\('overlay', lockState\)/, '遮罩关闭经同一闸门判定')
+  const popup = read('src/popup/Popup.tsx')
+  assert.match(popup, /decideGate\(lockState, 'overlay'\)/, '遮罩关闭经同一闸门判定')
   assert.match(popup, /mergeNestedLock\(/, '嵌套锁例外走统一合并判定')
 
   // WebView 下逻辑放行还不够，四类例外控件都要恢复命中，否则父容器 none 吞掉点击。
-  const css = read('dist/ui/layout/style/index.css')
+  const css = read('dist/popup/style/index.css')
   for (const cls of ['mptk-btn', 'mptk-switch', 'mptk-seg', 'mptk-cell']) {
     assert.match(css, new RegExp(`\\.mptk-popup--blocked \\.${cls}--lock-exempt`), `${cls} 例外缺命中恢复`)
   }
@@ -164,12 +164,12 @@ test('异步块三个按钮覆盖三档闸门：异步、全屏蔽、单例外',
   assert.doesNotMatch(actionsDemo, /定宽或 loadingMode=&quot;inline&quot; 在前面插圈/, '旧的分流文案已失效')
 })
 
-test('细粒度出口：popup-lock 可从子路径直接命中', () => {
-  for (const name of ['index.js', 'index.cjs', 'index.d.ts', 'decide.js', 'decide.d.ts']) {
-    assert.ok(existsSync(join(root, 'dist/ui/infra/popup-lock', name)), `缺 dist/ui/infra/popup-lock/${name}`)
+test('闸门判定是内部真源：只经 popup / button 等出口间接受益，不单独开口', () => {
+  for (const name of ['gate-decide.js', 'gate-decide.cjs', 'gate-decide.d.ts']) {
+    assert.ok(existsSync(join(root, 'dist/utils', name)), `缺 dist/utils/${name}`)
   }
-  const infra = read('src/ui/infra/index.ts')
-  assert.match(infra, /decideGate/, '子域出口也重导出闸门判定')
-  const exportsDoc = read('docs/api/exports.md')
-  assert.match(exportsDoc, /ui\/infra\/popup-lock/, '出口须登记到 exports.md')
+  const pkg = JSON.parse(read('package.json'))
+  assert.equal('./utils/gate-decide' in pkg.exports, false, '内部共享代码不得成为公开子路径')
+  const layering = read('docs/api/exports.md')
+  assert.match(layering, /闸门|gate/, '出口文档要登记闸门能力的归属')
 })

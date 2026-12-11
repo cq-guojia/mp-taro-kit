@@ -3,19 +3,10 @@ import assert from 'node:assert/strict'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
-import {
-  configure,
-  getConfig,
-  getFaces,
-  request,
-  get,
-  post,
-  joinUrl,
-  navigateTo,
-  navigateBack,
-  buildUrl,
-  weapp,
-} from '../dist/core/index.js'
+import { configure, getConfig, getFaces } from '../dist/platform/index.js'
+import { request, get, post, joinUrl } from '../dist/http/index.js'
+import { navigateTo, navigateBack, buildUrl } from '../dist/router/index.js'
+import { weapp } from '../dist/native.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -260,24 +251,24 @@ test('weapp：缺 invoke 时抛开发者错误，不吞成 success:false', async
 })
 
 test('weapp 类型映射：不声明时 data 是 unknown，宿主 declare module 后自动带类型', () => {
-  const entry = JSON.stringify(resolve(root, 'dist/core/weapp'))
+  const entry = JSON.stringify(resolve(root, 'dist/native'))
   const probe = resolve(root, 'src/__probe-weapp.ts')
 
   const untyped = typeDiagnostics(probe, `import { weapp } from ${entry};
-import type { WeappResult } from ${entry};
+import type { NativeResult } from ${entry};
 export async function probe() {
   const r = await weapp.call('login');
   const data: unknown = r.success ? r.data : r.error;
-  const asDefault: Promise<WeappResult<unknown>> = weapp.call('login');
-  const syncDefault: WeappResult<unknown> = weapp.callSync('getStorageSync');
+  const asDefault: Promise<NativeResult<unknown>> = weapp.call('login');
+  const syncDefault: NativeResult<unknown> = weapp.callSync('getStorageSync');
   return { data, asDefault, syncDefault };
 }
 `)
-  assert.deepEqual(untyped, [], '未声明 WeappMethods 时不应有任何诊断')
+  assert.deepEqual(untyped, [], '未声明 NativeMethods 时不应有任何诊断')
 
   const declared = typeDiagnostics(probe, `import { weapp } from ${entry};
 declare module ${entry} {
-  interface WeappMethods {
+  interface NativeMethods {
     login: { code: string };
     getStorageSync: string | undefined;
   }
@@ -306,7 +297,7 @@ export async function probe() {
 
   const wrongInfer = typeDiagnostics(probe, `import { weapp } from ${entry};
 declare module ${entry} {
-  interface WeappMethods { login: { code: string } }
+  interface NativeMethods { login: { code: string } }
 }
 export async function probe() {
   const r = await weapp.call('login');
@@ -348,9 +339,9 @@ test('resolveTaroMethod：只认自有函数，原型链成员与缺方法都抛
 
 test('weapp 类型映射：从聚合出口引 weapp 也能被 declare module 增强', () => {
   const probe = resolve(root, 'src/__probe-weapp-barrel.ts')
-  const diagnostics = typeDiagnostics(probe, `import { weapp } from 'mp-taro-kit/core';
-declare module 'mp-taro-kit/core/weapp' {
-  interface WeappMethods { login: { code: string } }
+  const diagnostics = typeDiagnostics(probe, `import { weapp } from 'mp-taro-kit/native';
+declare module 'mp-taro-kit/native' {
+  interface NativeMethods { login: { code: string } }
 }
 export async function probe() {
   const r = await weapp.call('login');
@@ -358,7 +349,7 @@ export async function probe() {
   return code;
 }
 `)
-  assert.deepEqual(diagnostics, [], '从 mp-taro-kit/core 引入时增强应同样生效')
+  assert.deepEqual(diagnostics, [], '从 mp-taro-kit/native 引入时增强应同样生效')
 })
 
 test('configure 的 timeout:0 / debug:false 是显式覆盖，不被 ?? 吞掉', () => {
@@ -370,14 +361,14 @@ test('configure 的 timeout:0 / debug:false 是显式覆盖，不被 ?? 吞掉',
 
 test('发布产物类型允许请求级 loading 显式 undefined（strict）', () => {
   const probe = resolve(root, 'src/__probe-loading-optional.ts')
-  const diagnostics = typeDiagnostics(probe, `import type { HttpInstanceOptions, RequestOverrides } from '../dist/core/http/types.js';
+  const diagnostics = typeDiagnostics(probe, `import type { HttpInstanceOptions, RequestOverrides } from '../dist/http/types.js';
 export const instance: HttpInstanceOptions = { baseURL: '', loading: undefined };
 export const once: RequestOverrides = { loading: undefined };
 `, { exactOptionalPropertyTypes: true, skipLibCheck: true })
   assert.deepEqual(diagnostics, [], '消费方读的是 dist 声明，严格模式下传 undefined 必须可赋值')
 })
 
-test('weapp.callOn：对象方法拼成 WeappResult，回调与 Promise 两种实现都收', async () => {
+test('weapp.callOn：对象方法拼成 NativeResult，回调与 Promise 两种实现都收', async () => {
   // 不 configure：callOn 直接作用在调用方给的对象上，不需要任何平台注入
   const manager = {
     getLatestUserKey(options) {

@@ -1,18 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  isThenable,
-  isSuccess,
-  createSingleton,
-  createOverlayStack,
-  createLoadingSlot,
-  defineKitConfig,
-  setKitConfig,
-  getKitConfig,
-  DEFAULT_KIT_CONFIG,
-  setPageKeyProvider,
-  currentPageKey,
-} from '../dist/runtime/index.js'
+import { isThenable, isSuccess } from '../dist/utils/thenable.js'
+import { createSingleton } from '../dist/utils/singleton.js'
+import { createOverlayStack } from '../dist/overlay/overlay-stack.js'
+import { createLoadingSlot } from '../dist/loading/state.js'
+import { defineKitConfig, setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.js'
+import { setPageKeyProvider, currentPageKey } from '../dist/utils/page-route.js'
 
 test('thenable：只判定，不 await、不吞错、不改原值', () => {
   const pending = Promise.resolve(1)
@@ -71,8 +64,8 @@ test('singleton + stack：两个副本拿到同一份栈', () => {
 })
 
 test('跨副本工厂各建独立实例：自增 id 不被各自模块计数器撞掉', async () => {
-  const first = await import('../dist/runtime/index.js')
-  const second = await import('../dist/runtime/index.js?copy=factory')
+  const first = await import('../dist/loading/state.js')
+  const second = await import('../dist/loading/state.js?copy=factory')
   const a = first.createLoadingSlot()
   const b = second.createLoadingSlot()
   assert.notEqual(a, b, '两次工厂调用应是不同实例')

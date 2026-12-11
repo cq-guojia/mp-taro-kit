@@ -7,11 +7,11 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const entry = join(root, 'dist/ui/commands/dialog/index.js')
+const entry = join(root, 'dist/dialog/index.js')
 
 // esbuild 由 Taro 构建链传递安装。按当前平台解析二进制；缺失即抛错，绝不静默 skip。
 const esbuild = (() => {
@@ -42,6 +42,7 @@ function bundle(names, dir, from = entry) {
     '--external:zustand',
     '--external:zustand/*',
     '--external:immer',
+    '--loader:.css=empty',
     source,
     `--outfile=${out}`,
   ], { stdio: 'pipe' })
@@ -80,7 +81,7 @@ test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAc
 test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['showToast'], dir, join(root, 'dist/ui/commands/toast/index.js'))
+    const output = bundle(['showToast'], dir, join(root, 'dist/toast/index.js'))
     assert.match(output, /ensureMounted\(["']toast["']/, 'Toast 产物缺 showToast 的实现')
     for (const gone of ['DialogHost', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 showToast 却带进了 ${gone}`)
@@ -90,12 +91,14 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
   }
 })
 
-test('控件色 helper 有可命中的公开细路径，不必走相对 dist', async () => {
-  const resolved = import.meta.resolve('mp-taro-kit/ui/form/control-color')
-  assert.equal(resolved, pathToFileURL(join(root, 'dist/ui/form/control-color.js')).href)
-  const mod = await import(resolved)
+test('控件色 helper 是内部共享代码：能力经组件 props 暴露，不单独开口', async () => {
+  const mod = await import(pathToFileURL(join(root, 'dist/utils/control-color.js')).href)
   for (const name of ['resolveControlColor', 'resolveControlInk', 'CONTROL_COLORS']) {
-    assert.ok(name in mod, `公开细路径缺 ${name}`)
+    assert.ok(name in mod, `内部 helper 缺 ${name}`)
+  }
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  for (const key of Object.keys(pkg.exports)) {
+    assert.doesNotMatch(key, /^\.\/(?:utils|hooks)(?:\/|$)/, `内部目录不该公开为子路径：${key}`)
   }
 })
 
@@ -116,12 +119,12 @@ test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 ex
 test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任何控件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const gateEntry = join(root, 'dist/ui/infra/popup-lock/decide.js')
+    const gateEntry = join(root, 'dist/utils/gate-decide.js')
     const source = join(dir, 'gate-entry.mjs')
     const out = join(dir, 'gate.js')
     writeFileSync(source, `import { decideGate } from ${JSON.stringify(gateEntry)}\nglobalThis.__gate = decideGate\n`)
     execFileSync(esbuild, [
-      '--bundle', '--format=esm', '--platform=neutral',
+      '--bundle', '--format=esm', '--platform=neutral', '--loader:.css=empty',
       source, `--outfile=${out}`,
     ], { stdio: 'pipe' })
     const output = readFileSync(out, 'utf8')
@@ -152,7 +155,7 @@ test('store 根出口零 React 依赖；store/react 是独立 React 绑定出口
 test('品牌色角色派生可单独打包：零平台依赖，不带 React / Taro / Button', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['deriveButtonRoles', 'contrastRatio'], dir, join(root, 'dist/ui/actions/color-roles.js'))
+    const output = bundle(['deriveButtonRoles', 'contrastRatio'], dir, join(root, 'dist/utils/color-roles.js'))
     for (const kept of ['deriveButtonRoles', 'contrastRatio']) {
       assert.match(output, new RegExp(`\\b${kept}\\b`), `品牌色产物缺 ${kept}`)
     }
@@ -167,7 +170,7 @@ test('品牌色角色派生可单独打包：零平台依赖，不带 React / Ta
 test('按钮色派生只连带 color-roles，不带 React / Taro / Button 组件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['resolveButtonColor'], dir, join(root, 'dist/ui/actions/button-color.js'))
+    const output = bundle(['resolveButtonColor'], dir, join(root, 'dist/button/button-color.js'))
     assert.match(output, /\bderiveButtonRoles\b/, '应连带纯派生函数 color-roles')
     for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `按钮色产物混进了 ${gone}`)
@@ -199,7 +202,7 @@ test('display 组件级细路径各引各的，不串入兄弟组件', () => {
   for (const [name, unit, others] of cases) {
     const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
     try {
-      const output = bundle([name], dir, join(root, `dist/ui/display/${unit}/index.js`))
+      const output = bundle([name], dir, join(root, `dist/${unit}/index.js`))
       assert.match(output, new RegExp(`\\bmptk-${unit}\\b`), `${unit} 产物缺自己的实现（模板里的 ${name} 标识符不算证据）`)
       for (const other of others) {
         assert.doesNotMatch(output, new RegExp(`\\b${other}\\b`), `${unit} 产物混进了 ${other}`)
@@ -213,7 +216,7 @@ test('display 组件级细路径各引各的，不串入兄弟组件', () => {
 test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界面', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['withLoading'], dir, join(root, 'dist/ui/commands/loading/index.js'))
+    const output = bundle(['withLoading'], dir, join(root, 'dist/loading/commands.js'))
     assert.match(output, /function withLoading/, '命令实现必须一起带出（模板只写 withLoading 标识符，不能拿它当证据）')
     assert.match(output, /\bbeginLoading\b/, '开启入口必须一起带出')
     for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
@@ -229,7 +232,7 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
 test('weapp 子入口只带自己的入口与注入读取，不连带路由 / 网络 / 存储', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['weapp'], dir, join(root, 'dist/core/weapp.js'))
+    const output = bundle(['weapp'], dir, join(root, 'dist/native.js'))
     // 查实现特征而不是入口名：`weapp` 这个标识符 bundle 模板自己就会写，断言它恒为真
     for (const kept of ['invokeFace', 'isThenable', 'callSync()']) {
       assert.match(output, new RegExp(`\\b${kept}\\b`), `weapp 产物缺 ${kept}`)
@@ -245,7 +248,7 @@ test('weapp 子入口只带自己的入口与注入读取，不连带路由 / �
 test('内置等待 UI 是细粒度单元，计数命令不带它', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const ui = bundle(['LoadingFollowCount'], dir, join(root, 'dist/ui/feedback/loading-follow-count/index.js'))
+    const ui = bundle(['LoadingFollowCount'], dir, join(root, 'dist/kit-page/LoadingFollowCount.js'))
     assert.match(ui, /mptk-fb-loading-follow/, '细出口应能单独拿到内置 UI')
     assert.match(ui, /mptk-overlay/, '拦截层复用全库唯一 Overlay')
   } finally {
@@ -253,7 +256,7 @@ test('内置等待 UI 是细粒度单元，计数命令不带它', () => {
   }
   const cmdDir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const cmd = bundle(['withLoading'], cmdDir, join(root, 'dist/ui/commands/loading/index.js'))
+    const cmd = bundle(['withLoading'], cmdDir, join(root, 'dist/loading/commands.js'))
     assert.doesNotMatch(cmd, /mptk-fb-loading-follow/, '只引计数命令不能带进 UI')
     assert.doesNotMatch(cmd, /mptk-overlay/, '只引计数命令不能带进遮罩')
   } finally {
@@ -269,32 +272,11 @@ test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecati
   })
   assert.ok(cssExports.length > 0, '没有发现 CSS 副作用出口')
 
-  const styleSources = []
-  const collectStyleSources = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) collectStyleSources(full)
-      else if (entry.name === 'index.scss' && basename(dir) === 'style') styleSources.push(full)
-    }
-  }
-  collectStyleSources(join(root, 'src/ui'))
-  assert.ok(styleSources.length > 0, 'src/ui 下没有 style 出口源')
-
   for (const [name, target] of cssExports) {
     const types = typeof target === 'string' ? undefined : target.types
     assert.ok(types, `${name} 缺 types 条件`)
-    const typesPattern = String(types)
-    const probes = typesPattern.includes('*')
-      ? styleSources.map((source) => {
-        const rel = relative(join(root, 'src/ui'), source).replace(/\\/g, '/')
-        const star = rel.replace(/\/style\/index\.scss$/, '')
-        return join(root, typesPattern.replace('*', star))
-      })
-      : [join(root, typesPattern)]
-    assert.ok(probes.length > 0, `${name} 没展开出任何声明目标`)
-    for (const declaration of probes) {
-      assert.ok(existsSync(declaration), `${name} 的声明文件不存在：${declaration}`)
-      assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
-    }
+    const declaration = join(root, String(types))
+    assert.ok(existsSync(declaration), `${name} 的声明文件不存在：${declaration}`)
+    assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
   }
 })

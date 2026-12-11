@@ -7,16 +7,32 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
 import { SOURCES } from '../scripts/icons.sources.mjs'
 import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
-import * as ui from '../dist/ui/index.js'
+import {
+  showToast,
+  hideToast,
+  closeToast,
+  setToastExpansion,
+  releaseToastExpansion,
+  getToastExpansion,
+  subscribeToastExpansion,
+  setToastConfig,
+  getToastConfig,
+  retargetToasts,
+} from '../dist/toast/commands.js'
+import { toastState } from '../dist/toast/state.js'
+import { beginLoading, withLoading } from '../dist/loading/commands.js'
+import { sharedLoadingSlot } from '../dist/loading/state.js'
+import { alert, confirm } from '../dist/dialog/commands.js'
+import { overlayState } from '../dist/overlay/state.js'
+import { markHostMounted, isHostMounted } from '../dist/utils/host-mounts.js'
 import { resetKitForTests } from '../dist/testing/index.js'
-import { setPageKeyProvider } from '../dist/runtime/page-route.js'
-import { setKitConfig } from '../dist/runtime/kit-config.js'
-import { DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.generated.js'
-import * as cellState from '../dist/ui/display/cell/state.js'
+import { setPageKeyProvider } from '../dist/utils/page-route.js'
+import { setKitConfig } from '../dist/config/kit-config.js'
+import { DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.generated.js'
+import * as cellState from '../dist/cell/state.js'
 import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
 
 const require = createRequire(import.meta.url)
-const cjs = require('../dist/ui/index.cjs')
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 function read(relative) {
@@ -42,35 +58,35 @@ test('图标基础类不写死 font-size：全部对外包的生成物与发布�
   assert.match(read('../scripts/icons.mjs'), /stripBaseFontSize/, '生成器必须剥离平台产物的基础类字号')
 })
 
-test('图标库按命名空间分包：public 三件套齐全，demo 不进发布产物，旧出口只转发', () => {
+test('图标库按命名空间分包：public 三件套齐全，demo 不进发布产物，聚合出口只转发字体', () => {
   for (const pack of SOURCES) {
     const dir = pathOf(pack)
     assert.ok(exists(`../${dir}/style/index.scss`), `${pack.id} 缺样式生成物`)
     assert.ok(exists(`../${dir}/names.ts`), `${pack.id} 缺类名清单`)
     if (pack.visibility === 'public') {
-      assert.ok(exists(`../${dir}/index.ts`), `${pack.id} 缺包出口`)
-      assert.ok(exists(`../dist/${exportPathOf(pack)}/index.js`), `${pack.id} 缺 dist 出口`)
+      assert.ok(exists(`../dist/${exportPathOf(pack)}/names.js`), `${pack.id} 缺 dist 类名清单`)
+      assert.ok(exists(`../dist/${exportPathOf(pack)}/style/index.css`), `${pack.id} 缺 dist 样式`)
     } else {
-      assert.ok(!exists(`../${dir}/index.ts`), `${pack.id} 是演示站自有，不应生成包出口`)
       assert.ok(!exists(`../dist/${exportPathOf(pack)}`), `${pack.id} 不应进发布产物`)
     }
+    assert.ok(!exists(`../${dir}/index.ts`), `${pack.id} 不应再生成每包出口，统一走 icon 出口`)
   }
   assert.match(read('../scripts/icons.sources.mjs'), /export const SOURCES/, '注册表必须是独立真源')
   assert.match(read('../scripts/icons.mjs'), /validateParsed/, '生成器必须做平台 CSS 交叉校验')
-  assert.match(read('../src/ui/icon/index.ts'), /common\/base\/index\.js/, '旧 JS 出口须转发到 common.base')
+  assert.match(read('../src/icon/index.ts'), /import '\.\/style\/index\.css'/, '图标出口必须自带全量字体样式')
   assert.match(
-    read('../src/ui/icon/style/index.scss'),
-    /common\/base\/style\/index/,
-    '旧样式出口须转发到 common.base',
+    read('../src/icon/style/index.scss'),
+    /@use '\.\.\/fonts\/common-base\/style\/index\.scss'/,
+    '聚合样式须转发各字体包',
   )
-  assert.doesNotMatch(read('../src/ui/feedback/style/index.scss'), /@use.*icon/, 'feedback 不得内联图标样式')
+  assert.doesNotMatch(read('../src/dialog/style/index.scss'), /@use.*fonts/, 'dialog 不得重复内联图标字体样式')
 })
 
 test('明暗三选一：三个主题出口产物齐全且行为分明', () => {
-  const light = read('../dist/styles/theme-light.css')
-  const dark = read('../dist/styles/theme-dark.css')
-  const auto = read('../dist/styles/theme-auto.css')
-  for (const [mode, css] of [['theme-light', light], ['theme-dark', dark], ['theme-auto', auto]]) {
+  const light = read('../dist/theme/light.css')
+  const dark = read('../dist/theme/dark.css')
+  const auto = read('../dist/theme/auto.css')
+  for (const [mode, css] of [['light', light], ['dark', dark], ['auto', auto]]) {
     assert.match(css, /page\s*\{/, `${mode} 必须自带页面基线`)
     assert.match(css, /--mptk-radius-md:\s*12px/, `${mode} 必须含共享基线`)
   }
@@ -88,17 +104,17 @@ test('明暗三选一：三个主题出口产物齐全且行为分明', () => {
     assert.ok(!exists(stale), `${stale} 不应存在：值只能在 _tokens.scss 里写一次`)
   }
   const pkg = JSON.parse(read('../package.json'))
-  for (const name of ['theme-light', 'theme-dark', 'theme-auto']) {
-    assert.ok(pkg.exports[`./styles/${name}`], `exports 缺少 ./styles/${name}`)
+  for (const name of ['light', 'dark', 'auto']) {
+    assert.ok(pkg.exports[`./theme/${name}`], `exports 缺少 ./theme/${name}`)
   }
 })
 
-/** 模拟 <OverlayHost /> 的关闭动作：出栈并调 payload.resolve。 */
+/** 模拟 <DialogHost /> 的关闭动作：出栈并调 payload.resolve。 */
 function closeTop(confirmed) {
-  const entries = ui.uiState().overlays.getSnapshot()
+  const entries = overlayState().overlays.getSnapshot()
   const top = entries[entries.length - 1]
   if (top === undefined) return undefined
-  const payload = ui.uiState().overlays.dismiss(top.id)
+  const payload = overlayState().overlays.dismiss(top.id)
   if (payload === undefined) return undefined
   payload.resolve(confirmed)
   return payload
@@ -106,72 +122,72 @@ function closeTop(confirmed) {
 
 /** 需要界面宿主的命令一次性挂载的测试辅助；loading 只写状态，不依赖宿主。 */
 function mountAll() {
-  ui.markHostMounted('toast')
-  ui.markHostMounted('dialog')
+  markHostMounted('toast')
+  markHostMounted('dialog')
 }
 
 function allMounted() {
-  return ui.isHostMounted('toast') && ui.isHostMounted('dialog')
+  return isHostMounted('toast') && isHostMounted('dialog')
 }
 
 test('未挂载宿主时 toast / dialog 抛错；loading 只记状态、不依赖界面', () => {
   resetKitForTests()
   assert.equal(allMounted(), false)
   for (const call of [
-    () => ui.alert('x'),
-    () => ui.confirm('x'),
+    () => alert('x'),
+    () => confirm('x'),
   ]) {
-    assert.throws(call, /OverlayHost|挂载/)
+    assert.throws(call, /DialogHost|挂载/)
   }
   // Loading 界面由 runtime.loading.defaultUi 单独控制：句柄照样能记，读取交给 useLoadingState。
-  const handle = ui.beginLoading()
-  assert.equal(ui.uiState().loading.getSnapshot().count, 1, 'loading 不需要宿主也能记句柄')
+  const handle = beginLoading()
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, 'loading 不需要宿主也能记句柄')
   assert.equal(handle.close(), true)
-  assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
+  assert.equal(overlayState().overlays.getSnapshot().length, 0)
 })
 
 test('分页宿主不能替空 scope 作证：toast / dialog 抛错，loading 不受影响', () => {
   resetKitForTests()
   // 页面栈为空 ⇒ currentPageKey() 为 ''，分页宿主不认领空 scope 的载荷。
-  ui.markHostMounted('toast', 'page-a')
-  ui.markHostMounted('dialog', 'page-a')
+  markHostMounted('toast', 'page-a')
+  markHostMounted('dialog', 'page-a')
   for (const call of [
-    () => ui.showToast('x'),
-    () => ui.alert('x'),
-    () => ui.confirm('x'),
+    () => showToast('x'),
+    () => alert('x'),
+    () => confirm('x'),
   ]) {
     assert.throws(call, /挂载/, '分页宿主不能替空 scope 作证')
   }
-  assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
+  assert.equal(overlayState().overlays.getSnapshot().length, 0)
   // loading 没有界面宿主概念：空 scope 也照常记句柄。
-  const handle = ui.beginLoading()
-  assert.equal(ui.uiState().loading.getSnapshot().count, 1)
+  const handle = beginLoading()
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1)
   handle.close()
   resetKitForTests()
 })
 
-test('挂载标记与跨副本状态：ESM / CJS 共享同一份单例', () => {
+test('子路径 ESM / CJS 出口同形，挂载标记跨副本共享同一份单例', async () => {
   resetKitForTests()
-  const esmNames = Object.keys(ui).sort()
-  const cjsNames = Object.keys(cjs).sort()
-  assert.deepEqual(cjsNames, esmNames)
-  for (const name of ['beginLoading', 'withLoading', 'showToast', 'alert', 'confirm']) {
-    assert.ok(esmNames.includes(name), `ui 出口缺 ${name}`)
+  for (const sub of ['utils/host-mounts', 'toast/commands', 'loading/commands', 'dialog/commands']) {
+    const esm = await import(`../dist/${sub}.js`)
+    const node = require(`../dist/${sub}.cjs`)
+    assert.deepEqual(Object.keys(node).sort(), Object.keys(esm).filter((key) => key !== 'default').sort(), `${sub} 的 CJS 出口与 ESM 不同形`)
+    for (const gone of ['showLoading', 'hideLoading', 'openLoading']) {
+      assert.equal(gone in esm, false, `旧出口 ${gone} 必须已删除，不能再留两个名字`)
+    }
   }
-  for (const gone of ['showLoading', 'hideLoading', 'openLoading']) {
-    assert.equal(gone in ui, false, `旧出口 ${gone} 必须已删除，不能再留两个名字`)
-  }
-  cjs.markHostMounted('toast')
-  cjs.markHostMounted('dialog')
+  const cjsHosts = require('../dist/utils/host-mounts.cjs')
+  cjsHosts.markHostMounted('toast')
+  cjsHosts.markHostMounted('dialog')
   assert.equal(allMounted(), true)
-  cjs.markHostUnmounted('toast')
-  cjs.markHostUnmounted('dialog')
+  cjsHosts.markHostUnmounted('toast')
+  cjsHosts.markHostUnmounted('dialog')
   assert.equal(allMounted(), false)
 })
 
 test('beginLoading 返回 { id, close }：id 是整数，close 是幂等函数', () => {
   resetKitForTests()
-  const handle = ui.beginLoading()
+  const handle = beginLoading()
   assert.deepEqual(Object.keys(handle).sort(), ['close', 'id'])
   assert.ok(Number.isInteger(handle.id), 'id 必须是整数，内部自增编号')
   assert.equal(typeof handle.close, 'function')
@@ -181,19 +197,19 @@ test('beginLoading 返回 { id, close }：id 是整数，close 是幂等函数',
 test('beginLoading / handle.close 配对：重复 close 不误关别人的', () => {
   resetKitForTests()
   mountAll()
-  const a = ui.beginLoading()
-  const b = ui.beginLoading()
-  assert.equal(ui.uiState().loading.getSnapshot().count, 2)
+  const a = beginLoading()
+  const b = beginLoading()
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 2)
   assert.equal(a.close(), true)
   assert.equal(a.close(), false)
-  assert.equal(ui.uiState().loading.getSnapshot().active, true)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, true)
   assert.equal(b.close(), true)
-  assert.equal(ui.uiState().loading.getSnapshot().active, false)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
 })
 
 test('loading 句柄按页归属：别页快照不动，clear 只清指定页', () => {
   resetKitForTests()
-  const slot = ui.uiState().loading
+  const slot = sharedLoadingSlot()
   const a = slot.show('page-a')
   slot.show('page-b')
   assert.equal(slot.getSnapshot().count, 2)
@@ -210,22 +226,22 @@ test('loading 句柄按页归属：别页快照不动，clear 只清指定页', 
 test('同页同 key 幂等：连点不叠计数，关一次就归零', () => {
   resetKitForTests()
   mountAll()
-  const first = ui.beginLoading({ key: 'submit' })
-  const second = ui.beginLoading({ key: 'submit' })
+  const first = beginLoading({ key: 'submit' })
+  const second = beginLoading({ key: 'submit' })
   assert.equal(second.id, first.id, '同 key 应指向同一个句柄')
-  assert.equal(ui.uiState().loading.getSnapshot().count, 1, '连点不该把计数叠成调用次数')
+  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, '连点不该把计数叠成调用次数')
   assert.equal(first.close(), true)
-  assert.equal(ui.uiState().loading.getSnapshot().active, false)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
   assert.equal(second.close(), false, '已经关掉了，再关幂等 false')
   // 释放后同 key 可以重新开一个，不会残留旧句柄。
-  const again = ui.beginLoading({ key: 'submit' })
+  const again = beginLoading({ key: 'submit' })
   assert.notEqual(again.id, first.id)
   again.close()
 })
 
 test('key 的幂等域是「页 + key」：两页同名 key 互不吞并', () => {
   resetKitForTests()
-  const slot = ui.uiState().loading
+  const slot = sharedLoadingSlot()
   const a = slot.show('page-a', 'submit')
   const b = slot.show('page-b', 'submit')
   assert.notEqual(a, b, '不同页的同名 key 应是两个句柄')
@@ -237,23 +253,23 @@ test('key 的幂等域是「页 + key」：两页同名 key 互不吞并', () =>
 test('withLoading / beginLoading：任务抛错也收口，句柄不会留在页面上', async () => {
   resetKitForTests()
   mountAll()
-  assert.equal(await ui.withLoading(async () => 42), 42)
-  assert.equal(ui.uiState().loading.getSnapshot().active, false, '正常返回后应已关闭')
+  assert.equal(await withLoading(async () => 42), 42)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '正常返回后应已关闭')
 
   await assert.rejects(
-    ui.withLoading(async () => { throw new Error('boom') }),
+    withLoading(async () => { throw new Error('boom') }),
     /boom/,
   )
-  assert.equal(ui.uiState().loading.getSnapshot().active, false, '抛错后也必须关闭')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '抛错后也必须关闭')
 
   await assert.rejects(
-    ui.withLoading(() => { throw new Error('sync-boom') }),
+    withLoading(() => { throw new Error('sync-boom') }),
     /sync-boom/,
   )
-  assert.equal(ui.uiState().loading.getSnapshot().active, false, '同步抛错也要关闭')
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false, '同步抛错也要关闭')
 
-  const handle = ui.beginLoading()
-  assert.equal(ui.uiState().loading.getSnapshot().active, true)
+  const handle = beginLoading()
+  assert.equal(sharedLoadingSlot().getSnapshot().active, true)
   assert.equal(handle.close(), true)
   assert.equal(handle.close(), false, 'close 幂等')
 })
@@ -262,9 +278,9 @@ test('loading 句柄直接记在当前页名下，不再降级到空 scope', () 
   resetKitForTests()
   setPageKeyProvider(() => 'page-x')
   try {
-    const handle = ui.beginLoading()
-    assert.equal(ui.uiState().loading.getScopeSnapshot('page-x').count, 1)
-    assert.equal(ui.uiState().loading.getScopeSnapshot('').active, false, '不再有兜底宿主这一层')
+    const handle = beginLoading()
+    assert.equal(sharedLoadingSlot().getScopeSnapshot('page-x').count, 1)
+    assert.equal(sharedLoadingSlot().getScopeSnapshot('').active, false, '不再有兜底宿主这一层')
     assert.equal(handle.close(), true)
   } finally {
     setPageKeyProvider(() => '')
@@ -275,13 +291,13 @@ test('beginLoading 不校验界面：没挂任何宿主也照常记句柄', () =
   resetKitForTests()
   setPageKeyProvider(() => 'page-a')
   try {
-    const handle = ui.beginLoading()
-    assert.equal(ui.uiState().loading.getScopeSnapshot('page-a').count, 1)
+    const handle = beginLoading()
+    assert.equal(sharedLoadingSlot().getScopeSnapshot('page-a').count, 1)
     setPageKeyProvider(() => 'page-b')
-    const other = ui.beginLoading()
-    assert.equal(ui.uiState().loading.getScopeSnapshot('page-b').count, 1, 'B 页没挂宿主也该记句柄')
+    const other = beginLoading()
+    assert.equal(sharedLoadingSlot().getScopeSnapshot('page-b').count, 1, 'B 页没挂宿主也该记句柄')
     // 页面卸载回收本页句柄：请求没回来页面就没了，等待计数不能永久挂在全局。
-    assert.equal(ui.uiState().loading.clear('page-a'), 1)
+    assert.equal(sharedLoadingSlot().clear('page-a'), 1)
     assert.equal(handle.close(), false, '句柄已被回收，再关是幂等 false')
     other.close()
   } finally {
@@ -292,7 +308,7 @@ test('beginLoading 不校验界面：没挂任何宿主也照常记句柄', () =
 test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效期', async () => {
   resetKitForTests()
   mountAll()
-  const id = ui.showToast({
+  const id = showToast({
     title: '标题',
     description: '内容',
     tone: 'success',
@@ -305,7 +321,7 @@ test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效�
     visibleToasts: 3,
     duration: 0,
   })
-  const lifecycle = ui.uiState().toastLifecycle
+  const lifecycle = toastState().lifecycle
   const entry = lifecycle.getSnapshot().find((item) => item.id === id)
   assert.ok(entry, 'Toast 必须入栈')
   assert.equal(entry.payload.description, '内容')
@@ -323,21 +339,21 @@ test('showToast 推可序列化载荷，close 幂等，scope 交接不丢有效�
   assert.equal(entry.payload.actionSize, 'xs', '按钮尺寸默认 xs')
   assert.equal(lifecycle.setScope(id, 'next-page'), true, '跨页 scope 必须可交接')
   assert.equal(lifecycle.scopeOf(id), 'next-page')
-  assert.equal(ui.closeToast(id), true)
-  assert.equal(ui.closeToast(id), false, 'close 必须幂等')
-  assert.equal(ui.hideToast(id), false, '已关闭后 hide 返回 false')
-  const sizedId = ui.showToast({ description: '大按钮', actions: [{ key: 'ok', text: '好' }], actionSize: 'sm', duration: 0 })
+  assert.equal(closeToast(id), true)
+  assert.equal(closeToast(id), false, 'close 必须幂等')
+  assert.equal(hideToast(id), false, '已关闭后 hide 返回 false')
+  const sizedId = showToast({ description: '大按钮', actions: [{ key: 'ok', text: '好' }], actionSize: 'sm', duration: 0 })
   const sized = lifecycle.getSnapshot().find((item) => item.id === sizedId)
   assert.equal(sized?.payload.actionSize, 'sm', '显式 actionSize 必须进载荷')
-  assert.equal(ui.closeToast(sizedId), true)
-  const defaultId = ui.showToast({ description: '默认时长' })
+  assert.equal(closeToast(sizedId), true)
+  const defaultId = showToast({ description: '默认时长' })
   const defaultEntry = lifecycle.getSnapshot().find((item) => item.id === defaultId)
   assert.equal(
     defaultEntry?.payload.duration,
     DEFAULT_KIT_CONFIG.runtime.toast.duration,
     '不传时长时必须取运行时配置里的默认值，不能在代码里另写一份常量',
   )
-  assert.equal(ui.closeToast(defaultId), true)
+  assert.equal(closeToast(defaultId), true)
   await new Promise((resolve) => setTimeout(resolve, 360))
   assert.equal(lifecycle.getSnapshot().length, 0, '退场结束后必须物理移除，否则透明节点会永久拦截点击、折叠层不会回位')
 })
@@ -346,22 +362,22 @@ test('Toast 基线取自运行时配置：宿主补丁改时长与堆叠后，�
   resetKitForTests()
   setKitConfig({ runtime: { toast: { duration: 1234, enableStacking: true, visibleToasts: 5 } } })
   mountAll()
-  const id = ui.showToast({ description: '按配置的基线' })
-  const entry = ui.uiState().toastLifecycle.getSnapshot().find((item) => item.id === id)
+  const id = showToast({ description: '按配置的基线' })
+  const entry = toastState().lifecycle.getSnapshot().find((item) => item.id === id)
   assert.equal(entry?.payload.duration, 1234, '时长没跟配置走')
   assert.equal(entry?.payload.enableStacking, true, '堆叠开关没跟配置走')
   assert.equal(entry?.payload.visibleToasts, 5, '最大可见条数没跟配置走')
-  assert.equal(ui.closeToast(id), true)
+  assert.equal(closeToast(id), true)
   resetKitForTests()
 })
 
 test('Toast 关掉上面一条后，下面一条必须补位（退场条目不占位）', async () => {
   resetKitForTests()
   mountAll()
-  const lifecycle = ui.uiState().toastLifecycle
-  const first = ui.showToast({ description: '第一条', duration: 0 })
-  const second = ui.showToast({ description: '第二条', duration: 0 })
-  assert.equal(ui.closeToast(first), true)
+  const lifecycle = toastState().lifecycle
+  const first = showToast({ description: '第一条', duration: 0 })
+  const second = showToast({ description: '第二条', duration: 0 })
+  assert.equal(closeToast(first), true)
   assert.equal(lifecycle.getSnapshot().map((e) => e.phase).join(','), 'exiting,open')
   await new Promise((resolve) => setTimeout(resolve, 360))
   assert.deepEqual(lifecycle.getSnapshot().map((e) => e.id), [second], '旧条目物理移除后只剩第二条，余项 y 变化走 transform 补间')
@@ -370,57 +386,57 @@ test('Toast 关掉上面一条后，下面一条必须补位（退场条目不�
 test('三种形态同源：折叠展开只改视图，条目仍按 expiresAt 到点消失，剩 1 条自动收起', async () => {
   resetKitForTests()
   mountAll()
-  const state = ui.uiState()
-  assert.equal(ui.getToastExpansion(), false, '默认折叠')
-  ui.showToast({ description: 'a', duration: 120, enableStacking: true })
-  ui.showToast({ description: 'b', duration: 120, enableStacking: true })
-  ui.showToast({ description: 'c', duration: 120, enableStacking: true })
-  assert.equal(state.toastTimers.size, 3)
-  assert.equal(ui.setToastExpansion(true), true)
-  assert.equal(ui.getToastExpansion(), true)
-  assert.equal(state.toastTimers.size, 3, '展开只改视图，不许清掉计时')
+  const state = toastState()
+  assert.equal(getToastExpansion(), false, '默认折叠')
+  showToast({ description: 'a', duration: 120, enableStacking: true })
+  showToast({ description: 'b', duration: 120, enableStacking: true })
+  showToast({ description: 'c', duration: 120, enableStacking: true })
+  assert.equal(state.timers.size, 3)
+  assert.equal(setToastExpansion(true), true)
+  assert.equal(getToastExpansion(), true)
+  assert.equal(state.timers.size, 3, '展开只改视图，不许清掉计时')
   await new Promise((resolve) => setTimeout(resolve, 180))
-  assert.equal(state.toastLifecycle.getSnapshot().filter((e) => e.phase === 'open').length, 0, '展开期间照样到点消失')
-  assert.equal(ui.getToastExpansion(), false, '展开态随最后一条关闭自动收起')
+  assert.equal(state.lifecycle.getSnapshot().filter((e) => e.phase === 'open').length, 0, '展开期间照样到点消失')
+  assert.equal(getToastExpansion(), false, '展开态随最后一条关闭自动收起')
   resetKitForTests()
   mountAll()
-  const first = ui.showToast({ description: 'x', duration: 0, enableStacking: true })
-  ui.showToast({ description: 'y', duration: 0, enableStacking: true })
-  ui.setToastExpansion(true)
-  ui.closeToast(first)
+  const first = showToast({ description: 'x', duration: 0, enableStacking: true })
+  showToast({ description: 'y', duration: 0, enableStacking: true })
+  setToastExpansion(true)
+  closeToast(first)
   await new Promise((resolve) => setTimeout(resolve, 360))
-  assert.equal(ui.getToastExpansion(), false, '关闭到剩 1 条必须自动收起')
+  assert.equal(getToastExpansion(), false, '关闭到剩 1 条必须自动收起')
 })
 
 test('展开期间新建的 toast 照常计时，不会因为形态变化延长或缩短寿命', async () => {
   resetKitForTests()
   mountAll()
-  const state = ui.uiState()
-  ui.setToastConfig({ enableStacking: true })
-  ui.setToastExpansion(true)
-  const id = ui.showToast({ description: '展开期间新建', duration: 120 })
-  assert.equal(state.toastTimers.size, 1, '展开时也要建关闭计时')
+  const state = toastState()
+  setToastConfig({ enableStacking: true })
+  setToastExpansion(true)
+  const id = showToast({ description: '展开期间新建', duration: 120 })
+  assert.equal(state.timers.size, 1, '展开时也要建关闭计时')
   await new Promise((resolve) => setTimeout(resolve, 160))
-  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '展开期间照样到点消失')
+  assert.equal(state.lifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '展开期间照样到点消失')
 })
 
 test('展开视图只归当前显示页，交接时计时跟着条目走、不跟视图走', async () => {
   resetKitForTests()
   setPageKeyProvider(() => 'page-a')
-  ui.markHostMounted('toast', 'page-a')
+  markHostMounted('toast', 'page-a')
   try {
-    ui.setToastConfig({ enableStacking: true })
-    const id = ui.showToast({ description: '跨页展开', duration: 120 })
-    const state = ui.uiState()
-    assert.equal(state.toastTimers.size, 1)
-    assert.equal(ui.setToastExpansion(true, 'page-a'), true)
-    assert.equal(state.toastExpansion.getState().expandedScope, 'page-a', '展开态属于发起页')
-    assert.equal(state.toastTimers.size, 1, '展开不清计时')
-    ui.retargetToasts('page-b')
-    assert.equal(ui.getToastExpansion(), false, '显示权交接后旧页展开视图自动收起')
-    assert.equal(state.toastTimers.size, 1, '交接不动计时')
+    setToastConfig({ enableStacking: true })
+    const id = showToast({ description: '跨页展开', duration: 120 })
+    const state = toastState()
+    assert.equal(state.timers.size, 1)
+    assert.equal(setToastExpansion(true, 'page-a'), true)
+    assert.equal(state.expansion.getState().expandedScope, 'page-a', '展开态属于发起页')
+    assert.equal(state.timers.size, 1, '展开不清计时')
+    retargetToasts('page-b')
+    assert.equal(getToastExpansion(), false, '显示权交接后旧页展开视图自动收起')
+    assert.equal(state.timers.size, 1, '交接不动计时')
     await new Promise((resolve) => setTimeout(resolve, 160))
-    assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '交接后照样到点关闭')
+    assert.equal(state.lifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '交接后照样到点关闭')
   } finally {
     setPageKeyProvider(() => '')
     resetKitForTests()
@@ -431,34 +447,34 @@ test('切回平铺只收起展开视图，计时不受影响', async () => {
   resetKitForTests()
   setPageKeyProvider(() => '')
   mountAll()
-  ui.setToastConfig({ enableStacking: true })
-  const id = ui.showToast({ description: '切平铺', duration: 120 })
-  const state = ui.uiState()
-  assert.equal(ui.setToastExpansion(true), true)
-  assert.equal(state.toastTimers.size, 1, '展开不清计时')
-  ui.setToastConfig({ enableStacking: false })
-  assert.equal(ui.getToastExpansion(), false)
-  assert.equal(state.toastTimers.size, 1, '切形态不重排计时')
+  setToastConfig({ enableStacking: true })
+  const id = showToast({ description: '切平铺', duration: 120 })
+  const state = toastState()
+  assert.equal(setToastExpansion(true), true)
+  assert.equal(state.timers.size, 1, '展开不清计时')
+  setToastConfig({ enableStacking: false })
+  assert.equal(getToastExpansion(), false)
+  assert.equal(state.timers.size, 1, '切形态不重排计时')
   await new Promise((resolve) => setTimeout(resolve, 160))
-  assert.equal(state.toastLifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting')
+  assert.equal(state.lifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting')
 })
 
 test('释放展开只认自己的页面：别页 release 不误伤，计时全程不动', () => {
   resetKitForTests()
   setPageKeyProvider(() => 'page-a')
-  ui.markHostMounted('toast', 'page-a')
+  markHostMounted('toast', 'page-a')
   try {
-    ui.setToastConfig({ enableStacking: true })
-    ui.showToast({ description: 'owner-check', duration: 120 })
-    const state = ui.uiState()
-    ui.setToastExpansion(true, 'page-a')
-    assert.equal(state.toastTimers.size, 1)
-    ui.releaseToastExpansion('page-b')
-    assert.equal(ui.getToastExpansion(), true, '别页不能释放本页展开态')
-    assert.equal(state.toastTimers.size, 1)
-    ui.releaseToastExpansion('page-a')
-    assert.equal(ui.getToastExpansion(), false)
-    assert.equal(state.toastTimers.size, 1)
+    setToastConfig({ enableStacking: true })
+    showToast({ description: 'owner-check', duration: 120 })
+    const state = toastState()
+    setToastExpansion(true, 'page-a')
+    assert.equal(state.timers.size, 1)
+    releaseToastExpansion('page-b')
+    assert.equal(getToastExpansion(), true, '别页不能释放本页展开态')
+    assert.equal(state.timers.size, 1)
+    releaseToastExpansion('page-a')
+    assert.equal(getToastExpansion(), false)
+    assert.equal(state.timers.size, 1)
   } finally {
     setPageKeyProvider(() => '')
     resetKitForTests()
@@ -467,34 +483,34 @@ test('释放展开只认自己的页面：别页 release 不误伤，计时全�
 
 test('resetUIForTests 复位展开态与冷却时间戳，用例之间不串状态', () => {
   resetKitForTests()
-  assert.equal(ui.getToastExpansion(), false)
-  ui.setToastConfig({ enableStacking: true })
-  assert.equal(ui.setToastExpansion(true), true)
-  assert.equal(ui.getToastExpansion(), true)
+  assert.equal(getToastExpansion(), false)
+  setToastConfig({ enableStacking: true })
+  assert.equal(setToastExpansion(true), true)
+  assert.equal(getToastExpansion(), true)
   resetKitForTests()
-  assert.equal(ui.getToastExpansion(), false, 'reset 必须把展开态落回 false')
-  ui.setToastConfig({ enableStacking: true })
-  assert.equal(ui.setToastExpansion(true), true, 'reset 后冷却清零，应能立刻重新展开')
+  assert.equal(getToastExpansion(), false, 'reset 必须把展开态落回 false')
+  setToastConfig({ enableStacking: true })
+  assert.equal(setToastExpansion(true), true, 'reset 后冷却清零，应能立刻重新展开')
 })
 
 test('Toast 展开态走 store：同值写入不通知、快照引用稳定', () => {
   resetKitForTests()
   let hits = 0
-  const off = ui.subscribeToastExpansion(() => hits++)
-  const before = ui.getToastConfig()
-  ui.setToastConfig({ enableStacking: false, visibleToasts: 3 })
+  const off = subscribeToastExpansion(() => hits++)
+  const before = getToastConfig()
+  setToastConfig({ enableStacking: false, visibleToasts: 3 })
   assert.equal(hits, 0, '同值配置写入不应通知')
-  assert.equal(ui.getToastConfig(), before, '同值配置快照引用应稳定')
-  ui.setToastConfig({ visibleToasts: 5 })
+  assert.equal(getToastConfig(), before, '同值配置快照引用应稳定')
+  setToastConfig({ visibleToasts: 5 })
   assert.equal(hits, 1)
-  assert.notEqual(ui.getToastConfig(), before)
+  assert.notEqual(getToastConfig(), before)
   off()
 })
 
 test('Toast 位置补间：绝对定位 + transform transition，移除后 y 改变有过渡', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const view = read('../src/ui/feedback/toast/ToastView.tsx')
-  const css = read('../src/ui/infra/style/index.scss')
+  const host = read('../src/toast/ToastHost.tsx')
+  const view = read('../src/toast/ToastView.tsx')
+  const css = read('../src/toast/style/index.scss')
   assert.match(host, /y=\{y\}/, '每条 toast 的 y 必须写进 transform')
   assert.match(view, /position: 'absolute'/, '卡片必须绝对定位，flex 重排无法过渡')
   assert.match(css, /transition: transform var\(--mptk-c-toast-stack-dur\)/, '位置变化必须走 600ms 补间')
@@ -504,8 +520,8 @@ test('Toast 位置补间：绝对定位 + transform transition，移除后 y 改
 })
 
 test('Toast 按条目自己的位置分组：同屏可并存 top / center / bottom，各自锚定', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const css = read('../src/ui/infra/style/index.scss')
+  const host = read('../src/toast/ToastHost.tsx')
+  const css = read('../src/toast/style/index.scss')
   assert.match(host, /POSITION_ORDER\s*\.map\(\(position\) => \{/, '位置必须按固定顺序分组渲染')
   assert.match(host, /scoped\.filter\(\(entry\) => entry\.payload\.position === position\)/, '每摞只收自己的条目，不能拿第一条位置摆全部')
   assert.match(host, /mptk-toast-layer mptk-toast-layer--\$\{position\}/, '每摞一个 layer，位置类跟着这摞走')
@@ -515,8 +531,8 @@ test('Toast 按条目自己的位置分组：同屏可并存 top / center / bott
 })
 
 test('Toast 底部锚定 bottom:0、居中按自身高度上移一半，堆叠 y 按位置区分符号', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const view = read('../src/ui/feedback/toast/ToastView.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
+  const view = read('../src/toast/ToastView.tsx')
   assert.match(view, /bottomAligned = payload\.position === 'bottom'/, '只有底部从容器底往上排')
   assert.match(view, /bottomAligned \? \{ bottom: 0 \} : \{ top: 0 \}/, '底部不能写死 top:0，否则卡片从屏幕底边往下长只露半截')
   assert.match(view, /translateY\(calc\(-50% \+ \$\{String\(y\)\}px\)\)/, '居中必须减去自身一半高度，track 是 0 高')
@@ -526,7 +542,7 @@ test('Toast 底部锚定 bottom:0、居中按自身高度上移一半，堆叠 y
 })
 
 test('Toast 折叠点开即平铺：所有布局决策统一由 stacked 派生，展开后不限条数', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
   assert.match(host, /enableStacking: foldingEnabled/, '配置层（是否支持折叠）与交互态必须拆开')
   assert.match(host, /const stacked = foldingEnabled && !isExpanded/, '必须引入 stacked 单一真源')
   assert.match(host, /stacked \? \[\.\.\.items\]\.reverse\(\)\.slice\(0, Math\.max\(1, limit\)\) : ordered/, '展开后按平铺逻辑显示所有条')
@@ -539,8 +555,8 @@ test('Toast 折叠点开即平铺：所有布局决策统一由 stacked 派生�
 })
 
 test('Toast 折叠边按 sonner-native 横向收窄：按屏宽算 scaleX、下限 0.8、前端统一 index 0', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const view = read('../src/ui/feedback/toast/ToastView.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
+  const view = read('../src/toast/ToastView.tsx')
   assert.match(host, /stackGap: number/, '缩放签名不再按位置分叉，收窄量从配置取')
   assert.match(host, /stackGap \* index \* 2/, '每层收窄量 = 2 × stackGap × 距前端层数（统一 index）')
   assert.doesNotMatch(host, /count - index - 1/, '不许再按位置反转前端，否则底部会「最小在上」')
@@ -551,8 +567,8 @@ test('Toast 折叠边按 sonner-native 横向收窄：按屏宽算 scaleX、下�
 })
 
 test('Toast 高度实测而非固定档高：带 action 的卡片也按真实高度排布', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const view = read('../src/ui/feedback/toast/ToastView.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
+  const view = read('../src/toast/ToastView.tsx')
   assert.match(host, /createSelectorQuery\(\)/, '必须实测卡片高度，固定 70 会让 action 卡片重叠')
   assert.match(host, /boundingClientRect\(\)/, '必须量 boundingClientRect 取真实高度')
   assert.match(host, /heights\[id\] \?\? estimatedHeight/, '首帧用配置兜底高度，量到后按实测高度')
@@ -562,9 +578,9 @@ test('Toast 高度实测而非固定档高：带 action 的卡片也按真实高
 })
 
 test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；action 用库 Button xs', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
-  const view = read('../src/ui/feedback/toast/ToastView.tsx')
-  const css = read('../src/ui/feedback/toast/style/index.scss')
+  const host = read('../src/toast/ToastHost.tsx')
+  const view = read('../src/toast/ToastView.tsx')
+  const css = read('../src/toast/style/index.scss')
   const kit = read('../kit.config.mjs')
   assert.match(host, /\+ stackGap/, '平铺间距从配置的 stackGap 取')
   assert.match(view, /TONE_ICON: Record<ToastTone, string>/, 'tone 图标必须映射字体库图标名')
@@ -595,7 +611,7 @@ test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；
 })
 
 test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色，明暗 token 同名同数', () => {
-  const css = read('../src/ui/feedback/toast/style/index.scss')
+  const css = read('../src/toast/style/index.scss')
   const kit = read('../kit.config.mjs')
   for (const tone of ['success', 'danger', 'warning', 'info']) {
     assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*background-color:\\s*var\\(--mptk-c-toast-tone-${tone}-bg\\)`), `${tone} 必须套浅语义底`)
@@ -614,7 +630,7 @@ test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色�
 test('Toast 折叠配置全局统一（Toaster 级），不是每条 toast 各自决定', () => {
   resetKitForTests()
   mountAll()
-  assert.deepEqual(ui.getToastConfig(), {
+  assert.deepEqual(getToastConfig(), {
     enableStacking: false,
     visibleToasts: 3,
     exitDuration: 300,
@@ -622,16 +638,16 @@ test('Toast 折叠配置全局统一（Toaster 级），不是每条 toast 各�
     edgeInset: 16,
     estimatedHeight: 70,
   })
-  ui.setToastConfig({ enableStacking: true })
-  assert.equal(ui.getToastConfig().enableStacking, true)
-  ui.showToast({ description: 'basic', enableStacking: false })
-  assert.equal(ui.getToastConfig().enableStacking, false, 'showToast 显式传 stacking 必须更新全局，而非只作用本条')
-  const node = require('../dist/ui/index.cjs')
+  setToastConfig({ enableStacking: true })
+  assert.equal(getToastConfig().enableStacking, true)
+  showToast({ description: 'basic', enableStacking: false })
+  assert.equal(getToastConfig().enableStacking, false, 'showToast 显式传 stacking 必须更新全局，而非只作用本条')
+  const node = require('../dist/toast/commands.cjs')
   assert.equal(typeof node.setToastConfig, 'function')
 })
 
 test('Toast 顶部在安全区外再留 16px，与左右卡片间距一致', () => {
-  const host = read('../src/ui/infra/ToastHost.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
   assert.match(host, /\+ edgeInset/, '顶部/底部额外留白必须从配置取')
   assert.match(host, /safe\.top.*\+ edgeInset/, '顶部间距必须叠加安全区')
 })
@@ -639,8 +655,8 @@ test('Toast 顶部在安全区外再留 16px，与左右卡片间距一致', () 
 test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
   resetKitForTests()
   mountAll()
-  const pending = ui.confirm('确定删除？', { title: '提示', cancelText: '再想想' })
-  const entries = ui.uiState().overlays.getSnapshot()
+  const pending = confirm('确定删除？', { title: '提示', cancelText: '再想想' })
+  const entries = overlayState().overlays.getSnapshot()
   assert.equal(entries.length, 1)
   assert.equal(entries[0].payload.kind, 'confirm')
   assert.equal(entries[0].payload.content.description, '确定删除？')
@@ -651,23 +667,23 @@ test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
   assert.equal(entries[0].payload.maskClosable, false)
   closeTop(false)
   assert.equal(await pending, false)
-  assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
+  assert.equal(overlayState().overlays.getSnapshot().length, 0)
 
-  const spaced = ui.confirm('横排形态', { layout: 'spaced', cancelText: '再想想' })
-  const spacedEntries = ui.uiState().overlays.getSnapshot()
+  const spaced = confirm('横排形态', { layout: 'spaced', cancelText: '再想想' })
+  const spacedEntries = overlayState().overlays.getSnapshot()
   assert.equal(spacedEntries[spacedEntries.length - 1].payload.actions[0].text, '再想想')
   assert.equal(spacedEntries[spacedEntries.length - 1].payload.actions[1].text, '确定')
   closeTop(false)
   assert.equal(await spaced, false)
 
-  const stacked = ui.confirm('竖排形态', { layout: 'stack', cancelText: '再想想' })
-  const stackedEntries = ui.uiState().overlays.getSnapshot()
+  const stacked = confirm('竖排形态', { layout: 'stack', cancelText: '再想想' })
+  const stackedEntries = overlayState().overlays.getSnapshot()
   assert.equal(stackedEntries[stackedEntries.length - 1].payload.actions[0].text, '确定')
   assert.equal(stackedEntries[stackedEntries.length - 1].payload.actions[1].text, '再想想')
   closeTop(false)
   assert.equal(await stacked, false)
 
-  const second = ui.confirm('再来一次')
+  const second = confirm('再来一次')
   closeTop(true)
   assert.equal(await second, true)
 })
@@ -675,8 +691,8 @@ test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
 test('alert() 解析即关，不携带选择', async () => {
   resetKitForTests()
   mountAll()
-  const pending = ui.alert('已完成')
-  const entries = ui.uiState().overlays.getSnapshot()
+  const pending = alert('已完成')
+  const entries = overlayState().overlays.getSnapshot()
   assert.equal(entries[0].payload.kind, 'alert')
   assert.equal(entries[0].payload.actions[0].text, '确定')
   assert.equal(entries[0].payload.content.description, '已完成')
@@ -695,8 +711,8 @@ test('固定 type 换图标；普通 icon 上语义色并保留副标题，带 b
   }
   for (const [type, spec] of Object.entries(expected)) {
     // 普通 icon 档：换图标 + 给图标上色，副标题保留，不造 badge、不带底色。
-    const plain = ui.alert(`${type} 提示`, { type, note: '标题下的小字' })
-    const plainPayload = ui.uiState().overlays.getSnapshot()[0].payload
+    const plain = alert(`${type} 提示`, { type, note: '标题下的小字' })
+    const plainPayload = overlayState().overlays.getSnapshot()[0].payload
     assert.equal(plainPayload.content.variant, 'icon')
     assert.equal(plainPayload.content.icon, spec.icon, `${type} 应映射到指定图标`)
     assert.equal(plainPayload.content.iconColor, spec.fg, `${type} inline 图标应上语义色`)
@@ -707,18 +723,18 @@ test('固定 type 换图标；普通 icon 上语义色并保留副标题，带 b
     await plain
 
     // 外伸档：图标换成固定图标，底色换成对应红黄蓝绿。
-    const raised = ui.alert(`${type} 外伸`, {
+    const raised = alert(`${type} 外伸`, {
       type,
       badge: { content: { kind: 'icon', name: 'common.base:home' } },
     })
-    const raisedPayload = ui.uiState().overlays.getSnapshot()[0].payload
+    const raisedPayload = overlayState().overlays.getSnapshot()[0].payload
     assert.deepEqual(raisedPayload.badge.content, { kind: 'icon', name: spec.icon })
     assert.equal(raisedPayload.badge.tone, spec.tone, `${type} 外伸底色`)
     closeTop(true)
     await raised
   }
-  const custom = ui.confirm('自定义图标', { type: 'success', icon: 'common.base:home' })
-  const customContent = ui.uiState().overlays.getSnapshot()[0].payload.content
+  const custom = confirm('自定义图标', { type: 'success', icon: 'common.base:home' })
+  const customContent = overlayState().overlays.getSnapshot()[0].payload.content
   assert.equal(customContent.icon, 'common.base:home', '显式 icon 覆盖固定图标')
   assert.equal(customContent.iconColor, undefined, '自定义 icon 不套语义色，也就没有圆环')
   closeTop(true)
@@ -731,14 +747,14 @@ test('对话框载荷带齐三形态、位置、宽度与头部配置', async ()
   const badge = { content: { kind: 'icon', name: 'common.base:home' } }
   const headerImage = { src: 'https://example.com/banner.png', width: 200 }
   const offsets = { top: 1, right: 2, bottom: 3, left: 4 }
-  const pending = ui.confirm('说明正文', {
+  const pending = confirm('说明正文', {
     title: '标题', icon: 'common.base:info', note: '备注',
     layout: 'joined', position: 'bottom', width: 280,
     closeable: true, maskClosable: true,
     badge, headerImage, offsets, lockExceptions: ['cancel'],
     confirmText: '继续', cancelText: '返回',
   })
-  const payload = ui.uiState().overlays.getSnapshot()[0].payload
+  const payload = overlayState().overlays.getSnapshot()[0].payload
   assert.deepEqual(payload.content, {
     variant: 'icon', title: '标题', description: '说明正文', note: '备注', icon: 'common.base:info',
   })
@@ -759,46 +775,51 @@ test('对话框载荷带齐三形态、位置、宽度与头部配置', async ()
 test('resetUIForTests settle 挂起的对话框：confirm 解析 false、alert 解析 undefined', async () => {
   resetKitForTests()
   mountAll()
-  const yes = ui.confirm('等确认')
-  const notice = ui.alert('等提示')
+  const yes = confirm('等确认')
+  const notice = alert('等提示')
   resetKitForTests()
   assert.equal(await yes, false)
   assert.equal(await notice, undefined)
 })
 
 test('Button 的忙碌上报在成功与失败两条路径成对', () => {
-  const source = read('../src/ui/actions/Button.tsx')
+  const source = read('../src/button/Button.tsx')
   assert.match(source, /onBusyChange\?\.\(value\)/)
   assert.equal((source.match(/settleBusy\(false\)/g) ?? []).length, 2, '成功 / 失败都要解锁并上报')
   assert.match(source, /if \(disabled \|\| loading \|\| inFlight\.current \|\| gate\.locked\) return/, '点击短路走统一闸门裁决')
-  assert.match(source, /useControlGate\(lockKey\)/, 'Button 从统一协议接入闸门，不自建第二套判定')
+  assert.match(source, /useGate\(lockKey\)/, 'Button 从统一协议接入闸门，不自建第二套判定')
   assert.doesNotMatch(source, /isPopupLockExempt|usePopupLock|lockedByPopup/, '不再散写闸门判定')
 })
 
 test('resetUIForTests 清空栈、loading 与挂载标记', () => {
   mountAll()
-  ui.beginLoading()
-  ui.confirm('y').catch(() => {})
+  beginLoading()
+  confirm('y').catch(() => {})
   resetKitForTests()
   assert.equal(allMounted(), false)
-  assert.equal(ui.uiState().overlays.getSnapshot().length, 0)
-  assert.equal(ui.uiState().loading.getSnapshot().active, false)
+  assert.equal(overlayState().overlays.getSnapshot().length, 0)
+  assert.equal(sharedLoadingSlot().getSnapshot().active, false)
 })
 
-test('各 ui 子域出口与样式实体齐全，产物只指向 peer 不打包平台包', () => {
-  for (const domain of ['infra', 'actions', 'feedback', 'display', 'navigation', 'layout', 'form', 'card']) {
-    assert.equal(exists(`../dist/ui/${domain}/index.js`), true)
-    assert.equal(exists(`../dist/ui/${domain}/style/index.css`), true)
+test('组件出口与样式实体齐全：每个组件目录都有入口与自带样式，产物只指向 peer 不打包平台包', () => {
+  const components = [
+    'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
+    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
+  ]
+  for (const name of components) {
+    assert.equal(exists(`../dist/${name}/index.js`), true, `${name} 缺组件出口`)
+    assert.equal(exists(`../dist/${name}/style/index.css`), true, `${name} 缺自带样式`)
   }
-  const host = read('../dist/ui/infra/OverlayHost.js')
+  const host = read('../dist/dialog/DialogHost.js')
   assert.match(host, /from ["']react\/jsx-runtime["']/)
   assert.match(host, /@tarojs\/components/)
-  const main = read('../dist/ui/index.js')
-  assert.doesNotMatch(main, /react\/jsx-runtime|@tarojs\/components/)
+  const entry = read('../dist/dialog/index.js')
+  assert.doesNotMatch(entry, /react\/jsx-runtime|@tarojs\/components/)
 })
 
 test('B 方案：组件 .d.ts 返回宿主可解析的 JSX.Element，不再退化为 unknown', () => {
-  const decl = read('../dist/ui/infra/OverlayHost.d.ts')
+  const decl = read('../dist/dialog/DialogHost.d.ts')
   assert.match(decl, /JSX\.Element/)
   assert.doesNotMatch(decl, /\): unknown/)
 })
@@ -807,7 +828,7 @@ test('B 方案：宿主真类型环境下组件 .d.ts 可直接作为 JSX 组件
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe.tsx')
-  const source = `import { OverlayHost } from ${JSON.stringify(resolve(root, 'dist/ui/infra/OverlayHost'))};\nexport const element = <OverlayHost />;\n`
+  const source = `import { DialogHost } from ${JSON.stringify(resolve(root, 'dist/dialog/DialogHost'))};\nexport const element = <DialogHost />;\n`
   const options = { ...parsed.options, noEmit: true }
   const host = ts.createCompilerHost(options)
   const original = host.getSourceFile.bind(host)
@@ -825,10 +846,14 @@ test('B 方案：宿主真类型环境下组件 .d.ts 可直接作为 JSX 组件
 })
 
 test('样式只写 var(--mptk-*)，不硬编码颜色值', () => {
-  for (const domain of ['infra', 'actions', 'feedback', 'display', 'navigation', 'layout', 'form', 'card']) {
-    const css = read(`../dist/ui/${domain}/style/index.css`)
-    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/)
-    assert.doesNotMatch(css, /--mp-/)
+  for (const name of [
+    'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
+    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
+  ]) {
+    const css = read(`../dist/${name}/style/index.css`)
+    assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, `${name} 样式写死了颜色`)
+    assert.doesNotMatch(css, /--mp-/, `${name} 样式用了旧变量前缀`)
   }
 })
 
@@ -899,15 +924,15 @@ test('菜单保留原文，页面标题只取唯一 ready 入口的菜单文字'
   assert.throws(() => pageTitleOf('missing-page'), /应有且仅有一个 ready 菜单入口/, '缺入口不能回落到占位标题')
 })
 
-test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () => {
+test('cell 组件级出口与样式出口齐全，出口同时导出 Cell 与 CellGroup', () => {
   for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
-    assert.ok(exists(`../dist/ui/display/cell/${name}`), `cell 组件级出口缺 ${name}`)
+    assert.ok(exists(`../dist/cell/${name}`), `cell 组件级出口缺 ${name}`)
   }
-  assert.ok(exists('../dist/ui/display/cell/style/index.css'), 'cell 组件级样式出口缺失')
-  const barrel = read('../dist/ui/display/index.js')
+  assert.ok(exists('../dist/cell/style/index.css'), 'cell 组件级样式出口缺失')
+  const barrel = read('../dist/cell/index.js')
   assert.match(barrel, /Cell/)
   assert.match(barrel, /CellGroup/)
-  const css = read('../dist/ui/display/cell/style/index.css')
+  const css = read('../dist/cell/style/index.css')
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/)
   assert.doesNotMatch(css, /--mp-/)
   assert.doesNotMatch(css, /:last-child/, '分隔线不能依赖结构伪类')
@@ -925,11 +950,11 @@ test('cell 组件级出口与样式出口齐全，子域 barrel 仍导出', () =
     assert.ok(css.includes(`.${name}`), `样式缺 .${name}`)
   }
   assert.match(css, /background-color:\s*var\(--mptk-border\)/)
-  const cellSource = read('../dist/ui/display/cell/Cell.js')
+  const cellSource = read('../dist/cell/Cell.js')
   assert.match(cellSource, /state\.clickable/, '点击态必须真的接到 View 的 onClick')
   assert.doesNotMatch(cellSource, /state\.divider/, 'Cell 不再自己画线')
-  assert.match(read('../dist/ui/display/cell/CellGroup.js'), /mptk-cell__divider/, '行间线由 CellGroup 插在相邻行之间')
-  const groupSource = read('../dist/ui/display/cell/CellGroup.js')
+  assert.match(read('../dist/cell/CellGroup.js'), /mptk-cell__divider/, '行间线由 CellGroup 插在相邻行之间')
+  const groupSource = read('../dist/cell/CellGroup.js')
   assert.match(groupSource, /Children\.toArray\(/, 'CellGroup 必须摊平顶层行序列')
   assert.doesNotMatch(groupSource, /cloneElement\(/, 'CellGroup 不再 clone 子格，线由相邻行之间插入')
 })
@@ -965,7 +990,7 @@ test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disab
 })
 
 test('cell 右侧值 / extra / rightIcon 共用一档，valueSize="sm" 整组回到标题档', () => {
-  const css = read('../dist/ui/display/cell/style/index.css')
+  const css = read('../dist/cell/style/index.css')
   const root = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
   assert.ok(root, '缺 .mptk-cell 基础规则')
   assert.match(root[1], /--mptk-c-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
@@ -987,7 +1012,7 @@ test('cell 右侧值 / extra / rightIcon 共用一档，valueSize="sm" 整组回
 })
 
 test('cell 垂直对齐两态：根容器统一驱动，装饰位不各自写 align-self', () => {
-  const css = read('../dist/ui/display/cell/style/index.css')
+  const css = read('../dist/cell/style/index.css')
   const root = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
   assert.ok(root, '缺 .mptk-cell 基础规则')
   assert.match(root[1], /align-items:\s*center/, '默认必须垂直居中')
@@ -1035,7 +1060,7 @@ test('cell 契约在宿主真类型环境下可作为 JSX 组件使用', () => {
   const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe-cell.tsx')
-  const entry = JSON.stringify(resolve(root, 'dist/ui/display/cell/index'))
+  const entry = JSON.stringify(resolve(root, 'dist/cell/index'))
   const source = `import { Cell, CellGroup } from ${entry};
 import type { CellProps, CellGroupProps, CellSize, CellArrowDirection, CellDividerTone } from ${entry};
 const size: CellSize = 'large';
@@ -1093,7 +1118,7 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
   }
   const home = read('../demo/src/pages/index/index.tsx')
   assert.match(home, /CellGroup/, '首页必须用 CellGroup')
-  assert.match(home, /from 'mp-taro-kit\/ui\/display\/cell'/, '首页应从 cell 细路径引组件')
+  assert.match(home, /from 'mp-taro-kit\/cell'/, '首页应从 cell 细路径引组件')
   assert.doesNotMatch(home, /import 'mp-taro-kit\/ui\/[^']*\/style'/, '首页不应再手动引组件样式')
 })
 
@@ -1142,7 +1167,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.match(badgePage, /max=\{99\}/, '最大值示例必须传 max')
   assert.match(badgePage, /color="var\(--mptk-/, '换色示例必须传 color')
 
-  const badgeCss = read('../dist/ui/display/style/index.css')
+  const badgeCss = read('../dist/badge/style/index.css')
   assert.match(badgeCss, /\.mptk-badge\s*\{[^}]*display:\s*inline-block/, '角标根要用 inline-block 收缩包裹被标记物')
   const markRule = badgeCss.match(/\.mptk-badge__dot,\s*\.mptk-badge__count\s*\{([^}]*)\}/)
   assert.ok(markRule, '缺角标定位规则')
@@ -1171,12 +1196,12 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
     assert.ok(exists(`../demo/src/pages/${page.id}/index.config.ts`), `${page.id} 页缺 disableScroll 配置`)
   }
 
-  const dividerCss = read('../dist/ui/display/style/index.css')
+  const dividerCss = read('../dist/divider/style/index.css')
   assert.match(dividerCss, /\.mptk-divider--text\s*\{[^}]*background-color:\s*var\(--mptk-s-transparent\)/, '带文字的分隔线要横排')
   assert.match(dividerCss, /\.mptk-divider__text\s*\{[^}]*padding-left:\s*var\(--mptk-c-divider-content-gap\)/, '文字间距走语义变量')
   assert.match(read('../demo/src/pages/divider/index.tsx'), /contentPosition="left"/, 'divider 页缺带文字形态示例')
 
-  const css = read('../dist/ui/display/cell/style/index.css')
+  const css = read('../dist/cell/style/index.css')
   assert.doesNotMatch(css, /--mptk-border-faint/, '外框不许取 faint 档')
   assert.doesNotMatch(css, /mptk-cell-group__title-divider/, '组标题下不再画分隔线，标题块与列表直接相邻')
   assert.doesNotMatch(css, /mptk-cell-group--inset|mptk-cell-group--frameless|--in-card|--edge-content/, '旧形态与上下文类名已删干净')
@@ -1221,9 +1246,9 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.match(body[1], /background-color:\s*var\(--mptk-s-transparent\)/, '组体透明，面只在组根')
   assert.match(row[1], /background-color:\s*var\(--mptk-s-transparent\)/, '行默认透明，不铺面')
   assert.doesNotMatch(row[1], /background-color:\s*var\(--mptk-surface/, '行不许把 surface 当默认底色')
-  const cardCss = read('../dist/ui/card/style/index.css')
+  const cardCss = read('../dist/card/style/index.css')
   assert.match(cardCss, /--mptk-c-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '卡片内组底色必须归卡面')
-  const popupCss = read('../dist/ui/layout/style/index.css')
+  const popupCss = read('../dist/popup/style/index.css')
   assert.match(popupCss, /--mptk-c-cell-group-bg:\s*var\(--mptk-s-transparent\)/, '弹窗内组底色必须归面板面')
   /* 按压走半透明叠加层，不换底色：换色会盖掉调用方给的面，反馈与真实底色脱节。 */
   const clickable = css.match(/(?:^|\n)\.mptk-cell--clickable\s*\{([^}]*)\}/m)
@@ -1232,7 +1257,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.doesNotMatch(clickable[1], /background-color:/, '按压不许换底色')
 
   for (const mode of ['light', 'dark']) {
-    const theme = read(`../dist/styles/theme-${mode}.css`)
+    const theme = read(`../dist/theme/${mode}.css`)
     const tone = theme.match(/--mptk-c-cell-divider:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
     const frame = theme.match(/--mptk-border:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
     const press = theme.match(/--mptk-c-cell-press:\s*rgba\([^)]*?,\s*([\d.]+)\)/)
@@ -1384,15 +1409,15 @@ test('演示站除尺寸示例外一律用 md 档摆，形态之间口径一致'
 
 test('按压反馈不吃 Taro 的 400ms 默认：带 hoverClass 的组件都显式给 hoverStayTime', () => {
   for (const file of [
-    '../src/ui/actions/Button.tsx',
-    '../src/ui/card/Card.tsx',
-    '../src/ui/display/cell/Cell.tsx',
+    '../src/button/Button.tsx',
+    '../src/card/Card.tsx',
+    '../src/cell/Cell.tsx',
   ]) {
     const src = read(file)
     assert.match(src, /hoverStayTime=\{PRESS_STAY_TIME\}/, `${file} 没给 hoverStayTime：抬手后按压态会挂 400ms`)
     assert.match(src, /PRESS_STAY_TIME/, `${file} 没接统一常量`)
   }
-  const constant = Number(/PRESS_STAY_TIME = (\d+)/.exec(read('../src/ui/infra/press.ts'))?.[1])
+  const constant = Number(/PRESS_STAY_TIME = (\d+)/.exec(read('../src/utils/press.ts'))?.[1])
   assert.ok(constant > 0 && constant <= 100, `PRESS_STAY_TIME 应贴近原生 70ms，现在是 ${String(constant)}`)
 })
 
@@ -1416,11 +1441,11 @@ test('演示卡片的块底只留壳内边距一份，不叠内容尾距', () =>
 })
 
 test('细分视觉值也走 token：下拉位移与 Segmented 内缩不写死数值', () => {
-  const nav = read('../src/ui/navigation/style/index.scss')
+  const nav = read('../src/dropdown/style/index.scss')
   assert.doesNotMatch(nav, /translateY\(-8px\)/, '下拉起始位移写死 8px，改间距档时不会跟随')
   assert.match(nav, /translateY\(calc\(0px - var\(--mptk-space-2\)\)\)/, '下拉位移没走 --mptk-space-2')
 
-  const seg = read('../src/ui/form/segmented/Segmented.tsx')
+  const seg = read('../src/segmented/Segmented.tsx')
   assert.doesNotMatch(seg, /\+\s*3px|-\s*6px/, 'Segmented 滑块内缩写死 3px / 6px，与 SCSS 各存一份')
   assert.match(seg, /calc\(\$\{span\.width\} - var\(--mptk-seg-inset\) - var\(--mptk-seg-inset\)\)/, 'Segmented 宽度没读内缩 token')
 })
@@ -1428,19 +1453,19 @@ test('细分视觉值也走 token：下拉位移与 Segmented 内缩不写死数
 test('常驻浮动按钮：两层契约、组件级与子域出口、层级不写死、演示页接入', () => {
   // 组件级三件套 + 样式出口
   for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
-    assert.ok(exists(`../dist/ui/layout/floating-action/${name}`), `floating-action 组件级出口缺 ${name}`)
+    assert.ok(exists(`../dist/floating-action/${name}`), `floating-action 组件级出口缺 ${name}`)
   }
-  assert.ok(exists('../dist/ui/layout/floating-action/style/index.css'), 'floating-action 组件级样式出口缺失')
+  assert.ok(exists('../dist/floating-action/style/index.css'), 'floating-action 组件级样式出口缺失')
 
-  // 子域 barrel 同时导出两层组件与类型
-  const barrel = read('../dist/ui/layout/index.js')
+  // 组件出口同时导出两层组件与类型
+  const barrel = read('../dist/floating-action/index.js')
   for (const name of ['FloatingAction', 'FloatingActionGroup']) {
-    assert.match(barrel, new RegExp(name), `layout barrel 缺 ${name}`)
+    assert.match(barrel, new RegExp(name), `floating-action 出口缺 ${name}`)
   }
-  assert.match(read('../dist/ui/layout/index.d.ts'), /FloatingActionPosition/, 'layout barrel 缺 FloatingActionPosition 类型')
+  assert.match(read('../dist/floating-action/index.d.ts'), /FloatingActionPosition/, 'floating-action 出口缺 FloatingActionPosition 类型')
 
   // 两层职责：本体只做显隐，不做定位；容器做 flex 列，不渲染 Button 皮肤
-  const action = read('../src/ui/layout/floating-action/FloatingAction.tsx')
+  const action = read('../src/floating-action/FloatingAction.tsx')
   assert.match(action, /usePresence/, '本体缺进出场显隐')
   assert.match(action, /<Button\b/, '本体没复用核心 Button')
   assert.doesNotMatch(action, /markCardEdgeOutOfFlow|card-edge/, '本体不再声明浮层脱流')
@@ -1454,7 +1479,7 @@ test('常驻浮动按钮：两层契约、组件级与子域出口、层级不�
   assert.match(action, /'bottom-right' \| 'right-middle' \| 'bottom-left' \| 'left-middle'/, '位置档不是四档')
 
   // 样式：层级只读 token、不写死 z；进出场节点退让命中；竖排不用 gap；半透明底覆盖实心与描边档底色
-  const css = read('../dist/ui/layout/floating-action/style/index.css')
+  const css = read('../dist/floating-action/style/index.css')
   assert.match(css, /\.mptk-fab-group\s*\{[^}]*position:\s*fixed/, '列容器缺 fixed 定位')
   assert.match(css, /\.mptk-fab-group\s*\{[^}]*flex-direction:\s*column/, '列容器缺竖排')
   for (const pos of ['bottom-right', 'right-middle', 'bottom-left', 'left-middle']) {
@@ -1516,18 +1541,18 @@ test('常驻浮动按钮：两层契约、组件级与子域出口、层级不�
 })
 
 test('自动回顶：阈值变化即重算、一次节点命令回顶、无逐帧无受控（不蹦不残影）', () => {
-  // 组件级出口与子域 barrel
-  const barrel = read('../dist/ui/layout/index.js')
+  // 组件出口
+  const barrel = read('../dist/floating-action/index.js')
   for (const name of ['BackToTop', 'useBackToTop', 'scrollViewToTop']) {
-    assert.match(barrel, new RegExp(name), `layout barrel 缺 ${name}`)
+    assert.match(barrel, new RegExp(name), `floating-action 出口缺 ${name}`)
   }
-  assert.match(read('../dist/ui/layout/index.d.ts'), /BackToTopProps/, 'layout barrel 缺 BackToTopProps 类型')
-  assert.match(read('../dist/ui/layout/index.d.ts'), /UseBackToTopOptions/, 'layout barrel 缺 UseBackToTopOptions 类型')
-  assert.doesNotMatch(read('../dist/ui/layout/index.js'), /useBackTopScroll/, '逐帧钩子 useBackTopScroll 应删除（会来回蹦）')
-  assert.doesNotMatch(read('../dist/ui/layout/index.js'), /BACK_TO_TOP_DURATION/, '旧导出 BACK_TO_TOP_DURATION 应删除')
-  assert.match(read('../dist/ui/layout/floating-action/index.js'), /scrollViewToTop/, '组件级出口缺 scrollViewToTop')
+  assert.match(read('../dist/floating-action/index.d.ts'), /BackToTopProps/, 'floating-action 出口缺 BackToTopProps 类型')
+  assert.match(read('../dist/floating-action/index.d.ts'), /UseBackToTopOptions/, 'floating-action 出口缺 UseBackToTopOptions 类型')
+  assert.doesNotMatch(read('../dist/floating-action/index.js'), /useBackTopScroll/, '逐帧钩子 useBackTopScroll 应删除（会来回蹦）')
+  assert.doesNotMatch(read('../dist/floating-action/index.js'), /BACK_TO_TOP_DURATION/, '旧导出 BACK_TO_TOP_DURATION 应删除')
+  assert.match(read('../dist/floating-action/index.js'), /scrollViewToTop/, '组件级出口缺 scrollViewToTop')
 
-  const src = read('../src/ui/layout/floating-action/BackToTop.tsx')
+  const src = read('../src/floating-action/BackToTop.tsx')
   assert.match(src, /<FloatingAction\b/, '没复用 FloatingAction 壳')
   assert.doesNotMatch(src, /from ['"].*Button/, '不许直接 import Button，要走壳')
   assert.match(src, /icon="common\.base:huidingbu"/, '回顶默认图标丢了')
@@ -1596,7 +1621,7 @@ test('Dialog 独立展示页用 alert / confirm，并沿用 Popup 页的配置�
   assert.equal(actionSheet?.pageId, undefined, 'planned 条目不应绑跳转')
 
   const demo = read('../demo/src/pages/dialog/index.tsx')
-  assert.match(demo, /from 'mp-taro-kit\/ui\/commands\/dialog'/, 'Dialog 页没从对话框子入口引命令')
+  assert.match(demo, /from 'mp-taro-kit\/dialog'/, 'Dialog 页没从对话框子入口引命令')
   assert.match(demo, /\balert\(/, 'Dialog 页没演 alert')
   assert.match(demo, /\bconfirm\(/, 'Dialog 页没演 confirm')
   assert.match(demo, /<CellGroup>\s*<Cell\s+title="宽度"/, '配置页应是两个无标题 Cell')
@@ -1661,8 +1686,8 @@ test('Dialog 独立展示页用 alert / confirm，并沿用 Popup 页的配置�
   const catalogSource = read('../demo/src/catalog.ts')
   assert.match(catalogSource, /id: 'alert',\s*title: '提示 alert'/, 'alert 示例标题缺英文')
   assert.match(catalogSource, /id: 'confirm',\s*title: '确认 confirm'/, 'confirm 示例标题缺英文')
-  const commands = read('../src/ui/commands.ts')
-  const dialogHost = read('../src/ui/infra/DialogHost.tsx')
+  const commands = read('../src/dialog/commands.ts')
+  const dialogHost = read('../src/dialog/DialogHost.tsx')
   assert.match(commands, /getKitConfig\(\)\.runtime\.dialog/, '对话框默认按钮没从统一配置读取')
   assert.match(commands, /dialogConfig\.confirmText|dialogConfig\.cancelText/, '默认文案没走配置')
   assert.match(commands, /layout === 'stack' \? \[confirmAction, cancelAction\]/, '竖排没把确定排在取消上面')
@@ -1699,7 +1724,7 @@ test('演示站页面外壳：非 bare 页 render 不自建 Card；文档正例�
   for (const id of ['design-foundation', 'sizing', 'dialog', 'popup']) {
     assert.equal(barePages.has(id), false, `${id} 应为非 bare 页`)
     const source = read(`../demo/src/pages/${id}/index.tsx`)
-    assert.doesNotMatch(source, /from 'mp-taro-kit\/ui\/card'/, `${id} 页内不许自建 Card`)
+    assert.doesNotMatch(source, /from 'mp-taro-kit\/card'/, `${id} 页内不许自建 Card`)
     assert.doesNotMatch(source, /<CellGroup\s+inset/, `${id} 的 CellGroup 不许 inset`)
   }
   /* 两篇 API 文档的组合正例必须保留，防止文档回退成只讲契约不给写法。 */
@@ -1759,7 +1784,7 @@ test('微信能力页只讲调用与返回值，菜单指向本页', () => {
     'weapp 页的分支数必须与 catalog 示例数一致（多写或漏写都会失配）',
   )
   assert.match(pageSource, /weapp\.callSync/, 'weapp 页必须给出同步调用写法')
-  assert.match(pageSource, /from 'mp-taro-kit\/ui\/display\/cell'/, 'weapp 页应从 cell 细路径引组件')
+  assert.match(pageSource, /from 'mp-taro-kit\/cell'/, 'weapp 页应从 cell 细路径引组件')
   assert.doesNotMatch(pageSource, /import 'mp-taro-kit\/ui\/[^']*\/style'/, 'weapp 页不应再手动引组件样式')
   assert.doesNotMatch(pageSource, /对象上的方法|执行一次（真机确认）/, '演示页只留调用与返回值，说明交给 MD 文档')
   assert.doesNotMatch(pageSource, /useState|ProbeResult|formatValue/, '演示页不再保留真机探针的状态与格式化代码')
@@ -1791,10 +1816,10 @@ test('Toast 退场计时与动画时长同值：只读配置，不复制常量',
   const tokens = read('../src/design/_tokens.scss')
   const raw = /--mptk-c-toast-enter-dur:\s*([^;]+);/.exec(tokens)?.[1]
   assert.equal(Number.parseInt(raw ?? '', 10), exitDuration, 'JS 退场移除计时与 CSS 动画时长对不上，动画会被截断或节点滞留')
-  const source = read('../src/ui/commands.ts')
+  const source = read('../src/toast/commands.ts')
   assert.doesNotMatch(source, /TOAST_EXIT_MS/, '退场时长又写成了代码常量，配置不再生效')
   assert.match(source, /configSnapshot\.exitDuration/, '退场计时没读配置快照')
-  const host = read('../src/ui/infra/ToastHost.tsx')
+  const host = read('../src/toast/ToastHost.tsx')
   for (const key of ['stackGap', 'edgeInset', 'estimatedHeight']) {
     assert.match(host, new RegExp(`\\b${key}\\b`), `ToastHost 没用配置里的 ${key}`)
   }
@@ -1839,21 +1864,17 @@ test('navigation 页把 NavBar 放回页面顶部真实位置，卡内只留参�
 })
 
 test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 目标', () => {
-  const { readdirSync } = require('node:fs')
-  const walk = (dir, out = []) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const full = `${dir}/${e.name}`
-      if (e.isDirectory()) walk(full, out)
-      else if (e.name === 'index.js') out.push(full)
-    }
-    return out
-  }
-  const entries = walk(resolve(root, 'dist/ui'))
+  const entries = [
+    'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
+    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
+  ].map((name) => resolve(root, `dist/${name}/index.js`))
   let count = 0
   for (const entry of entries) {
     const rel = relative(root, entry).replace(/\\/g, '/')
     const js = readFileSync(entry, 'utf8')
     const hits = [...js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)].map((m) => m[1])
+    assert.ok(hits.length > 0, `${rel} 没有自带样式导入`)
     for (const css of hits) {
       const cssUrl = new URL(css, pathToFileURL(entry))
       assert.ok(existsSync(cssUrl), `${rel} 引入的样式不存在：${css}`)
@@ -1862,31 +1883,27 @@ test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 
       count += 1
     }
   }
-  assert.ok(count >= 30, `带样式的出口只找到 ${count} 处，远少于预期`)
+  assert.equal(count, entries.length, `带样式的出口只找到 ${count} 处，与组件数对不上`)
 })
 
 
 test('组件出口的样式链覆盖它渲染的依赖组件', () => {
   // 组件自己渲染 Button / Icon / Overlay 等，样式链必须把这些依赖带齐，否则消费方拿到裸壳。
   const cases = {
-    'layout/content-popup': [/mptk-btn/, /koc-i-/, /mptk-popup/],
-    'feedback/dialog': [/mptk-btn/, /koc-i-/, /mptk-content-popup/, /mptk-overlay/],
-    'layout/popup': [/mptk-btn/, /mptk-close-glyph/],
-    'layout/image-popup': [/mptk-btn/],
-    'layout/floating-action': [/mptk-btn/],
-    'actions/button': [/koc-i-/, /mptk-close-glyph/],
-    'display/tag': [/koc-i-/],
-    'navigation/drawer': [/mptk-drawer/, /mptk-overlay/],
-    'navigation/dropdown': [/mptk-overlay/],
-    'feedback/loading-follow-count': [/mptk-overlay/],
-    'infra': [/mptk-content-popup/, /mptk-btn/],
-    'app': [/mptk-content-popup/, /mptk-btn/],
+    'content-popup': [/mptk-btn/, /koc-i-/, /mptk-popup/],
+    'dialog': [/mptk-btn/, /koc-i-/, /mptk-content-popup/, /mptk-overlay/],
+    'popup': [/mptk-btn/, /mptk-close-glyph/],
+    'image-popup': [/mptk-btn/],
+    'floating-action': [/mptk-btn/],
+    'button': [/koc-i-/],
+    'tag': [/koc-i-/],
+    'drawer': [/mptk-drawer/, /mptk-overlay/],
+    'dropdown': [/mptk-overlay/],
+    'kit-page': [/mptk-overlay/],
+    'toast': [/mptk-btn/, /koc-i-/],
   }
-  // app 出口不在 dist/ui 下，单独取入口
   const readCssChain = (entry) => {
-    const base = entry === 'app'
-      ? '../dist/app/index.js'
-      : `../dist/ui/${entry}/index.js`
+    const base = `../dist/${entry}/index.js`
     const js = read(base)
     const out = []
     for (const m of js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)) {

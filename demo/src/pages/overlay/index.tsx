@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
-import { Overlay, type OverlayOpacity, type OverlayTone } from 'mp-taro-kit/ui/layout'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { Overlay, type OverlayOpacity, type OverlayTone } from 'mp-taro-kit/overlay'
 
 import { DemoPage } from '../../components/DemoBlock'
 

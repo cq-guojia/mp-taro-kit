@@ -9,9 +9,6 @@
     "plugin",
     "README.md"
   ],
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "bin": {
     "mptk-gen-config": "./dist/config/cli.mjs"
   },
@@ -19,20 +16,66 @@
     "**/*.css"
   ],
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+    "./app": {
+      "types": "./dist/app/index.d.ts",
+      "import": "./dist/app/index.js",
+      "require": "./dist/app/index.cjs"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "import": "./dist/config/index.js",
+      "require": "./dist/config/index.cjs"
+    },
+    "./http": {
+      "types": "./dist/http/index.d.ts",
+      "import": "./dist/http/index.js",
+      "require": "./dist/http/index.cjs"
+    },
+    "./router": {
+      "types": "./dist/router/index.d.ts",
+      "import": "./dist/router/index.js",
+      "require": "./dist/router/index.cjs"
+    },
+    "./platform": {
+      "types": "./dist/platform/index.d.ts",
+      "import": "./dist/platform/index.js",
+      "require": "./dist/platform/index.cjs"
+    },
+    "./native": {
+      "types": "./dist/native.d.ts",
+      "import": "./dist/native.js",
+      "require": "./dist/native.cjs"
     },
     "./design": {
       "types": "./dist/design/index.d.ts",
       "import": "./dist/design/index.js",
       "require": "./dist/design/index.cjs"
     },
-    "./runtime": {
-      "types": "./dist/runtime/index.d.ts",
-      "import": "./dist/runtime/index.js",
-      "require": "./dist/runtime/index.cjs"
+    "./theme": {
+      "types": "./dist/theme/index.d.ts",
+      "import": "./dist/theme/index.js",
+      "require": "./dist/theme/index.cjs"
+    },
+    "./theme/light": {
+      "types": "./dist/theme/light.d.ts",
+      "default": "./dist/theme/light.css"
+    },
+    "./theme/dark": {
+      "types": "./dist/theme/dark.d.ts",
+      "default": "./dist/theme/dark.css"
+    },
+    "./theme/auto": {
+      "types": "./dist/theme/auto.d.ts",
+      "default": "./dist/theme/auto.css"
+    },
+    "./theme/runtime": {
+      "types": "./dist/theme/runtime.d.ts",
+      "default": "./dist/theme/runtime.css"
+    },
+    "./storage": {
+      "types": "./dist/storage/index.d.ts",
+      "import": "./dist/storage/index.js",
+      "require": "./dist/storage/index.cjs"
     },
     "./store": {
       "types": "./dist/store/index.d.ts",
@@ -44,139 +87,125 @@
       "import": "./dist/store/react.js",
       "require": "./dist/store/react.cjs"
     },
-    "./storage": {
-      "types": "./dist/storage/index.d.ts",
-      "import": "./dist/storage/index.js",
-      "require": "./dist/storage/index.cjs"
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "require": "./dist/testing/index.cjs"
     },
-    "./storage/driver": {
-      "types": "./dist/storage/driver.d.ts",
-      "import": "./dist/storage/driver.js",
-      "require": "./dist/storage/driver.cjs"
+    "./button": {
+      "types": "./dist/button/index.d.ts",
+      "import": "./dist/button/index.js",
+      "require": "./dist/button/index.cjs"
     },
-    "./storage/codec": {
-      "types": "./dist/storage/codec.d.ts",
-      "import": "./dist/storage/codec.js",
-      "require": "./dist/storage/codec.cjs"
+    "./card": {
+      "types": "./dist/card/index.d.ts",
+      "import": "./dist/card/index.js",
+      "require": "./dist/card/index.cjs"
     },
-    "./storage/ttl": {
-      "types": "./dist/storage/ttl.d.ts",
-      "import": "./dist/storage/ttl.js",
-      "require": "./dist/storage/ttl.cjs"
+    "./cell": {
+      "types": "./dist/cell/index.d.ts",
+      "import": "./dist/cell/index.js",
+      "require": "./dist/cell/index.cjs"
     },
-    "./storage/namespace": {
-      "types": "./dist/storage/namespace.d.ts",
-      "import": "./dist/storage/namespace.js",
-      "require": "./dist/storage/namespace.cjs"
+    "./divider": {
+      "types": "./dist/divider/index.d.ts",
+      "import": "./dist/divider/index.js",
+      "require": "./dist/divider/index.cjs"
     },
-    "./storage/result": {
-      "types": "./dist/storage/result.d.ts",
-      "import": "./dist/storage/result.js",
-      "require": "./dist/storage/result.cjs"
+    "./badge": {
+      "types": "./dist/badge/index.d.ts",
+      "import": "./dist/badge/index.js",
+      "require": "./dist/badge/index.cjs"
     },
-    "./config": {
-      "types": "./dist/runtime/kit-config.d.ts",
-      "import": "./dist/runtime/kit-config.js",
-      "require": "./dist/runtime/kit-config.cjs"
+    "./tag": {
+      "types": "./dist/tag/index.d.ts",
+      "import": "./dist/tag/index.js",
+      "require": "./dist/tag/index.cjs"
+    },
+    "./icon": {
+      "types": "./dist/icon/index.d.ts",
+      "import": "./dist/icon/index.js",
+      "require": "./dist/icon/index.cjs"
+    },
+    "./switch": {
+      "types": "./dist/switch/index.d.ts",
+      "import": "./dist/switch/index.js",
+      "require": "./dist/switch/index.cjs"
+    },
+    "./segmented": {
+      "types": "./dist/segmented/index.d.ts",
+      "import": "./dist/segmented/index.js",
+      "require": "./dist/segmented/index.cjs"
+    },
+    "./toast": {
+      "types": "./dist/toast/index.d.ts",
+      "import": "./dist/toast/index.js",
+      "require": "./dist/toast/index.cjs"
+    },
+    "./dialog": {
+      "types": "./dist/dialog/index.d.ts",
+      "import": "./dist/dialog/index.js",
+      "require": "./dist/dialog/index.cjs"
+    },
+    "./loading": {
+      "types": "./dist/loading/index.d.ts",
+      "import": "./dist/loading/index.js",
+      "require": "./dist/loading/index.cjs"
+    },
+    "./overlay": {
+      "types": "./dist/overlay/index.d.ts",
+      "import": "./dist/overlay/index.js",
+      "require": "./dist/overlay/index.cjs"
+    },
+    "./popup": {
+      "types": "./dist/popup/index.d.ts",
+      "import": "./dist/popup/index.js",
+      "require": "./dist/popup/index.cjs"
+    },
+    "./image-popup": {
+      "types": "./dist/image-popup/index.d.ts",
+      "import": "./dist/image-popup/index.js",
+      "require": "./dist/image-popup/index.cjs"
+    },
+    "./content-popup": {
+      "types": "./dist/content-popup/index.d.ts",
+      "import": "./dist/content-popup/index.js",
+      "require": "./dist/content-popup/index.cjs"
+    },
+    "./floating-action": {
+      "types": "./dist/floating-action/index.d.ts",
+      "import": "./dist/floating-action/index.js",
+      "require": "./dist/floating-action/index.cjs"
+    },
+    "./drawer": {
+      "types": "./dist/drawer/index.d.ts",
+      "import": "./dist/drawer/index.js",
+      "require": "./dist/drawer/index.cjs"
+    },
+    "./dropdown": {
+      "types": "./dist/dropdown/index.d.ts",
+      "import": "./dist/dropdown/index.js",
+      "require": "./dist/dropdown/index.cjs"
+    },
+    "./nav-bar": {
+      "types": "./dist/nav-bar/index.d.ts",
+      "import": "./dist/nav-bar/index.js",
+      "require": "./dist/nav-bar/index.cjs"
+    },
+    "./kit-page": {
+      "types": "./dist/kit-page/index.d.ts",
+      "import": "./dist/kit-page/index.js",
+      "require": "./dist/kit-page/index.cjs"
     },
     "./config/generated": {
       "types": "./dist/config/generated.d.ts",
       "import": "./dist/config/generated.js",
       "require": "./dist/config/generated.cjs"
     },
-    "./testing": {
-      "types": "./dist/testing/index.d.ts",
-      "import": "./dist/testing/index.js",
-      "require": "./dist/testing/index.cjs"
-    },
     "./plugin": {
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.mjs",
       "require": "./dist/plugin/index.cjs"
-    },
-    "./core": {
-      "types": "./dist/core/index.d.ts",
-      "import": "./dist/core/index.js",
-      "require": "./dist/core/index.cjs"
-    },
-    "./core/weapp": {
-      "types": "./dist/core/weapp.d.ts",
-      "import": "./dist/core/weapp.js",
-      "require": "./dist/core/weapp.cjs"
-    },
-    "./core/http": {
-      "types": "./dist/core/http/index.d.ts",
-      "import": "./dist/core/http/index.js",
-      "require": "./dist/core/http/index.cjs"
-    },
-    "./core/router": {
-      "types": "./dist/core/router/index.d.ts",
-      "import": "./dist/core/router/index.js",
-      "require": "./dist/core/router/index.cjs"
-    },
-    "./ui": {
-      "types": "./dist/ui/index.d.ts",
-      "import": "./dist/ui/index.js",
-      "require": "./dist/ui/index.cjs"
-    },
-    "./ui/actions/color-roles": {
-      "types": "./dist/ui/actions/color-roles.d.ts",
-      "import": "./dist/ui/actions/color-roles.js",
-      "require": "./dist/ui/actions/color-roles.cjs"
-    },
-    "./ui/actions/button-color": {
-      "types": "./dist/ui/actions/button-color.d.ts",
-      "import": "./dist/ui/actions/button-color.js",
-      "require": "./dist/ui/actions/button-color.cjs"
-    },
-    "./ui/form/control-color": {
-      "types": "./dist/ui/form/control-color.d.ts",
-      "import": "./dist/ui/form/control-color.js",
-      "require": "./dist/ui/form/control-color.cjs"
-    },
-    "./ui/*": {
-      "types": "./dist/ui/*/index.d.ts",
-      "import": "./dist/ui/*/index.js",
-      "require": "./dist/ui/*/index.cjs"
-    },
-    "./app": {
-      "types": "./dist/app/index.d.ts",
-      "import": "./dist/app/index.js",
-      "require": "./dist/app/index.cjs"
-    },
-    "./app/create-kit-app": {
-      "types": "./dist/app/create-kit-app.d.ts",
-      "import": "./dist/app/create-kit-app.js",
-      "require": "./dist/app/create-kit-app.cjs"
-    },
-    "./app/kit-page": {
-      "types": "./dist/app/kit-page.d.ts",
-      "import": "./dist/app/kit-page.js",
-      "require": "./dist/app/kit-page.cjs"
-    },
-    "./ui/*/style": {
-      "types": "./dist/ui/*/style/index.d.ts",
-      "default": "./dist/ui/*/style/index.css"
-    },
-    "./styles/tokens": {
-      "types": "./dist/styles/tokens.d.ts",
-      "default": "./dist/styles/tokens.css"
-    },
-    "./styles/theme-light": {
-      "types": "./dist/styles/theme-light.d.ts",
-      "default": "./dist/styles/theme-light.css"
-    },
-    "./styles/theme-dark": {
-      "types": "./dist/styles/theme-dark.d.ts",
-      "default": "./dist/styles/theme-dark.css"
-    },
-    "./styles/theme-auto": {
-      "types": "./dist/styles/theme-auto.d.ts",
-      "default": "./dist/styles/theme-auto.css"
-    },
-    "./styles/theme-runtime": {
-      "types": "./dist/styles/theme-runtime.d.ts",
-      "default": "./dist/styles/theme-runtime.css"
     },
     "./package.json": "./package.json"
   },

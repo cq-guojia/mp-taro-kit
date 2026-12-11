@@ -26,7 +26,7 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 1. 平台里增删图标 → 点生成 → 复制新的在线链接（`.css` 地址）。
 2. 替换注册表对应记录的 `source`；新增图标库则加一条记录，定好 `id` 与 `visibility`，不改生成器与 `package.json`。
 3. 跑 `pnpm run icons`：脚本逐条拉取 CSS、做生成期校验，再按 id 的点号写出目录，成功时输出包 id 与图标数量。生成时还会剥掉平台产物里基础类的固定 `font-size`；校验不通过或剥不掉都会报错并拒绝写出。
-4. 跑 `pnpm run build`，确认 `dist/ui/icon/<命名空间>/<库名>/style/index.css` 里的 `@font-face` 地址已换新、基础类不含 `font-size`，以及 `dist/ui/display/icon/index.js` 仍带 `../../icon/all/style/index.css`（组件出口随全量样式）。
+4. 跑 `pnpm run build`，确认 `dist/icon/fonts/<id 连字符>/style/index.css` 里的 `@font-face` 地址已换新、基础类不含 `font-size`，以及 `dist/icon/style/index.css` 聚合了全部字体包（组件出口随全量样式）。
 5. 跑 `pnpm test`（含注册表纯函数、聚合入口冒号协议、组件出口与基础类字号断言）、`pnpm run guard`（发布门禁校验每个 public 包有产物、demo 包不进 `dist/`），再跑 `pnpm --filter mp-taro-kit-demo build:weapp` 看演示站图标。
 6. 提交注册表、各包生成物，以及删库时一并删掉的旧目录。
 
@@ -34,10 +34,10 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 
 - `git diff --stat` 只出现 `scripts/icons.sources.mjs` 与各 id 对应目录下的生成物。
 - `pnpm test` 与 `pnpm run guard` 通过：基础类不含 `font-size`，public 包产物齐全，demo 包不出现在 `dist/`。
-- `mp-taro-kit/ui/icon/all` 的 `iconClass('common.base:home')` 输出 `koc-i-common-base koc-i-common-base-home`；只写 `home` 返回空串并告警。
+- `mp-taro-kit/icon` 的 `iconClass('common.base:home')` 输出 `koc-i-common-base koc-i-common-base-home`；只写 `home` 返回空串并告警。
 - `<Icon name="common.base:home" />` 渲染出 `<text class="koc-i-common-base koc-i-common-base-home">`，`size` 不传时继承所在文字字号。
 - `pnpm --filter mp-taro-kit-demo build:weapp` 后，演示站「图标」页按命名空间分组铺出新清单，字形可见。
-- 根出口 `mp-taro-kit/ui/icon` 与 `mp-taro-kit/ui/icon/style` 仍可解析，它们只转发到 `common.base`。
+- `mp-taro-kit/icon` 是唯一出口；`iconClass` 全量命名空间都在这一条路径上，没有 `icon/all`、`icon/style` 这类子路径。
 
 ## 常见失败
 
@@ -50,7 +50,7 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 | 生成物被手改后又被覆盖 | 生成物由脚本维护 | 只改平台与注册表，不手改生成物 |
 | 图标尺寸盖住宿主设置 | 平台产物里的基础类又被写回固定字号 | 生成脚本会拒绝写出；核对剥离逻辑，别手改生成物 |
 | 演示站图标页清单没变 | demo 侧构建缓存 | 删 `demo/.swc` 后重建 |
-| 新增库出口解析不到 | 忘记跑 `pnpm run build`，或 `id` 与引用路径不一致 | 按 `src/ui/icon/` 下 id 点号对应的目录核对后重建 |
+| 新增库出口解析不到 | 忘记跑 `pnpm run build`，或 `id` 与引用路径不一致 | 按 `src/icon/fonts/` 下 id 连字符对应的目录核对后重建 |
 
 ## 相关
 
@@ -64,3 +64,4 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 - 2026-11-11：改为按包更新：`SOURCE` 变 `SOURCES`，生成物落到 `src/ui/icon/<id>/`，根出口降级为兼容转发
 - 2026-11-13 23:24:15：更新流程改为注册表驱动，补新增库、生成期校验与发布门禁步骤
 - 2026-11-13 23:51:56：更新步骤与验证补组件出口、聚合入口与冒号协议
+- 2026-12-11：出口重划后同步图标路径：生成物落 `src/icon/fonts/<id 连字符>/`，`mp-taro-kit/icon` 是唯一出口，无 `icon/all` / `icon/style` 子路径

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ScrollView, View } from '@tarojs/components'
-import { PageShell } from 'mp-taro-kit/ui/infra'
-import { KitPage, type KitAction } from 'mp-taro-kit/app'
+import { KitPage, type KitAction } from 'mp-taro-kit/kit-page'
 import type { ReactNode } from 'react'
 import { DemoNav } from './DemoNav'
 import { DemoSettings } from './DemoSettings'
@@ -56,21 +55,19 @@ export function DemoShell({
     { id: 'demo-settings', icon: 'common.base:shezhi', onClick: () => setSettingsOpen(true) },
   ]
   return (
-    <PageShell className="demo-shell">
-      <KitPage actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>
-        {nav ?? <DemoNav title={title} logo={logo} home={home} />}
-        <ScrollView
-          key="demo-main-scroll"
-          id={scrollViewId}
-          scrollY
-          type="custom"
-          enhanced={scrollViewId !== undefined}
-          className="demo-shell__body"
-          onScroll={(event) => onScrollTop?.(event.detail.scrollTop)}
-        >
-          <View className="demo-page">{children}</View>
-        </ScrollView>
-      </KitPage>
+    <KitPage className="demo-shell" actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>
+      {nav ?? <DemoNav title={title} logo={logo} home={home} />}
+      <ScrollView
+        key="demo-main-scroll"
+        id={scrollViewId}
+        scrollY
+        type="custom"
+        enhanced={scrollViewId !== undefined}
+        className="demo-shell__body"
+        onScroll={(event) => onScrollTop?.(event.detail.scrollTop)}
+      >
+        <View className="demo-page">{children}</View>
+      </ScrollView>
       {floating}
       {/* 浮层隔离层：恒定存在，浮层只在它内部增删，绝不与 ScrollView 同级插拔。
           Taro 把 React 更新归级到 Page.setData；浮层若在页面根下直接增删，
@@ -79,6 +76,6 @@ export function DemoShell({
       <View className="demo-shell__overlays">
         <DemoSettings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       </View>
-    </PageShell>
+    </KitPage>
   )
 }

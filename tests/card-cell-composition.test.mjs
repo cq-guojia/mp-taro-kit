@@ -52,8 +52,8 @@ const React = await import(reactUrl)
 const server = await import(serverUrl)
 const renderToStaticMarkup = server.renderToStaticMarkup ?? server.default.renderToStaticMarkup
 const h = React.createElement
-const { Card, CardHead, CardContent } = await import('../dist/ui/card/index.js')
-const { CellGroup, Cell } = await import('../dist/ui/display/cell/index.js')
+const { Card, CardHead, CardContent } = await import('../dist/card/index.js')
+const { CellGroup, Cell } = await import('../dist/cell/index.js')
 const render = (element) => renderToStaticMarkup(element).replace(/\n/g, '')
 const count = (html, cls) => html.split(cls).length - 1
 
@@ -95,8 +95,8 @@ test('CellGroup 在相邻行之间画线，数组与 Fragment 都算行', () => 
 })
 
 test('CSS 用通用块变量收敛缩进与组级外框', () => {
-  const cardCss = readFileSync(join(root, 'dist/ui/card/style/index.css'), 'utf8')
-  const cellCss = readFileSync(join(root, 'dist/ui/display/cell/style/index.css'), 'utf8')
+  const cardCss = readFileSync(join(root, 'dist/card/style/index.css'), 'utf8')
+  const cellCss = readFileSync(join(root, 'dist/cell/style/index.css'), 'utf8')
   assert.match(cardCss, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/)
   assert.match(cardCss, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/)
   assert.match(cellCss, /\.mptk-cell\s*\{[^}]*padding-left:\s*var\(--mptk-block-inset\)/)

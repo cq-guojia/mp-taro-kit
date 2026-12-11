@@ -2,27 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { resetKitForTests } from '../dist/testing/index.js'
-import { uiState } from '../dist/ui/index.js'
+import { toastState } from '../dist/toast/state.js'
 import { createKitStore } from '../dist/store/index.js'
-import { setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.js'
-import { setPageKeyProvider, currentPageKey } from '../dist/runtime/page-route.js'
+import { setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.js'
+import { setPageKeyProvider, currentPageKey } from '../dist/utils/page-route.js'
 import { setKitHosts, kitHosts } from '../dist/app/kit-hosts.js'
 import { setWindowBackgroundSync } from '../dist/app/kit-window-background.js'
-import { setLoginDialog, requireLogin, subscribeLoginDialog } from '../dist/app/login-dialog.js'
 
 test('resetKitForTests：清掉持有旧 store 的单例，消除 split-brain', () => {
   resetKitForTests()
-  const before = uiState()
-  const expansionBefore = before.toastExpansion
+  const before = toastState()
+  const expansionBefore = before.expansion
 
   resetKitForTests()
 
-  const after = uiState()
-  assert.notEqual(after, before, 'uiState 单例必须被换掉，否则仍持有旧 store')
-  assert.notEqual(after.toastExpansion, expansionBefore, 'toastExpansion 不能是旧 store 对象')
+  const after = toastState()
+  assert.notEqual(after, before, 'toast 单例必须被换掉，否则仍持有旧 store')
+  assert.notEqual(after.expansion, expansionBefore, 'expansion 不能是旧 store 对象')
 
   const fresh = createKitStore(() => ({ n: 0 }), { id: 'toast.expansion' })
-  assert.equal(fresh.getState, after.toastExpansion.getState, '新建的 store 必须与新单例指向同一实例')
+  assert.equal(fresh.getState, after.expansion.getState, '新建的 store 必须与新单例指向同一实例')
 })
 
 test('resetKitForTests 复位配置槽与页面身份 provider，跨用例不串', () => {
@@ -58,26 +57,12 @@ test('resetKitForTests 清掉 app 层单例：宿主数组与窗口同步回调�
   assert.equal(synced, false, '同步回调不应在复位后被旧持有者调用')
 })
 
-test('resetKitForTests 兑现挂起的登录 Promise，并退订旧监听', async () => {
-  setLoginDialog(() => null)
-  let notified = 0
-  const unsubscribe = subscribeLoginDialog(() => { notified += 1 })
-  const pending = requireLogin()
-
-  resetKitForTests()
-
-  assert.equal(await pending, false, '复位必须把挂起登录当取消兑现，不能让 await 永久挂起')
-  setLoginDialog(() => null)
-  assert.equal(notified, 0, '旧订阅者必须已经退订')
-  unsubscribe()
-})
-
 test('复位后新建的 loading 槽是干净的，且与旧实例互不影响', async () => {
-  const runtime = await import('../dist/runtime/index.js')
-  const slotA = runtime.createLoadingSlot()
+  const { createLoadingSlot } = await import('../dist/loading/state.js')
+  const slotA = createLoadingSlot()
   slotA.show()
   resetKitForTests()
-  const slotB = runtime.createLoadingSlot()
+  const slotB = createLoadingSlot()
   assert.equal(slotB.getSnapshot().active, false, '新槽不能继承旧槽的句柄')
   slotB.show()
   assert.equal(slotB.getSnapshot().count, 1)
@@ -95,7 +80,7 @@ test('testing 出口只暴露整包复位，storage 出口不带任何复位钩�
   assert.equal('setDriverForTesting' in instance, false, '实例上不该有测试方法')
 
   // 各能力域 barrel 也不许转发复位钩子：否则消费端能从公开入口重置共享默认槽，绕过单一复位出口。
-  for (const specifier of ['../dist/core/http/index.js', '../dist/core/index.js']) {
+  for (const specifier of ['../dist/http/index.js', '../dist/platform/index.js']) {
     const mod = await import(specifier)
     assert.equal('resetHttpForTests' in mod, false, `${specifier} 不该暴露 resetHttpForTests`)
   }

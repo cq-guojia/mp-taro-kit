@@ -1,8 +1,8 @@
-// 按「图标库注册表」从 iconfont 在线链接生成包目录：
+// 按「图标库注册表」从 iconfont 在线链接生成字体目录：
 //   style/index.scss  字体声明与全部图标类（含 -dark 变体类），原样取自平台产物（只把 // 补成 https）
 //   names.ts          基础类、前缀、图标名清单、彩色标记、变体清单
-//   index.ts          该包自己的 iconClass；仅 public 包生成，不跨包 import
-// 一条注册表记录 = 一个平台项目 = 一种字体；id 的点号直接映射目录层级与 exports 路径。
+// 生成物全部收在 src/icon/fonts/<库名>/ 下，只是 icon 出口的内部零件，不再各自开出口。
+// 一条注册表记录 = 一个平台项目 = 一种字体；id 的点号换成连字符就是目录名。
 // 变体不另出文件：`logo` 与 `logo-dark` 是同一个文件里的两个类，用哪个由调用处按位置决定。
 // 类名、字形编码、字体地址一律不做二次推导，避免与平台漂移。
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -112,44 +112,21 @@ async function buildPack(pack) {
   writeFileSync(path.join(dir, 'names.ts'), namesHeader + namesBody)
   resolved.set(pack.id, { baseClass, prefix })
 
-  // demo 包只服务演示站：样式 + 类名清单，不生成 index.ts，也就不产生包出口。
+  // demo 包只服务演示站：样式 + 类名清单，不进对外字体目录。
   if (pack.visibility === 'demo') {
     console.log(`[icons] ${pack.id} 已生成 ${path.relative(root, dir)}（仅本站：样式 + 类名清单）`)
     return
   }
 
-  // 拆开写是为了让生成物保留模板字面量，同时生成器自身不出现裸 `${` 字面量。
-  const classLine = [
-    '  return iconMap[name] ?? `',
-    '$', '{iconBaseClass} ',
-    '$', '{iconPrefix}',
-    '$', '{name}`',
-  ].join('')
-  const indexBody = [
-    '// 本文件由 scripts/icons.mjs 生成，请勿手改。',
-    `// 包：${pack.id}；需要别的包的图标时引那个包自己的出口，不要跨包 import。`,
-    "import { iconBaseClass, iconMap, iconPrefix } from './names.js'",
-    '',
-    "export { iconBaseClass, iconPrefix, iconMap, iconNames, iconColored, iconPaired } from './names.js'",
-    '',
-    '/** 取本包图标对应的 className。图标名不做字面量联合，平台增删图标不算类型破坏。 */',
-    'export function iconClass(name: string): string {',
-    classLine,
-    '}',
-    '',
-  ].join('\n')
-  writeFileSync(path.join(dir, 'index.ts'), indexBody)
-
   const pairNote = paired.length > 0 ? `，${paired.length} 个有暗色字形` : ''
   console.log(`[icons] ${pack.id} 已生成 ${path.relative(root, dir)}（${iconNames.length} 个图标${pairNote}）`)
 }
 
-// 全量入口：所有对外库的类名样式与 `库名:图标名` 解析，消费端引这一个就够。
+// 全量入口：所有对外库的类名样式与 `库名:图标名` 解析，消费端引 icon 出口就够。
 // 不聚合 demo 包 —— 演示站自有图标不对外。
 function buildAggregate() {
   const publics = SOURCES.filter((pack) => pack.visibility === 'public')
-  const dir = path.join(root, 'src/ui/icon/all')
-  const styleDir = path.join(dir, 'style')
+  const styleDir = path.join(root, 'src/icon/style')
   mkdirSync(styleDir, { recursive: true })
 
   const styleBody = [
@@ -159,7 +136,7 @@ function buildAggregate() {
     // 每个 @use 给唯一命名空间：文件名都是 index，不给别名会报 namespace 冲突。
     ...publics.map(
       (pack, index) =>
-        `@use '../../${pack.id.split('.').join('/')}/style/index' as pack${index};`,
+        `@use '../fonts/${pack.id.split('.').join('-')}/style/index.scss' as pack${index};`,
     ),
     '',
   ].join('\n')
@@ -167,7 +144,7 @@ function buildAggregate() {
 
   const imports = publics.map(
     (pack, index) =>
-      `import { iconNames as names${index}, iconMap as maps${index} } from '../${pack.id.split('.').join('/')}/names.js'`,
+      `import { iconNames as names${index}, iconMap as maps${index} } from './fonts/${pack.id.split('.').join('-')}/names.js'`,
   )
   const packLines = publics.map((pack) => {
     const one = resolved.get(pack.id)
@@ -233,9 +210,9 @@ function buildAggregate() {
     '}',
     '',
   ].join('\n')
-  writeFileSync(path.join(dir, 'index.ts'), indexBody)
+  writeFileSync(path.join(root, 'src/icon/registry.ts'), indexBody)
 
-  console.log(`[icons] all 聚合入口已生成（${publics.length} 个对外库）`)
+  console.log(`[icons] icon 聚合入口已生成（${publics.length} 个对外库）`)
 }
 
 for (const pack of SOURCES) {

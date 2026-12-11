@@ -2,8 +2,8 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/display/cell`：`Cell`、`CellProps`、`CellGroup`、`CellGroupProps`、`CellSize`、`CellValueSize`、`CellArrowDirection`、`CellDividerTone`、`CellGroupBorder`、`CellState`、`CellGroupState`、`resolveCellState`、`resolveCellGroupState`
-`mp-taro-kit/ui/display/cell`：Cell / CellGroup 组件出口，自动带入自己的样式
+`mp-taro-kit/cell`：`Cell`、`CellProps`、`CellGroup`、`CellGroupProps`、`CellSize`、`CellValueSize`、`CellArrowDirection`、`CellDividerTone`、`CellGroupBorder`、`CellState`、`CellGroupState`、`resolveCellState`、`resolveCellGroupState`
+`mp-taro-kit/cell`：Cell / CellGroup 组件出口，自动带入自己的样式
 
 Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、右值旁额外位、右侧图标、isLink 箭头。React 侧用 ReactNode prop 表达命名槽，写进去的仍是标签（等价于 Vant Weapp 的同名 slot）；`children` 是 `value` 的兜底，与 Vant 的 default slot 一致。
 

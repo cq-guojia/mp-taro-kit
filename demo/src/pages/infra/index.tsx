@@ -1,4 +1,4 @@
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 import { DemoPage } from '../../components/DemoBlock'
 

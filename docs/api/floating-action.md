@@ -2,9 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout`：`FloatingAction`、`FloatingActionGroup`、`FloatingActionProps`、`FloatingActionGroupProps`、`FloatingActionPosition`
-`mp-taro-kit/ui/layout/floating-action`：同上，组件级细路径
-`mp-taro-kit/ui/layout/floating-action`：组件出口，自动带入自己的样式
+`mp-taro-kit/floating-action`：`FloatingAction`、`FloatingActionGroup`、`FloatingActionProps`、`FloatingActionGroupProps`、`FloatingActionPosition`，另有 `BackToTop` / `useBackToTop` / `scrollViewToTop` 与 `BackToTopProps` / `UseBackToTopOptions`（见[回到顶部](back-to-top.md)）；出口自动带入自己的样式
 
 一个常驻入口由两层组成：`FloatingActionGroup` 是页面根上一个 `position: fixed` 的列容器，负责位置档、安全区、多实例竖排与层级；`FloatingAction` 是列里的按钮本体，内容轴与四轴外观全部复用核心 `Button`，只额外加受控显隐与进出场。
 

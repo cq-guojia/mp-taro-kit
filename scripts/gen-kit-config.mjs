@@ -283,7 +283,7 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     }
     const design = readFileSync(path.join(rootDir, 'src/design/kit-config.generated.ts'), 'utf8')
     assert.match(design, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*${JSON.stringify(config.runtime.controlSizeDefault)}`))
-    const runtime = readFileSync(path.join(rootDir, 'src/runtime/kit-config.generated.ts'), 'utf8')
+    const runtime = readFileSync(path.join(rootDir, 'src/config/kit-config.generated.ts'), 'utf8')
     assert.match(runtime, /export interface KitConfigDefaults/, 'runtime 生成物必须是显式接口，不能退化成 typeof 常量')
     assert.match(runtime, new RegExp(`"timeout":\\s*${config.runtime.core.timeout}`))
     const keyframes = readFileSync(path.join(rootDir, 'src/design/_keyframes.scss'), 'utf8')

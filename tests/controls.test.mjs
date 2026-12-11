@@ -3,21 +3,21 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveControlColor, resolveControlInk, CONTROL_COLORS } from '../dist/ui/form/control-color.js'
-import { resolveButtonColor, resolveButtonTypeOverride } from '../dist/ui/actions/button-color.js'
+import { resolveControlColor, resolveControlInk, CONTROL_COLORS } from '../dist/utils/control-color.js'
+import { resolveButtonColor, resolveButtonTypeOverride } from '../dist/button/button-color.js'
 import {
   assertColorValue,
   buttonColorPolicyFromKitConfig,
   onSolidInk as runtimeOnSolidInk,
-} from '../dist/ui/actions/color-roles.js'
+} from '../dist/utils/color-roles.js'
 import { onSolidInk as buildOnSolidInk } from '../scripts/lib/derive-color.mjs'
-import { DEFAULT_KIT_CONFIG } from '../dist/runtime/kit-config.generated.js'
+import { DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.generated.js'
 import {
   deriveButtonRoles,
   channelsOf,
   contrastRatio,
   DEFAULT_BUTTON_COLOR_POLICY,
-} from '../dist/ui/actions/color-roles.js'
+} from '../dist/utils/color-roles.js'
 import { resolveCssVars, tokensOf } from './helpers/kit-config.mjs'
 
 function read(relative) {
@@ -34,8 +34,8 @@ const TIERS = [['3xs', 16], ['xxs', 20], ['xs', 24], ['sm', 32], ['md', 40], ['l
 const CLICKABLE = TIERS.filter(([tier]) => tier !== '3xs' && tier !== 'xxs')
 
 test('高度刻度只写一处，四份主题产物是 16 / 20 / 24 / 32 / 40 / 48 / 56', () => {
-  for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
-    const css = read(`../dist/styles/${mode}.css`)
+  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+    const css = read(`../dist/theme/${mode}.css`)
     for (const [tier, px] of TIERS) {
       const hit = new RegExp(`--mptk-control-h-${tier}:\\s*(\\d+)px`).exec(css)
       assert.ok(hit, `${mode} 缺 --mptk-control-h-${tier}`)
@@ -54,7 +54,7 @@ test('高度刻度只写一处，四份主题产物是 16 / 20 / 24 / 32 / 40 / 
 
 test('Switch 与 Segmented 五档总高逐档等于 token，根规则不叠加上下内边距', () => {
   for (const [dir, base] of [['switch', 'mptk-switch'], ['segmented', 'mptk-seg']]) {
-    const css = read(`../dist/ui/form/${dir}/style/index.css`)
+    const css = read(`../dist/${dir}/style/index.css`)
     const root = new RegExp(`\\.${base}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(root, `${dir} 缺根规则`)
     assert.match(root[1], /height:\s*var\(--mptk-control-h-sm\)/, `${dir} 默认档必须是 sm（32）`)
@@ -72,18 +72,18 @@ test('Switch 与 Segmented 五档总高逐档等于 token，根规则不叠加�
 test('控件圆角统一走语义变量，容器统一降一号', () => {
   /* 期望值由真源递归解析成最终像素，改默认档时测试自己跟随，不写死档位名。 */
   const expected = resolveCssVars('--mptk-control-radius: var(--mptk-control-radius)')
-  for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
+  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
     assert.ok(
-      resolveCssVars(read(`../dist/styles/${mode}.css`)).includes(expected),
+      resolveCssVars(read(`../dist/theme/${mode}.css`)).includes(expected),
       `${mode} 的控件圆角没跟随配置真源`,
     )
   }
-  const btn = read('../dist/ui/actions/style/index.css')
+  const btn = read('../dist/button/style/index.css')
   const btnRoot = /\.mptk-btn\s*\{([^}]*)\}/.exec(btn)
   assert.ok(btnRoot, '缺 .mptk-btn 根规则')
   assert.match(btnRoot[1], /border-radius:\s*var\(--mptk-control-radius\)/, 'Button 圆角必须引用语义变量')
   assert.doesNotMatch(btnRoot[1], /border-radius:\s*var\(--mptk-radius-(xs|sm|md|lg|xl)\)/, 'Button 不许自己写档位')
-  const seg = read('../dist/ui/form/segmented/style/index.css')
+  const seg = read('../dist/segmented/style/index.css')
   const segRoot = /\.mptk-seg\s*\{([^}]*)\}/.exec(seg)
   assert.ok(segRoot, '缺 .mptk-seg 根规则')
   assert.match(segRoot[1], /border-radius:\s*var\(--mptk-control-radius\)/, 'Segmented 容器圆角必须引用语义变量')
@@ -100,11 +100,11 @@ test('控件圆角统一走语义变量，容器统一降一号', () => {
   assert.match(segFitScroll[1], /flex-direction:\s*row/, 'Skyline 下普通 View 默认纵向，fit 必须显式横向才能按内容宽')
   const segRatioScroll = /(?:\.mptk-seg--ratio|\.mptk-seg--equal) \.mptk-seg__scroll\s*\{/.test(seg)
   assert.equal(segRatioScroll, false, 'ratio / equal 不许跟着 fit 改 basis，它们要靠根节点撑满')
-  const segSrc = read('../src/ui/form/segmented/Segmented.tsx')
+  const segSrc = read('../src/segmented/Segmented.tsx')
   assert.match(segSrc, /width === 'fit' \? \(/, 'fit 与其它档必须走不同的容器分支')
   assert.match(segSrc, /<View className="mptk-seg__scroll">\{track\}<\/View>/, 'fit 必须用普通 View 承载 track，不用 scroll-view')
   assert.match(segSrc, /<ScrollView\s+className="mptk-seg__scroll"/, 'ratio / equal 确有横滚需求，仍用 ScrollView')
-  const cell = read('../dist/ui/display/cell/style/index.css')
+  const cell = read('../dist/cell/style/index.css')
   assert.doesNotMatch(cell, /mptk-cell-group__body--inset/, 'CellGroup 不再自带圆角卡片形态')
   assert.doesNotMatch(cell, /border-(top|bottom)-(left|right)-radius:\s*var\(--mptk-radius-md\)/, 'Cell 不许留在 md')
   const cellMain = /\.mptk-cell__main\s*\{([^}]*)\}/.exec(cell)
@@ -118,7 +118,7 @@ test('控件圆角统一走语义变量，容器统一降一号', () => {
 })
 
 test('Button 五档总高逐档等于 token，靠 height 不靠上下内边距', () => {
-  const css = read('../dist/ui/actions/style/index.css')
+  const css = read('../dist/button/style/index.css')
   const root = /\.mptk-btn\s*\{([^}]*)\}/.exec(css)
   assert.ok(root, '缺 .mptk-btn 根规则')
   assert.match(root[1], /box-sizing:\s*border-box/, '固定高度必须盒模型含边框')
@@ -138,29 +138,29 @@ test('Button 五档总高逐档等于 token，靠 height 不靠上下内边距',
 })
 
 test('半圆形态用 pill token，不许写 50%', () => {
-  const btn = read('../dist/ui/actions/style/index.css')
+  const btn = read('../dist/button/style/index.css')
   assert.match(
     btn,
     /\.mptk-btn--radius-pill\s*\{[^}]*border-radius:\s*var\(--mptk-radius-pill\)/,
     'Button 缺 pill 圆角',
   )
-  const seg = read('../dist/ui/form/segmented/style/index.css')
+  const seg = read('../dist/segmented/style/index.css')
   assert.match(
     seg,
     /\.mptk-seg--radius-pill\s*\{[^}]*border-radius:\s*var\(--mptk-radius-pill\)/,
     'Segmented 缺 pill 圆角',
   )
-  for (const file of ['../dist/ui/actions/style/index.css', '../dist/ui/form/segmented/style/index.css']) {
+  for (const file of ['../dist/button/style/index.css', '../dist/segmented/style/index.css']) {
     assert.doesNotMatch(read(file), /border-radius:\s*50%/, '长方形上 50% 会变椭圆，必须用 pill token')
   }
-  assert.match(read('../dist/ui/actions/Button.js'), /mptk-btn--radius-/, 'Button 要把 radius 翻成类名')
-  assert.match(read('../dist/ui/form/segmented/Segmented.js'), /mptk-seg--radius-/, 'Segmented 要把 radius 翻成类名')
-  assert.match(read('../dist/ui/actions/Button.d.ts'), /ButtonRadius/, 'd.ts 缺 ButtonRadius')
-  assert.match(read('../dist/ui/form/segmented/Segmented.d.ts'), /SegmentedRadius/, 'd.ts 缺 SegmentedRadius')
+  assert.match(read('../dist/button/Button.js'), /mptk-btn--radius-/, 'Button 要把 radius 翻成类名')
+  assert.match(read('../dist/segmented/Segmented.js'), /mptk-seg--radius-/, 'Segmented 要把 radius 翻成类名')
+  assert.match(read('../dist/button/Button.d.ts'), /ButtonRadius/, 'd.ts 缺 ButtonRadius')
+  assert.match(read('../dist/segmented/Segmented.d.ts'), /SegmentedRadius/, 'd.ts 缺 SegmentedRadius')
 })
 
 test('加载中按不可用态呈现：降透明度且压住按压反馈', () => {
-  const btn = read('../dist/ui/actions/style/index.css')
+  const btn = read('../dist/button/style/index.css')
   assert.match(
     btn,
     /\.mptk-btn--loading\s*\{[^}]*opacity:\s*var\(--mptk-c-locked-opacity\)/,
@@ -175,8 +175,8 @@ test('加载中按不可用态呈现：降透明度且压住按压反馈', () =>
 
 test('测量用 id 跨副本唯一：Segmented / ContentPopup 不用模块级计数器', () => {
   for (const [file, key] of [
-    ['src/ui/form/segmented/Segmented.tsx', 'segmented'],
-    ['src/ui/layout/content-popup/ContentPopup.tsx', 'content-popup-image'],
+    ['src/segmented/Segmented.tsx', 'segmented'],
+    ['src/content-popup/ContentPopup.tsx', 'content-popup-image'],
   ]) {
     const source = read(`../${file}`)
     assert.match(source, new RegExp(`nextGlobalSeq\\('${key}'\\)`), `${file} 的 id 没有走跨副本序号`)
@@ -185,8 +185,8 @@ test('测量用 id 跨副本唯一：Segmented / ContentPopup 不用模块级计
 })
 
 test('控件主色与业务色解耦：默认蓝、色板齐全；明色滑轨与滑块不是一片白', () => {
-  for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
-    const css = read(`../dist/styles/${mode}.css`)
+  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+    const css = read(`../dist/theme/${mode}.css`)
     assert.match(css, /--mptk-control-active:/, `${mode} 缺控件主色`)
     assert.match(css, /--mptk-control-track:/, `${mode} 缺滑轨色`)
     assert.match(css, /--mptk-control-thumb:/, `${mode} 缺滑块色`)
@@ -194,14 +194,14 @@ test('控件主色与业务色解耦：默认蓝、色板齐全；明色滑轨�
       assert.match(css, new RegExp(`--mptk-control-${name}:`), `${mode} 缺内置色 ${name}`)
     }
   }
-  const light = read('../dist/styles/theme-light.css')
+  const light = read('../dist/theme/light.css')
   assert.match(light, /--mptk-control-blue:\s*#3b5bdb/, '默认主色必须是蓝，不是绿')
   assert.match(light, /--mptk-control-active:\s*var\(--mptk-control-blue\)/)
   const track = /--mptk-control-track:\s*([^;]+);/.exec(light)?.[1]?.trim()
   assert.ok(track && track.toLowerCase() !== '#fff', '明色滑轨不能是纯白，否则与页面底色无对比')
 
   for (const [dir, prefix] of [['switch', 'mptk-switch'], ['segmented', 'mptk-seg']]) {
-    const css = read(`../dist/ui/form/${dir}/style/index.css`)
+    const css = read(`../dist/${dir}/style/index.css`)
     assert.doesNotMatch(css, /var\(--mptk-business\)/, `${dir} 不许蹭宿主会定制的业务色`)
     for (const name of CONTROL_COLORS) {
       assert.match(
@@ -214,7 +214,7 @@ test('控件主色与业务色解耦：默认蓝、色板齐全；明色滑轨�
 })
 
 test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走 sliding / static 双轨', () => {
-  const src = read('../src/ui/form/segmented/Segmented.tsx')
+  const src = read('../src/segmented/Segmented.tsx')
 
   /* 分流只有一个入口：mode 由 resolveIndicatorMode 产出，其余渲染只读它，不各自判空。
      equal 零测量与量到走 sliding，浮层等量不到的场景降级 static。 */
@@ -269,7 +269,7 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
   assert.doesNotMatch(src, /console\.(log|warn|error)/, '诊断 log 不许留在源码里')
 
   /* 样式契约：sliding 两形态都有位移动画；static 没有位移动画，但用 opacity 过渡做交叉淡入淡出。 */
-  const css = read('../dist/ui/form/segmented/style/index.css')
+  const css = read('../dist/segmented/style/index.css')
   /* 锚到行首，避免命中 .mptk-seg--radius-pill .mptk-seg__self-thumb 这类复合选择器。 */
   const rule = (selector) => {
     const hit = new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm').exec(css)
@@ -301,21 +301,21 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
   assert.match(rule('.mptk-seg__text'), /z-index:\s*var\(--mptk-s-z-raised\)/, '文字抬到兜底背景之上')
   assert.match(rule('.mptk-seg__icon'), /z-index:\s*var\(--mptk-s-z-raised\)/, '图标抬到兜底背景之上')
 
-  const dist = read('../dist/ui/form/segmented/Segmented.js')
+  const dist = read('../dist/segmented/Segmented.js')
   assert.match(dist, /resolveIndicatorMode/, '产物里保留统一入口')
   assert.doesNotMatch(dist, /\[SEG\]|dbgMeta/, '诊断代码不许进产物')
   assert.doesNotMatch(dist, /\.mptk-seg__track['"`]\s*\)/, '产物里不许残留组合选择器查询')
 })
 
 test('两端不贴边：Segmented 滑动块左右各让一个内缩 token，Switch 方形滑块四边同一个留边', () => {
-  const segJs = read('../dist/ui/form/segmented/Segmented.js')
+  const segJs = read('../dist/segmented/Segmented.js')
   assert.match(
     segJs,
     /calc\(\$\{span\.width\} - var\(--mptk-seg-inset\) - var\(--mptk-seg-inset\)\)/,
     '滑动块宽度要按两次相减扣掉左右内缩，不能写死 6px',
   )
   assert.match(segJs, /calc\(\$\{span\.left\} \+ var\(--mptk-seg-inset\)\)/, '滑动块起点要让出左边距，不能写死 3px')
-  const switchCss = read('../dist/ui/form/switch/style/index.css')
+  const switchCss = read('../dist/switch/style/index.css')
   const block = /\.mptk-switch--block \.mptk-switch__thumb\s*\{([^}]*)\}/.exec(switchCss)
   assert.ok(block, '缺方形滑块规则')
   for (const edge of ['top', 'bottom', 'left']) {
@@ -340,7 +340,7 @@ test('两端不贴边：Segmented 滑动块左右各让一个内缩 token，Swit
 })
 
 test('方形开关每侧是正方形：四边同一个内边距，边长 = 1em + 2 × 内边距', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const side = /\.mptk-switch__side\s*\{([^}]*)\}/.exec(css)
   assert.ok(side, '缺 side 规则')
   assert.match(side[1], /box-sizing:\s*border-box/, '最小宽要含内边距，否则撑不到正方形')
@@ -370,7 +370,7 @@ test('方形开关每侧是正方形：四边同一个内边距，边长 = 1em +
 })
 
 test('方形态五档只换内边距与字号两个 token，格子按档递增且不超档位根高', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const pick = (selector) => {
     const hit = new RegExp(`${selector.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(hit, `缺 ${selector}`)
@@ -383,7 +383,7 @@ test('方形态五档只换内边距与字号两个 token，格子按档递增�
     ['lg', '.mptk-switch--block', 'space-3', 'font-md', 48],
     ['xl', '.mptk-switch--block.mptk-switch--xl', 'space-4', 'font-md', 56],
   ]
-  const tokens = read('../dist/styles/theme-light.css')
+  const tokens = read('../dist/theme/light.css')
   const px = (name) => {
     const hit = new RegExp(`--mptk-${name}:\\s*(\\d+)px`).exec(tokens)
     assert.ok(hit, `缺 token --mptk-${name}`)
@@ -403,7 +403,7 @@ test('方形态五档只换内边距与字号两个 token，格子按档递增�
 })
 
 test('最小两档的图标比内容盒小一号，格子不跟着缩', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   for (const tier of ['xs', 'sm']) {
     const rule = new RegExp(`\\.mptk-switch--block\\.mptk-switch--${tier}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(rule, `缺 ${tier} 档覆盖`)
@@ -414,7 +414,7 @@ test('最小两档的图标比内容盒小一号，格子不跟着缩', () => {
       `${tier} 字符字号要比内容盒小一号，且写成差值（宿主改 token 时跟着走）`,
     )
   }
-  const tokens = read('../dist/styles/theme-light.css')
+  const tokens = read('../dist/theme/light.css')
   const px = (name) => Number(new RegExp(`--mptk-${name}:\\s*(\\d+)px`).exec(tokens)[1])
   const box = px('font-xs')
   const pad = px('space-1')
@@ -436,7 +436,7 @@ test('最小两档的图标比内容盒小一号，格子不跟着缩', () => {
 })
 
 test('方形开关圆角落到最小档，轨道、遮罩、滑块三处一致', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const track = /\.mptk-switch--block \.mptk-switch__track\s*\{([^}]*)\}/.exec(css)
   assert.ok(track, '缺方形轨道规则')
   assert.match(track[1], /border-radius:\s*var\(--mptk-radius-xs\)/, '方形轨道取最小档 xs')
@@ -450,17 +450,17 @@ test('方形开关圆角落到最小档，轨道、遮罩、滑块三处一致',
 })
 
 test('圆形开关的图标进滑块，字号按轨道高走', () => {
-  const js = read('../dist/ui/form/switch/Switch.js')
+  const js = read('../dist/switch/Switch.js')
   assert.match(js, /mptk-switch__icon/, '圆形形态要有滑块内图标容器')
   assert.match(js, /shape === 'round'/, '图标只进圆形形态，方形走两侧')
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const icon = /\.mptk-switch__icon\s*\{([^}]*)\}/.exec(css)
   assert.ok(icon, '缺滑块内图标样式')
   assert.match(icon[1], /font-size:\s*calc\(var\(--mptk-switch-track-h\)/, '图标字号按轨道高比例走')
 })
 
 test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const rule = (selector) => {
     const hit = new RegExp(`\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(hit, `缺规则 ${selector}`)
@@ -481,15 +481,15 @@ test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色',
 })
 
 test('滑块明暗同取白，滑块上的内容明暗同取深色', () => {
-  for (const mode of ['theme-light', 'theme-dark', 'theme-auto', 'theme-runtime']) {
-    const css = read(`../dist/styles/${mode}.css`)
+  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+    const css = read(`../dist/theme/${mode}.css`)
     assert.match(css, /--mptk-control-thumb:\s*#fff/, `${mode} 的滑块必须是白`)
     assert.match(css, /--mptk-control-thumb-fg:\s*#1f2328/, `${mode} 缺滑块前景深色`)
   }
 })
 
 test('不变色模式：底色恒为主色、内衬不收缩，只有滑块移动', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
   const track = /\.mptk-switch\.mptk-switch--keep-color \.mptk-switch__track\s*\{([^}]*)\}/.exec(css)
   assert.ok(track, '缺 keep-color 轨道规则')
   assert.match(track[1], /background-color:\s*var\(--mptk-control-active\)/, '不变色时底色恒为主色')
@@ -506,10 +506,10 @@ test('不变色模式：底色恒为主色、内衬不收缩，只有滑块移�
     /\.mptk-switch\.mptk-switch--keep-color \.mptk-switch__veil/,
     'keep-color 内衬规则必须用 3 类特异性',
   )
-  const js = read('../dist/ui/form/switch/Switch.js')
+  const js = read('../dist/switch/Switch.js')
   assert.match(js, /mptk-switch--keep-color/, '组件必须挂 keep-color 类名')
   assert.match(js, /on \|\| keepColor/, '不变色模式下自定义色值要一直挂着')
-  assert.match(read('../dist/ui/form/switch/Switch.d.ts'), /keepColor/, 'd.ts 缺 keepColor')
+  assert.match(read('../dist/switch/Switch.d.ts'), /keepColor/, 'd.ts 缺 keepColor')
 })
 
 test('异步示例不许先改值再返回 Promise，否则就是"点过去再 loading"', () => {
@@ -521,7 +521,7 @@ test('异步示例不许先改值再返回 Promise，否则就是"点过去再 l
 })
 
 test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩盖错的底色', () => {
-  const css = read('../dist/ui/form/switch/style/index.css')
+  const css = read('../dist/switch/style/index.css')
 
   for (const shape of ['round', 'block']) {
     const off = new RegExp(`\\.mptk-switch--${shape} \\.mptk-switch__track\\s*\\{([^}]*)\\}`).exec(css)
@@ -552,7 +552,7 @@ test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩�
     '别用四条边定位：构建会把它们合并成 inset，Skyline 不认，内衬塌成 0×0 就没动画了',
   )
   assert.match(resolveCssVars(css), /\.mptk-switch--on \.mptk-switch__veil\s*\{[^}]*transform:\s*scale\(0\)/, '选中时内衬收缩到 0')
-  assert.match(read('../dist/ui/form/switch/Switch.js'), /mptk-switch__veil/, '组件必须渲染内衬节点')
+  assert.match(read('../dist/switch/Switch.js'), /mptk-switch__veil/, '组件必须渲染内衬节点')
 })
 
 test('内置色 / 已知色变量走类名、具体色值走内联，未知变量显式拒绝', () => {
@@ -581,7 +581,7 @@ test('内置色 / 已知色变量走类名、具体色值走内联，未知变�
   assert.throws(() => resolveControlColor('mptk-switch', 'var(--brand)'), /未登记的 CSS 变量色/)
   assert.throws(() => resolveControlColor('mptk-seg', 'tomato'), /具体色值/)
   for (const [dir, file] of [['switch', 'Switch.js'], ['segmented', 'Segmented.js']]) {
-    const js = read(`../dist/ui/form/${dir}/${file}`)
+    const js = read(`../dist/${dir}/${file}`)
     assert.match(js, /inlineColor/, `${dir} 必须消费解析后的色值`)
     assert.match(js, /backgroundColor/, `${dir} 必须把自定义色值显式写到元素上`)
   }
@@ -606,46 +606,47 @@ test('Button 已知色变量映射语义色档，未知变量在 props 边界拒
 test('两个组件各自独立：出口、样式齐全，互不引用也不内联对方样式', () => {
   for (const dir of ['switch', 'segmented']) {
     for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
-      assert.ok(exists(`../dist/ui/form/${dir}/${name}`), `${dir} 组件级出口缺 ${name}`)
+      assert.ok(exists(`../dist/${dir}/${name}`), `${dir} 组件级出口缺 ${name}`)
     }
-    assert.ok(exists(`../dist/ui/form/${dir}/style/index.css`), `${dir} 组件级样式出口缺失`)
+    assert.ok(exists(`../dist/${dir}/style/index.css`), `${dir} 组件级样式出口缺失`)
   }
-  const switchJs = read('../dist/ui/form/switch/Switch.js')
-  const segmentedJs = read('../dist/ui/form/segmented/Segmented.js')
+  const switchJs = read('../dist/switch/Switch.js')
+  const segmentedJs = read('../dist/segmented/Segmented.js')
   assert.doesNotMatch(switchJs, /Segmented|mptk-seg/, 'Switch 不得引用 Segmented')
   assert.doesNotMatch(segmentedJs, /Switch|mptk-switch/, 'Segmented 不得引用 Switch')
-  assert.doesNotMatch(read('../src/ui/form/switch/style/index.scss'), /@use.*segmented/)
-  assert.doesNotMatch(read('../src/ui/form/segmented/style/index.scss'), /@use.*switch/)
-  const barrel = read('../dist/ui/form/style/index.css')
-  assert.match(barrel, /mptk-switch/, 'form 子域样式兼容出口要含 Switch')
-  assert.match(barrel, /mptk-seg/, 'form 子域样式兼容出口要含 Segmented')
+  assert.doesNotMatch(read('../src/switch/style/index.scss'), /@use.*segmented/)
+  assert.doesNotMatch(read('../src/segmented/style/index.scss'), /@use.*switch/)
+  const switchCss = read('../dist/switch/style/index.css')
+  const segmentedCss = read('../dist/segmented/style/index.css')
+  assert.match(switchCss, /mptk-switch/, 'Switch 出口要连同自己的样式')
+  assert.match(segmentedCss, /mptk-seg/, 'Segmented 出口要连同自己的样式')
 })
 
 test('异步切换：点了先转圈、位置不动，成功后由宿主把新值传回来', () => {
-  const hook = read('../dist/ui/form/useAsyncChange.js')
+  const hook = read('../dist/hooks/use-async-change.js')
   assert.match(hook, /setBusy\(true\)/, '发起时立刻进等待态')
   assert.doesNotMatch(hook, /pending/, '不再预拨到新值')
-  for (const file of ['../dist/ui/form/switch/Switch.js', '../dist/ui/form/segmented/Segmented.js']) {
+  for (const file of ['../dist/switch/Switch.js', '../dist/segmented/Segmented.js']) {
     const js = read(file)
     assert.doesNotMatch(js, /pending|displayValue|settleChange/, `${file} 还在用临时的显示值`)
     assert.match(js, /busy/, `${file} 没接等待态`)
   }
-  assert.equal(exists('../dist/ui/form/change-state.js'), false, 'change-state 状态机应已删除')
+  assert.equal(exists('../dist/hooks/change-state.js'), false, 'change-state 状态机应已删除')
 })
 
 test('组件契约类型在宿主真类型环境下可作为 JSX 使用', () => {
-  const switchDecl = read('../dist/ui/form/switch/Switch.d.ts')
+  const switchDecl = read('../dist/switch/Switch.d.ts')
   for (const name of ['SwitchProps', 'SwitchSize', 'SwitchShape', 'onFailed', 'onChange', 'color', 'ControlColor']) {
     assert.ok(switchDecl.includes(name), `Switch.d.ts 缺 ${name}`)
   }
-  const segmentedDecl = read('../dist/ui/form/segmented/Segmented.d.ts')
+  const segmentedDecl = read('../dist/segmented/Segmented.d.ts')
   for (const name of ['SegmentedProps', 'SegmentedItem', 'SegmentedIndicator', 'count', 'description', 'color', 'ControlColor']) {
     assert.ok(segmentedDecl.includes(name), `Segmented.d.ts 缺 ${name}`)
   }
 })
 
 test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   const root = /\.mptk-tag\s*\{([^}]*)\}/.exec(css)
   assert.ok(root, '缺 .mptk-tag 根规则')
   assert.match(root[1], /--mptk-c-tag-h:\s*var\(--mptk-control-h-xs\)/, '标签默认档必须是 xs（24）')
@@ -671,7 +672,7 @@ test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token
 })
 
 test('Tag 圆角档与全库同名同值，mark 接管四角', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   for (const tier of ['xs', 'sm', 'md', 'lg', 'xl', 'pill']) {
     assert.match(
       css,
@@ -686,12 +687,12 @@ test('Tag 圆角档与全库同名同值，mark 接管四角', () => {
   assert.match(mark[1], /border-top-right-radius:\s*var\(--mptk-radius-pill\)/, 'mark 右上半圆')
   assert.match(mark[1], /border-bottom-right-radius:\s*var\(--mptk-radius-pill\)/, 'mark 右下半圆')
   assert.doesNotMatch(css, /border-radius:\s*50%/, '不许用 50% 画半圆')
-  assert.match(read('../dist/ui/display/Tag.js'), /mptk-tag--radius-/, 'Tag 要把 radius 翻成类名')
-  assert.match(read('../dist/ui/display/Tag.d.ts'), /TagRadius/, 'd.ts 缺 TagRadius')
+  assert.match(read('../dist/tag/Tag.js'), /mptk-tag--radius-/, 'Tag 要把 radius 翻成类名')
+  assert.match(read('../dist/tag/Tag.d.ts'), /TagRadius/, 'd.ts 缺 TagRadius')
 })
 
 test('半圆端按半径退让左右留白：弧端取高度一半，直角侧不动，纯图标正方形不参与', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   const pill = /\.mptk-tag--radius-pill:not\([^{]*\)\s*\{([^}]*)\}/.exec(css)
   assert.ok(pill, 'pill 形态缺弧端留白规则')
   assert.match(pill[1], /padding-right:\s*calc\(var\(--mptk-c-tag-h\)\s*\/\s*2\)/, 'pill 右端是半圆，要按半径退让')
@@ -709,14 +710,14 @@ test('半圆端按半径退让左右留白：弧端取高度一半，直角侧�
 })
 
 test('默认标签实心：深灰底 + 按底色派生的字，与页面底色分得开', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   const root = /\.mptk-tag\s*\{([^}]*)\}/.exec(css)
   assert.ok(root, '缺 .mptk-tag 根规则')
   assert.match(root[1], /background-color:\s*var\(--mptk-c-tag-bg\)/, '默认底色必须走语义变量，不能硬引灰阶')
   assert.match(root[1], /color:\s*var\(--mptk-c-tag-fg\)/, '实心底上的字必须走 tag-fg，不能跟着全局 --mptk-fg 走')
   assert.doesNotMatch(root[1], /color:\s*var\(--mptk-fg\)/, '根规则的文字色不许是全局正文色，深底上会变成深底黑字')
-  const light = read('../dist/styles/theme-light.css')
-  const dark = read('../dist/styles/theme-dark.css')
+  const light = read('../dist/theme/light.css')
+  const dark = read('../dist/theme/dark.css')
   assert.match(light, /--mptk-c-tag-bg:\s*#6f7682/i, '明色实心底要深到能撑白字（4.58:1）')
   assert.match(dark, /--mptk-c-tag-bg:\s*#626a75/i, '暗色实心底取灰 6，白字 5.47:1')
   /* tag-fg 是构建期按 tag-bg 对比度派生的结果：CSS 算不了对比度，产物里必须是字面量。 */
@@ -728,7 +729,7 @@ test('默认标签实心：深灰底 + 按底色派生的字，与页面底色�
 })
 
 test('Tag 三种底色形态：soft 的边比底深，底色取语义浅色档', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   const soft = /\.mptk-tag--soft\s*\{([^}]*)\}/.exec(css)
   assert.ok(soft, '缺 soft 形态')
   assert.match(soft[1], /background-color:\s*var\(--mptk-default-soft\)/, 'soft 默认浅底')
@@ -744,11 +745,11 @@ test('Tag 三种底色形态：soft 的边比底深，底色取语义浅色档',
   }
   assert.match(css, /\.mptk-tag--outline\s*\{[^}]*border:\s*var\(--mptk-c-border-w\) solid var\(--mptk-border\)/, 'outline 需要常规描边')
   assert.doesNotMatch(css, /\.mptk-tag\s*\{[^}]*border:/, 'solid 默认不占描边，否则实心块看着小一圈')
-  assert.match(read('../dist/ui/display/Tag.d.ts'), /TagVariant/, 'd.ts 缺 TagVariant')
+  assert.match(read('../dist/tag/Tag.d.ts'), /TagVariant/, 'd.ts 缺 TagVariant')
 })
 
 test('Tag 纯图标必然是正方形：宽高都锁成档位高度、不加左右内边距', () => {
-  const css = read('../dist/ui/display/style/index.css')
+  const css = read('../dist/tag/style/index.css')
   const base = /\.mptk-tag--icon-only\s*\{([^}]*)\}/.exec(css)
   assert.ok(base, '缺 icon-only 规则')
   assert.match(base[1], /width:\s*var\(--mptk-control-h-xs\)/, '默认档宽度等于档位高度')
@@ -761,20 +762,20 @@ test('Tag 纯图标必然是正方形：宽高都锁成档位高度、不加左�
     assert.match(rule[1], new RegExp(`width:\\s*var\\(--mptk-control-h-${tier}\\)`), `${tier} 宽不等于档位高度`)
     assert.match(rule[1], new RegExp(`height:\\s*var\\(--mptk-control-h-${tier}\\)`), `${tier} 高不等于档位高度`)
   }
-  const js = read('../dist/ui/display/Tag.js')
+  const js = read('../dist/tag/Tag.js')
   assert.match(js, /mptk-tag--icon-only/, 'Tag 要按「无文字 + 有图标」自动转纯图标')
 })
 
 test('档名与物理高度一一对应：可点控件不开放 xxs，标签不开放 lg / xl', () => {
   for (const file of [
-    '../dist/ui/actions/Button.d.ts',
-    '../dist/ui/form/switch/Switch.d.ts',
-    '../dist/ui/form/segmented/Segmented.d.ts',
+    '../dist/button/Button.d.ts',
+    '../dist/switch/Switch.d.ts',
+    '../dist/segmented/Segmented.d.ts',
   ]) {
     const size = /Size = ([^\n]+)/.exec(read(file))?.[1] ?? ''
     assert.doesNotMatch(size, /'(3xs|xxs)'/, `${file} 不许开放 3xs / xxs：低于最小可点目标`)
   }
-  const tagSize = /TagSize = ([^\n]+)/.exec(read('../dist/ui/display/Tag.d.ts'))?.[1] ?? ''
+  const tagSize = /TagSize = ([^\n]+)/.exec(read('../dist/tag/Tag.d.ts'))?.[1] ?? ''
   for (const tier of ['3xs', 'xxs', 'xs', 'sm', 'md']) {
     assert.match(tagSize, new RegExp(`'${tier}'`), `Tag 缺 ${tier} 档`)
   }
@@ -784,7 +785,7 @@ test('档名与物理高度一一对应：可点控件不开放 xxs，标签不�
 })
 
 test('Button 四轴：形态档只填局部变量，纯图标锁成正方形，转圈跟随字色', () => {
-  const css = read('../dist/ui/actions/style/index.css')
+  const css = read('../dist/button/style/index.css')
   for (const tone of ['default', 'primary', 'success', 'warning', 'danger']) {
     for (const variant of ['soft', 'outline', 'ghost']) {
       const rule = new RegExp(`\\.mptk-btn--${tone}\\.mptk-btn--${variant}\\s*\\{([^}]*)\\}`).exec(css)
@@ -800,10 +801,10 @@ test('Button 四轴：形态档只填局部变量，纯图标锁成正方形，�
     '转圈要取按钮字色，且不能停在 currentColor 关键字上（Skyline 下 conic-gradient 画不出它）',
   )
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'Button 不许硬编码颜色')
-  const js = read('../dist/ui/actions/Button.js')
+  const js = read('../dist/button/Button.js')
   assert.match(js, /loadingMode/, 'Button 要接 loadingMode')
   assert.match(js, /mptk-btn--icon-only/, 'Button 要按「无文字 + 有图标」自动转纯图标')
-  assert.match(read('../dist/ui/actions/Button.d.ts'), /ButtonLoadingMode/, 'd.ts 缺 ButtonLoadingMode')
+  assert.match(read('../dist/button/Button.d.ts'), /ButtonLoadingMode/, 'd.ts 缺 ButtonLoadingMode')
 })
 
 test('Button 品牌色派生：返回明暗两组 CSS 变量，不再写死行内颜色', () => {
@@ -895,7 +896,7 @@ test('品牌色对比度用配置真源页面底，不是硬编码常量', () =>
 })
 
 test('自定义品牌色：WXSS 层叠必须真的压过档位规则，双向嵌套都切到最内层', () => {
-  const css = read('../dist/ui/actions/style/index.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const css = read('../dist/button/style/index.css').replace(/\/\*[\s\S]*?\*\//g, '')
   const rules = [...css.matchAll(/([^{}]*\.mptk-btn--custom[^{}]*)\{([^}]*)\}/g)]
   const selectors = rules.map((match) => match[1].replace(/\s+/g, ' ').trim())
   const classesOf = (selector) => (selector.match(/\.[A-Za-z_][\w-]*/g) ?? []).length
@@ -928,13 +929,13 @@ test('自定义品牌色：WXSS 层叠必须真的压过档位规则，双向嵌
   const customIndex = css.indexOf('.mptk-btn.mptk-btn--custom')
   assert.ok(variantIndex >= 0 && customIndex > variantIndex, '同特异性时自定义色规则必须排在档位规则之后')
 
-  const buttonJs = read('../dist/ui/actions/Button.js')
+  const buttonJs = read('../dist/button/Button.js')
   assert.match(buttonJs, /mptk-btn--custom/, '传 color 时要加开关类')
   assert.doesNotMatch(buttonJs, /tintStyle\?\.color/, 'Spinner 不该再吃行内字色')
 })
 
 test('关键帧里不许出现 var()：WXSS 编译期固化成静态表，带 var() 的声明会整条丢失', () => {
-  for (const file of ['../dist/ui/feedback/spinner/style/index.css', '../dist/ui/feedback/style/index.css']) {
+  for (const file of ['../dist/loading/style/index.css', '../dist/button/style/index.css']) {
     const css = read(file)
     const blocks = []
     const heads = /@keyframes\s+[\w-]+\s*\{/g
@@ -962,7 +963,7 @@ test('关键帧里不许出现 var()：WXSS 编译期固化成静态表，带 va
 })
 
 test('字色只许取字色类键：面 / 底 / 浅底 / 边框一律不得用于 color', () => {
-  const roots = fileURLToPath(new URL('../dist/ui', import.meta.url))
+  const roots = fileURLToPath(new URL('../dist', import.meta.url))
   const files = []
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -989,7 +990,7 @@ test('字色只许取字色类键：面 / 底 / 浅底 / 边框一律不得用�
 test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', () => {
   // 绿 / 橙实心底上的白字只有 2.28 / 2.15:1，按色相派生后各取各的深墨或白，
   // 所以断言的是「每个 tone 都指向自己的键」，不是「都指向同一个 accent 键」。
-  const display = read('../dist/ui/display/style/index.css')
+  const display = read('../dist/tag/style/index.css')
   for (const tone of ['business', 'success', 'warning', 'danger']) {
     assert.match(
       display,
@@ -997,7 +998,7 @@ test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', (
       `Tag 的 ${tone} 实心底没取 --mptk-fg-on-${tone}`,
     )
   }
-  const actions = read('../dist/ui/actions/style/index.css')
+  const actions = read('../dist/button/style/index.css')
   for (const tone of ['business', 'success', 'warning', 'danger']) {
     assert.match(
       actions,
@@ -1009,7 +1010,7 @@ test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', (
   assert.match(actions, /\.mptk-btn--default\s*\{[^}]*--mptk-btn-bg:\s*var\(--mptk-neutral-solid\)/, 'Button 默认实心底色没走中性实心底')
   assert.match(actions, /\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-fg-on-neutral-solid\)/, 'Button 默认实心字色没走派生结果')
   for (const mode of ['light', 'dark']) {
-    const theme = read(`../dist/styles/theme-${mode}.css`)
+    const theme = read(`../dist/theme/${mode}.css`)
     assert.doesNotMatch(theme, /--mptk-fg-on-accent:/, `${mode} 主题还留着没有消费方的 fg-on-accent`)
     assert.match(theme, /--mptk-neutral-solid:\s*#[0-9a-f]{6}/i, `${mode} 缺中性实心底`)
     assert.match(theme, /--mptk-fg-on-neutral-solid:\s*#ffffff/i, `${mode} 中性实心底上的字不是派生出的白字`)
@@ -1017,8 +1018,8 @@ test('实心底上的字逐色相取 fg-on-<tone>，不再统一写死白字', (
 })
 
 test('控件选中态字色跟着色相走：内置色挂 token，自定义色按主题现算', () => {
-  const seg = read('../src/ui/form/segmented/style/index.scss')
-  const sw = read('../src/ui/form/switch/style/index.scss')
+  const seg = read('../src/segmented/style/index.scss')
+  const sw = read('../src/switch/style/index.scss')
   for (const hue of ['blue', 'green', 'orange', 'red']) {
     assert.match(
       seg,
@@ -1034,9 +1035,9 @@ test('控件选中态字色跟着色相走：内置色挂 token，自定义色�
   assert.match(sw, /--mptk-control-on:\s*var\(--mptk-control-on-green\)/, '开关默认绿色主色要配绿色字色')
   const config = read('../kit.config.mjs')
   assert.match(config, /--mptk-control-on":\s*"var\(--mptk-control-on-blue\)"/, '默认控件字色必须跟默认蓝色主色')
-  assert.match(read('../src/ui/form/control-color.ts'), /export function resolveControlInk/, '自定义色缺少按主题现算字色的入口')
-  assert.match(read('../src/ui/form/segmented/Segmented.tsx'), /resolveControlInk\(\s*inlineColor/, '分段器自定义色没接字色派生')
-  assert.match(read('../src/ui/form/switch/Switch.tsx'), /resolveControlInk\(\s*inlineColor/, '开关自定义色没接字色派生')
+  assert.match(read('../src/utils/control-color.ts'), /export function resolveControlInk/, '自定义色缺少按主题现算字色的入口')
+  assert.match(read('../src/segmented/Segmented.tsx'), /resolveControlInk\(\s*inlineColor/, '分段器自定义色没接字色派生')
+  assert.match(read('../src/switch/Switch.tsx'), /resolveControlInk\(\s*inlineColor/, '开关自定义色没接字色派生')
 })
 
 test('源码不写微信端不落地的 aria prop：真假无障碍只留能生效的', () => {
@@ -1095,8 +1096,8 @@ test('自定义控件色的字色与构建期同判据：同一色值两条路�
     '宿主把明档页面底改深后，rgba 控件字色必须跟着翻转',
   )
   for (const [relative, rootClass] of [
-    ['../src/ui/form/switch/Switch.tsx', 'mptk-switch'],
-    ['../src/ui/form/segmented/Segmented.tsx', 'mptk-seg'],
+    ['../src/switch/Switch.tsx', 'mptk-switch'],
+    ['../src/segmented/Segmented.tsx', 'mptk-seg'],
   ]) {
     const source = read(relative)
     assert.doesNotMatch(source, /useThemeDark/, `${relative} 不该用全局主题状态猜当前容器明暗`)
@@ -1118,12 +1119,12 @@ test('自定义控件色的字色与构建期同判据：同一色值两条路�
 
 test('真机保留的两处 calc 写法不回退：Switch 图标倍率与 Toast 居中位移', () => {
   assert.match(
-    read('../src/ui/form/switch/style/index.scss'),
+    read('../src/switch/style/index.scss'),
     /calc\(var\(--mptk-switch-track-h\)\s*\*\s*var\(--mptk-c-switch-icon-ratio\)\)/,
     'Switch 图标尺寸必须继续按轨道高乘比率，不能改成写死 px',
   )
   assert.match(
-    read('../src/ui/feedback/toast/ToastView.tsx'),
+    read('../src/toast/ToastView.tsx'),
     /translateY\(calc\(-50% \+ \$\{String\(y\)\}px\)\)/,
     'Toast 居中必须继续用自身高度一半的位移，不能改成固定档高',
   )

@@ -1,4 +1,4 @@
-import type { RequestSignal } from '../core/faces.js'
+import type { RequestSignal } from '../platform/faces.js'
 
 /**
  * 把取消信号接到平台任务上：signal 中止时调 `abort()`，任务结束后摘掉监听。

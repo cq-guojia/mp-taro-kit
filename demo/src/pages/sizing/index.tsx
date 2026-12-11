@@ -1,6 +1,6 @@
 import { View, Text } from '@tarojs/components'
-import { Button } from 'mp-taro-kit/ui/actions'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
+import { Button } from 'mp-taro-kit/button'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 import { DemoPage } from '../../components/DemoBlock'
 import {

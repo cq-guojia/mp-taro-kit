@@ -819,7 +819,7 @@ export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplat
     files['src/design/_tokens.scss'] = renderTokensScss(config, tokensTemplate)
     files['src/design/_keyframes.scss'] = renderKeyframesScss(config)
     files['src/design/kit-config.generated.ts'] = renderDesignGenerated(config)
-    files['src/runtime/kit-config.generated.ts'] = renderRuntimeGenerated(config)
+    files['src/config/kit-config.generated.ts'] = renderRuntimeGenerated(config)
   } else if (mode === 'host' || mode === 'demo-assets') {
     const prefix = outDir.replace(/^\/+|\/+$/g, '')
     if (mode === 'host') {

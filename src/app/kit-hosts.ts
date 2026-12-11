@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { createSingleton } from '../runtime/singleton.js'
+import { createSingleton } from '../utils/singleton.js'
 
 /** 宿主是无必填 props 的组件；业务自定义宿主也按这个形态传。 */
 export type CommandHost = ComponentType<{ className?: string }>

@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import {
   createKitApp, createTaroStorageDriver, setDefaultStorageDriver,
-  ToastHost, DialogHost,
 } from 'mp-taro-kit/app'
+import { ToastHost } from 'mp-taro-kit/toast'
+import { DialogHost } from 'mp-taro-kit/dialog'
 import { setKitConfig } from 'mp-taro-kit/config'
 import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 import { initialThemeMode } from './settings'
 
-import 'mp-taro-kit/styles/theme-runtime'
+import 'mp-taro-kit/theme/runtime'
 // 对外图标样式由 Icon 组件出口带入，这里只引演示站自有的图标样式。
 import './icons/mp-taro-kit/demo/color/style/index.scss'
 import './app.scss'

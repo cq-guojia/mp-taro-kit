@@ -4,7 +4,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout` 导出 `Popup`、`ImagePopup` 及各自的类型（`PopupProps` / `PopupPosition` / `PopupCloseShape` / `PopupClosePosition` / `PopupInsetTop` / `PopupRoundSize` / `PopupSurface` / `PopupContentPadding`、`ImagePopupProps` / `ImagePopupSlide` / `ImagePopupAction` / `ImagePopupActionsAlign`、尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize` / `ResolvedImageSize`）；完整子路径清单见 [遮罩与浮层底座](overlay.md)。`mp-taro-kit/ui/layout/popup` 导出 `Popup`、`mp-taro-kit/ui/layout/image-popup` 导出 `ImagePopup`，样式随出口自动带入；`mp-taro-kit/ui/layout` 为兼容聚合口。
+`mp-taro-kit/popup` 导出 `Popup` 与 `PopupProps` / `PopupPosition` / `PopupCloseShape` / `PopupClosePosition` / `PopupInsetTop` / `PopupRoundSize` / `PopupSurface` / `PopupContentPadding`；`mp-taro-kit/image-popup` 导出 `ImagePopup` 与 `ImagePopupProps` / `ImagePopupSlide` / `ImagePopupAction` / `ImagePopupActionsAlign`、尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize`。两个出口都自动带入样式，没有聚合口与 `style` 子路径；完整出口清单见 [遮罩与浮层底座](overlay.md)。
 
 不传 `size` / 圆角等尺寸档时走库 token；宿主改 token 即换全库默认值，组件不写死数值。
 
@@ -12,7 +12,7 @@
 
 ### 形态与定位
 
-`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，240px，375 屏约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（320px，375 屏两边各留 27.5px）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。独立 `Drawer` 提供 `mp-taro-kit/ui/navigation/drawer`，左右滑入也可由 `left` / `right` 档承担。
+`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，240px，375 屏约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（320px，375 屏两边各留 27.5px）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。独立 `Drawer` 提供 `mp-taro-kit/drawer`，左右滑入也可由 `left` / `right` 档承担。
 
 **高度由内容撑开，不写死、不限高。** 面板高度完全由 children 决定：内容三行就三行高，不强行撑满一截，也不写 `max-height`。这是因为 Skyline 下 `max-height` 会参与 `fixed` 面板的高度计算，把内容撑高型面板顶成上限高，表现为底部一大块空白、外置关闭按钮参照错乱——所以面板不设上限，高度纯由 children 决定；内容确实超高时由调用方在 children 里包 `scroll-view` 并给确定高来滚（Skyline 下 scroll-view 要确定高才滚）。`--mptk-c-popup-min-h` 为 0，body 一律 `View` 直出（不套 `scroll-view`），`surface` 只管底色 / 内边距 / 圆角，两档模型统一。这一点对贴顶 / 贴底尤其重要——每个 sheet 内容不同，统一 35vh 必然留空。演示站里内容偏少的例子，在示例内容上给高度即可，不要反过来在核心控件钉高度。
 
@@ -22,7 +22,7 @@
 
 `closeable` 默认 `false`；开启后复用核心 `Button`，不在浮层里另造按钮皮肤。默认位置统一走中线：bottom 落在面板外上中（`above-center`），top / center 落在面板外下中（`below-center`）。top 档贴顶、上方外置档不可用；居中档两侧都可放，中线最稳不左右飘。组件把关闭按钮排在内容容器之后，避免被内容盖住。
 
-样式拆成三个正交轴，由 `resolveCloseStyle()`（`src/ui/layout/close-style.ts`）算出 Button 的 `variant` / `radius`：
+样式拆成三个正交轴，由 `resolveCloseStyle()`（`src/popup/close-style.ts`）算出 Button 的 `variant` / `radius`：
 
 | 轴 | 参数 | 默认 | 取值 |
 |---|---|---|---|
@@ -112,7 +112,7 @@
 
 ```ts
 import Taro from '@tarojs/taro'
-import { configureSafeArea } from 'mp-taro-kit/runtime'
+import { configureSafeArea } from 'mp-taro-kit/platform'
 
 const windowInfo = Taro.getWindowInfo()
 const menuButton = Taro.getMenuButtonBoundingClientRect()
@@ -128,9 +128,9 @@ configureSafeArea({
 
 `createKitApp` 已在入口注入这两组真值，走它就不必手写上面这段。
 
-导航栏让位高度 = `statusBarHeight + 胶囊高 + max(menuButton.top - statusBarHeight, 0) × 2`，与 `NavBar.tsx` 同口径；不能写成 `(top - statusBar + height) * 2`（胶囊高乘两遍）。面板贴边定位不动，让位只加在内容 padding 上：遮罩、贴顶面板、抽屉面板一律 `top: 0`，不写负 `top`（Skyline 下会把整块顶出可视区）。未注入真值时走 CSS 兜底 `env(safe-area-inset-top)` / `calc(env(safe-area-inset-top) + var(--mptk-c-navbar-h))`，兜底同样落在面板层、不与内距相加；`resolveTopInset()`（`src/ui/layout/safe-inset.ts`）是唯一算法，Popup 与 Drawer 共用。
+导航栏让位高度 = `statusBarHeight + 胶囊高 + max(menuButton.top - statusBarHeight, 0) × 2`，与 `NavBar.tsx` 同口径；不能写成 `(top - statusBar + height) * 2`（胶囊高乘两遍）。面板贴边定位不动，让位只加在内容 padding 上：遮罩、贴顶面板、抽屉面板一律 `top: 0`，不写负 `top`（Skyline 下会把整块顶出可视区）。未注入真值时走 CSS 兜底 `env(safe-area-inset-top)` / `calc(env(safe-area-inset-top) + var(--mptk-c-navbar-h))`，兜底同样落在面板层、不与内距相加；`resolveTopInset()`（`src/utils/safe-inset.ts`）是唯一算法，Popup 与 Drawer 共用。
 
-**顶部与底部都取最大，不累加。** 贴底形态（`bottom` / `left` / `right`）的底部内边距 = `max(呼吸 16px, 横条高度)`：呼吸与横条是同一目的（内容离屏幕底边多远），横条已经盖过呼吸就不再相加，否则全面屏上会白留一截。横条 0 的非全面屏用呼吸 16px。横条真值同样注入（Skyline 下 `env(safe-area-inset-bottom)` 不可靠），CSS 贴底档只留一个呼吸档 `--mptk-space-4`，JS 注入真值后写行内覆盖；`resolveBottomInset()`（`src/ui/layout/safe-inset.ts`）是唯一算法，Popup、Drawer 与贴底 [FloatingAction](floating-action.md) 共用。未注入时不猜、保持呼吸，由真机走 `createKitApp` 注入。`contentPadding.bottom` / `panelStyle` 可再次覆盖。
+**顶部与底部都取最大，不累加。** 贴底形态（`bottom` / `left` / `right`）的底部内边距 = `max(呼吸 16px, 横条高度)`：呼吸与横条是同一目的（内容离屏幕底边多远），横条已经盖过呼吸就不再相加，否则全面屏上会白留一截。横条 0 的非全面屏用呼吸 16px。横条真值同样注入（Skyline 下 `env(safe-area-inset-bottom)` 不可靠），CSS 贴底档只留一个呼吸档 `--mptk-space-4`，JS 注入真值后写行内覆盖；`resolveBottomInset()`（`src/utils/safe-inset.ts`）是唯一算法，Popup、Drawer 与贴底 [FloatingAction](floating-action.md) 共用。未注入时不猜、保持呼吸，由真机走 `createKitApp` 注入。`contentPadding.bottom` / `panelStyle` 可再次覆盖。
 
 **留白落点看容器是否自身滚动。** 贴底面板是 `fixed` 定高容器、自身不滚，留白写在面板 `padding-bottom`（Popup 的 `bottom` / `left` / `right` 档）；全高抽屉是滚动容器，留白写在滚动内容末尾的尾距 View（`.mptk-drawer__tail`）上，随内容滚上去、横条区域可见，面板 `padding-bottom` 恒为 0——写在面板上会把滚动可视区截短、永远滚不到底。demo 站同理：`.demo-shell` 保持满高，安全区加在滚动内容 `.demo-page` 的末尾。
 
@@ -156,7 +156,7 @@ configureSafeArea({
 一张图配一组按钮，**不是全屏看图器**——它是浮层里的一个配置式弹窗，图片只是表现形式。单图直出、多图自动 Swiper 翻页 + 原生红点，按钮跟着当前图变。底层就是 `surface="none"` 的居中 `Popup`，遮罩 / 浮起 / 关闭按钮全沿用。
 
 ```tsx
-import { ImagePopup } from 'mp-taro-kit/ui/layout'
+import { ImagePopup } from 'mp-taro-kit/image-popup'
 
 // 运营图：定宽自适应 + 文字按钮 + 图片按钮混排
 <ImagePopup

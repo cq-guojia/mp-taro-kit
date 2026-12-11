@@ -2,10 +2,9 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/actions`：`Button`、`ButtonProps`、`ButtonType`、`ButtonVariant`、`ButtonSize`、`ButtonRadius`、`ButtonLoadingMode`
-`mp-taro-kit/ui/actions/button-color`（纯函数）：`resolveButtonColor`、`resolveButtonTypeOverride`、`ButtonColorStyle`、`ButtonType`、`ButtonVariant`
-`mp-taro-kit/ui/actions/color-roles`（纯函数）：`deriveButtonRoles`、`onSolidInk`、`buttonColorPolicyFromKitConfig`、`channelsOf`、`relativeLuminance`、`contrastRatio`、`assertColorValue`、`isConcreteColor`、`knownColorHue`、`KNOWN_COLOR_VAR_HUES`、`DEFAULT_BUTTON_COLOR_POLICY`，类型 `ButtonColorPolicy`、`ButtonColorRoles`、`SolidInkPolicy`、`KnownColorHue`
-`mp-taro-kit/ui/actions/button`：Button 组件出口，自动带入 `ui/actions/style`（转圈几何已内联，不用另引 feedback）
+`mp-taro-kit/button`：`Button`、`ButtonProps`、`ButtonType`、`ButtonVariant`、`ButtonSize`、`ButtonRadius`、`ButtonLoadingMode`，自动带入按钮样式（转圈几何已内联，不用另引 `loading`）。
+
+颜色派生（`resolveButtonColor` / `resolveButtonTypeOverride` / `deriveButtonRoles` / `contrastRatio` 及策略类型）是库内实现（`src/button/button-color.ts`、`src/utils/color-roles.ts`），不单独开口；宿主只需传 `color` / `variant`。
 
 触发一次操作。只负责外观与「点下去会发生什么」，文案与图标由调用方给。
 
@@ -81,7 +80,7 @@
 
 已知变量按色相映射：`blue` → `primary`、`green` → `success`、`orange` → `warning`、`red` → `danger`。宿主私有变量（如 `var(--brand)`）不在名单内，传具体色值或先在项目里换成库语义色档。
 
-策略参数（tone 档位、对比度阈值）在 `kit.config.mjs` 的 `runtime.buttonColor`（schemaVersion 3），宿主可覆盖；派生纯函数 `deriveButtonRoles` / `contrastRatio` 从 `mp-taro-kit/ui/actions/color-roles` 单独引用。
+策略参数（tone 档位、对比度阈值）在 `kit.config.mjs` 的 `runtime.buttonColor`（schemaVersion 3），宿主可覆盖；派生纯函数 `deriveButtonRoles` / `contrastRatio` 是库内实现（`src/utils/color-roles.ts`），不对外开口。
 
 ## 图标与纯图标
 
@@ -154,7 +153,7 @@
 | `--mptk-c-locked-opacity` | `.5` | 不可用（`disabled` / 加载中）的透明度 |
 | `--mptk-c-btn-pressed-opacity` | `.86` | 按压态透明度（走 Taro `hoverClass`，小程序没有 `:hover`） |
 
-按压态在手指抬起后 **70ms** 恢复（`src/ui/infra/press.ts` 的 `PRESS_STAY_TIME`）。不吃 Taro `View` 的默认值：那是 400ms，浮层秒开的场景下按钮会在遮罩之上继续挂一段按压色，看起来像「过一会儿才变色」。
+按压态在手指抬起后 **70ms** 恢复（`src/utils/press.ts` 的 `PRESS_STAY_TIME`）。不吃 Taro `View` 的默认值：那是 400ms，浮层秒开的场景下按钮会在遮罩之上继续挂一段按压色，看起来像「过一会儿才变色」。
 
 `hoverClass` 取值恒定（`mptk-btn--pressed`），**不随 `loading` / `disabled` 换值**：按压过程中换值，小程序会漏掉抬手那次的移除，按压类永久挂在节点上 —— 表现为点一下进入加载态就发灰、转圈结束后也回不去，而按钮其实仍可点击。禁用态由 `.mptk-btn--disabled` 的锁定透明度定死，按压类与它同时在场时不改变观感。
 

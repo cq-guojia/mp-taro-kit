@@ -5,7 +5,7 @@
 ## 调用
 
 ```ts
-import { showToast, hideToast } from 'mp-taro-kit/ui/commands/toast'
+import { showToast, hideToast } from 'mp-taro-kit/toast'
 
 const id = showToast({
   title: '保存成功',
@@ -79,12 +79,13 @@ hideToast(id)
 ## 装配
 
 ```tsx
-import { createKitApp, ToastHost } from 'mp-taro-kit/app'
+import { createKitApp } from 'mp-taro-kit/app'
+import { ToastHost } from 'mp-taro-kit/toast'
 
 export default createKitApp(App, { hosts: [ToastHost] })
 ```
 
-`mp-taro-kit/app` 出口已自动带入命令宿主样式（聚合 Toast 卡片及其 Button / 基础图标依赖），直接引 `ui/infra` 的宿主组件时同样自动带；**调用页不要再引 `ui/feedback/toast/style`**。`ui/feedback/toast/style` 仍保留为细粒度出口，供自定义宿主使用。演示站见 `demo/src/pages/toast/index.tsx`。
+`mp-taro-kit/toast` 出口自带 Toast 卡片及其 Button / 基础图标依赖，也带两件命令宿主共用的 `fixed` 层；**调用页不要再引任何 style**，没有 `toast/style` 子路径。演示站见 `demo/src/pages/toast/index.tsx`。
 
 ## 变更
 

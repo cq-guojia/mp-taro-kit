@@ -1,0 +1,24 @@
+// 运行时热切换主题：page 只做变量根与满屏底框，不画页面底色。
+// 页面底色交给微信官方窗口主题配置（app.json 的 darkmode + themeLocation + window.backgroundColor 的 @变量），
+// 由框架在页面创建前解析，首帧就随主题正确；不依赖 React 挂载，也不靠后代节点遮盖。
+// 与 theme-light / theme-dark / theme-auto 并存：那三个是编译期三选一，这个是运行时可切。
+@use '../design/tokens' as t;
+
+page {
+  @include t.page;
+  @include t.base;
+  @include t.light;
+}
+
+// 只覆盖 t.dark 里的颜色键，26 个基线变量继续从 page 继承，不重复写值。
+// 挂在页面根容器与 <OverlayHost /> 上，二者是兄弟节点，各自成树；
+// 根容器另按 Skyline 安全区要求铺 var(--mptk-surface-base)，那是内容区底色，不是首帧解法。
+.mptk-dark {
+  @include t.dark;
+}
+
+// 局部强制明色：与 .mptk-dark 对称，供同一屏并排展示明暗两套取值（演示站配置页）。
+// 同样只覆盖颜色键；暗色页面里套一层即可看到明色值。
+.mptk-light {
+  @include t.light;
+}

@@ -1,4 +1,4 @@
-import type { ThemeMode } from 'mp-taro-kit/runtime'
+import type { ThemeMode } from 'mp-taro-kit/theme'
 
 export type MenuScope = 'developed' | 'all'
 export type DemoSettings = { themeMode: ThemeMode; menuScope: MenuScope }

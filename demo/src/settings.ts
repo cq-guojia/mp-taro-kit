@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { getKitConfig, setThemeMode, type ThemeMode } from 'mp-taro-kit/runtime'
+import { getKitConfig } from 'mp-taro-kit/config'
+import { setThemeMode, type ThemeMode } from 'mp-taro-kit/theme'
 import { createStorage } from 'mp-taro-kit/storage'
 import { STORAGE_KEY, resolveSettings, type DemoSettings, type MenuScope } from './settings-core'
 

@@ -2,8 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/ui/layout/floating-action`：`BackToTop`、`useBackToTop`、`scrollViewToTop`、`BackToTopProps`、`UseBackToTopOptions`
-`mp-taro-kit/ui/layout`：同上（子域出口）
+`mp-taro-kit/floating-action`：`BackToTop`、`useBackToTop`、`scrollViewToTop`、`BackToTopProps`、`UseBackToTopOptions`（与浮动按钮同口）
 
 回顶拆成三块，各管一件事：
 
@@ -42,7 +41,7 @@
 import { useRef, useState } from 'react'
 import Taro from '@tarojs/taro'
 import { ScrollView, View } from '@tarojs/components'
-import { FloatingActionGroup, BackToTop, useBackToTop, scrollViewToTop } from 'mp-taro-kit/ui/layout/floating-action'
+import { FloatingActionGroup, BackToTop, useBackToTop, scrollViewToTop } from 'mp-taro-kit/floating-action'
 
 const SCROLL_ID = 'page-scroll'
 

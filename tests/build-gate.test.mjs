@@ -136,11 +136,11 @@ test('门禁接线：check.mjs 真的用源码与产物双指纹判定，不是�
 
 test('缓存出口：CJS 与类型声明都暴露三个核心函数，不只是文件存在', async () => {
   const requireDist = createRequire(import.meta.url)
-  const cacheCjs = requireDist('../dist/core/http/cache.cjs')
+  const cacheCjs = requireDist('../dist/http/cache.cjs')
   for (const name of ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']) {
     assert.equal(typeof cacheCjs[name], 'function', `CJS 出口缺 ${name}`)
   }
-  const declarations = await readFile(new URL('../dist/core/http/cache.d.ts', import.meta.url), 'utf8')
+  const declarations = await readFile(new URL('../dist/http/cache.d.ts', import.meta.url), 'utf8')
   for (const name of ['createHttpCache', 'cacheKeyOf', 'cacheScopeOf']) {
     assert.match(declarations, new RegExp(`\\b${name}\\b`), `类型声明缺 ${name}`)
   }

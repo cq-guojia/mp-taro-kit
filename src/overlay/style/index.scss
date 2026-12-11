@@ -1,0 +1,59 @@
+// 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
+// 浮层层级读 --mptk-c-layer-*，组件不自己造 z 值。
+
+/* 遮罩：全库唯一实现。底色与浓度各走自己的 token，
+   底色绝不能取 --mptk-fg（字色，暗色下是浅灰，会把遮罩变成白蒙版）。 */
+.mptk-overlay {
+  --mptk-overlay-alpha: var(--mptk-c-overlay-opacity);
+  position: fixed;
+  /* Skyline 下 fixed 的 0 落在页面内容区起点，状态栏那一条露白：向上让出一个顶部安全区。 */
+  top: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  z-index: var(--mptk-c-layer-overlay);
+  background-color: var(--mptk-c-overlay-color);
+  opacity: 0;
+  /* 退场期节点还在 DOM 里播淡出；让出命中测试，否则透明遮罩会吞掉底下按钮的点击（antd Mask 同款做法）。 */
+  pointer-events: none;
+  transition-property: opacity;
+  transition-duration: var(--mptk-c-motion-duration);
+  transition-timing-function: var(--mptk-ease);
+}
+
+
+.mptk-overlay--light {
+  background-color: var(--mptk-c-overlay-color-light);
+}
+
+
+.mptk-overlay--thin {
+  --mptk-overlay-alpha: var(--mptk-c-overlay-opacity-thin);
+}
+
+
+.mptk-overlay--thick {
+  --mptk-overlay-alpha: var(--mptk-c-overlay-opacity-thick);
+}
+
+
+/* 展开态才给浓度与交互：opacity 同时承担进出场过渡，0 → 浓度这一跳就是淡入。 */
+.mptk-overlay--open {
+  opacity: var(--mptk-overlay-alpha);
+  pointer-events: auto;
+}
+
+
+/* 几何基线与最终定位都在 CSS：档位类给 --base-* 赋值，定位写
+   calc(基线 + 该边正向偏移 - 该边反向偏移)。调用方的四向偏移由组件写成行内 CSS 变量
+   --mptk-popup-close-shift-*，零默认值在公共双类里给——不用带 fallback 的 var（WXSS 会整条丢弃），
+   行内自定义属性已有 Overlay 的 --mptk-overlay-alpha 作为可用先例。绝不碰 transform——外置档靠它
+   按按钮自身高度移出面板。零基线必须写 0px：--mptk-s-zero 是无单位 0，calc(0 + 10px) 是无效 CSS。 */
+
+/* 内部档：离上边与离左右边都一个 space-3（12px），四边等距、看着才对称。 */
+.mptk-popup__close--top-left {
+  --mptk-popup-close-base-top: var(--mptk-space-3);
+  --mptk-popup-close-base-left: var(--mptk-space-3);
+  top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
+  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
+}

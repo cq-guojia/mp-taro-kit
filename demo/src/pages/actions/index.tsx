@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import { Button } from 'mp-taro-kit/ui/actions'
-import type { ButtonType, ButtonVariant } from 'mp-taro-kit/ui/actions'
-import { Cell, CellGroup } from 'mp-taro-kit/ui/display/cell'
+import { Button } from 'mp-taro-kit/button'
+import type { ButtonType, ButtonVariant } from 'mp-taro-kit/button'
+import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 /* 带图标的按钮要用到图标字形，字体样式得由宿主显式引一次。 */
 import { DemoPage } from '../../components/DemoBlock'

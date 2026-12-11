@@ -118,29 +118,30 @@ const server = await import('react-dom/server')
 const renderToStaticMarkup = server.renderToStaticMarkup ?? server.default.renderToStaticMarkup
 const h = React.createElement
 
-const { Button } = await import('../dist/ui/actions/index.js')
-const { Card, CardContent, CardHead } = await import('../dist/ui/card/index.js')
-const { CellGroup, Cell } = await import('../dist/ui/display/cell/index.js')
-const { Badge } = await import('../dist/ui/display/badge/index.js')
-const { Popup, ImagePopup } = await import('../dist/ui/layout/index.js')
-const { ContentPopup } = await import('../dist/ui/layout/content-popup/index.js')
-const { resolveImageSize } = await import('../dist/ui/layout/image-size.js')
-const { closeOffsetVars } = await import('../dist/ui/layout/edge-offset.js')
-const { Dialog } = await import('../dist/ui/feedback/index.js')
-const { DialogHost } = await import('../dist/ui/infra/DialogHost.js')
-const { ToastHost } = await import('../dist/ui/infra/ToastHost.js')
-const { hostMountScope } = await import('../dist/ui/infra/host-scope.js')
-const { PopupLockContext, decideGate } = await import('../dist/ui/infra/popup-lock/index.js')
-const { KitPageKeyContext } = await import('../dist/ui/infra/page-key-context.js')
-const { useLoadingState } = await import('../dist/ui/infra/use-store.js')
-const { setPageKeyProvider } = await import('../dist/runtime/page-route.js')
-const { setThemeMode } = await import('../dist/runtime/index.js')
+const { Button } = await import('../dist/button/index.js')
+const { Card, CardContent, CardHead } = await import('../dist/card/index.js')
+const { CellGroup, Cell } = await import('../dist/cell/index.js')
+const { Badge } = await import('../dist/badge/index.js')
+const { Popup } = await import('../dist/popup/index.js')
+const { ImagePopup } = await import('../dist/image-popup/index.js')
+const { ContentPopup } = await import('../dist/content-popup/index.js')
+const { resolveImageSize } = await import('../dist/utils/image-size.js')
+const { closeOffsetVars } = await import('../dist/popup/close-offset.js')
+const { Dialog, DialogHost, alert, confirm } = await import('../dist/dialog/index.js')
+const { ToastHost, setToastConfig } = await import('../dist/toast/index.js')
+const { toastState } = await import('../dist/toast/state.js')
+const { hostMountScope, markHostMounted } = await import('../dist/utils/host-mounts.js')
+const { decideGate } = await import('../dist/utils/gate-decide.js')
+const { LayerLockContext } = await import('../dist/hooks/use-layer-lock.js')
+const { PageKeyContext } = await import('../dist/hooks/use-page-context.js')
+const { sharedLoadingSlot } = await import('../dist/loading/state.js')
+const { useLoadingState } = await import('../dist/loading/index.js')
+const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
+const { setThemeMode, themeState } = await import('../dist/theme/index.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
-const { getFaces } = await import('../dist/core/configure.js')
-const { themeState } = await import('../dist/runtime/theme.js')
-const commands = await import('../dist/ui/index.js')
+const { getFaces } = await import('../dist/platform/configure.js')
 
 /** 渲染成一行 HTML，方便按 class 切片。 */
 function render(element) {
@@ -485,7 +486,7 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   assert.match(multi, /mptk-image-popup__panel"\s+style="width:240px;max-width:100vw"/, '多图面板同样贴合当前页图片宽')
 
   // 单图索引钳制：slides 长度变化后越界的 current 必须被归零，否则组件 return null 打不开。
-  const imageSrc = readFileSync(new URL('../src/ui/layout/ImagePopup.tsx', import.meta.url), 'utf8')
+  const imageSrc = readFileSync(new URL('../src/image-popup/ImagePopup.tsx', import.meta.url), 'utf8')
   assert.match(
     imageSrc,
     /const index = slides\.length === 0 \? 0 : Math\.min\(Math\.max\(current, 0\), slides\.length - 1\)/,
@@ -844,7 +845,7 @@ test('ContentPopup headerTone 按头部底色明暗反色是库内能力，消�
   const normal = render(h(ContentPopup, { open: true, title: 'T' }))
   assert.doesNotMatch(normal, /mptk-content-popup__header--on-(light|dark)/, '默认 normal 不带反色类')
 
-  const css = readFileSync(join(root, 'src/ui/layout/content-popup/style/index.scss'), 'utf8')
+  const css = readFileSync(join(root, 'src/content-popup/style/index.scss'), 'utf8')
   assert.match(css, /\.mptk-content-popup__header--on-light\s*\{[^}]*--mptk-c-content-popup-head-ink:\s*var\(--mptk-c-content-popup-head-ink-on-light\)/, '浅底头切固定深字 token')
   assert.match(css, /\.mptk-content-popup__header--on-light\.mptk-content-popup__header--divided\s*\{[^}]*border-bottom-color:\s*var\(--mptk-c-content-popup-head-divider-on-light\)/, '浅底头切深线')
   assert.match(css, /\.mptk-content-popup__header--on-dark\s*\{[^}]*--mptk-c-content-popup-head-ink:\s*var\(--mptk-c-content-popup-head-ink-on-dark\)/, '深底头切固定白字 token')
@@ -909,7 +910,7 @@ test('ContentPopup 头部只有一层，背景与留白同层，字色走 token'
   const badge = render(h(ContentPopup, { open: true, variant: 'badge', badge: { size: 72, overlap: '40%', content: { kind: 'glyph', node: h('span', null, 'b') } } }))
   assert.match(badge, /mptk-content-popup__header[^>]*style="[^"]*padding-top:/, '徽标档才保留预留高度')
 
-  const css = readFileSync(join(root, 'src/ui/layout/content-popup/style/index.scss'), 'utf8')
+  const css = readFileSync(join(root, 'src/content-popup/style/index.scss'), 'utf8')
   assert.match(css, /\.mptk-content-popup__title\s*\{[^}]*color:\s*var\(--mptk-c-content-popup-head-ink\)/, '主字色走 token')
   assert.match(css, /\.mptk-content-popup__subtitle\s*\{[^}]*color:\s*var\(--mptk-c-content-popup-head-ink-2\)/, '副字色走 token')
 })
@@ -1102,7 +1103,7 @@ test('createKitApp 指纹识别 onDarkChange 实现变化：主题副作用重�
 
 test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，转圈的按钮走加载观感', () => {
   const locked = { blocked: true, exceptions: ['exempt'] }
-  const inside = (node) => h(PopupLockContext.Provider, { value: locked }, node)
+  const inside = (node) => h(LayerLockContext.Provider, { value: locked }, node)
 
   // 被闸门锁住：看得见不可点（--disabled），但绝不能转圈。
   const blocked = render(inside(h(Button, { lockKey: 'confirm' }, '确定')))
@@ -1127,11 +1128,11 @@ test('闸门禁用态与转圈态正交：被锁的按钮置灰但没有圈，�
 
 test('命令式对话框三形态共用 ContentPopup 视觉，默认无叉且宽度可配', async () => {
   resetKitForTests()
-  commands.markHostMounted('dialog')
+  markHostMounted('dialog')
   const pending = [
-    commands.confirm('横排', { layout: 'spaced' }),
-    commands.confirm('竖排', { layout: 'stack', position: 'bottom', width: 260 }),
-    commands.alert('竖线', { layout: 'joined' }),
+    confirm('横排', { layout: 'spaced' }),
+    confirm('竖排', { layout: 'stack', position: 'bottom', width: 260 }),
+    alert('竖线', { layout: 'joined' }),
   ]
   const html = render(h(DialogHost))
   for (const name of ['spaced', 'stack', 'joined']) {
@@ -1146,11 +1147,11 @@ test('命令式对话框三形态共用 ContentPopup 视觉，默认无叉且宽
 
 test('固定类型的 inline 图标按语义色渲染，note 在标题下做副标题', async () => {
   resetKitForTests()
-  commands.markHostMounted('dialog')
+  markHostMounted('dialog')
   const pending = [
-    commands.alert('提示', { type: 'success', title: '标题', note: '标题下的小字' }),
-    commands.alert('纯文字', { title: '纯标题', note: '无图标也有小字' }),
-    commands.alert('自定义', { type: 'success', icon: 'common.base:home', title: '自定义图标' }),
+    alert('提示', { type: 'success', title: '标题', note: '标题下的小字' }),
+    alert('纯文字', { title: '纯标题', note: '无图标也有小字' }),
+    alert('自定义', { type: 'success', icon: 'common.base:home', title: '自定义图标' }),
   ]
   const html = render(h(DialogHost))
   assert.equal([...html.matchAll(/mptk-content-popup__lead-slot--framed/g)].length, 1, '只有固定图标套圆环，自定义 icon 不加圈')
@@ -1173,11 +1174,11 @@ test('声明式 Dialog 与命令式共用 ContentPopup 面板与底栏', () => {
 test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', async () => {
   resetKitForTests()
   // 两个宿主分别挂在上一页与当前页，与 KitPage 传各自 pageKey 的真实调用一致。
-  commands.markHostMounted('dialog', 'key-stale')
-  commands.markHostMounted('dialog', 'key-current')
+  markHostMounted('dialog', 'key-stale')
+  markHostMounted('dialog', 'key-current')
   setPageKeyProvider(() => 'key-current')
-  const pending = commands.confirm('归属于当前页')
-  const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
+  const pending = confirm('归属于当前页')
+  const renderHost = (key) => render(h(PageKeyContext.Provider, { value: key }, h(DialogHost)))
   assert.doesNotMatch(renderHost('key-stale'), /mptk-dialog__description/, '上一页宿主抢到了弹窗')
   assert.doesNotMatch(renderHost(null), /mptk-dialog__description/, '拿不到页面身份的宿主不该认领')
   assert.match(renderHost('key-current'), /mptk-dialog__description/, '当前页宿主没拿到弹窗')
@@ -1185,9 +1186,9 @@ test('Taro 保留上一页页面树时，弹窗只由发起页的宿主认领', 
   await Promise.allSettled([pending])
 
   // 手动挂载的全局宿主（context 未给值）只认领没有发起页身份的载荷。
-  commands.markHostMounted('dialog')
+  markHostMounted('dialog')
   setPageKeyProvider(() => '')
-  const manual = commands.alert('全局弹窗')
+  const manual = alert('全局弹窗')
   assert.match(render(h(DialogHost)), /mptk-dialog__description/, '手动宿主没认领无页面身份的弹窗')
   resetKitForTests()
   await Promise.allSettled([manual])
@@ -1198,10 +1199,10 @@ test('全局主题更新后命令仍归属栈顶页，宿主不会串页', async
   resetKitForTests()
   setThemeMode('dark')
   setPageKeyProvider(() => 'key-b')
-  commands.markHostMounted('dialog', 'key-a')
-  commands.markHostMounted('dialog', 'key-b')
-  const pending = commands.confirm('主题后确认')
-  const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
+  markHostMounted('dialog', 'key-a')
+  markHostMounted('dialog', 'key-b')
+  const pending = confirm('主题后确认')
+  const renderHost = (key) => render(h(PageKeyContext.Provider, { value: key }, h(DialogHost)))
   assert.doesNotMatch(renderHost('key-a'), /mptk-dialog__description/, '旧页宿主抢到了主题后弹窗')
   assert.match(renderHost('key-b'), /mptk-dialog__description/, '栈顶页宿主没拿到弹窗')
   resetKitForTests()
@@ -1213,12 +1214,12 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   resetKitForTests()
   let current = 'key-a'
   setPageKeyProvider(() => current)
-  commands.markHostMounted('dialog', 'key-a')
-  commands.markHostMounted('dialog', 'key-b')
-  const first = commands.confirm('A 页发起')
+  markHostMounted('dialog', 'key-a')
+  markHostMounted('dialog', 'key-b')
+  const first = confirm('A 页发起')
   current = 'key-b'
-  const second = commands.confirm('B 页发起')
-  const renderHost = (key) => render(h(KitPageKeyContext.Provider, { value: key }, h(DialogHost)))
+  const second = confirm('B 页发起')
+  const renderHost = (key) => render(h(PageKeyContext.Provider, { value: key }, h(DialogHost)))
   assert.match(renderHost('key-a'), /A 页发起/, 'A 页弹窗没留在 A 页')
   assert.doesNotMatch(renderHost('key-a'), /B 页发起/, '页面切换改写了 A 页弹窗归属')
   assert.match(renderHost('key-b'), /B 页发起/, 'B 页弹窗没落在 B 页')
@@ -1228,9 +1229,9 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
 })
 
 test('库不再提供 Loading 界面：状态层仍按页记句柄，渲染交给消费端', () => {
-  assert.equal(existsSync(join(root, 'src/ui/infra/LoadingHost.tsx')), false, 'LoadingHost 应已删除')
+  assert.equal(existsSync(join(root, 'src/loading/LoadingHost.tsx')), false, 'LoadingHost 应已删除')
   resetKitForTests()
-  const slot = commands.uiState().loading
+  const slot = sharedLoadingSlot()
   slot.show('page-a')
   assert.equal(slot.getScopeSnapshot('page-a').active, true, '状态层仍然按页记句柄')
   assert.equal(slot.getScopeSnapshot('page-b').active, false, '没发起的页不该被点亮')
@@ -1240,13 +1241,13 @@ test('库不再提供 Loading 界面：状态层仍按页记句柄，渲染交�
 
 test('useLoadingState 按所在页读 loading：子树内不传参只看本页，显式 null 回退全局', () => {
   resetKitForTests()
-  const slot = commands.uiState().loading
+  const slot = sharedLoadingSlot()
   const Probe = (props) => {
     const { active, count } = useLoadingState(props.pageKey)
     return h('span', null, `${active ? 'on' : 'off'}:${count}`)
   }
   const bare = (pageKey) => render(h(Probe, { pageKey }))
-  const inside = (key, pageKey) => render(h(KitPageKeyContext.Provider, { value: key }, h(Probe, { pageKey })))
+  const inside = (key, pageKey) => render(h(PageKeyContext.Provider, { value: key }, h(Probe, { pageKey })))
 
   const onB = slot.show('page-b')
   // KitPage 子树外拿不到页身份：退回全局快照，B 页的等待也算作「有等待」。
@@ -1274,8 +1275,8 @@ test('宿主页面身份口径统一：null 不登记，undefined 兜底，strin
   assert.equal(hostMountScope(null), null, '拿不到页面身份时不能冒充兜底宿主')
   assert.equal(hostMountScope(undefined), '', '手动挂载的宿主登记空 scope')
   assert.equal(hostMountScope('page-a'), 'page-a')
-  for (const file of ['ToastHost.tsx', 'DialogHost.tsx']) {
-    const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')
+  for (const file of ['toast/ToastHost.tsx', 'dialog/DialogHost.tsx']) {
+    const source = readFileSync(join(root, 'src', file), 'utf8')
     assert.match(source, /hostMountScope\(pageKey\)/, `${file} 没走统一的页面身份口径`)
   }
 })
@@ -1284,7 +1285,7 @@ test('闸门 Context 跨副本共享：主包 Popup 与分包控件读同一份 
   const marker = Symbol('marker')
   assert.equal(
     createSingleton('popup-lock-context', () => marker),
-    PopupLockContext,
+    LayerLockContext,
     'Context 没登记到跨副本单例：分包控件会读到未锁默认值，忙碌期锁不住',
   )
 })
@@ -1292,7 +1293,7 @@ test('闸门 Context 跨副本共享：主包 Popup 与分包控件读同一份 
 test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provider 的宿主认领', () => {
   resetKitForTests()
   const now = Date.now()
-  commands.uiState().toastLifecycle.open({
+  toastState().lifecycle.open({
     description: '只属于兜底域',
     tone: 'info',
     closeButton: false,
@@ -1304,8 +1305,8 @@ test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provid
     createdAt: now,
     expiresAt: now + 4000,
   }, '')
-  const asNull = render(h(KitPageKeyContext.Provider, { value: null }, h(ToastHost)))
-  const asOther = render(h(KitPageKeyContext.Provider, { value: 'page-b' }, h(ToastHost)))
+  const asNull = render(h(PageKeyContext.Provider, { value: null }, h(ToastHost)))
+  const asOther = render(h(PageKeyContext.Provider, { value: 'page-b' }, h(ToastHost)))
   const asLoose = render(h(ToastHost))
   assert.doesNotMatch(asNull, /只属于兜底域/, '拿不到身份的宿主不该认领兜底 toast')
   assert.doesNotMatch(asOther, /只属于兜底域/, '分页宿主不该认领兜底 toast')
@@ -1315,11 +1316,11 @@ test('ToastHost 拿不到页面身份时不认领兜底 toast，只有无 Provid
 
 test('Toast visibleToasts 是每摞上限：三摞各 3 条、平铺不限', () => {
   resetKitForTests()
-  commands.setToastConfig({ enableStacking: true, visibleToasts: 3 })
+  setToastConfig({ enableStacking: true, visibleToasts: 3 })
   const now = Date.now()
   for (const position of ['top', 'center', 'bottom']) {
     for (let index = 0; index < 4; index += 1) {
-      commands.uiState().toastLifecycle.open({
+      toastState().lifecycle.open({
         description: `${position}-${index}`,
         tone: 'info',
         closeButton: false,
@@ -1341,7 +1342,7 @@ test('Toast visibleToasts 是每摞上限：三摞各 3 条、平铺不限', () 
   }
   assert.equal((stacked.match(/class="mptk-toast mptk-toast--/g) ?? []).length, 9, '每摞 3 条时同屏最多 9 条')
 
-  commands.setToastConfig({ enableStacking: false, visibleToasts: 3 })
+  setToastConfig({ enableStacking: false, visibleToasts: 3 })
   const flat = render(h(ToastHost))
   assert.equal((flat.match(/class="mptk-toast mptk-toast--/g) ?? []).length, 12, '平铺态不受 visibleToasts 裁剪')
   resetKitForTests()
@@ -1349,11 +1350,11 @@ test('Toast visibleToasts 是每摞上限：三摞各 3 条、平铺不限', () 
 
 test('命令宿主都按页面身份登记挂载，命令侧才不会降级到空 scope', () => {
   const hosts = [
-    ['ToastHost.tsx', 'toast'],
-    ['DialogHost.tsx', 'dialog'],
+    ['toast/ToastHost.tsx', 'toast'],
+    ['dialog/DialogHost.tsx', 'dialog'],
   ]
   for (const [file, kind] of hosts) {
-    const source = readFileSync(join(root, 'src/ui/infra', file), 'utf8')
+    const source = readFileSync(join(root, 'src', file), 'utf8')
     assert.match(
       source,
       new RegExp(`markHostMounted\\('${kind}',\\s*(pageKey|scope)`),
