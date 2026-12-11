@@ -11,15 +11,15 @@ page {
   /* 默认色 / 字号 / 行高由框架 base 提供（#323233 / 14 / 20），这里不再重复设，避免两处真源。 */
 
   /* 演示站私有的版式刻度：只服务本站色板 / 标尺，不进库默认表。 */
-  --mptk-c-demo-swatch-size: 48px;
-  --mptk-c-demo-swatch-sm-size: 20px;
-  --mptk-c-demo-swatch-bar-w: 62px;
-  --mptk-c-demo-hue-chip-h: 40px;
+  --mptk-c-demo-swatch-size: 96px;
+  --mptk-c-demo-swatch-sm-size: 40px;
+  --mptk-c-demo-swatch-bar-w: 124px;
+  --mptk-c-demo-hue-chip-h: 80px;
   --mptk-c-demo-swatch-ink-black: #000000;
   --mptk-c-demo-swatch-ink-white: #ffffff;
-  --mptk-c-demo-ruler-bar-w: 96px;
-  --mptk-c-demo-size-control-w: 120px;
-  --mptk-c-demo-radius-box-size: 56px;
+  --mptk-c-demo-ruler-bar-w: 192px;
+  --mptk-c-demo-size-control-w: 240px;
+  --mptk-c-demo-radius-box-size: 112px;
 }
 
 /* Skyline 不支持页面全局滚动，滚动交给 scroll-view：
@@ -83,7 +83,7 @@ page {
 }
 
 .demo-filler__spacer {
-  height: 1200px;
+  height: 2400px;
 }
 
 /* 首页品牌区：无外框，图标、一句话与三个构建标签整体居中。 */

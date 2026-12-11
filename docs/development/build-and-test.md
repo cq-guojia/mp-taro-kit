@@ -53,7 +53,7 @@ pnpm pack --dry-run
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
-| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属 |
+| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
 | `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
@@ -62,7 +62,7 @@ pnpm pack --dry-run
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
 | `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入、无静默 skip |
-| `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
+| `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
 
@@ -105,3 +105,4 @@ pnpm pack --dry-run
 - 2026-12-09 22:37:00：构建与自检顺序补 demo-assets 入口及三模式 check
 - 2026-12-09 22:45:32：测试表补三模式产物门禁，去掉 golden 固定计数口径
 - 2026-12-10 11:57:08：foundations 断言同步：app.wxss 纯 @import 入口与覆盖层追加顺序
+- 2026-12-11：测试表补 KitPage 导航栏装配与跨组件整体装配边界断言

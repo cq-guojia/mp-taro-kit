@@ -198,14 +198,14 @@ const dark = useThemeDark()
 
 图标是字体，本来就没有自己的尺寸表：不传 `size` 就继承所在文字的字号，与相邻文字天然同尺寸。`size` 的档位名就是字号档名，取值只有一个真源 `--mptk-font-*`：
 
-| `size` | 取值 | 默认档位下的等效像素 |
+| `size` | 取值 | 750 稿 px（视觉 pt 为一半） |
 |---|---|---|
-| `xs` | `var(--mptk-font-xs)` | 12px |
-| `sm` | `var(--mptk-font-sm)` | 14px |
-| `md` | `var(--mptk-font-md)` | 15px |
-| `lg` | `var(--mptk-font-lg)` | 17px |
-| `xl` | `var(--mptk-font-xl)` | 22px |
-| `nav` | `var(--mptk-font-nav)` | 17px（导航栏语义档） |
+| `xs` | `var(--mptk-font-xs)` | 24px |
+| `sm` | `var(--mptk-font-sm)` | 28px |
+| `md` | `var(--mptk-font-md)` | 30px |
+| `lg` | `var(--mptk-font-lg)` | 34px |
+| `xl` | `var(--mptk-font-xl)` | 44px |
+| `nav` | `var(--mptk-font-nav)` | 34px（导航栏语义档） |
 | `number` | 该值 px | 缺档时的逃生口，正常不写 |
 
 比文字大一级（列表行图标、返回箭头）就选高一级：正文 `md` 配 `size="lg"`。宿主改字号档位后图标跟着变，不需要再维护第二份图标尺寸。
@@ -273,3 +273,4 @@ const dark = useThemeDark()
 - 2026-11-14：demo 两包换新版字体（`mptk-i-demo` / `mptk-i-demo-c`）；占位 `_` 不再过滤，按正常图标进清单；图标页仍只列对外库，本站自用包由演示站自己引用
 - 2026-11-14：`common.base` 换新版字体，39 → 47 个图标（新增 `fuzhi` / `shuaxin` / `gongzuoqu` / `AIdamoxing` / `chexiao` / `chazhao` / `info` / `warn`，无删除）；聚合入口的图标数断言改为「清单非空 + 每个名字都能拼出本库类名」，不再锁具体数量
 - 2026-11-14：图标尺寸并入字号体系：`size` 档位改为 `xs` / `sm` / `md` / `lg` / `xl` / `nav`，取值即 `--mptk-font-*`，删掉独立的 14 / 16 / 20 / 24 图标像素表；不传仍继承所在文字字号
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

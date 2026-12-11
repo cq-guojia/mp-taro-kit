@@ -88,7 +88,7 @@ test('明暗三选一：三个主题出口产物齐全且行为分明', () => {
   const auto = read('../dist/theme/auto.css')
   for (const [mode, css] of [['light', light], ['dark', dark], ['auto', auto]]) {
     assert.match(css, /page\s*\{/, `${mode} 必须自带页面基线`)
-    assert.match(css, /--mptk-radius-md:\s*12px/, `${mode} 必须含共享基线`)
+    assert.match(css, /--mptk-radius-md:\s*24px/, `${mode} 必须含共享基线（750 稿）`)
   }
   assert.doesNotMatch(light, /prefers-color-scheme|--mptk-fg:\s*#e6e8eb/, '固定明不得含暗色值')
   assert.doesNotMatch(
@@ -597,16 +597,16 @@ test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；
   assert.match(view, /radius="lg"/, '按钮圆角保持大一号')
   assert.match(view, /payload\.actions\.map\(/, '多个操作按钮必须逐个渲染')
   assert.match(view, /mptk-toast__icon-ring/, 'tone 图标必须套圆环（与 Dialog iconFramed 同结构）')
-  assert.match(css, /width: 24px/, '圆环外径 24px')
-  assert.match(css, /font-size: 10px/, '内图标 10px')
-  assert.match(css, /\.mptk-toast__action\s*\{[^}]*margin-top:\s*var\(--mptk-space-1\)/, 'action 与正文间距降到 4px')
+  assert.match(css, /width: 48px/, '圆环外径 48px（750 稿，视觉 24pt）')
+  assert.match(css, /font-size: 20px/, '内图标 20px（750 稿，视觉 10pt）')
+  assert.match(css, /\.mptk-toast__action\s*\{[^}]*margin-top:\s*var\(--mptk-space-1\)/, 'action 与正文间距 8px（750 稿，视觉 4pt）')
   assert.match(css, /\.mptk-toast__action-item \+ \.mptk-toast__action-item/, '双按钮之间只留一份间距')
-  assert.match(css, /\.mptk-toast\s*\{[^}]*border-radius:\s*var\(--mptk-radius-md\)/, '卡片圆角小一号 = 12px')
-  assert.match(css, /\.mptk-toast\s*\{[^}]*padding-top:\s*var\(--mptk-space-3\)[^}]*padding-right:\s*var\(--mptk-space-3\)[^}]*padding-bottom:\s*var\(--mptk-space-3\)[^}]*padding-left:\s*var\(--mptk-space-3\)/, '四边内边距小一号 = 12px')
-  assert.match(css, /\.mptk-toast__description\s*\{[^}]*margin-top:\s*2px/, '标题与说明间距 2px')
+  assert.match(css, /\.mptk-toast\s*\{[^}]*border-radius:\s*var\(--mptk-radius-md\)/, '卡片圆角小一号 = 24px（750 稿，视觉 12pt）')
+  assert.match(css, /\.mptk-toast\s*\{[^}]*padding-top:\s*var\(--mptk-space-3\)[^}]*padding-right:\s*var\(--mptk-space-3\)[^}]*padding-bottom:\s*var\(--mptk-space-3\)[^}]*padding-left:\s*var\(--mptk-space-3\)/, '四边内边距小一号 = 24px（750 稿，视觉 12pt）')
+  assert.match(css, /\.mptk-toast__description\s*\{[^}]*margin-top:\s*4px/, '标题与说明间距 4px（750 稿，视觉 2pt）')
   assert.match(css, /\.mptk-toast\s*\{[^}]*background-image:\s*var\(--mptk-c-toast-stripe\)/, '卡片要挂浅斜纹消解生硬')
-  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(0, 0, 0, \.02\) 0 2px, transparent 2px 4px\)"/, '明档斜纹：45deg / 2px 暗纹 + 2px 明底 / 黑 .02')
-  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(255, 255, 255, \.02\) 0 2px, transparent 2px 4px\)"/, '暗档斜纹：白 .02 / 2+2，同名同数')
+  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(0, 0, 0, \.02\) 0 4px, transparent 4px 8px\)"/, '明档斜纹：45deg / 4px 暗纹 + 4px 明底（750 稿） / 黑 .02')
+  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(255, 255, 255, \.02\) 0 4px, transparent 4px 8px\)"/, '暗档斜纹：白 .02 / 4+4（750 稿），同名同数')
   assert.equal((kit.match(/--mptk-c-toast-stripe/g) ?? []).length, 2, '斜纹 token 必须明暗各一份')
 })
 
@@ -615,7 +615,7 @@ test('Toast 四种 tone 用浅语义底 + 同色描边，文字保持中性色�
   const kit = read('../kit.config.mjs')
   for (const tone of ['success', 'danger', 'warning', 'info']) {
     assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*background-color:\\s*var\\(--mptk-c-toast-tone-${tone}-bg\\)`), `${tone} 必须套浅语义底`)
-    assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*border:\\s*1px solid var\\(--mptk-c-toast-tone-${tone}-border\\)`), `${tone} 必须有同色描边`)
+    assert.match(css, new RegExp(`\\.mptk-toast--${tone}\\s*\\{[^}]*border:\\s*2px solid var\\(--mptk-c-toast-tone-${tone}-border\\)`), `${tone} 必须有同色描边（750 稿 2px）`)
     assert.match(css, /\.mptk-toast__title\s*\{[^}]*color:\s*var\(--mptk-c-toast-fg\)/, '标题保持中性深色，不按 tone 分色')
     assert.match(kit, new RegExp(`"--mptk-c-toast-tone-${tone}-bg"`), `kit.config.mjs 缺 ${tone} 浅底 token`)
     assert.match(kit, new RegExp(`"--mptk-c-toast-tone-${tone}-border"`), `kit.config.mjs 缺 ${tone} 描边 token`)
@@ -804,7 +804,7 @@ test('resetUIForTests 清空栈、loading 与挂载标记', () => {
 test('组件出口与样式实体齐全：每个组件目录都有入口与自带样式，产物只指向 peer 不打包平台包', () => {
   const components = [
     'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
-    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'dropdown', 'close-glyph', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
     'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
   ]
   for (const name of components) {
@@ -848,7 +848,7 @@ test('B 方案：宿主真类型环境下组件 .d.ts 可直接作为 JSX 组件
 test('样式只写 var(--mptk-*)，不硬编码颜色值', () => {
   for (const name of [
     'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
-    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'dropdown', 'close-glyph', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
     'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
   ]) {
     const css = read(`../dist/${name}/style/index.css`)
@@ -1215,7 +1215,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.match(border[1], /height:\s*var\(--mptk-block-edge-w\)/, '组级外框宽度走通用变量，卡片内归零')
   const divider = css.match(/(?:^|\n)\.mptk-cell__divider\s*\{([^}]*)\}/m)
   assert.ok(divider, '缺分隔线样式')
-  assert.match(resolveCssVars(divider[1]), /height:\s*1px/, '分隔线宽度要与外框一致')
+  assert.match(resolveCssVars(divider[1]), /height:\s*2px/, '分隔线宽度要与外框一致（750 稿 2px）')
   assert.match(divider[1], /background-color:\s*var\(--mptk-c-cell-divider\)/, '组内分隔线走语义变量')
   const insetDivider = /\.mptk-cell-group--divider-inset \.mptk-cell__divider\s*\{([^}]*)\}/.exec(css)
   assert.ok(insetDivider, '缺默认内缩档样式')
@@ -1866,7 +1866,7 @@ test('navigation 页把 NavBar 放回页面顶部真实位置，卡内只留参�
 test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 目标', () => {
   const entries = [
     'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
-    'dropdown', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
+    'dropdown', 'close-glyph', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
     'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
   ].map((name) => resolve(root, `dist/${name}/index.js`))
   let count = 0
@@ -1899,7 +1899,7 @@ test('组件出口的样式链覆盖它渲染的依赖组件', () => {
     'tag': [/koc-i-/],
     'drawer': [/mptk-drawer/, /\.mptk-overlay\s*\{/],
     'dropdown': [/\.mptk-overlay\s*\{/],
-    'kit-page': [/\.mptk-overlay\s*\{/],
+    'kit-page': [/\.mptk-overlay\s*\{/, /\.mptk-navbar\s*\{/],
     'toast': [/mptk-btn/, /koc-i-/],
   }
   const readCssChain = (entry) => {
@@ -1917,6 +1917,21 @@ test('组件出口的样式链覆盖它渲染的依赖组件', () => {
     for (const re of patterns) {
       assert.match(css, re, `${entry} 的样式链缺 ${re}：单独引这个出口会拿到裸壳`)
     }
+  }
+})
+
+test('跨组件只整体装配：关闭叉是独立出口，Popup / Toast 不拿对方内部零件', () => {
+  assert.equal(exists('../dist/close-glyph/index.js'), true, '关闭叉没有自己的细粒度出口')
+  assert.equal(exists('../dist/close-glyph/style/index.css'), true, '关闭叉没有自带样式')
+  for (const file of ['src/popup/Popup.tsx', 'src/toast/ToastView.tsx']) {
+    const source = read(`../${file}`)
+    assert.match(source, /from ['"]\.\.\/close-glyph\/CloseGlyph\.js['"]/, `${file} 没按整体引入关闭叉`)
+    assert.doesNotMatch(source, /['"]\.\.\/popup\/CloseGlyph\.js['"]/, `${file} 越过 popup 拿内部零件`)
+  }
+  for (const file of ['src/popup/style/index.scss', 'src/toast/style/index.scss']) {
+    const source = read(`../${file}`)
+    assert.match(source, /close-glyph\/style\/index/, `${file} 没引关闭叉自己的样式出口`)
+    assert.doesNotMatch(source, /popup\/style\/close-glyph/, `${file} 仍在使用 popup 的私有样式分片`)
   }
 })
 

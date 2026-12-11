@@ -24,15 +24,17 @@
 
 ## 尺寸
 
+下表是 750 稿 px（视觉 pt 为数值的一半）。
+
 | 档 | 高度 | 字号 | 左右内边距 | 说明 |
 |---|---|---|---|---|
-| `3xs` | 16（`--mptk-control-h-3xs`） | `--mptk-font-3xs`（10） | `--mptk-space-1`（4） | 最小档；12px 字在 16px 高里会顶满上下，所以字降到 10 |
-| `xxs` | 20（`--mptk-control-h-xxs`） | `--mptk-font-xs`（12） | `--mptk-space-1`（4） | 16 与 24 之间的过渡档；同样只对标签开放 |
-| `xs`（默认） | 24（`--mptk-control-h-xs`） | `--mptk-c-tag-font`（12） | `--mptk-c-tag-px`（8） | 与按钮 / 开关 / 分段 `xs` 等高 |
-| `sm` | 32（`--mptk-control-h-sm`） | `--mptk-font-sm`（14） | `--mptk-space-3`（12） | 与控件 `sm` 等高 |
-| `md` | 40（`--mptk-control-h-md`） | `--mptk-font-md`（15） | `--mptk-space-4`（16） | 与控件 `md` 等高；标签很少有这么大场景，保留备用 |
+| `3xs` | 32（`--mptk-control-h-3xs`） | `--mptk-font-3xs`（20） | `--mptk-space-1`（8） | 最小档；24px 字在 32px 高里会顶满上下，所以字降到 20 |
+| `xxs` | 40（`--mptk-control-h-xxs`） | `--mptk-font-xs`（24） | `--mptk-space-1`（8） | 32 与 48 之间的过渡档；同样只对标签开放 |
+| `xs`（默认） | 48（`--mptk-control-h-xs`） | `--mptk-c-tag-font`（24） | `--mptk-c-tag-px`（16） | 与按钮 / 开关 / 分段 `xs` 等高 |
+| `sm` | 64（`--mptk-control-h-sm`） | `--mptk-font-sm`（28） | `--mptk-space-3`（24） | 与控件 `sm` 等高 |
+| `md` | 80（`--mptk-control-h-md`） | `--mptk-font-md`（30） | `--mptk-space-4`（32） | 与控件 `md` 等高；标签很少有这么大场景，保留备用 |
 
-高度用 `min-height` 吃刻度 token、`line-height` 压到 `--mptk-s-line-flat`，靠 `align-items: center` 居中——**上下不再有内边距参与撑高**。所以改字号不会把高度带跑，同档标签与控件并排必然齐平。`3xs` / `xxs` 两档低于最小可点目标（24），只对标签开放，可点控件不开放。
+高度用 `min-height` 吃刻度 token、`line-height` 压到 `--mptk-s-line-flat`，靠 `align-items: center` 居中——**上下不再有内边距参与撑高**。所以改字号不会把高度带跑，同档标签与控件并排必然齐平。`3xs` / `xxs` 两档视觉低于最小可点目标（稿面 32 / 40，视觉 16 / 20pt），只对标签开放，可点控件不开放。
 
 ## 跟在文字后面
 
@@ -53,8 +55,8 @@
 ```
 
 - 按基线对齐（`align-items: baseline`）：标记与正文共用一条基线。`vertical-align` 在 flex 项上不生效，不要写，也不要靠负 margin 硬压。
-- 不撑行高：标记高 16，正文行高 20（`--mptk-line-sm` 及以上）时整行还是 20。正文压到 16 行高及以下时标记会把那一行顶高，这种排版不要挂标记。
-- 再小没有档：全库最小字号是 `--mptk-font-3xs`（10px），最小高度档是 `--mptk-control-h-3xs`（16px），`3xs` 已经是这套刻度的底。8px 级不做：低于可读下限，且加一档会让「同名档与控件等高」出现例外。
+- 不撑行高：标记高 32，正文行高 40（`--mptk-line-sm` 及以上，均为 750 稿值）时整行还是 40。正文压到 32 行高及以下时标记会把那一行顶高，这种排版不要挂标记。
+- 再小没有档：全库最小字号是 `--mptk-font-3xs`（20px），最小高度档是 `--mptk-control-h-3xs`（32px），`3xs` 已经是这套刻度的底。视觉 8pt 级（稿面 16px）不做：低于可读下限，且加一档会让「同名档与控件等高」出现例外。
 
 ## 底色形态
 
@@ -70,7 +72,7 @@
 
 | 取值 | 圆角 |
 |---|---|
-| 不传 | `--mptk-c-tag-radius`（默认 `radius-xs`，4） |
+| 不传 | `--mptk-c-tag-radius`（默认 `radius-xs`，750 稿 8） |
 | `xs` / `sm` / `md` / `lg` / `xl` | 同名全库圆角档（4 / 8 / 12 / 16 / 20） |
 | `pill` | `--mptk-radius-pill`（两端半圆） |
 | `mark` 布尔 | 接管四角：左上 / 左下直角，右上 / 右下半圆 |
@@ -112,10 +114,10 @@
 | `--mptk-c-tag-font` | `var(--mptk-font-xs)` | 默认档（`xs`）字号 |
 | `--mptk-c-tag-bg` | 明 `gray-solid`（`#6f7682`）/ 暗 `gray-solid`（`#626a75`） | 默认（`default` + `solid`）实心底；与 Button 默认实心档共用同一支中性实心底，明档深到能撑白字（4.58:1） |
 | `--mptk-c-tag-fg` | 明 `#fff` / 暗 `#fff` | 默认（`default` + `solid`）实心字；由 `--mptk-c-tag-bg` 在构建期派生，不能沿用全局 `--mptk-fg`。改底色时这条会跟着重算 |
-| `--mptk-c-border-w` | `1px` | `soft` / `outline` 的描边宽 |
+| `--mptk-c-border-w` | `2px`（750 稿） | `soft` / `outline` 的描边宽 |
 | `--mptk-business-soft` / `-success-soft` / `-warning-soft` / `-danger-soft` / `-default-soft` | 指向对应色板的浅色档 | `soft` 形态的底 |
 
-高度不再有专属变量：直接引用 `--mptk-control-h-3xs / -xxs / -xs / -sm / -md`。原先的 `--mptk-c-tag-py` / `--mptk-c-tag-line` 已删除——它们只用来「凑高度」，正是要根除的写法。`3xs` 档的字号取 `--mptk-font-3xs`（10px），是字号轴新加的最小档。
+高度不再有专属变量：直接引用 `--mptk-control-h-3xs / -xxs / -xs / -sm / -md`。原先的 `--mptk-c-tag-py` / `--mptk-c-tag-line` 已删除——它们只用来「凑高度」，正是要根除的写法。`3xs` 档的字号取 `--mptk-font-3xs`（750 稿 20px，视觉 10pt），是字号轴新加的最小档。
 
 ## 与 Badge 的边界
 
@@ -134,3 +136,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 - 2026-12-07 22:40:08：solid 字色改逐色相 fg-on-<type>，soft 描边改取 --mptk-border-opaque
 - 2026-12-08：默认实心档底色改 `--mptk-neutral-solid`（明 `#6f7682` / 暗 `#626a75`），字色仍由底色派生，两档都是白字；删除没有消费方的 `--mptk-fg-on-accent`
 - 2026-12-10 16:25:33：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

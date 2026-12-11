@@ -51,7 +51,7 @@
 
 - 壳四向 padding 恒 0；`CardHead` / `CardContent` / `mptk-card__footer` 各自四向 `var(--mptk-c-card-spacing)`；`CellGroup` 的行自带水平留白。
 - 顶层节点的数组与 `Fragment` 摊平后参与计数；一个顶层节点是一块，函数组件返回多个块时仍算一块。字符串与数字自动包进 `CardContent`。
-- 相邻块之间恰好一条 `mptk-card__divider`，通到卡片边；线只占 1px，不产生额外间距。首块前、末块后不插线。
+- 相邻块之间恰好一条 `mptk-card__divider`，通到卡片边；线只占 2px（750 稿，视觉 1pt），不产生额外间距。首块前、末块后不插线。
 - `CardHead` 不画线，只承载标题内容；标题文字由宿主写 `mptk-card__title` / `mptk-card__subtitle` 取字号档。
 - 卡片内 `.mptk-card` 声明 `--mptk-block-inset: var(--mptk-c-card-spacing)`、`--mptk-block-edge-w: 0` 与 `--mptk-c-cell-group-bg: transparent`；Cell 行缩进、CellGroup 组级外框与组底色继承这三个变量，不再有 Card 上下文、贴边识别或边界提示。
 - 圆角默认 `--mptk-c-card-radius`；按压反馈是叠在根底上的半透明层 `--mptk-c-card-press`，四种形态都能看到。
@@ -123,3 +123,4 @@ import { Cell, CellGroup } from 'mp-taro-kit/cell'
 - 2026-11-29 12:55:59：children 顶层块补全字符串/数字自动包 CardContent；块间线由 Card 插、CardHead 不画线
 - 2026-12-08：同步 `CellGroup.border` 回归：卡片形态仍只由 Card 提供，`border` 只管组级上下外框线
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

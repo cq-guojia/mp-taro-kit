@@ -164,7 +164,7 @@ test('每个产物都跟着配置走：改对应键，目标产物必须变化',
   expectChanged(
     '刻度值',
     'src/design/_tokens.scss',
-    mutate((tree) => { tree.foundation.radius['--mptk-radius-md'] = '13px' }),
+    mutate((tree) => { tree.foundation.radius['--mptk-radius-md'] = '25px' }),
   )
   expectChanged(
     '关键帧停靠点',

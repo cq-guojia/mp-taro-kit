@@ -27,7 +27,8 @@ export default {
   projectName: 'mp-taro-kit-demo',
   // 一次性接入：统一配置生成器挂在编译链里，之后只改项目根 kit.config.mjs。
   plugins: ['mp-taro-kit/plugin'],
-  designWidth: 375,
+  // 库侧尺寸按 750 设计宽书写；默认 Taro 宿主无需自定义 designWidth。
+  designWidth: 750,
   deviceRatio: {
     640: 2.34 / 2,
     750: 1,

@@ -62,7 +62,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 `BackgroundValue = string | { from: string; to?: string; direction?: 'to-bottom' | 'to-right' | 'to-bottom-right' | 'to-bottom-left' | number; fadeFrom?: number; fadeTo?: number }`。字符串传纯色（可写 `var(--mptk-*)`）；对象传渐变：
 
 - `from` 必填；`to` 缺省即从 `from` 淡出到面板底色 `var(--mptk-surface-elevated)`（明/暗各一支，真正融进环境），显式给 `transparent` 则淡出到透明；显式给色值则淡出到该色。
-- `direction` 可给四档方位枚举或任意度数，缺省 **165deg**（从偏左上起色、向下收，比 180deg 正下略斜一点）。不要用到 135deg 那种对角：在 320px 宽的面板上色带会沿宽边横铺，到分割线时仍带颜色；165deg 只轻微偏斜，颜色集中在顶部一小段、到线时已回到底色。要别的角度显式传 `direction`（含度数）。
+- `direction` 可给四档方位枚举或任意度数，缺省 **165deg**（从偏左上起色、向下收，比 180deg 正下略斜一点）。不要用到 135deg 那种对角：在 750 稿 640px 宽的面板上色带会沿宽边横铺，到分割线时仍带颜色；165deg 只轻微偏斜，颜色集中在顶部一小段、到线时已回到底色。要别的角度显式传 `direction`（含度数）。
 - `fadeFrom`（0-100，只在 `to` 缺省时生效）：起始色保持到百分之几才开始过渡，不给则从 0% 立刻过渡。
 - `fadeTo`（0-100，只在 `to` 缺省时生效）：淡出到底色在百分之几**结束**，不给则到 100%（区域末端）才结束；`fadeTo` 之后 CSS 自动保持底色到末端。
 
@@ -119,7 +119,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 | `warning` | `common.base:warn` | `--mptk-c-dialog-type-fg-warning`（橙） | `orange` |
 | `info` | `common.base:info` | `--mptk-c-dialog-type-fg-info`（蓝） | `blue` |
 
-- 普通文字头：图标排在标题左侧，颜色取上表语义色（`var(--mptk-*)`，明暗各一支）。**仅固定类型图标**另套一个同色细圆环：圈的尺寸保持原样（`--mptk-c-dialog-type-icon-ring-size`，2px 描边取 `currentColor`），内部图标缩到 18px（常规 28px → 22px → 再减 4px）并保持上下左右居中，不铺底色。显式传 `icon` 或自己定颜色的，回到无圈、原尺寸；通用的 `iconColor` 同样只上色、不加框。标题下的 `note` 作为副标题照常显示，纯文字档（无图标）也生效。
+- 普通文字头：图标排在标题左侧，颜色取上表语义色（`var(--mptk-*)`，明暗各一支）。**仅固定类型图标**另套一个同色细圆环：圈的尺寸保持原样（`--mptk-c-dialog-type-icon-ring-size`，750 稿 64px / 4px 描边取 `currentColor`），内部图标缩到 36px（常规 56px → 44px → 再减 8px）并保持上下左右居中，不铺底色。显式传 `icon` 或自己定颜色的，回到无圈、原尺寸；通用的 `iconColor` 同样只上色、不加框。标题下的 `note` 作为副标题照常显示，纯文字档（无图标）也生效。
 - 外伸徽标头（`badge`）：徽标图标换成对应项，底色换成上表 tone，走徽标既有的 `--mptk-c-content-popup-badge-bg-*` 轻微渐变，明暗各一支。
 - 显式传 `icon` 只覆盖图标名，不改颜色；显式 badge 的几何（尺寸 / 圆角 / 偏移 / 描边）保持，只有 `content` 与 `tone` 由 `type` 决定。
 
@@ -151,7 +151,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 
 **上下同时外伸**：`top` 与 `bottom` 同为负值时，header 收窄到 `图片显示高 H + top + bottom`，从而实现上下同时伸出（例：H=100、top=-50、bottom=-20 → header 高 30，上伸 50、下伸 20）。`bottom` 只参与高度计算、不写进 CSS 位移（relative 同时写 top/bottom 会被 CSS 丢弃）。H = 图片渲染宽 ÷ 比例。
 
-**首帧即终态，不回弹**：渲染前先用已知真值把 header 高度算好——比例取 `naturalWidth`/`naturalHeight`（或显式 `ratio`），图片宽取 `image.width` / 面板 `width` 的 px 值；两者都无时退回 `320px` 默认面板宽（`--mptk-c-popup-center-w`，与 `designWidth:375` 下 `640rpx` 同值）。CSS 长度字符串（`'640rpx'`、`%`、`vh`、`var()`）JS 折不成就用这个种子宽。面板 padding 归零、图片头无左右内距，所以 `width:'100%'` 的图首帧渲染宽就是面板种子宽。这一步与 Segmented 的 `static` 轨同源：**先用确定性几何画对，测量只做无感替换**，绝不先隐藏图片、等量到再显形（那正是打开时背景框回弹的根因）。比例未知（没传 natural 且 onLoad 未回灌）才首帧隐藏，等真实比例到位再显示。
+**首帧即终态，不回弹**：渲染前先用已知真值把 header 高度算好——比例取 `naturalWidth`/`naturalHeight`（或显式 `ratio`），图片宽取 `image.width` / 面板 `width` 的 px 值；两者都无时退回 `640px` 默认面板宽（`--mptk-c-popup-center-w`，750 稿下输出 `640rpx`，视觉 320pt）。CSS 长度字符串（`'640rpx'`、`%`、`vh`、`var()`）JS 折不成就用这个种子宽。面板 padding 归零、图片头无左右内距，所以 `width:'100%'` 的图首帧渲染宽就是面板种子宽。这一步与 Segmented 的 `static` 轨同源：**先用确定性几何画对，测量只做无感替换**，绝不先隐藏图片、等量到再显形（那正是打开时背景框回弹的根因）。比例未知（没传 natural 且 onLoad 未回灌）才首帧隐藏，等真实比例到位再显示。
 
 测量（`Taro.createSelectorQuery().select(id).boundingClientRect()`）仅作增强：拿到真实渲染宽后无感覆盖种子值，修掉种子与实际宽的差异（如非默认面板宽、动态容器）。`30 次 × 32ms` 重试耗尽或加载失败只表示停止重试，几何仍用种子宽算，**不留空隙、不隐藏图片**。仅当垂直偏移（top/bottom）为 px 数字时启用测量与收窄；只给横向偏移、或垂直偏移是 `%`/`vh`/`var()` 字符串时不测量、不收窄，图片按原样撑高。
 
@@ -186,7 +186,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 |---|---|---|---|
 | `content` | `ContentPopupHeaderIcon`（见下） | 必填 | 四形态图标，与 `title` 档的 `headerIcon` 同一类型、同一渲染 |
 | `tone` | `'blue' \| 'green' \| 'red' \| 'orange'` | `'blue'` | 预设色：整条渐变随主题反色（明档深、暗档浅）；显式 `background` 盖过它 |
-| `size` | `number \| string` | token 72px | 容器尺寸：圆直径 / 方边长；数字为 px，字符串按 CSS 长度 |
+| `size` | `number \| string` | token 144px（750 稿） | 容器尺寸：圆直径 / 方边长；数字为 px，字符串按 CSS 长度 |
 | `radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'circle' \| number \| string` | `'circle'` | 圆角，`circle` 是 50% 正圆；数字为 px，字符串如 `'24%'` |
 | `background` | `ContentPopupBackground` | tone 渐变 | 容器背景，纯色或渐变；传纯色时自动盖掉 tone 预设渐变 |
 | `border` | `false \| { width?: number \| string; color?: string }` | 开，宽/色走 token | 徽标**外圈**这道描边默认就有，默认色跟随面板底色；`false` 关闭，传对象可覆盖宽/色。与 header 横向分割线无关 |
@@ -260,14 +260,14 @@ interface ContentPopupFooterConfig {
 ```
 
 - `spaced` 档文字/图片按钮之间走 token 间距、**默认没有 border**；只有 `joined` 档默认带上边线与中间分隔线，也可显式 `divider: false` 关掉。
-- `joined` 档是**与面板融为一体的文字按钮栏**：底栏通栏贴底、四边无留白（无左/右/下 padding，靠 foot 节点真的挂 `mptk-content-popup__foot--joined` 让 `padding:0` 生效），按钮默认走 `ghost` 皮肤（透明底、无描边，调用方显式传 `variant` 时尊重），文字色/icon 走 `ButtonProps` 的 `color` / `icon`。分隔线落在格子的 `border` 上（横排左边框、竖排上边框），**格子圆角归零（`--mptk-radius-none`），分隔线贯通整格上下**；格子内 Button 的左右内距归零（`--mptk-btn-px`），让文字 / 图标在均分格子里真正居中。按钮文字区高度由 `actions` 的 `size` 决定（演示站统一 `md` = 40 / 14）；分隔线的高度另走 joined 格子的 `height`（`--mptk-control-h-lg` = 48px），比按钮略高，两轴解耦——改按钮大小不会顺带改线高。不再有 `--mptk-c-content-popup-footer-h` 这类专属 token。居中/上浮档底栏自裁底两角，底部档贴屏不裁。不用伪类、不用负 margin。
+- `joined` 档是**与面板融为一体的文字按钮栏**：底栏通栏贴底、四边无留白（无左/右/下 padding，靠 foot 节点真的挂 `mptk-content-popup__foot--joined` 让 `padding:0` 生效），按钮默认走 `ghost` 皮肤（透明底、无描边，调用方显式传 `variant` 时尊重），文字色/icon 走 `ButtonProps` 的 `color` / `icon`。分隔线落在格子的 `border` 上（横排左边框、竖排上边框），**格子圆角归零（`--mptk-radius-none`），分隔线贯通整格上下**；格子内 Button 的左右内距归零（`--mptk-btn-px`），让文字 / 图标在均分格子里真正居中。按钮文字区高度由 `actions` 的 `size` 决定（演示站统一 `md` = 80 / 28，750 稿）；分隔线的高度另走 joined 格子的 `height`（`--mptk-control-h-lg` = 96px，750 稿），比按钮略高，两轴解耦——改按钮大小不会顺带改线高。不再有 `--mptk-c-content-popup-footer-h` 这类专属 token。居中/上浮档底栏自裁底两角，底部档贴屏不裁。不用伪类、不用负 margin。
 - 优先级统一为 **槽位 > `footerConfig` > 旧简写 > 默认**。要完全自绘就不传头部/按钮配置，只传 `children` + `surface='none'`；不需要新造「透明模式」。
 
 ## 行为契约
 
 - **位置**：只支持顶部 / 中部 / 底部；左右抽屉不支持，越界值运行时回落 `'center'`，不抛错。顶部档徽标不外伸，降级为内联图标头；关闭叉默认走面板下方居中（`below-center`），显式传位置也只接受 `below-center` / `below-right`。
 - **高度**：沿用 Popup「高度由内容撑开、不写 `max-height`」；要滚由调用方在 `children` 里包 `scroll-view` 并给确定高。
-- **分割线标准**：默认只有带图标/备注的文字头带横向分割线；纯标题、`image`、`badge` 默认没有。头部与内容之间的线是**头部的下边框**（不是独立节点），线及以上都归 header——`headerBackground` 的渐变铺到线为止；线通栏（左右顶到面板边）。线以下的间距是**内容区的上间距**（`--mptk-space-4`，16px），由 `.mptk-content-popup__content--top-gap` 恒给，不随分割线显隐消失；线本身上方由 header 的 `padding-bottom` 留同档间距。线色走 `headerDividerColor`，默认 `--mptk-border`。以后本弹窗里新增任何分割线都按这条标准走。
+- **分割线标准**：默认只有带图标/备注的文字头带横向分割线；纯标题、`image`、`badge` 默认没有。头部与内容之间的线是**头部的下边框**（不是独立节点），线及以上都归 header——`headerBackground` 的渐变铺到线为止；线通栏（左右顶到面板边）。线以下的间距是**内容区的上间距**（`--mptk-space-4`，750 稿 32px），由 `.mptk-content-popup__content--top-gap` 恒给，不随分割线显隐消失；线本身上方由 header 的 `padding-bottom` 留同档间距。线色走 `headerDividerColor`，默认 `--mptk-border`。以后本弹窗里新增任何分割线都按这条标准走。
 - **圆角裁切**：面板为徽标外伸开了 `overflow: visible`，不再替头部裁圆角；头部按面板档位自裁上两角（居中档恒圆、底部档仅 `round` 开启才圆，取 `--mptk-c-popup-radius`），渐变不会溢出圆角。
 - **徽标避让**：`badge` 形态下若 `closePosition` 落在面板内 `top-*` / `edge-top-*`，自动回落到中线外置档（底部 `above-center`、其余 `below-center`），避免与外伸容器叠在一起。
 - **空态**：`badge` 档没给 `badge.content` 时不渲染头部，只传标题也不会出现空容器。
@@ -318,3 +318,4 @@ interface ContentPopupFooterConfig {
 - 2026-12-02：头图测量 id 改跨副本全局序号：主包与分包同页各弹一份时不会量到别人的图片宽度
 - 2026-12-07：深底头（`on-dark`）改用自己的固定白 token `--mptk-c-content-popup-head-ink-on-dark` / `-2` / `-divider-on-dark`，不再借 `--mptk-fg-on-accent`（后者会随主题取深墨，暗档在深渐变上不可读）；徽标色档 `yellow` 更名为 `orange`（值本来就是橙色渐变）；文档示例补 `mp-taro-kit/ui/layout/style`，只引组件级样式拿不到 Popup 底座的定位。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

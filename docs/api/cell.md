@@ -29,7 +29,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 | `extra` | ReactNode | — | 值右侧的额外内容位 |
 | `children` | ReactNode | — | 自定义 value，`value` 优先（Vant default slot 语义） |
 | `center` | boolean | `true` | 默认垂直居中；`false` 改为顶部对齐 |
-| `size` | `CellSize` | `'normal'` | 行最小高度 32px；`large` 为 40px |
+| `size` | `CellSize` | `'normal'` | 行最小高度 64px（750 稿，视觉 32pt）；`large` 为 80px（视觉 40pt） |
 | `valueSize` | `CellValueSize` | `'xs'` | 右侧内容字号：`xs` 与 label 同档；`sm` 与标题同档；值 / extra / rightIcon 同档 |
 | `isLink` | boolean | `false` | 纯视觉：只控制箭头，不产生点击反馈 |
 | `arrowDirection` | `CellArrowDirection` | `'right'` | `right` / `left` / `up` / `down` |
@@ -54,7 +54,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 ## 行为约定
 
 - 行间线由 `CellGroup` 在相邻行之间插入，是流内元素，不占绝对定位；颜色取 `--mptk-c-cell-divider`，通栏默认比组级线浅一档。
-- `dividerInset` 默认 `true`：行间线端点跟随 `--mptk-block-inset`（独立列表 16px，卡片内 12px）；显式 `false` 时通到容器边。该参数只改线，不改行内边距、不改点击热区。
+- `dividerInset` 默认 `true`：行间线端点跟随 `--mptk-block-inset`（750 稿独立列表 32px，卡片内 24px）；显式 `false` 时通到容器边。该参数只改线，不改行内边距、不改点击热区。
 - 组级上下线是结构线，通到容器边；画不画由 `border` 决定（默认 `both`），画出来的线宽走 `--mptk-block-edge-w`，卡片内由继承变量归零，块间线由 Card 画。`border="none"` 是从 DOM 上不渲染这两条线，与卡片内的归零是两回事、互不冲突。组标题只渲染标题块，不再画标题线。
 - 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-c-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
 - 行高由 `min-height` 保底，内容真超过才按上下 padding 撑开；`box-sizing` 为 `border-box`。
@@ -98,7 +98,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 <Cell icon={<Text className={iconClass('home')} />} title={<View><Text>首页</Text><Text className="demo-cell__badge">NEW</Text></View>} />
 ```
 
-明色下页面底取 `--mptk-surface-base`，卡片面取 `--mptk-surface-1`，组级线取 `--mptk-border`，行间线取 `--mptk-c-cell-divider`，正文取 `--mptk-fg`。卡片内行文字左右 12px，与 CardHead 对齐；独立列表 16px。
+明色下页面底取 `--mptk-surface-base`，卡片面取 `--mptk-surface-1`，组级线取 `--mptk-border`，行间线取 `--mptk-c-cell-divider`，正文取 `--mptk-fg`。卡片内行文字左右 24px（750 稿），与 CardHead 对齐；独立列表 32px。
 
 ## 更新日志
 
@@ -108,3 +108,4 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 2026-12-08 11:36:11：示例占位类名改为宿主风格真实类名
 - 2026-12-08：恢复 `CellGroup.border`（`CellGroupBorder` 四档，默认 `both`）：只管组级上下外框线，不提供卡片外观；此前「border 已删除、卡片形态只有 Card」的口径作废，卡片形态仍只由 Card 提供。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

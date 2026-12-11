@@ -31,6 +31,8 @@ export interface SafeAreaSnapshot {
   readonly top: number
   /** 底部横条安全区高度；未注入为 0，由 CSS env() 兜底 */
   readonly bottom: number
+  /** 右上胶囊原始几何；自定义导航栏按同一份真值排版，未注入为 0 */
+  readonly menuButton: { readonly top: number; readonly height: number }
   readonly configured: boolean
 }
 
@@ -48,13 +50,21 @@ interface SafeAreaStoreInternal extends SafeAreaStore {
 const NAVBAR_FALLBACK_H = 44
 
 function createSafeAreaStore(): SafeAreaStoreInternal {
-  let snapshot: SafeAreaSnapshot = { statusBar: 0, navbar: 0, top: 0, bottom: 0, configured: false }
+  let snapshot: SafeAreaSnapshot = {
+    statusBar: 0,
+    navbar: 0,
+    top: 0,
+    bottom: 0,
+    menuButton: { top: 0, height: 0 },
+    configured: false,
+  }
 
   return {
     getSnapshot: () => snapshot,
     configure: (faces) => {
       const statusBar = faces.statusBarHeight ?? 0
       const menu = faces.menuButton
+      const menuButton = { top: menu?.top ?? 0, height: menu?.height ?? 0 }
       // 与 NavBar.tsx 完全同口径：内容高 = 胶囊高 + 上下对称留白（胶囊 top 距状态栏底 = gap）。
       // 不要写成 (top - statusBar + height) * 2——那会把胶囊高也乘进去，算出的高度偏大。
       const navbar =
@@ -63,10 +73,17 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
           : NAVBAR_FALLBACK_H
       // 底部横条取注入真值，负数（异常机型）夹到 0。不在这里加呼吸间距——那是样式职责。
       const bottom = Math.max(faces.bottomInset ?? 0, 0)
-      snapshot = { statusBar, navbar, top: statusBar + navbar, bottom, configured: true }
+      snapshot = { statusBar, navbar, top: statusBar + navbar, bottom, menuButton, configured: true }
     },
     resetForTests: () => {
-      snapshot = { statusBar: 0, navbar: 0, top: 0, bottom: 0, configured: false }
+      snapshot = {
+        statusBar: 0,
+        navbar: 0,
+        top: 0,
+        bottom: 0,
+        menuButton: { top: 0, height: 0 },
+        configured: false,
+      }
     },
   }
 }

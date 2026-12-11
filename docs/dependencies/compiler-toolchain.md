@@ -23,7 +23,7 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - `@parcel/watcher` 是 Sass 的可选依赖，只服务 `--watch`；本库构建只用 `sass.compile()`，不需要它的原生构建产物。
 - `--mptk-*` 的 `page` 挂载与 px 单位在 Skyline / WebView 双端的表现无实机证据，属未验证假设，须在 `demo/` 宿主里确认。
 - 上游 Taro 类型包对 React 版本的 peer 限制可能比本库 `peerDependencies` 更窄，接入高版本 React 的宿主需自行核对类型层。
-- 宿主 `designWidth` 必须是 375：本库 tokens 与组件样式按逻辑像素（pt）书写，`designWidth: 750` 会让 pxtransform 按 1px→1rpx 输出，真机字号与间距全部减半（`--mptk-font-md: 15px` 只剩 7.5pt）。配 375 后 1px→2rpx，`15px` 才是 15pt，与 WeUI 的 12~17px 同口径。
+- 宿主 `designWidth` 用 Taro 默认 750 即可：本库 tokens 与组件样式按 750 设计宽写长度，`--mptk-font-md: 30px` 经 pxtransform 输出 `30rpx`，视觉仍是 15pt。改成 375 会让 `30px` 输出 `60rpx`、尺寸翻倍，只适用于仍按 375 语义覆盖的宿主。JS 内联 px、native API 返回的 pt 与 `0px` 零基线不套这条换算。
 
 ## 更新日志
 
@@ -39,3 +39,4 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - 2026-12-08 12:25:07：TypeScript 7 CLI 配合官方 TS6 API 兼容包，替代旧 5.x 约束
 - 2026-12-08 15:07:14：声明生成归属改为 TypeScript 6 API，Sass 只负责 SCSS 编译
 - 2026-12-08 15:39:14：CSS 旁空模块声明归属改为构建脚本直接写出，非 TS6 API 生成
+- 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

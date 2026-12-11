@@ -12,11 +12,11 @@
 
 ### 形态与定位
 
-`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，240px，375 屏约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（320px，375 屏两边各留 27.5px）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。独立 `Drawer` 提供 `mp-taro-kit/drawer`，左右滑入也可由 `left` / `right` 档承担。
+`position` 取五档：`'top' | 'center' | 'bottom' | 'left' | 'right'`（默认 `bottom`）。上 / 下档通栏；左 / 右档是全高抽屉（宽度取 `--mptk-c-drawer-w`，750 稿 480px，占设计宽约 64%，不受面板限高影响）；居中档有默认宽 `--mptk-c-popup-center-w`（750 稿 640px，设计宽两边各留 55px，视觉 27.5pt）且最大不超屏，不是通栏。Skyline 不支持 Vant 用的 `fit-content`，故居中档用 token 默认宽，消费方可覆盖。独立 `Drawer` 提供 `mp-taro-kit/drawer`，左右滑入也可由 `left` / `right` 档承担。
 
 **高度由内容撑开，不写死、不限高。** 面板高度完全由 children 决定：内容三行就三行高，不强行撑满一截，也不写 `max-height`。这是因为 Skyline 下 `max-height` 会参与 `fixed` 面板的高度计算，把内容撑高型面板顶成上限高，表现为底部一大块空白、外置关闭按钮参照错乱——所以面板不设上限，高度纯由 children 决定；内容确实超高时由调用方在 children 里包 `scroll-view` 并给确定高来滚（Skyline 下 scroll-view 要确定高才滚）。`--mptk-c-popup-min-h` 为 0，body 一律 `View` 直出（不套 `scroll-view`），`surface` 只管底色 / 内边距 / 圆角，两档模型统一。这一点对贴顶 / 贴底尤其重要——每个 sheet 内容不同，统一 35vh 必然留空。演示站里内容偏少的例子，在示例内容上给高度即可，不要反过来在核心控件钉高度。
 
-圆角按档默认：居中档四角全圆，贴边档默认平角；贴边档传 `round` 只圆内侧两角。尺寸读 `--mptk-c-popup-radius`（`--mptk-radius-md` = 12px），单次换档传 `roundSize`（`'none' | 'sm' | 'md' | 'lg'`，派生 `.mptk-popup--radius-*` 类名切同一变量）。
+圆角按档默认：居中档四角全圆，贴边档默认平角；贴边档传 `round` 只圆内侧两角。尺寸读 `--mptk-c-popup-radius`（`--mptk-radius-md` = 750 稿 24px），单次换档传 `roundSize`（`'none' | 'sm' | 'md' | 'lg'`，派生 `.mptk-popup--radius-*` 类名切同一变量）。
 
 ### 关闭按钮
 
@@ -26,13 +26,13 @@
 
 | 轴 | 参数 | 默认 | 取值 |
 |---|---|---|---|
-| 形状 | `closeShape` | `'circle'` | `'circle'`（正圆 → `radius="pill"`）/ `'rounded'`（小方角 → `radius="sm"` 8px） |
+| 形状 | `closeShape` | `'circle'` | `'circle'`（正圆 → `radius="pill"`）/ `'rounded'`（小方角 → `radius="sm"` 750 稿 16px） |
 | 描边 | `closeBorder` | `true` | 有 / 无描边 |
 | 背景 | `closeBackground` | `false` | 透明底（默认）/ 实底；叉色不随这轴变 |
 
-外框走 `--mptk-c-popup-close-size`（26px），叉是自绘 `CloseGlyph`（边长固定 12.8px），两轴互不联动。有边 → `soft`，无边 → `solid`；背景轴只换底色，不改叉色——**默认透明底**（`closeBackground={false}`，底色 `--mptk-c-popup-close-bg-translucent` 明暗同为 `transparent`：遮罩已按主题加深，不再靠按钮底色补偿），传 `true` 才是实底。非实底类 `.mptk-popup__close--translucent` 是三类名，压过 Button 自己的 `.mptk-btn--default.mptk-btn--soft` 双类名，默认档不会吃回实底。`soft` 档再用三类名让描边跟随 `--mptk-btn-fg`（与库内 tone 档 soft 同色约定一致）。叉色按按钮落点分两套：面板内档（`top-*` / `edge-top-*`）取组件私有 token `--mptk-c-popup-close-fg`，明色 `gray-8`（白面板上的深叉）、暗色 `--mptk-fg`（深面板上的亮叉，解析为色板 `ink-1`），与面板底色对称；面板上方 / 下方的全外置档由 `isOnOverlayClosePosition()` 加挂 `.mptk-popup__close--on-overlay`，四类名取 `--mptk-c-popup-close-fg-on-overlay`（白 82%，亮而不纯白、明暗同值，因为遮罩在两套主题下都是黑）。跨半档一半压着面板，不算全在遮罩上。**有背景档（`closeBackground={true}`）同样按落点分两套底色**：面板内档沿用 Button default 的主题实底（明色近白、暗色深灰），配上面的主题叉色；全外置档改取 `--mptk-c-popup-close-bg-solid-on-overlay`（`#262b32`，明暗同值）配亮灰叉——底色必须跟着容器走，若沿用明色主题的近白实底，亮灰叉叠上去只有 1.29:1、等于消失。`solid-bg` 与 `translucent` 两类互斥，四类名压过 Button 的双类名。这样白面板上不会出现看不见的亮叉，黑遮罩上也不会仍是深色看不清。关闭按钮尺寸不随这个改，外框与叉仍是 26 / 12.8px。演示站自己的「背景」开关是应用态，不影响库默认值。
+外框走 `--mptk-c-popup-close-size`（750 稿 52px），叉是自绘 `CloseGlyph` 行内逻辑值（边长固定 12.8px，不走 pxtransform），两轴互不联动。有边 → `soft`，无边 → `solid`；背景轴只换底色，不改叉色——**默认透明底**（`closeBackground={false}`，底色 `--mptk-c-popup-close-bg-translucent` 明暗同为 `transparent`：遮罩已按主题加深，不再靠按钮底色补偿），传 `true` 才是实底。非实底类 `.mptk-popup__close--translucent` 是三类名，压过 Button 自己的 `.mptk-btn--default.mptk-btn--soft` 双类名，默认档不会吃回实底。`soft` 档再用三类名让描边跟随 `--mptk-btn-fg`（与库内 tone 档 soft 同色约定一致）。叉色按按钮落点分两套：面板内档（`top-*` / `edge-top-*`）取组件私有 token `--mptk-c-popup-close-fg`，明色 `gray-8`（白面板上的深叉）、暗色 `--mptk-fg`（深面板上的亮叉，解析为色板 `ink-1`），与面板底色对称；面板上方 / 下方的全外置档由 `isOnOverlayClosePosition()` 加挂 `.mptk-popup__close--on-overlay`，四类名取 `--mptk-c-popup-close-fg-on-overlay`（白 82%，亮而不纯白、明暗同值，因为遮罩在两套主题下都是黑）。跨半档一半压着面板，不算全在遮罩上。**有背景档（`closeBackground={true}`）同样按落点分两套底色**：面板内档沿用 Button default 的主题实底（明色近白、暗色深灰），配上面的主题叉色；全外置档改取 `--mptk-c-popup-close-bg-solid-on-overlay`（`#262b32`，明暗同值）配亮灰叉——底色必须跟着容器走，若沿用明色主题的近白实底，亮灰叉叠上去只有 1.29:1、等于消失。`solid-bg` 与 `translucent` 两类互斥，四类名压过 Button 的双类名。这样白面板上不会出现看不见的亮叉，黑遮罩上也不会仍是深色看不清。关闭按钮尺寸不随这个改，外框与叉仍是 52 / 12.8px（前者 750 稿 token，后者 JS 逻辑 px）。演示站自己的「背景」开关是应用态，不影响库默认值。
 
-叉不用字体图标：字形墨迹相对行盒偏上，且 iOS / Android 基线度量不同，固定位移无法跨端根治。自绘叉把两笔 SVG path 画在 viewBox 正中（组件私有 Sass 变量 `$mptk-close-glyph-mask`，遮罩是资源不是设计决策，不进配置），几何中心即容器中心；颜色取 `currentColor`，经 Button 的 `glyph` 槽位由 `--mptk-btn-fg` 注入。
+叉不用字体图标：字形墨迹相对行盒偏上，且 iOS / Android 基线度量不同，固定位移无法跨端根治。自绘叉由独立出口 `mp-taro-kit/close-glyph` 提供，把两笔 SVG path 画在 viewBox 正中（它自己的私有 Sass 变量 `$mptk-close-glyph-mask`，遮罩是资源不是设计决策，不进配置），几何中心即容器中心；颜色取 `currentColor`，经 Button 的 `glyph` 槽位由 `--mptk-btn-fg` 注入。
 
 `closePosition` 只能用当前形态支持的值，不支持则回落到该形态默认值；`left` / `right` 档不渲染关闭按钮：
 
@@ -43,7 +43,7 @@
 | `top` | — | — | — | `below-center`、`below-right` | `below-center` |
 | `left` / `right` | 不支持 | 不支持 | 不支持 | 不支持 | 无关闭按钮 |
 
-几何口径：`top-left` / `top-right` 离上边与左右边各 `--mptk-space-3`（12px），四边等距；`edge-top-*` 只**垂直**跨自身高度一半，左右留 `--mptk-space-4`（16px），不整体横向出界；`above-*` / `below-*` 与面板上下留 12px，靠右档右侧同样 12px，居中档水平居中。外置档锚在面板边缘内侧（`top` / `bottom: 0`），再用 `transform` 按**按钮自身高度**移出面板：`above-*` 用 `--mptk-s-full-neg`（-100%）上移、`below-*` 用 `--mptk-s-full`（100%）下移——百分比参照按钮自身，是确定量，不参照面板高度，面板高度变化也不影响按钮位置。
+几何口径：`top-left` / `top-right` 离上边与左右边各 `--mptk-space-3`（750 稿 24px），四边等距；`edge-top-*` 只**垂直**跨自身高度一半，左右留 `--mptk-space-4`（750 稿 32px），不整体横向出界；`above-*` / `below-*` 与面板上下留 24px，靠右档右侧同样 24px，居中档水平居中。外置档锚在面板边缘内侧（`top` / `bottom: 0`），再用 `transform` 按**按钮自身高度**移出面板：`above-*` 用 `--mptk-s-full-neg`（-100%）上移、`below-*` 用 `--mptk-s-full`（100%）下移——百分比参照按钮自身，是确定量，不参照面板高度，面板高度变化也不影响按钮位置。
 
 `closeOffset` 是在 `closePosition` 档位基础上的**增量微调**（类型 `EdgeOffset`，与 `ContentPopup` 的 `image.offset` 共用）：四个字段 `top` / `right` / `bottom` / `left` 表示对应边 inset 的增量——正=该边向内收、负=向外伸；数字按 px、字符串按 CSS 长度。例如 `below-center` 档给 `{ top: 20 }`，按钮相对默认「外中下」位置下移 20px；给 `{ bottom: 20 }` 则上移 20px。同一轴同时给两边时按差值生效（`top - bottom`、`left - right`）。
 
@@ -69,7 +69,7 @@
 
 两档的**高度模型完全相同**：body 都是 `View` 直出，面板高度由 children 撑开；surface 只管底色 / 内边距 / 圆角，不再有「panel 写死高、裸壳撑高」的分裂。裸壳用于「自己画内容」：children 塞什么就显示什么，遮罩、`overlayTone` / `overlayOpacity`、关闭按钮及其位置全保留。样式上 `.mptk-popup--surface-none .mptk-popup__panel` 放样式表末尾、双类名覆盖各档位（含 `--round`），不依赖样式表顺序。主流库多是值型背景开关，这里连 padding、圆角一起关，故取 `surface` 做档位。
 
-**完全自定义的形式**：直接用底座 `Popup` 传 `surface="none"`，整块内容塞进 children，不要再套 `ImagePopup` / `ContentPopup`——那两个是「配好头部 / 图片 / 按钮」的配置式封装，自己画时不需要它们。裸壳撤掉的是面板自身的底色、16px 内距、圆角、`overflow:hidden` 与 `min-height`；其余浮层能力原样保留：
+**完全自定义的形式**：直接用底座 `Popup` 传 `surface="none"`，整块内容塞进 children，不要再套 `ImagePopup` / `ContentPopup`——那两个是「配好头部 / 图片 / 按钮」的配置式封装，自己画时不需要它们。裸壳撤掉的是面板自身的底色、32px（750 稿）内距、圆角、`overflow:hidden` 与 `min-height`；其余浮层能力原样保留：
 
 ```tsx
 <Popup
@@ -140,16 +140,16 @@ configureSafeArea({
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
-| `--mptk-c-popup-center-w` | `320px` | 居中档默认宽，最大不超屏 |
+| `--mptk-c-popup-center-w` | `640px`（750 稿） | 居中档默认宽，最大不超屏 |
 | `--mptk-c-popup-min-h` | `0` | 面板最小高度，0 = 完全由内容撑开、不留空 |
-| `--mptk-c-popup-center-rise` | `48px` | 居中档进场起始偏移：从目标位置下方 48px 上浮渐显 |
+| `--mptk-c-popup-center-rise` | `96px`（750 稿） | 居中档进场起始偏移：从目标位置下方 96px 上浮渐显 |
 | `--mptk-c-popup-radius` | `var(--mptk-radius-md)` | 圆角尺寸，改一处换全库 |
-| `--mptk-c-popup-close-size` | `26px` | 关闭按钮外框；叉固定 12.8px |
+| `--mptk-c-popup-close-size` | `52px`（750 稿） | 关闭按钮外框；叉固定 12.8px（JS 逻辑 px） |
 | `--mptk-c-popup-close-bg-translucent` | `transparent` | 关闭按钮非实底档底色，明暗同值；叉色不动 |
 | `--mptk-c-popup-close-fg` | `var(--mptk-icon-fg)` | 面板内档与跨半档叉/描边色，取纯色图标角色：明 `gray-8`、暗跟随主文字 |
 | `--mptk-c-popup-close-fg-on-overlay` | `rgba(255, 255, 255, .82)` | 全外置档叉与描边色，明暗同值（遮罩同为黑） |
 | `--mptk-c-popup-close-bg-solid-on-overlay` | `#262b32` | 全外置档「有背景」实底色，明暗同值；配亮灰叉约 10:1 |
-| `--mptk-c-drawer-w` | `240px` | 抽屉宽度；滑入滑出按自身宽度算 |
+| `--mptk-c-drawer-w` | `480px`（750 稿） | 抽屉宽度；滑入滑出按自身宽度算 |
 
 ## ImagePopup
 
@@ -238,7 +238,7 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 
 ## 行为契约
 
-- **进出场**：组件挂载即渲染，关闭时先置收起态、播完 `duration` 再卸载；`duration: 0` 立即卸载（低端机 / 减少动效）。贴底 / 贴顶面板上下位移进出，左右档横向位移进出，居中面板从目标位置下方 `--mptk-c-popup-center-rise`（48px）上浮并渐显，退场反向。
+- **进出场**：组件挂载即渲染，关闭时先置收起态、播完 `duration` 再卸载；`duration: 0` 立即卸载（低端机 / 减少动效）。贴底 / 贴顶面板上下位移进出，左右档横向位移进出，居中面板从目标位置下方 `--mptk-c-popup-center-rise`（750 稿 96px）上浮并渐显，退场反向。
 - **面板层级**：面板自带 `z-index: var(--mptk-c-layer-panel)`，与遮罩同在 `.mptk-popup` 的层叠上下文内时也必须高于遮罩；缺了它面板会被遮罩盖住，表现为「点了没反应」。层级链的唯一真源见 [遮罩与浮层底座](overlay.md)。
 - **面板底色**：`panel` 档取抬升面 `--mptk-surface-elevated`，暗档比页面底与卡片面更亮（按 iOS base/elevated 分层），避免深色页面加暗遮罩后弹窗糊成一片；`none` 档仍透明。
 - **关闭路径**：关闭叉走 `onClose`，点遮罩走 `closable`，两者正交；遮罩本体行为也见上文。
@@ -272,3 +272,5 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 - 2026-11-25 11:56:19：登记底座整框交互锁并指向 ContentPopup 的唯一说明
 - 2026-12-07 22:40:08：关闭叉遮罩改指组件私有 Sass 变量，close-fg 改取 --mptk-icon-fg，默认值位置改指 component.popup
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-11：关闭叉改由独立出口 `mp-taro-kit/close-glyph` 提供，Popup 按整体装配，不再引它目录下的私有零件

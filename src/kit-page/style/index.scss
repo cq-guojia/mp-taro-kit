@@ -1,4 +1,5 @@
 @use './loading-follow-count';
+@use '../../nav-bar/style/index.scss' as navBar;
 
 // 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
 

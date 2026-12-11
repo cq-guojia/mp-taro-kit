@@ -2,15 +2,15 @@
 /* Toast 是跨页常驻面：卡片依赖的按钮与基础图标样式必须随它一起走，
    否则换页后节点在、按钮/图标裸。样式随 `mp-taro-kit/toast` 出口整体带入。 */
 @use '../../button/style/index' as actions;
-@use '../../popup/style/close-glyph';
+@use '../../close-glyph/style/index';
 @use '../../icon/fonts/common-base/style/index.scss' as icons;
 
-/* Toast 卡片：像素复刻 sonner-native 默认态。
-   源码依据（gunnartorfis/sonner-native-toasts）：use-default-styles.ts（padding 16 / radius 16 /
-   marginHorizontal 16 / content gap 16 / title 600·20 / description 14·20 / action 胶囊 999·6·14）、
-   toast.tsx（shadow 0 4 12 rgba(0,0,0,.106)）、use-colors.ts（明暗底与字色）、
-   animations.ts + animation-utils.ts（进场 top -20 / bottom 50 淡入 300ms easeOutQuart；
-   退场 top -150 / bottom 150 淡出 easeInOutCubic）。
+/* Toast 卡片：像素复刻 sonner-native 默认态；源码 pt 值按 750 设计宽翻倍写入。
+   源码依据（gunnartorfis/sonner-native-toasts）：use-default-styles.ts（padding 32 / radius 32 /
+   marginHorizontal 32 / content gap 32 / title 600·40 / description 28·40 / action 胶囊 1998·12·28）、
+   toast.tsx（shadow 0 8 24 rgba(0,0,0,.106)）、use-colors.ts（明暗底与字色）、
+   animations.ts + animation-utils.ts（进场 top -40 / bottom 100 淡入 300ms easeOutQuart；
+   退场 top -300 / bottom 300 淡出 easeInOutCubic）。
    只用长写属性；keyframes 内只写字面量（WXSS 固化为静态表，var() 会被整条丢弃）。 */
 
 .mptk-toast {
@@ -20,7 +20,7 @@
   align-items: flex-start;
   justify-content: center;
   width: 100%;
-  min-height: 52px;
+  min-height: 104px;
   padding-top: var(--mptk-space-3);
   padding-right: var(--mptk-space-3);
   padding-bottom: var(--mptk-space-3);
@@ -29,7 +29,7 @@
   background-color: var(--mptk-c-toast-bg);
   /* 斜纹叠在 tone 实底上（tone 类只换 background-color），消解纯色的生硬感。 */
   background-image: var(--mptk-c-toast-stripe);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, .106);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .106);
   color: var(--mptk-c-toast-fg);
   font-size: var(--mptk-font-sm);
   line-height: var(--mptk-line-sm);
@@ -41,26 +41,26 @@
    四组 token 是 Toast 自有色板，在 kit.config.mjs 明暗同名同数；刻意不引用全局 --mptk-success / --mptk-danger，换品牌色时 Toast 不变。 */
 .mptk-toast--success {
   background-color: var(--mptk-c-toast-tone-success-bg);
-  border: 1px solid var(--mptk-c-toast-tone-success-border);
+  border: 2px solid var(--mptk-c-toast-tone-success-border);
   color: var(--mptk-c-toast-icon-success);
 }
 .mptk-toast--warning {
   background-color: var(--mptk-c-toast-tone-warning-bg);
-  border: 1px solid var(--mptk-c-toast-tone-warning-border);
+  border: 2px solid var(--mptk-c-toast-tone-warning-border);
   color: var(--mptk-c-toast-icon-warning);
 }
 .mptk-toast--danger {
   background-color: var(--mptk-c-toast-tone-danger-bg);
-  border: 1px solid var(--mptk-c-toast-tone-danger-border);
+  border: 2px solid var(--mptk-c-toast-tone-danger-border);
   color: var(--mptk-c-toast-icon-danger);
 }
 .mptk-toast--info {
   background-color: var(--mptk-c-toast-tone-info-bg);
-  border: 1px solid var(--mptk-c-toast-tone-info-border);
+  border: 2px solid var(--mptk-c-toast-tone-info-border);
   color: var(--mptk-c-toast-icon-info);
 }
 
-/* 进场：从屏幕外一点滑入 + 淡入。top 从上方 20px，bottom 从下方 50px。 */
+/* 进场：从屏幕外一点滑入 + 淡入。750 稿 top 从上方 40px，bottom 从下方 100px。 */
 .mptk-toast--enter-top {
   animation-name: mptk-toast-enter-top;
   animation-duration: var(--mptk-c-toast-enter-dur);
@@ -94,24 +94,24 @@
 .mptk-toast--exiting { pointer-events: none; }
 
 /* tone 图标：与 Dialog 同结构 —— 外层圆环 + 内层缩小的字体图标，currentColor 由 tone class 注入。
-   圆环 24px、内图标 10px、2px 描边，颜色跟随 tone。 */
+   750 稿圆环 48px、内图标 20px、4px 描边，颜色跟随 tone。 */
 .mptk-toast__icon-ring {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 24px;
-  height: 24px;
+  width: 48px;
+  height: 48px;
   margin-right: var(--mptk-space-3);
-  border-width: 2px;
+  border-width: 4px;
   border-style: solid;
   border-color: currentColor;
   border-radius: var(--mptk-radius-pill);
 }
 .mptk-toast__icon {
-  font-size: 10px;
-  line-height: 10px;
+  font-size: 20px;
+  line-height: 20px;
 }
 
 .mptk-toast__body {
@@ -125,14 +125,14 @@
   color: var(--mptk-c-toast-fg);
   font-size: var(--mptk-font-sm);
   font-weight: 600;
-  line-height: 20px;
+  line-height: 40px;
 }
 
 .mptk-toast__description {
-  margin-top: 2px;
+  margin-top: 4px;
   color: var(--mptk-c-toast-fg-2);
   font-size: var(--mptk-font-xs);
-  line-height: 20px;
+  line-height: 40px;
 }
 
 /* actions：外观由库 Button（size=xs）自己管，这里只负责横排与正文下方留白。 */
@@ -238,11 +238,11 @@
 }
 
 
-/* 卡片宽 = 视口宽 - 左右各 16px（sonner-native marginHorizontal:16）。
+/* 卡片宽 = 视口宽 - 左右各 32px（sonner-native marginHorizontal:16 的 750 稿）。
    卡片在 ToastHost 里按 y 绝对定位；y 变化走 transform 补间（sonner-native 的 withTiming）。 */
 .mptk-toast-track {
   position: relative;
-  width: calc(100% - 32px);
+  width: calc(100% - 64px);
 }
 
 

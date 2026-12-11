@@ -90,7 +90,7 @@
 
 | token | 默认 | 谁在上面 |
 |---|---|---|
-| `--mptk-c-navbar-h` | 44px | 导航栏内容区高度（导航栏组件用；浮层让位不读它） |
+| `--mptk-c-navbar-h` | 88px（750 稿，视觉 44pt） | 导航栏内容区高度（导航栏组件用；浮层让位不读它） |
 | `--mptk-c-layer-navbar` | 10 | 导航栏 |
 | `--mptk-c-layer-overlay` | 900 | 遮罩（内置等待 UI 的全透明拦截遮罩与左下角角标也挂这一档，角标靠 DOM 顺序压在遮罩上） |
 | `--mptk-c-layer-panel` | 910 | 面板 / Dialog 面板 |
@@ -173,3 +173,4 @@
 - 2026-12-07 22:40:05：遮罩默认值改指 component.overlay 命名空间
 - 2026-12-07：`--mptk-c-close-mask` 退场。关闭叉形状改回组件私有 Sass 变量 `$mptk-close-glyph-mask`（`src/ui/feedback/close/style/index.scss`），不再发公共 CSS 名；`component.close` 空命名空间一并删除。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

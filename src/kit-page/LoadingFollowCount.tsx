@@ -9,7 +9,7 @@ import { useLoadingState } from '../loading/use-loading-state.js'
 import { Loader } from '../loading/Loader.js'
 import { createFollowState, followOnActiveChange, followOnTimer, type FollowTimerKind } from './state.js'
 
-/** 弹珠三下：起跳 14px → 回弹 10px / 7px，820ms 与 style 的关键帧同长；期间再点不重放。 */
+/** 弹珠三下：起跳 28px → 回弹 20px / 14px（750 稿），820ms 与 style 的关键帧同长；期间再点不重放。 */
 const BUMP_DURATION_MS = 820
 
 /**
@@ -22,7 +22,7 @@ const INK_ON_BADGE = '#fff'
 
 /**
  * 角标尺寸按形态分开：ring 的占位就是圆本身，xs 正好；
- * blocks 用 md（24px）——原先 xl（36px）偏大，2026-12-08 按用户反馈缩到 2/3 线性尺寸。
+ * blocks 用 md（48px 于 750 稿）——原先 xl（72px）偏大，2026-12-08 按用户反馈缩到 2/3 线性尺寸。
  */
 const BADGE_SIZE = { ring: 'xs', blocks: 'md' } as const
 

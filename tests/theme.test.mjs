@@ -29,7 +29,7 @@ function hex(value) {
 test('运行时主题出口：三选一原样保留，第四份只覆盖颜色键', () => {
   const css = read('../dist/theme/runtime.css')
   assert.match(css, /page\s*\{/, 'page 仍是变量根')
-  assert.match(css, /--mptk-radius-md:\s*12px/, '基线仍由 page 提供')
+  assert.match(css, /--mptk-radius-md:\s*24px/, '基线仍由 page 提供（750 稿）')
   assert.match(css, /--mptk-surface-base:\s*#f2f3f5/, 'page 默认明色')
   assert.match(css, /\.mptk-dark\s*\{/, '必须有运行时根标记')
   assert.match(css, /--mptk-fg:\s*#e6e8eb/, '根标记提供暗色值')

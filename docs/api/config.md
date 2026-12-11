@@ -47,10 +47,12 @@
 
 | 形态 | 写法 | 行为 |
 |---|---|---|
-| 字面量 | `'12px'`、`'#3b5bdb'` | 原样写进 CSS / JSON / TS。 |
+| 字面量 | `'24px'`、`'#3b5bdb'` | 原样写进 CSS / JSON / TS；长度按 Taro 默认 `designWidth: 750` 的稿面 px 写。 |
 | CSS 运行时别名 | `'var(--mptk-radius-md)'` | 原样保留，运行时跟随宿主覆盖。 |
 | 配置层别名 | `'@blue'`、`'@light:gray-2'` | 生成时解析到当前 / 指定色板的字面量；别名成环当场报错。 |
 | 派生指令 | `{ derive: 'mix', from: '--mptk-blue', toward: '#000', amount: 0.15 }` | 构建期算出字面量，产物里不留指令。 |
+
+长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。
 
 ### 派生规则
 
@@ -203,3 +205,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-09：消费方 src 不再落宿主生成物——runtime 配置走虚拟模块 mp-taro-kit/config/generated，主题覆盖层前置进 app.wxss，theme.json 由插件 emit 并补 app.json 窗口字段；host --check 改内存校验；按平台分流（H5 跳过小程序产物）
 - 2026-12-10：窗口主题默认不接管——宿主 app.config.ts 写 darkmode 才补 themeLocation 与缺失的窗口背景字段并生成 theme.json；导航栏字段不再代写；配置页窗口键路径改为 platform.weapp.window.*
 - 2026-12-10 11:57:07：主题覆盖层改为追加到 app-origin.wxss 尾部，app.wxss 保持纯 @import 入口
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

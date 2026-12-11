@@ -28,12 +28,12 @@ function exists(relative) {
   return existsSync(new URL(relative, import.meta.url))
 }
 
-/* 高度刻度七档：中三档是 WeUI 的 32 / 40 / 48，两端逐档外扩 16 / 20 / 24 / 56。
+/* 高度刻度七档（750 稿）：中三档是 WeUI 的 64 / 80 / 96，两端逐档外扩 32 / 40 / 48 / 112。
    3xs / xxs 只对展示类标签开放，可点控件从 xs 起（低于最小可点目标）。 */
-const TIERS = [['3xs', 16], ['xxs', 20], ['xs', 24], ['sm', 32], ['md', 40], ['lg', 48], ['xl', 56]]
+const TIERS = [['3xs', 32], ['xxs', 40], ['xs', 48], ['sm', 64], ['md', 80], ['lg', 96], ['xl', 112]]
 const CLICKABLE = TIERS.filter(([tier]) => tier !== '3xs' && tier !== 'xxs')
 
-test('高度刻度只写一处，四份主题产物是 16 / 20 / 24 / 32 / 40 / 48 / 56', () => {
+test('高度刻度只写一处，四份主题产物是 32 / 40 / 48 / 64 / 80 / 96 / 112', () => {
   for (const mode of ['light', 'dark', 'auto', 'runtime']) {
     const css = read(`../dist/theme/${mode}.css`)
     for (const [tier, px] of TIERS) {
@@ -57,7 +57,7 @@ test('Switch 与 Segmented 五档总高逐档等于 token，根规则不叠加�
     const css = read(`../dist/${dir}/style/index.css`)
     const root = new RegExp(`\\.${base}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(root, `${dir} 缺根规则`)
-    assert.match(root[1], /height:\s*var\(--mptk-control-h-sm\)/, `${dir} 默认档必须是 sm（32）`)
+    assert.match(root[1], /height:\s*var\(--mptk-control-h-sm\)/, `${dir} 默认档必须是 sm（64）`)
     assert.doesNotMatch(css, /padding-(top|bottom):/, `${dir} 总高不许由上下内边距叠加`)
     for (const [tier] of CLICKABLE) {
       const rule = new RegExp(`\\.${base}--${tier}\\s*\\{([^}]*)\\}`).exec(css)
@@ -377,11 +377,11 @@ test('方形态五档只换内边距与字号两个 token，格子按档递增�
     return hit[1]
   }
   const tiers = [
-    ['xs', '.mptk-switch--block.mptk-switch--xs', 'space-0', 'font-xs', 24],
-    ['sm', '.mptk-switch--block.mptk-switch--sm', 'space-1', 'font-xs', 32],
-    ['md', '.mptk-switch--block.mptk-switch--md', 'space-2', 'font-sm', 40],
-    ['lg', '.mptk-switch--block', 'space-3', 'font-md', 48],
-    ['xl', '.mptk-switch--block.mptk-switch--xl', 'space-4', 'font-md', 56],
+    ['xs', '.mptk-switch--block.mptk-switch--xs', 'space-0', 'font-xs', 48],
+    ['sm', '.mptk-switch--block.mptk-switch--sm', 'space-1', 'font-xs', 64],
+    ['md', '.mptk-switch--block.mptk-switch--md', 'space-2', 'font-sm', 80],
+    ['lg', '.mptk-switch--block', 'space-3', 'font-md', 96],
+    ['xl', '.mptk-switch--block.mptk-switch--xl', 'space-4', 'font-md', 112],
   ]
   const tokens = read('../dist/theme/light.css')
   const px = (name) => {
@@ -410,15 +410,15 @@ test('最小两档的图标比内容盒小一号，格子不跟着缩', () => {
     assert.match(rule[1], /--mptk-switch-cell-box:\s*var\(--mptk-font-xs\)/, `${tier} 内容盒取 font-xs`)
     assert.match(
       rule[1],
-      /--mptk-switch-cell-content:\s*calc\(var\(--mptk-switch-cell-box\) - 2px\)/,
-      `${tier} 字符字号要比内容盒小一号，且写成差值（宿主改 token 时跟着走）`,
+      /--mptk-switch-cell-content:\s*calc\(var\(--mptk-switch-cell-box\) - 4px\)/,
+      `${tier} 字符字号要比内容盒小 4px（750 稿），且写成差值（宿主改 token 时跟着走）`,
     )
   }
   const tokens = read('../dist/theme/light.css')
   const px = (name) => Number(new RegExp(`--mptk-${name}:\\s*(\\d+)px`).exec(tokens)[1])
   const box = px('font-xs')
   const pad = px('space-1')
-  const content = box - 2
+  const content = box - 4
   assert.ok(content < box, '缩号后字符必须真的更小')
   assert.ok(box + pad * 2 > content + pad * 2, '格子由内容盒撑住：缩字号只缩内容，格子高度不变')
   for (const tier of ['md', 'xl']) {
@@ -536,8 +536,8 @@ test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩�
   const veil = /\.mptk-switch__veil\s*\{([^}]*)\}/.exec(css)
   assert.ok(veil, '缺关态内衬规则')
   const settledVeil = resolveCssVars(veil[1])
-  assert.match(settledVeil, /top:\s*2px/, '内衬要比轨道内缩 2px，圆角处露出的是轨道自己的颜色')
-  assert.match(settledVeil, /left:\s*2px/)
+  assert.match(settledVeil, /top:\s*4px/, '内衬要比轨道内缩 4px（750 稿），圆角处露出的是轨道自己的颜色')
+  assert.match(settledVeil, /left:\s*4px/)
   // 宽高 = 轨道满幅减去左右（上下）两道内缩；小程序不保证 calc 乘法，只能连续相减。
   const inset = tokensOf()['--mptk-c-switch-inset']
   const inner = `calc(100% - ${inset} - ${inset})`

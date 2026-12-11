@@ -13,7 +13,7 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const release = process.argv.includes('--release')
 const errors = []
 
-// 40 条出口 = 37 条 src 入口 + config/generated + plugin + package.json。
+// 41 条出口 = 38 条 src 入口 + config/generated + plugin + package.json。
 // 没有域聚合出口：宿主用哪件引哪件，禁止再从 ui / core / runtime 这类大口袋取。
 const requiredExports = [
   './app', './config', './http', './router', './platform', './native', './design',
@@ -22,7 +22,7 @@ const requiredExports = [
   './button', './card', './cell', './divider', './badge', './tag', './icon',
   './switch', './segmented', './toast', './dialog', './loading', './overlay',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
-  './dropdown', './nav-bar', './kit-page',
+  './dropdown', './close-glyph', './nav-bar', './kit-page',
   './config/generated', './plugin', './package.json',
 ]
 

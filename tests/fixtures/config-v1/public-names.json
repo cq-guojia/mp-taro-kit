@@ -120,7 +120,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "1px"
+      "base": "2px"
     }
   },
   "--mptk-c-btn-pressed-opacity": {
@@ -182,7 +182,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "6px"
+      "base": "12px"
     }
   },
   "--mptk-c-cell-divider": {
@@ -268,7 +268,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "3px"
+      "base": "6px"
     }
   },
   "--mptk-c-content-popup-badge-icon-size": {
@@ -276,7 +276,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "32px"
+      "base": "64px"
     }
   },
   "--mptk-c-content-popup-badge-ink-blue": {
@@ -324,7 +324,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "36px"
+      "base": "72px"
     }
   },
   "--mptk-c-content-popup-badge-size": {
@@ -332,7 +332,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "72px"
+      "base": "144px"
     }
   },
   "--mptk-c-content-popup-head-divider-on-dark": {
@@ -408,7 +408,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "28px"
+      "base": "56px"
     }
   },
   "--mptk-c-dialog-type-fg-error": {
@@ -456,7 +456,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "32px"
+      "base": "64px"
     }
   },
   "--mptk-c-dialog-type-icon-ring-w": {
@@ -464,7 +464,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "2px"
+      "base": "4px"
     }
   },
   "--mptk-c-dialog-type-icon-size": {
@@ -472,7 +472,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "18px"
+      "base": "36px"
     }
   },
   "--mptk-c-divider-content-gap": {
@@ -496,7 +496,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "240px"
+      "base": "480px"
     }
   },
   "--mptk-c-fab-bg": {
@@ -602,7 +602,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "44px"
+      "base": "88px"
     }
   },
   "--mptk-c-navbar-weight": {
@@ -664,7 +664,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "48px"
+      "base": "96px"
     }
   },
   "--mptk-c-popup-center-w": {
@@ -672,7 +672,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "320px"
+      "base": "640px"
     }
   },
   "--mptk-c-popup-close-bg-solid-on-overlay": {
@@ -716,7 +716,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "26px"
+      "base": "52px"
     }
   },
   "--mptk-c-popup-max-h": {
@@ -748,7 +748,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "3px"
+      "base": "6px"
     }
   },
   "--mptk-c-segmented-line-h": {
@@ -756,7 +756,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "2px"
+      "base": "4px"
     }
   },
   "--mptk-c-spinner-active": {
@@ -854,7 +854,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "32px"
+      "base": "64px"
     }
   },
   "--mptk-c-switch-h-md": {
@@ -862,7 +862,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "26px"
+      "base": "52px"
     }
   },
   "--mptk-c-switch-h-sm": {
@@ -870,7 +870,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "20px"
+      "base": "40px"
     }
   },
   "--mptk-c-switch-h-xl": {
@@ -878,7 +878,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "38px"
+      "base": "76px"
     }
   },
   "--mptk-c-switch-h-xs": {
@@ -886,7 +886,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "16px"
+      "base": "32px"
     }
   },
   "--mptk-c-switch-icon-ratio": {
@@ -902,7 +902,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "2px"
+      "base": "4px"
     }
   },
   "--mptk-c-switch-sm-offset": {
@@ -910,7 +910,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "2px"
+      "base": "4px"
     }
   },
   "--mptk-c-switch-w-lg": {
@@ -918,7 +918,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "52px"
+      "base": "104px"
     }
   },
   "--mptk-c-switch-w-md": {
@@ -926,7 +926,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "42px"
+      "base": "85px"
     }
   },
   "--mptk-c-switch-w-sm": {
@@ -934,7 +934,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "33px"
+      "base": "65px"
     }
   },
   "--mptk-c-switch-w-xl": {
@@ -942,7 +942,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "62px"
+      "base": "124px"
     }
   },
   "--mptk-c-switch-w-xs": {
@@ -950,7 +950,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "26px"
+      "base": "52px"
     }
   },
   "--mptk-c-tag-bg": {
@@ -1002,7 +1002,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "0 2px 4px rgba(0, 0, 0, .2)"
+      "base": "0 4px 8px rgba(0, 0, 0, .2)"
     }
   },
   "--mptk-c-toast-action-bg": {
@@ -1133,8 +1133,8 @@
       "light"
     ],
     "valueByMixin": {
-      "dark": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 2px, transparent 2px 4px)",
-      "light": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 2px, transparent 2px 4px)"
+      "dark": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px)",
+      "light": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 4px, transparent 4px 8px)"
     }
   },
   "--mptk-c-toast-tone-danger-bg": {
@@ -1252,7 +1252,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "16px"
+      "base": "32px"
     }
   },
   "--mptk-control-h-lg": {
@@ -1260,7 +1260,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "48px"
+      "base": "96px"
     }
   },
   "--mptk-control-h-md": {
@@ -1268,7 +1268,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "40px"
+      "base": "80px"
     }
   },
   "--mptk-control-h-sm": {
@@ -1276,7 +1276,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "32px"
+      "base": "64px"
     }
   },
   "--mptk-control-h-xl": {
@@ -1284,7 +1284,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "56px"
+      "base": "112px"
     }
   },
   "--mptk-control-h-xs": {
@@ -1292,7 +1292,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "24px"
+      "base": "48px"
     }
   },
   "--mptk-control-h-xxs": {
@@ -1300,7 +1300,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "20px"
+      "base": "40px"
     }
   },
   "--mptk-control-on": {
@@ -1626,7 +1626,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "10px"
+      "base": "20px"
     }
   },
   "--mptk-font-display": {
@@ -1634,7 +1634,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "96px"
+      "base": "192px"
     }
   },
   "--mptk-font-lg": {
@@ -1642,7 +1642,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "17px"
+      "base": "34px"
     }
   },
   "--mptk-font-md": {
@@ -1650,7 +1650,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "15px"
+      "base": "30px"
     }
   },
   "--mptk-font-nav": {
@@ -1658,7 +1658,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "17px"
+      "base": "34px"
     }
   },
   "--mptk-font-sm": {
@@ -1666,7 +1666,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "14px"
+      "base": "28px"
     }
   },
   "--mptk-font-xl": {
@@ -1674,7 +1674,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "22px"
+      "base": "44px"
     }
   },
   "--mptk-font-xs": {
@@ -1682,7 +1682,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "12px"
+      "base": "24px"
     }
   },
   "--mptk-gray-1": {
@@ -1820,7 +1820,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "14px"
+      "base": "28px"
     }
   },
   "--mptk-line-display": {
@@ -1836,7 +1836,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "24px"
+      "base": "48px"
     }
   },
   "--mptk-line-md": {
@@ -1844,7 +1844,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "22px"
+      "base": "44px"
     }
   },
   "--mptk-line-nav": {
@@ -1852,7 +1852,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "24px"
+      "base": "48px"
     }
   },
   "--mptk-line-sm": {
@@ -1860,7 +1860,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "20px"
+      "base": "40px"
     }
   },
   "--mptk-line-tight": {
@@ -1876,7 +1876,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "30px"
+      "base": "60px"
     }
   },
   "--mptk-line-xs": {
@@ -1884,7 +1884,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "17px"
+      "base": "34px"
     }
   },
   "--mptk-neutral-solid": {
@@ -2030,7 +2030,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "16px"
+      "base": "32px"
     }
   },
   "--mptk-radius-md": {
@@ -2038,7 +2038,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "12px"
+      "base": "24px"
     }
   },
   "--mptk-radius-none": {
@@ -2054,7 +2054,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "999px"
+      "base": "1998px"
     }
   },
   "--mptk-radius-sm": {
@@ -2062,7 +2062,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "8px"
+      "base": "16px"
     }
   },
   "--mptk-radius-xl": {
@@ -2070,7 +2070,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "20px"
+      "base": "40px"
     }
   },
   "--mptk-radius-xs": {
@@ -2078,7 +2078,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "4px"
+      "base": "8px"
     }
   },
   "--mptk-red": {
@@ -2390,7 +2390,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "2px"
+      "base": "4px"
     }
   },
   "--mptk-space-1": {
@@ -2398,7 +2398,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "4px"
+      "base": "8px"
     }
   },
   "--mptk-space-2": {
@@ -2406,7 +2406,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "8px"
+      "base": "16px"
     }
   },
   "--mptk-space-3": {
@@ -2414,7 +2414,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "12px"
+      "base": "24px"
     }
   },
   "--mptk-space-4": {
@@ -2422,7 +2422,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "16px"
+      "base": "32px"
     }
   },
   "--mptk-success": {

@@ -37,7 +37,7 @@
 | `type` | ButtonType | `'default'` | 默认中性灰（不抢眼）；覆盖 Button 的 `primary` 默认，避免一个次要入口用亮品牌色 |
 | `translucent` | boolean | `true` | 半透明底（覆盖实心档与描边档的底色变量，描边变量不动）；关掉走 Button 原生底色。传 `color` 时让位给自定义色 |
 | `variant` | ButtonVariant | `'outline'` | 默认带描边；`'solid'` 为不带。描边色由 Button 的 `color` 或档位色派生 |
-| `size` | ButtonSize | `'sm'` | 与核心 Button 默认同档（32px），不另立尺寸 |
+| `size` | ButtonSize | `'sm'` | 与核心 Button 默认同档（750 稿 64px，视觉 32pt），不另立尺寸 |
 | `radius` | ButtonRadius | `'md'` | 默认中圆角；`'pill'` 纯圆 / `'xl'` 大 / `'md'` 中 / `'sm'` 小 |
 
 ## 样式契约
@@ -59,7 +59,7 @@
 - **进出场**：`visible` 由真变假后节点保持挂载、播完淡出 + 位移再卸载（`usePresence`）；退场期 `pointer-events: none`，透明按钮不吃点击。
 - **多实例竖排**：列容器 flex column，相邻实例用 `margin-top` 给间距，不用 `gap`（老 WebView 内核不支持，双端会不一致）。同档多实例层级按 DOM 顺序后进在上。
 - **必须挂在滚动区外**：演示站把浮层插在 `scroll-view` 之后；放进滚动内容里会随滚动走或被裁。消费方同理——把 `FloatingActionGroup` 放页面根节点，别塞进内容容器。
-- **安全区**：贴底两档（右下 / 左下）离底距离 = `max(离边呼吸 16px, 底部横条)`，取最大、不累加——横条已盖过呼吸就不再叠加；非全面屏横条 0 时用 16px。横条真值经 `configureSafeArea` 注入（Skyline 下 `env()` 不可靠），CSS 贴底档只留呼吸、JS 写行内覆盖。居中两档不贴底，不加。顶部状态栏 / 胶囊让位不由本组件承担（它不在顶部）。
+- **安全区**：贴底两档（右下 / 左下）离底距离 = `max(离边呼吸 32px，750 稿，视觉 16pt；底部横条是 native 逻辑 px)`，取最大、不累加——横条已盖过呼吸就不再叠加；非全面屏横条 0 时用 CSS 呼吸 32px（视觉 16pt）。横条真值经 `configureSafeArea` 注入（Skyline 下 `env()` 不可靠），CSS 贴底档只留呼吸、JS 写行内覆盖。居中两档不贴底，不加。顶部状态栏 / 胶囊让位不由本组件承担（它不在顶部）。
 - **外观默认**：中性灰（`default`，次要入口不抢眼）、描边带（`outline`）、圆角中号（`md`）、尺寸 `sm`、半透明底（`translucent`）。五样都是 Button 原生轴，组件只给默认值、不另造。圆角四档：纯圆 `pill` / 大 `xl` / 中 `md` / 小 `sm`。
 - **颜色怎么传**：这是个纯图标按钮，底色与描边色都走 Button 的 `color` 一个口子——它派生底 / 描边 / 字三段（实心底用该色、描边档用它做边色）。可传库配置色（`var(--mptk-business)` 等 token）或直接传色值（`#rgb` / `#rrggbb` / `rgb()`）；传了就盖过半透明与语义色档。不传则用默认（中性灰描边 + 灰底）。
 - **底色语义色**：`type` 的「品牌 / 成功 / 警告 / 危险」是 Button 的语义色档，本组件不把它当可选的「底色类型」暴露——默认给 `default`（灰）而非 Button 的 `primary`（亮蓝），要换色传 `color`。
@@ -91,3 +91,4 @@
 - 2026-11-20：补「条件触发怎么写」——三类需求（阈值显隐 / 状态切换 / 条件出现）全部用现有 `visible` + ButtonProps + className 实现，库零新增；修正旧口径「默认 pill 正圆」为「默认 md 中圆角」。
 - 2026-11-20 23:32:48：贴底离边距离改 max(呼吸, 横条) 取最大不累加，横条真值随 configureSafeArea 注入
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持

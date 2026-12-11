@@ -165,7 +165,7 @@ test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals �
 test('变异：改一个键只 diff 目标声明，生成器不能退化成恒等函数', () => {
   const target = '--mptk-radius-md'
   const mutated = structuredClone(authorTree)
-  mutated.foundation.radius[target] = '13px'
+  mutated.foundation.radius[target] = '25px'
   const variant = generate(mutated, {}, {
     mode: 'lib', tokensTemplate: readTokensTemplate(root),
   })
@@ -177,7 +177,7 @@ test('变异：改一个键只 diff 目标声明，生成器不能退化成恒�
   const after = declarations(variant.files['src/design/_tokens.scss'])
   const diff = Object.keys(before).filter((key) => before[key] !== after[key])
   assert.deepEqual(diff, [target])
-  assert.equal(after[target], '13px')
+  assert.equal(after[target], '25px')
 })
 
 test('发布链：CLI / 纯函数 / 默认表与源码逐字一致，两个出口都能加载', () => {

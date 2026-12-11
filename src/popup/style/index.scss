@@ -1,6 +1,6 @@
 @use '../../overlay/style/index.scss';
 @use '../../button/style/index.scss' as actions;
-@use './close-glyph';
+@use '../../close-glyph/style/index.scss' as closeGlyph;
 
 
 .mptk-popup {

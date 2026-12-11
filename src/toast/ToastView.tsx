@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import type { ToastPayload, ToastTone } from './state.js'
 import { Icon } from '../icon/Icon.js'
 import { Button } from '../button/Button.js'
-import { CloseGlyph } from '../popup/CloseGlyph.js'
+import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 
 export interface ToastViewProps {
   readonly payload: ToastPayload

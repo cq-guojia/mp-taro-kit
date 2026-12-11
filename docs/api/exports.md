@@ -36,6 +36,7 @@ mp-taro-kit/
 ├── loading/                      等待命令、Loading / Loader / Spinner 与状态 hook
 ├── overlay/                      全库唯一遮罩、条目栈与生命周期
 ├── popup/                        基础弹层
+├── close-glyph/                  自绘关闭叉
 ├── image-popup/                  图片查看弹层
 ├── content-popup/                内容弹层（头 / 体 / 底栏）
 ├── floating-action/              悬浮操作与回到顶部
@@ -83,13 +84,14 @@ import { Spinner } from 'mp-taro-kit/loading'
 | `dialog` | Dialog + ContentPopup + Overlay + Button + 图标 |
 | `loading` | Loading / Loader / Spinner 样式 |
 | `overlay` | 遮罩样式 |
+| `close-glyph` | 自己的样式 |
 | `popup` | Popup + Overlay 遮罩 + Button + 图标 + 关闭叉 |
 | `image-popup` | ImagePopup + Popup 底座（含 Overlay 遮罩） |
 | `content-popup` | ContentPopup + Popup + Overlay 遮罩 + 图标 + 按钮 |
 | `floating-action` | 浮动按钮 + Button + 图标 |
 | `drawer` / `dropdown` | 各自的样式 + Overlay 遮罩 |
 | `nav-bar` | 自己的样式 |
-| `kit-page` | 页面底色、安全区、Overlay 遮罩、内置等待角标与命令宿主所需样式 |
+| `kit-page` | 页面底色、安全区、导航栏、Overlay 遮罩、内置等待角标与命令宿主所需样式 |
 
 样式表按「引这个出口最终会带进哪些 CSS」写，含组件渲染时依赖的其他组件样式——只引一个出口就能完整显示，不必再补第二行。`tests/ui.test.mjs` 逐个出口断言样式链覆盖了它渲染的依赖组件。
 
@@ -102,7 +104,8 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
 - **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象与低层导航方法；`platform` 给 `configure` / `getFaces` / `getConfig` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等）；`kit-page` 是每页外壳与页面行为，不再从 `app` 转发。
+- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等）；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。
+- **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题四选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
 
@@ -450,3 +453,4 @@ export default {
 - 2026-12-10 16:25:33：修正出口树的伪节点标注与样式对应表；补 infra 与命令宿主样式归属
 - 2026-12-10 16:37:14：样式对应表按最终 CSS 依赖链重写，覆盖跨组件样式
 - 2026-12-11：出口重划后 popup 样式链漏带 Overlay，现补回；content-popup / image-popup / dialog / kit-page 经 popup 传递带入，样式对应表同步
+- 2026-12-11：关闭叉升为 `./close-glyph` 独立出口（Popup / Toast 不再跨组件拿内部零件）；`kit-page` 装配 NavBar 后样式链补导航栏

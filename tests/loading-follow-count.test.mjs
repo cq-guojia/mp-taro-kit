@@ -176,7 +176,7 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
     assert.match(style, new RegExp(`\\.mptk-fb-loading-follow__bump-${suffix}\\s*\\{\\s*animation-name:\\s*mptk-fb-loading-follow-bump-${suffix}`), `bump-${suffix} 类必须绑定同名关键帧`)
   }
 
-  /* 时间轴单调、三下峰值依次递减（14 → 10 → 7），且落点压扁。 */
+  /* 时间轴单调、三下峰值依次递减（750 稿 28 → 20 → 14），且落点压扁。 */
   const frames = [...bodyA.matchAll(/(\d+)%\s*\{([^}]*)\}/g)].map((m) => ({
     pct: Number(m[1]),
     y: Number(/translateY\((-?\d+)/.exec(m[2])?.[1]),
@@ -192,7 +192,7 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
   for (let index = 1; index < ys.length - 1; index += 1) {
     if (ys[index] < 0 && ys[index] <= ys[index - 1] && ys[index] < ys[index + 1]) peaks.push(ys[index])
   }
-  assert.deepEqual(peaks, [-14, -10, -7], '三下峰值必须是 14 → 10 → 7，且第一下与第二下不拉开')
+  assert.deepEqual(peaks, [-28, -20, -14], '三下峰值必须是 28 → 20 → 14（750 稿），且第一下与第二下不拉开')
   /* 每个落地点（y=0 且不是首尾帧）都必须压扁：压扁必须发生在触地那一帧。 */
   const landings = frames.filter((frame) => frame.y === 0 && frame.pct !== 0 && frame.pct !== 100)
   assert.equal(landings.length, 3, '三次落地各要一帧压扁')
@@ -274,16 +274,16 @@ test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬�
 
   const ring = ruleBody(style, '.mptk-fb-loading-follow__badge--ring')
   assert.match(ring, /border-radius:\s*var\(--mptk-s-radius-full\)/, 'ring 形态底衬是正圆')
-  assert.match(ring, /width:\s*36px/)
+  assert.match(ring, /width:\s*72px/)
 
   const blocks = ruleBody(style, '.mptk-fb-loading-follow__badge--blocks')
-  assert.match(blocks, /border-radius:\s*var\(--mptk-radius-xs\)/, 'blocks 圆角从 sm（8px）收到 xs（4px）')
+  assert.match(blocks, /border-radius:\s*var\(--mptk-radius-xs\)/, 'blocks 圆角从 sm（16px）收到 xs（8px，750 稿）')
   assert.match(style, /\.mptk-fb-loading-follow__badge-bg\s*\{[^}]*position:\s*absolute/, '半透明底衬必须单独绝对定位，不挤占图标位置')
   assert.match(style, /\.mptk-fb-loading-follow__ink\s*\{[^}]*z-index:\s*1/, '图标必须压在底衬上，不能被半透明层盖住')
   const width = Number(/width:\s*(\d+)px/.exec(blocks)?.[1])
   const height = Number(/height:\s*(\d+)px/.exec(blocks)?.[1])
   assert.ok(width > height, 'blocks 形态底衬是横向条（宽大于高），不是方块')
-  assert.deepEqual([width, height], [36, 24], '底衬从 56×36 缩到 36×24（两个维度各缩 1/3）')
+  assert.deepEqual([width, height], [72, 48], '底衬从 112×72 缩到 72×48（750 稿，两个维度各缩 1/3）')
 })
 
 test('内置 UI 按配置挂在 KitPage 内，命令入口不带界面', () => {

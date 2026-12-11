@@ -5,6 +5,7 @@
 // 叶子键就是最终公共名，分组只做导航、不参与改名；新增键必须落在已注册的组件命名空间里。
 // 本文件只放数据，export default 直接导出作者树；归一化成生成器吃的十组 IR 在 scripts/lib/kit-config-shape.mjs，
 // 由 scripts/lib/kit-config.mjs 的 generate() 统一完成 —— 库默认表与宿主差异文件因此是同一个形状。
+// 长度值按 Taro 默认 designWidth: 750 书写（1px→1rpx，旧 375 稿 1pt 对应这里 2px）；0px 零基线不翻倍。
 export default {
   schemaVersion: 3,
 
@@ -245,50 +246,50 @@ export default {
 
   "foundation": {
     "typography": {
-      "--mptk-font-3xs": "10px",     // 字号超小档：与 line-3xs 成对，只用于 16px 高的迷你标签
-      "--mptk-font-xs": "12px",      // 字号最小档：与 line-xs 成对
-      "--mptk-font-sm": "14px",      // 字号小档：与 line-sm 成对
-      "--mptk-font-md": "15px",      // 字号中档：与 line-md 成对
-      "--mptk-font-lg": "17px",      // 字号大档：与 line-lg 成对
-      "--mptk-font-xl": "22px",      // 字号特大档：与 line-xl 成对
-      "--mptk-font-nav": "17px",     // 字号导航档：与 line-nav 成对
-      "--mptk-line-3xs": "14px",     // 行高超小档：与 font-3xs 成对
-      "--mptk-line-xs": "17px",      // 行高最小档：与 font-xs 成对
-      "--mptk-line-sm": "20px",      // 行高小档：与 font-sm 成对
-      "--mptk-line-md": "22px",      // 行高中档：与 font-md 成对
-      "--mptk-line-lg": "24px",      // 行高大档：与 font-lg 成对
-      "--mptk-line-xl": "30px",      // 行高特大档：与 font-xl 成对
-      "--mptk-line-nav": "24px",     // 行高导航档：与 font-nav 成对
-      "--mptk-font-display": "96px", // 展示字号：大数字 / 空态主标题
+      "--mptk-font-3xs": "20px",     // 字号超小档：与 line-3xs 成对，只用于 16px 高的迷你标签
+      "--mptk-font-xs": "24px",      // 字号最小档：与 line-xs 成对
+      "--mptk-font-sm": "28px",      // 字号小档：与 line-sm 成对
+      "--mptk-font-md": "30px",      // 字号中档：与 line-md 成对
+      "--mptk-font-lg": "34px",      // 字号大档：与 line-lg 成对
+      "--mptk-font-xl": "44px",      // 字号特大档：与 line-xl 成对
+      "--mptk-font-nav": "34px",     // 字号导航档：与 line-nav 成对
+      "--mptk-line-3xs": "28px",     // 行高超小档：与 font-3xs 成对
+      "--mptk-line-xs": "34px",      // 行高最小档：与 font-xs 成对
+      "--mptk-line-sm": "40px",      // 行高小档：与 font-sm 成对
+      "--mptk-line-md": "44px",      // 行高中档：与 font-md 成对
+      "--mptk-line-lg": "48px",      // 行高大档：与 font-lg 成对
+      "--mptk-line-xl": "60px",      // 行高特大档：与 font-xl 成对
+      "--mptk-line-nav": "48px",     // 行高导航档：与 font-nav 成对
+      "--mptk-font-display": "192px", // 展示字号：大数字 / 空态主标题
       "--mptk-line-display": "1",    // 展示行高：无单位倍数，随字号等比
       "--mptk-line-tight": "1",      // 紧凑行高：无单位倍数，单行标题使用
     },
     "spacing": {
       "--mptk-block-inset": "var(--mptk-space-4)", // 块内水平留白：Card 内改指 card-spacing
-      "--mptk-space-0": "2px",                     // 间距 0 档：由小到大的统一留白节奏
-      "--mptk-space-1": "4px",                     // 间距 1 档：由小到大的统一留白节奏
-      "--mptk-space-2": "8px",                     // 间距 2 档：由小到大的统一留白节奏
-      "--mptk-space-3": "12px",                    // 间距 3 档：由小到大的统一留白节奏
-      "--mptk-space-4": "16px",                    // 间距 4 档：由小到大的统一留白节奏
+      "--mptk-space-0": "4px",                     // 间距 0 档：由小到大的统一留白节奏
+      "--mptk-space-1": "8px",                     // 间距 1 档：由小到大的统一留白节奏
+      "--mptk-space-2": "16px",                     // 间距 2 档：由小到大的统一留白节奏
+      "--mptk-space-3": "24px",                    // 间距 3 档：由小到大的统一留白节奏
+      "--mptk-space-4": "32px",                    // 间距 4 档：由小到大的统一留白节奏
     },
     "radius": {
-      "--mptk-radius-xs": "4px",                        // 圆角最小档：按档位递增，控件与卡片统一引用
-      "--mptk-radius-sm": "8px",                        // 圆角小档：按档位递增，控件与卡片统一引用
-      "--mptk-radius-md": "12px",                       // 圆角中档：按档位递增，控件与卡片统一引用
-      "--mptk-radius-lg": "16px",                       // 圆角大档：按档位递增，控件与卡片统一引用
-      "--mptk-radius-xl": "20px",                       // 圆角特大档：按档位递增，控件与卡片统一引用
-      "--mptk-radius-pill": "999px",                    // 圆角胶囊档：Switch / Badge 两端全圆
+      "--mptk-radius-xs": "8px",                        // 圆角最小档：按档位递增，控件与卡片统一引用
+      "--mptk-radius-sm": "16px",                        // 圆角小档：按档位递增，控件与卡片统一引用
+      "--mptk-radius-md": "24px",                       // 圆角中档：按档位递增，控件与卡片统一引用
+      "--mptk-radius-lg": "32px",                       // 圆角大档：按档位递增，控件与卡片统一引用
+      "--mptk-radius-xl": "40px",                       // 圆角特大档：按档位递增，控件与卡片统一引用
+      "--mptk-radius-pill": "1998px",                    // 圆角胶囊档：Switch / Badge 两端全圆
       "--mptk-radius-none": "0",                        // 圆角零档：直角，用于通栏与分隔元素
       "--mptk-control-radius": "var(--mptk-radius-xs)", // 控件默认圆角：引用 radius-xs，改 xs 即全局跟随
     },
     "size": {
-      "--mptk-control-h-3xs": "16px", // 高度刻度最小档：只给展示类标签填，可点控件不开放
-      "--mptk-control-h-xxs": "20px", // 高度刻度次小档：只给展示类标签填，可点控件不开放
-      "--mptk-control-h-xs": "24px",  // 控件高度最小档：迷你按钮 / 行内收尾操作
-      "--mptk-control-h-sm": "32px",  // 控件高度小档：与 WeUI 按钮三档一致
-      "--mptk-control-h-md": "40px",  // 控件高度中档：与 WeUI 按钮三档一致
-      "--mptk-control-h-lg": "48px",  // 控件高度大档：与 WeUI 按钮三档一致
-      "--mptk-control-h-xl": "56px",  // 控件高度特大档：主行动 / 落地页按钮
+      "--mptk-control-h-3xs": "32px", // 高度刻度最小档：只给展示类标签填，可点控件不开放
+      "--mptk-control-h-xxs": "40px", // 高度刻度次小档：只给展示类标签填，可点控件不开放
+      "--mptk-control-h-xs": "48px",  // 控件高度最小档：迷你按钮 / 行内收尾操作
+      "--mptk-control-h-sm": "64px",  // 控件高度小档：与 WeUI 按钮三档一致
+      "--mptk-control-h-md": "80px",  // 控件高度中档：与 WeUI 按钮三档一致
+      "--mptk-control-h-lg": "96px",  // 控件高度大档：与 WeUI 按钮三档一致
+      "--mptk-control-h-xl": "112px",  // 控件高度特大档：主行动 / 落地页按钮
     },
     "motion": {
       "--mptk-dur": ".2s",                         // 默认过渡时长：颜色 / 位移等常规动画
@@ -304,7 +305,7 @@ export default {
       "--mptk-c-btn-pressed-opacity": ".86", // 按钮按压态不透明度：小程序没有 :hover，靠 hoverClass 降一点
     },
     "elevation": {
-      "--mptk-c-thumb-shadow": "0 2px 4px rgba(0, 0, 0, .2)", // Switch / Segmented 滑块投影
+      "--mptk-c-thumb-shadow": "0 4px 8px rgba(0, 0, 0, .2)", // Switch / Segmented 滑块投影
     },
     "layer": {
       "--mptk-c-layer-navbar": "10",   // 层级：导航栏
@@ -315,7 +316,7 @@ export default {
     },
     "border": {
       "--mptk-block-edge-w": "var(--mptk-c-border-w)", // 组级外框宽度：Card 内归零，块间线由 Card 画
-      "--mptk-c-border-w": "1px",                      // 通用描边宽度
+      "--mptk-c-border-w": "2px",                      // 通用描边宽度
     },
     "internals": {
       "--mptk-s-zero": "0",                                   // 零值：清零 / 无偏移
@@ -392,7 +393,7 @@ export default {
         },
       },
       "geometry": {
-        "--mptk-c-cell-arrow-size": "6px", // Cell 箭头方块边长
+        "--mptk-c-cell-arrow-size": "12px", // Cell 箭头方块边长
       },
     },
     "contentPopup": {
@@ -428,12 +429,12 @@ export default {
       },
       "geometry": {
         /* 内容弹窗：徽标外伸的几何与按钮间距，主题无关；徽标默认底色/描边色取既有主题 token。 */
-        "--mptk-c-content-popup-badge-size": "72px",                     // 外伸徽标默认尺寸（圆直径 / 方边长）
-        "--mptk-c-content-popup-badge-reserve": "36px",                  // 徽标留在面板内的默认高度，给标题/正文让位
-        "--mptk-c-content-popup-badge-border-w": "3px",                  // 外伸徽标默认描边宽度，border:false 关闭
+        "--mptk-c-content-popup-badge-size": "144px",                     // 外伸徽标默认尺寸（圆直径 / 方边长）
+        "--mptk-c-content-popup-badge-reserve": "72px",                  // 徽标留在面板内的默认高度，给标题/正文让位
+        "--mptk-c-content-popup-badge-border-w": "6px",                  // 外伸徽标默认描边宽度，border:false 关闭
         "--mptk-c-content-popup-action-gap": "var(--mptk-space-2)",      // 内容弹窗按钮之间的默认间距（spaced 档）
-        "--mptk-c-content-popup-title-icon-size": "28px",                // 文字头图标尺寸，比副标题大一个量级，便于一眼定位
-        "--mptk-c-content-popup-badge-icon-size": "32px",                // 外伸徽标图标尺寸：比文字头大、比旧 36px 收敛一档，与消费端彩色图标同档
+        "--mptk-c-content-popup-title-icon-size": "56px",                // 文字头图标尺寸，比副标题大一个量级，便于一眼定位
+        "--mptk-c-content-popup-badge-icon-size": "64px",                // 外伸徽标图标尺寸：比文字头大、比旧 36px 收敛一档，与消费端彩色图标同档
         /* 随主题的两条头部字色在 light / dark 组：本组的 var() 会在 page 按明档解析后固定。
         下面三条是「浅底头」专用反色：配置别名解析成明档字面量、不随主题翻亮，
         浅背景在暗档主题下仍是浅底，字色必须固定深色才看得清。 */
@@ -465,9 +466,9 @@ export default {
         },
       },
       "geometry": {
-        "--mptk-c-dialog-type-icon-size": "18px",      // 固定类型 inline 图标：在 22px 基础上再减 4px，圈保持原尺寸
-        "--mptk-c-dialog-type-icon-ring-size": "32px", // 圆环尺寸保持原样；只把内部图标缩到 22px 并居中
-        "--mptk-c-dialog-type-icon-ring-w": "2px",     // 圆环描边：细到不抢标题，仍看得出是个圈
+        "--mptk-c-dialog-type-icon-size": "36px",      // 固定类型 inline 图标：在 22px 基础上再减 4px，圈保持原尺寸
+        "--mptk-c-dialog-type-icon-ring-size": "64px", // 圆环尺寸保持原样；只把内部图标缩到 22px 并居中
+        "--mptk-c-dialog-type-icon-ring-w": "4px",     // 圆环描边：细到不抢标题，仍看得出是个圈
       },
     },
     "divider": {
@@ -478,7 +479,7 @@ export default {
     },
     "drawer": {
       "geometry": {
-        "--mptk-c-drawer-w": "240px", // 抽屉宽度：滑入滑出按自身宽度算；240px 在 375 屏约 64%，比 280px 窄一档
+        "--mptk-c-drawer-w": "480px", // 抽屉宽度：滑入滑出按自身宽度算；240px 在 375 屏约 64%，比 280px 窄一档
       },
     },
     "fab": {
@@ -506,7 +507,7 @@ export default {
     "navbar": {
       "geometry": {
         /* 浮层层级：一条链从下往上，组件只读不传；同档多实例按挂载顺序依次 +1。 */
-        "--mptk-c-navbar-h": "44px",     // 导航栏内容区高度：对齐微信默认导航栏 44px（状态栏另取 env(safe-area-inset-top)）
+        "--mptk-c-navbar-h": "88px",     // 导航栏内容区高度：对齐微信默认导航栏 44px（状态栏另取 env(safe-area-inset-top)）
         "--mptk-c-navbar-weight": "500", // 导航栏标题字重
       },
     },
@@ -548,17 +549,17 @@ export default {
         "--mptk-c-popup-close-fg-on-overlay": "rgba(255, 255, 255, .82)", // 遮罩上的关闭叉与描边：白 82% 叠黑遮罩 ≈ #d5d5d5，亮但不刺眼,
         "--mptk-c-popup-close-bg-solid-on-overlay": "#262b32",                                                      // 有背景档落在遮罩上时的实底：深灰，明暗主题同值，配亮灰叉约 10:1
         "--mptk-c-popup-max-h": "80vh",                                                                             // 弹出层面板上限高：超出后由调用方在 children 里包 scroll-view 滚动，不顶出屏幕
-        "--mptk-c-popup-center-w": "320px",                                                                         // 居中档默认宽：对齐 Vant Dialog 320px（antd-mobile RN 286px），375 屏两边各留 27.5px，最大不超屏
+        "--mptk-c-popup-center-w": "640px",                                                                         // 居中档默认宽：对齐 Vant Dialog 320px（antd-mobile RN 286px），375 屏两边各留 27.5px，最大不超屏
         "--mptk-c-popup-min-h": "0",                                                                                // 面板最小高度 0：高度完全由 children 撑开，不写死、内容少也不留空
-        "--mptk-c-popup-center-rise": "48px",                                                                       // 居中弹窗进场起始偏移：从目标位置下方 48px 往上浮，配合渐显
+        "--mptk-c-popup-center-rise": "96px",                                                                       // 居中弹窗进场起始偏移：从目标位置下方 48px 往上浮，配合渐显
         "--mptk-c-popup-radius": "var(--mptk-radius-md)",                                                           // 圆角尺寸：居中档默认带、贴边档 round 开启才带；改这一处换尺寸
-        "--mptk-c-popup-close-size": "26px",                                                                        // 关闭按钮外框：叉尺寸单独给（12.8px），外框与叉两轴分开
+        "--mptk-c-popup-close-size": "52px",                                                                        // 关闭按钮外框：叉尺寸单独给（12.8px），外框与叉两轴分开
       },
     },
     "segmented": {
       "geometry": {
-        "--mptk-c-segmented-inset": "3px",  // Segmented 选中块内缩
-        "--mptk-c-segmented-line-h": "2px", // Segmented 下划线高度
+        "--mptk-c-segmented-inset": "6px",  // Segmented 选中块内缩
+        "--mptk-c-segmented-line-h": "4px", // Segmented 下划线高度
       },
     },
     "spinner": {
@@ -587,18 +588,18 @@ export default {
       "geometry": {
         // 五档只写高度：宽度按微信官方的 52:32（1.625）算出来取整，改高度宽度自动跟随，
         // 不会出现某一档轨道比例跑偏、滑块位移算不准的情况。
-        "--mptk-c-switch-inset": "2px",      // Switch 滑块距轨道的内缩
-        "--mptk-c-switch-sm-offset": "2px",  // Switch sm 档滑块位移补偿
+        "--mptk-c-switch-inset": "4px",      // Switch 滑块距轨道的内缩
+        "--mptk-c-switch-sm-offset": "4px",  // Switch sm 档滑块位移补偿
         "--mptk-c-switch-icon-ratio": ".44", // Switch 图标字号 / 轨道高比例
-        "--mptk-c-switch-h-xs": "16px",      // Switch 最小档高度：五档几何尺寸，比例 52:32
+        "--mptk-c-switch-h-xs": "32px",      // Switch 最小档高度：五档几何尺寸，比例 52:32
         "--mptk-c-switch-w-xs": { derive: 'ratio', from: '--mptk-c-switch-h-xs', times: 1.625 }, // Switch 最小档宽度：高度 × 1.625
-        "--mptk-c-switch-h-sm": "20px",      // Switch 小档高度：五档几何尺寸
+        "--mptk-c-switch-h-sm": "40px",      // Switch 小档高度：五档几何尺寸
         "--mptk-c-switch-w-sm": { derive: 'ratio', from: '--mptk-c-switch-h-sm', times: 1.625 }, // Switch 小档宽度：高度 × 1.625
-        "--mptk-c-switch-h-md": "26px",      // Switch 中档高度：五档几何尺寸
+        "--mptk-c-switch-h-md": "52px",      // Switch 中档高度：五档几何尺寸
         "--mptk-c-switch-w-md": { derive: 'ratio', from: '--mptk-c-switch-h-md', times: 1.625 }, // Switch 中档宽度：高度 × 1.625
-        "--mptk-c-switch-h-lg": "32px",      // Switch 大档高度：五档几何尺寸
+        "--mptk-c-switch-h-lg": "64px",      // Switch 大档高度：五档几何尺寸
         "--mptk-c-switch-w-lg": { derive: 'ratio', from: '--mptk-c-switch-h-lg', times: 1.625 }, // Switch 大档宽度：高度 × 1.625
-        "--mptk-c-switch-h-xl": "38px",      // Switch 特大档高度：五档几何尺寸
+        "--mptk-c-switch-h-xl": "76px",      // Switch 特大档高度：五档几何尺寸
         "--mptk-c-switch-w-xl": { derive: 'ratio', from: '--mptk-c-switch-h-xl', times: 1.625 }, // Switch 特大档宽度：高度 × 1.625
       },
     },
@@ -651,7 +652,7 @@ export default {
           "--mptk-c-toast-tone-info-border": "#9db6f6",
           /* 卡面斜纹：45deg 细条，叠在 tone 实底上消解生硬感。整条渐变作为 token 下发，
           因为 WXSS 里 var() 嵌进 gradient 会被整条丢弃；小程序没有 color-mix，故用固定 rgba。 */
-          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 2px, transparent 2px 4px)",
+          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 4px, transparent 4px 8px)",
         },
         "dark": {
           /* Toast（sonner-native 暗档精确值）：卡片底 #181313、主字 #fff、描述 #C0BEBE、action 边 #302B2B / 底 #232020。 */
@@ -675,7 +676,7 @@ export default {
           "--mptk-c-toast-tone-info-bg": "#22212f",
           "--mptk-c-toast-tone-info-border": "#5569a8",
           /* 暗档斜纹：白 .02 压在深色实底上，与明档同名同数；暗纹 2px / 明底 2px。 */
-          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 2px, transparent 2px 4px)",
+          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px)",
         },
       },
     },

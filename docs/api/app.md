@@ -113,6 +113,18 @@ function MyPage() {
 }
 ```
 
+需要自定义导航栏时直接给 `navBar` 配置，不必在页面里再包一层壳：
+
+```tsx
+<KitPage navBar={{ title: '订单详情', showBack: true, onBack: goBack }}>
+  <ScrollView scrollY>
+    <View>页面内容……</View>
+  </ScrollView>
+</KitPage>
+```
+
+`navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。
+
 **不用写 `id`、不用开 `enhanced`、不用绑 `onScroll`。** 不传 `scrollViewId` 时，`KitPage` 会认领直接 children 里的第一个 `<ScrollView>`（数组会摊平；包在 `<Fragment>` 或自定义组件里的看不到），自动补上：
 
 - `id`：库内部生成；`ScrollView` 自己写了 `id` 就尊重它。
@@ -136,6 +148,7 @@ function MyPage() {
 | `actions` | `[]` | 业务追加的右侧按钮（如设置入口），id 不可为保留字 `backToTop` |
 | `hideActions` | `[]` | 按 id 屏蔽业务项；默认回顶用 `backToTop={false}` 关 |
 | `position` | `bottom-right` | 浮动列位置档 |
+| `navBar` | 不传 | 自定义导航栏配置；不传或 `false` 不渲染，几何取注入的安全区真值 |
 
 ## 登录与 401
 
@@ -287,3 +300,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法
 - 2026-12-11：出口重划后同步：`KitPage` 改从 `mp-taro-kit/kit-page` 引，命令宿主改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取并各自带样式；删除 `LoginDialogHost` / `setLoginDialog` / `requireLogin` 与兼容组合 `OverlayHost`；登录 UI 改由 `content-popup` 自建、401 交给 `createHttp` 的 `auth`、页面权限交给路由守卫；`useLoadingState` 归 `mp-taro-kit/loading`，宿主身份口径归 `src/utils/host-mounts.ts`
 - 2026-12-11：请求级跳过鉴权改用 `auth: false`，不再用 `auth: 'none'`；自管 `Authorization` 头时按该写法
+- 2026-12-11：`KitPage` 新增 `navBar` 配置，按整体装配 `NavBar`，几何取安全区注入真值；默认不渲染，独立 `nav-bar` 出口不变

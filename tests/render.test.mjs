@@ -88,6 +88,7 @@ export default {
   getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
   getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
   getSystemInfoSync: () => ({ theme: 'light' }),
+  getCurrentInstance: () => ({ page: { route: 'pages/test/index' } }),
   onThemeChange: noop,
   offThemeChange: noop,
   setBackgroundColor: noop,
@@ -142,6 +143,9 @@ const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
 const { getFaces } = await import('../dist/platform/configure.js')
+const { configureSafeArea } = await import('../dist/platform/index.js')
+const { KitPage } = await import('../dist/kit-page/index.js')
+const { NavBar } = await import('../dist/nav-bar/index.js')
 
 /** 渲染成一行 HTML，方便按 class 切片。 */
 function render(element) {
@@ -1385,4 +1389,27 @@ test('Badge 角标：封顶、红点优先、换色与无 children 独立展示�
   const standaloneDot = render(h(Badge, { dot: true }))
   assert.match(standaloneDot, /mptk-badge--standalone mptk-badge__dot/)
   assert.equal(render(h(Badge)), '', '没有任何可显示角标时不渲染节点')
+})
+
+test('KitPage 按整体装配 NavBar：默认关闭，开启后按注入真值排版且独立出口仍可用', () => {
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  const body = () => h('view', { className: 'body-check' })
+
+  const plain = render(h(KitPage, null, body()))
+  assert.doesNotMatch(plain, /mptk-navbar/, '默认关闭时不该出现导航栏')
+  const disabled = render(h(KitPage, { navBar: false }, body()))
+  assert.doesNotMatch(disabled, /mptk-navbar/, '显式 false 不该出现导航栏')
+
+  const withNav = render(h(KitPage, { navBar: { title: '页面标题', showBack: true } }, body()))
+  assert.match(withNav, /mptk-navbar__title/, '配置后应渲染导航栏')
+  assert.match(withNav, />页面标题</, '标题来自 navBar 配置')
+  assert.match(withNav, /padding-top:20px/, '状态栏高度取自注入真值')
+  assert.match(withNav, /height:52px/, '内容高 = 胶囊高 32 + 上下留白各 10')
+  assert.ok(withNav.indexOf('mptk-navbar') < withNav.indexOf('body-check'), '导航栏排在滚动内容之前')
+
+  const standalone = render(h(NavBar, {
+    title: '独立标题', statusBarHeight: 8, menuButton: { top: 18, height: 36 },
+  }))
+  assert.match(standalone, />独立标题</, 'nav-bar 独立出口不受页面壳装配影响')
 })

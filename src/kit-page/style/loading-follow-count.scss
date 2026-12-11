@@ -36,14 +36,14 @@
 
 .mptk-fb-loading-follow__badge--ring {
   border-radius: var(--mptk-s-radius-full);
-  height: 36px;
-  width: 36px;
+  height: 72px;
+  width: 72px;
 }
 
 .mptk-fb-loading-follow__badge--blocks {
   border-radius: var(--mptk-radius-xs);
-  height: 24px;
-  width: 36px;
+  height: 48px;
+  width: 72px;
 }
 
 /* 两个壳层交替使用同一条关键帧：重放动画不重挂 Loader，转圈相位不会被重置。 */
@@ -61,39 +61,39 @@
 .mptk-fb-loading-follow__bump-a { animation-name: mptk-fb-loading-follow-bump-a; }
 .mptk-fb-loading-follow__bump-b { animation-name: mptk-fb-loading-follow-bump-b; }
 
-/* 弹珠三下：一次起跳（14px）+ 两次回弹（10px、7px），第一下和第二下高度不拉开；
+/* 弹珠三下（750 稿）：一次起跳（28px）+ 两次回弹（20px、14px），第一下和第二下高度不拉开；
    每落一次压扁随即弹起，上升/下落各自近似等时（按 √h 递减）。
    角标必须渲染在 Overlay 之后：两者同层（--mptk-c-layer-overlay），靠 DOM 顺序压在遮罩上。
    @keyframes 里不能写 var()（WXSS 编译期固化），位移与缩放一律字面量。 */
 @keyframes mptk-fb-loading-follow-bump-a {
   #{kf.$mptk-kf-0} { transform: translateY(0) scaleX(1) scaleY(1); }
-  8% { transform: translateY(-9px) scaleX(1) scaleY(1); }
-  19% { transform: translateY(-14px) scaleX(1) scaleY(1); }
-  28% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  8% { transform: translateY(-18px) scaleX(1) scaleY(1); }
+  19% { transform: translateY(-28px) scaleX(1) scaleY(1); }
+  28% { transform: translateY(-18px) scaleX(1) scaleY(1); }
   37% { transform: translateY(0) scaleX(1.1) scaleY(0.88); }
-  49% { transform: translateY(-7px) scaleX(1) scaleY(1); }
-  55% { transform: translateY(-10px) scaleX(1) scaleY(1); }
-  61% { transform: translateY(-6px) scaleX(1) scaleY(1); }
+  49% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  55% { transform: translateY(-20px) scaleX(1) scaleY(1); }
+  61% { transform: translateY(-12px) scaleX(1) scaleY(1); }
   68% { transform: translateY(0) scaleX(1.07) scaleY(0.93); }
-  79% { transform: translateY(-5px) scaleX(1) scaleY(1); }
-  84% { transform: translateY(-7px) scaleX(1) scaleY(1); }
-  89% { transform: translateY(-4px) scaleX(1) scaleY(1); }
+  79% { transform: translateY(-10px) scaleX(1) scaleY(1); }
+  84% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  89% { transform: translateY(-8px) scaleX(1) scaleY(1); }
   94% { transform: translateY(0) scaleX(1.03) scaleY(0.97); }
   #{kf.$mptk-kf-full} { transform: translateY(0) scaleX(1) scaleY(1); }
 }
 @keyframes mptk-fb-loading-follow-bump-b {
   #{kf.$mptk-kf-0} { transform: translateY(0) scaleX(1) scaleY(1); }
-  8% { transform: translateY(-9px) scaleX(1) scaleY(1); }
-  19% { transform: translateY(-14px) scaleX(1) scaleY(1); }
-  28% { transform: translateY(-9px) scaleX(1) scaleY(1); }
+  8% { transform: translateY(-18px) scaleX(1) scaleY(1); }
+  19% { transform: translateY(-28px) scaleX(1) scaleY(1); }
+  28% { transform: translateY(-18px) scaleX(1) scaleY(1); }
   37% { transform: translateY(0) scaleX(1.1) scaleY(0.88); }
-  49% { transform: translateY(-7px) scaleX(1) scaleY(1); }
-  55% { transform: translateY(-10px) scaleX(1) scaleY(1); }
-  61% { transform: translateY(-6px) scaleX(1) scaleY(1); }
+  49% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  55% { transform: translateY(-20px) scaleX(1) scaleY(1); }
+  61% { transform: translateY(-12px) scaleX(1) scaleY(1); }
   68% { transform: translateY(0) scaleX(1.07) scaleY(0.93); }
-  79% { transform: translateY(-5px) scaleX(1) scaleY(1); }
-  84% { transform: translateY(-7px) scaleX(1) scaleY(1); }
-  89% { transform: translateY(-4px) scaleX(1) scaleY(1); }
+  79% { transform: translateY(-10px) scaleX(1) scaleY(1); }
+  84% { transform: translateY(-14px) scaleX(1) scaleY(1); }
+  89% { transform: translateY(-8px) scaleX(1) scaleY(1); }
   94% { transform: translateY(0) scaleX(1.03) scaleY(0.97); }
   #{kf.$mptk-kf-full} { transform: translateY(0) scaleX(1) scaleY(1); }
 }

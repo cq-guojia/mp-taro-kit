@@ -21,12 +21,21 @@ import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { kitHosts } from '../app/kit-hosts.js'
 import { syncWindowBackground } from '../app/kit-window-background.js'
 import { injectFirstScrollView } from './scroll-inject.js'
+import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
+import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
 }
 
 type ScrollReceiver = (top: number) => void
+
+/** 把页面壳的导航配置补成 NavBar 完整入参；几何只读注入真值，不在页面壳里另算一套。 */
+function resolveNavBarProps(navBar: KitPageNavBarProps | false | undefined): NavBarProps | null {
+  if (!navBar) return null
+  const safeArea = getSafeAreaSnapshot()
+  return { statusBarHeight: safeArea.statusBar, menuButton: safeArea.menuButton, ...navBar }
+}
 
 /**
  * null = 不在 KitPage 内；消费方 scroll-view 的 onScroll 调它喂回顶显隐，不触发 setState 回灌。
@@ -52,6 +61,9 @@ export interface KitAction {
   className?: string
 }
 
+/** 页面壳装配的导航栏配置；几何由 createKitApp 注入的安全区真值补齐，调用方只管内容与行为。 */
+export type KitPageNavBarProps = Omit<NavBarProps, 'statusBarHeight' | 'menuButton'>
+
 export interface KitPageProps {
   children?: ReactNode
   /** 追加到页面根容器的 class：外壳布局类（如满屏高度链）挂这里，不再另包一层根节点。 */
@@ -73,6 +85,11 @@ export interface KitPageProps {
   hideActions?: readonly string[]
   /** 列的位置档，默认右下。 */
   position?: FloatingActionPosition
+  /**
+   * 自定义导航栏配置；不传即不渲染（默认关闭），全屏页与原生导航页无需处理。
+   * 状态栏高度与胶囊几何取自 createKitApp 注入的安全区真值，调用方只传标题、图标与返回行为。
+   */
+  navBar?: KitPageNavBarProps | false
 }
 
 /**
@@ -89,6 +106,7 @@ export function KitPage({
   actions = [],
   hideActions = [],
   position = 'bottom-right',
+  navBar,
 }: KitPageProps) {
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
@@ -97,6 +115,7 @@ export function KitPage({
   }
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
   const dark = useThemeDark()
+  const navBarProps = resolveNavBarProps(navBar)
 
   // 官方 DarkMode 按系统主题画首帧；每次页面显示按当前主题重刷窗口色，
   // 覆盖用户自设主题与系统相反时滑入露出的相反色。
@@ -207,6 +226,7 @@ export function KitPage({
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
         </PageKeyContext.Provider>
+        {navBarProps === null ? null : <NavBar {...navBarProps} />}
         {renderedChildren}
         {items.length === 0 ? null : (
           <FloatingActionGroup position={position}>{items}</FloatingActionGroup>

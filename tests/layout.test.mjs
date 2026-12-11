@@ -333,7 +333,7 @@ test('Popup 新三轴：遮罩底色 / 浓度由 props 透传，圆角尺寸由�
   }
   const tokens = tokensOf()
   assert.equal(tokens['--mptk-radius-none'], '0', '平档 token 丢了')
-  assert.equal(tokens['--mptk-radius-md'], '12px', '中档 token 变了，要同步文档')
+  assert.equal(tokens['--mptk-radius-md'], '24px', '中档 token 变了，要同步文档（750 稿）')
 })
 
 test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env() 不可靠），公式对齐 NavBar', async () => {
@@ -344,8 +344,8 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   const theme = resolveCssVars(read('dist/theme/light.css'))
   assert.equal(
     /--mptk-c-navbar-h:\s*([^;]+);/.exec(theme)?.[1],
-    '44px',
-    '导航栏基准高度要对齐微信默认 44px',
+    '88px',
+    '导航栏基准高度要对齐微信默认 44pt（750 稿 88px）',
   )
 
   // 三档必须保留：用户可只让状态栏，也可状态栏+导航栏一块让。
@@ -392,12 +392,12 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   )
   assert.equal(
     /--mptk-space-4:\s*([^;]+);/.exec(resolveCssVars(read('dist/theme/light.css')))?.[1] ?? '',
-    '16px',
-    '呼吸常量必须与 token --mptk-space-4 同值，改 token 要同步 BOTTOM_BREATH_PX',
+    '32px',
+    'token --mptk-space-4 按 750 稿是 32px，视觉仍等于 native 呼吸 16pt',
   )
 
   const device = { statusBar: 54, navbar: 40, top: 94, configured: true }
-  assert.equal(TOP_BREATH_PX, 16, '顶部呼吸常量必须与 --mptk-space-4 同值')
+  assert.equal(TOP_BREATH_PX, 16, '顶部呼吸是 native 逻辑 px，与 750 稿 token 视觉同为 16pt')
   assert.deepEqual(resolveTopInset('status-bar', device), { paddingTop: 54 }, 'status-bar 档让到状态栏底')
   assert.deepEqual(resolveTopInset('nav-bar', device), { paddingTop: 94 }, 'nav-bar 档让到胶囊下沿')
   // 用户口径：内距 10，让位 5 / 8 仍用 10（内距已让够），让位 15 直接用 15（已含内距）。
@@ -612,17 +612,17 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.deepEqual(resolveCloseStyle('rounded', true, false), { variant: 'soft', radius: 'sm', translucent: true })
   assert.deepEqual(resolveCloseStyle('rounded', false, false), { variant: 'solid', radius: 'sm', translucent: true })
   assert.doesNotMatch(src, /<Icon name=/, '叉不许走字体 Icon，按钮反馈要靠 Button')
-  // 外框 26px 走 popup 私有 token，只覆盖高度轴；叉边长单独给 12.8px，两轴分开。
-  assert.equal(tokensOf()['--mptk-c-popup-close-size'], '26px', '关闭按钮外框 30 → 26px（缩 4px）')
+  // 外框 52px（750 稿，视觉 26pt）走 popup 私有 token，只覆盖高度轴；叉边长 12.8px 是 JS 内联逻辑值，两轴分开。
+  assert.equal(tokensOf()['--mptk-c-popup-close-size'], '52px', '关闭按钮外框 750 稿 52px（视觉 26pt）')
   // 自绘叉：SVG path 几何居中；遮罩是组件私有资源，留在组件样式里而不进配置表。
-  const closeStyle = read('src/popup/style/_close-glyph.scss')
+  const closeStyle = read('src/close-glyph/style/index.scss')
   assert.ok(closeStyle.includes('data:image/svg+xml'), '叉遮罩走 SVG data URI（Skyline 的 mask 只认 url()）')
   assert.match(closeStyle, /path d='M22 22L78 78M78 22L22 78'/, '叉两条线关于中心对称，几何中心 = viewBox 中心')
   assert.match(closeStyle, /viewBox='0 0 100 100'/, 'viewBox 正方形，缩放不变形')
   for (const file of [
     'dist/popup/index.js',
     'dist/popup/index.d.ts',
-    'dist/popup/CloseGlyph.js',
+    'dist/close-glyph/CloseGlyph.js',
     'dist/popup/style/index.css',
   ]) {
     assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `缺自绘叉产物 ${file}`)
@@ -634,7 +634,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   const glyphRule = /\.mptk-close-glyph\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
   assert.notEqual(glyphRule, '', '缺 .mptk-close-glyph 规则')
   assert.doesNotMatch(glyphRule, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
-  const glyphSrc = read('src/popup/CloseGlyph.tsx')
+  const glyphSrc = read('src/close-glyph/CloseGlyph.tsx')
   assert.match(glyphSrc, /size \?\? '1em'/, '叉默认边长 1em，跟随按钮字号')
   assert.match(
     read('src/button/Button.tsx'),
@@ -754,11 +754,11 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /--mptk-btn-font/,
     '叉字号不许跟着放大',
   )
-  assert.equal(tokensOf()['--mptk-control-h-xs'], '24px', 'Button xs 档仍是 24px，字号与按钮高度解耦')
-  // 半跨左右距比其它档再往内收一档：12 → 16（space-3 → space-4），更远离面板圆角。
+  assert.equal(tokensOf()['--mptk-control-h-xs'], '48px', 'Button xs 档 48px（750 稿，视觉 24pt），字号与按钮高度解耦')
+  // 半跨左右距比其它档再往内收一档：24 → 32（space-3 → space-4，750 稿），更远离面板圆角。
   for (const name of ['edge-top-left', 'edge-top-right']) {
     const rule = new RegExp(`\\.mptk-popup__close--${name}\\s*\\{([^}]*)\\}`).exec(read(LAYOUT_CSS))?.[1] ?? ''
-    assert.match(rule, /--mptk-popup-close-base-(?:left|right):\s*var\(--mptk-space-4\)/, `${name} 左右距基线要收到 space-4（16px）`)
+    assert.match(rule, /--mptk-popup-close-base-(?:left|right):\s*var\(--mptk-space-4\)/, `${name} 左右距基线要收到 space-4（32px，750 稿）`)
   }
   assert.match(
     read('src/button/Button.tsx'),
@@ -1096,7 +1096,7 @@ test('居中档补上位移补偿，抽屉给出宽度（不然滑入滑出算�
   assert.match(
     css,
     /\.mptk-popup__panel--center\s*\{[^}]*transform:\s*translateY\(calc\(var\(--mptk-s-half-neg\) \+ var\(--mptk-c-popup-center-rise\)\)\)/,
-    '居中档进场起点必须是 -50% 再往下 48px，往上浮入',
+    '居中档进场起点必须是 -50% 再往下 96px（750 稿），往上浮入',
   )
   assert.match(
     css,
@@ -1104,7 +1104,7 @@ test('居中档补上位移补偿，抽屉给出宽度（不然滑入滑出算�
     '居中档展开态必须回到 -50%，否则上浮后不停在正中',
   )
   const tokens = tokensOf()
-  assert.equal(tokens['--mptk-c-popup-center-rise'], '48px', '上浮距离 token 丢了')
+  assert.equal(tokens['--mptk-c-popup-center-rise'], '96px', '上浮距离 token 丢了（750 稿）')
   assert.equal(tokens['--mptk-s-half-neg'], '-50%', '负半幅 token 丢了')
   const nav = read(NAV_CSS)
   const panel = /\.mptk-drawer__panel\s*\{([^}]*)\}/.exec(nav)[1]
@@ -1376,7 +1376,7 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
   for (const key of ['icon-size', 'icon-ring-size', 'icon-ring-w']) {
     assert.match(read('kit.config.mjs'), new RegExp(`--mptk-c-dialog-type-${key}"?:`), `${key} 圆环几何缺 token 真源`)
   }
-  assert.match(read('kit.config.mjs'), /--mptk-c-dialog-type-icon-ring-size":\s*"32px"/, '圆环尺寸保持原样，只缩内部图标')
+  assert.match(read('kit.config.mjs'), /--mptk-c-dialog-type-icon-ring-size":\s*"64px"/, '圆环尺寸保持原样（750 稿 64px），只缩内部图标')
   assert.doesNotMatch(own, /\.mptk-content-popup__lead-slot--framed\s*\{[^}]*box-sizing:/, '圆环尺寸口径不变，不引入 border-box')
   assert.doesNotMatch(own, /margin-top:-\d/, 'Skyline 不支持负外边距')
   assert.doesNotMatch(own, /(^|[;{\s])gap:/, 'Skyline 不支持 gap 简写')

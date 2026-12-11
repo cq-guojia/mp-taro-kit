@@ -283,7 +283,7 @@ test('演示站圆角与字号全走抽象档位，不手写值', () => {
   }
   assert.match(scss, /font-size:\s*var\(--mptk-font-display\)/, '展示级字号要取档位')
   const tokens = read('../src/design/_tokens.scss')
-  assert.match(tokens, /--mptk-font-display:\s*96px/, '96px 只在 design 层写一次')
+  assert.match(tokens, /--mptk-font-display:\s*192px/, '192px（750 稿）只在 design 层写一次')
   assert.match(tokens, /--mptk-radius-none:\s*0/, '零圆角档位只在 design 层写一次')
 })
 
