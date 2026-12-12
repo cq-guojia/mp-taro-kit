@@ -1826,41 +1826,76 @@ test('Toast 退场计时与动画时长同值：只读配置，不复制常量',
   assert.doesNotMatch(host, /\b(?:STACK_GAP|const gap|const edge|70)\b/, 'Toast 几何又写死在代码里了')
 })
 
-test('navigation 页把 NavBar 放回页面顶部真实位置，卡内只留参数切换', () => {
+test('navigation 页经 KitPage.navBar 配置导航，卡内只留参数切换', () => {
   const shell = read('../demo/src/components/DemoShell.tsx')
-  assert.match(shell, /nav \?\? <DemoNav/, '外壳缺页面级 nav 覆盖，NavBar 只能被塞进滚动区卡片')
+  assert.match(shell, /navBar=\{shellNavBar\}/, '外壳没把导航栏交给 KitPage 装配')
+  assert.doesNotMatch(shell, /DemoNav/, '外壳仍保留独立的 DemoNav 导航条')
 
   const page = read('../demo/src/pages/navigation/index.tsx')
-  assert.match(page, /<DemoPage[^>]*nav=\{nav\}/, 'navigation 页没把 NavBar 交给页壳放到滚动区外')
-  assert.match(page, /Taro\.getWindowInfo\(\)/, '状态栏高度没从平台取')
-  assert.match(page, /Taro\.getMenuButtonBoundingClientRect\(\)/, '胶囊几何没从平台取')
+  assert.match(page, /<DemoPage[^>]*navBar=\{navBar\}/, 'navigation 页没把导航配置交给页壳')
+  assert.doesNotMatch(page, /@tarojs\/taro/, '导航页仍自己读平台几何，几何应由 KitPage 注入')
   assert.doesNotMatch(page, /statusBarHeight=\{0\}/, '不能再写死状态栏高度为 0')
   assert.doesNotMatch(page, /menuButton=\{\{ top: 0, height: 44 \}\}/, '不能再写死胶囊几何')
   assert.doesNotMatch(page, /\b(?:Drawer|Dropdown|DrawerSide)\b/, 'navigation 页还在演示抽屉 / 下拉')
   assert.doesNotMatch(page, /demo-note/, '标题与提示已说明，卡内不再堆一段说明文字')
   assert.match(page, /<View className="demo-stack">/, '控件行没用 stack 串，行距会靠 wrap 兜底')
   const rows = page.split('className="demo-row"')
-  assert.strictEqual(rows.length - 1, 2, '控件应排成两行：标题与 logo 一行，返回键单独一行')
+  assert.strictEqual(rows.length - 1, 2, '控件仍排两行：标题与 logo 一行，返回键与图标一行')
   for (const label of ['切换标题', '切换 logo']) {
     assert.ok(rows[1].includes(label), `首行缺 ${label} 控件，按钮会被挤到折行`)
   }
-  assert.ok(rows[2].includes('切换返回键'), '第二行没有单独的返回键切换')
+  for (const label of ['返回键 开/关', '切换返回图标']) {
+    assert.ok(rows[2].includes(label), `次行缺 ${label} 控件`)
+  }
   assert.match(page, /useState\(true\)/, '返回键默认关着，页面顶部就看不出 NavBar 的返回键长什么样')
 
-  /* 返回图标由调用方注入，不是 NavBar 里的手搓字符；点击走真实返回并提示，不吞退出。 */
-  assert.match(page, /backIcon=\{/, '返回图标没走 NavBar 的注入口')
-  assert.match(page, /name=\{canGoBack \? 'common\.base:move-left' : 'common\.base:home'\}/, '返回图标没用统一 Icon')
-  assert.match(page, /className="demo-nav__back"/, '返回图标没对齐站点头部的字号')
+  /* 三态同时作用返回键与首页键：默认形态、内置房子、收藏星标。 */
+  assert.match(page, /\.\.\.ICON_MODES\[iconMode\]/, '图标三态没进 navBar')
+  assert.match(page, /name="common\.base:move-left"/, '缺默认大号返回图标')
+  assert.match(page, /<Text className="mptk-navbar__back-icon">‹<\/Text>/, '缺默认返回形态')
+  assert.match(page, /name="common\.base:home"/, '缺房子图标形态')
+  assert.match(page, /homeIcon: undefined/, '缺内置房子形态')
+  assert.match(page, /name="common\.base:shoucang"/, '缺收藏星标形态')
+  assert.match(page, /\(iconMode \+ 1\) % ICON_MODES\.length/, '三态图标没有循环切换')
   assert.match(page, /showToast\('已点击返回'\)/, '点击返回没弹 toast')
-  assert.match(page, /Taro\.navigateBack\(\{ delta: 1 \}\)/, '有上一页时返回被拦截')
-  assert.match(page, /Taro\.reLaunch\(\{ url: HOME_URL \}\)/, '直达子页时没有回首页的出口')
+  assert.match(page, /router\.back\(\)/, '返回没走库路由')
+  assert.match(page, /router\.reLaunch\(HOME_URL\)/, '栈深 1 时强制返回键没有回首页兜底')
 
   const catalog = read('../demo/src/catalog.ts')
-  assert.match(catalog, /顶部那条就是 NavBar/, '示例说明没指向页面顶部那条真实 NavBar')
-  const navCatalog = catalog.slice(catalog.indexOf("id: 'navigation'"), catalog.indexOf("id: 'layout'"))
+  assert.match(catalog, /顶部导航走 KitPage\.navBar/, '示例说明没指向页面顶部那条真实导航条')
+  const navCatalog = catalog.slice(catalog.indexOf("id: 'kit-page'"), catalog.indexOf("id: 'layout'"))
   assert.doesNotMatch(navCatalog, /id: '(?:drawer|dropdown)'/, 'catalog 仍给抽屉 / 下拉留演示位')
   assert.match(catalog, /\{ id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'planned' \}/,
     '下拉演示删了，菜单还指着 navigation 页')
+})
+
+test('kit-page 页按基础能力页的写法分块，标题与说明由 catalog 提供', () => {
+  const page = read('../demo/src/pages/kit-page/index.tsx')
+  assert.match(page, /<DemoPage[^>]*pageId="kit-page"/, '页面壳展示页没接目录项')
+  assert.doesNotMatch(page, /<Card|CardHead|mptk-card__title/, '块内不该自建卡片与标题')
+  assert.doesNotMatch(page, /demo-code|SAMPLE/, '演示站不展示代码块')
+  assert.match(page, /<CellGroup>/, '总览块没用 CellGroup 列能力对照')
+  for (const label of ['createKitApp()', '<KitPage>', 'navBar', 'actions']) {
+    assert.ok(page.includes(`label="${label}"`), `总览块缺 ${label} 对照`)
+  }
+  assert.match(page, /导航栏设置查看/, '缺导航栏设置按钮')
+  assert.match(page, /悬浮栏设置查看/, '缺悬浮栏设置按钮')
+  assert.match(page, /actions=\{actions\}/, '右侧入口没接到页面壳 actions')
+  assert.match(page, /open\('navigation'\)/, '导航栏入口没跳配置页')
+  assert.match(page, /open\('layout'\)/, '悬浮栏入口没跳配置页')
+  assert.doesNotMatch(page, /<NavBar|statusBarHeight|homeIcon|resolveHome/, '页面壳页重复写了导航栏参数')
+  const catalog = read('../demo/src/catalog.ts')
+  assert.match(catalog, /\{ id: 'kit-page', label: 'KitPage 页面壳', status: 'ready', pageId: 'kit-page' \}/,
+    '页面壳展示页没有菜单入口')
+  const block = catalog.slice(catalog.indexOf("id: 'kit-page'"), catalog.indexOf("id: 'navigation'"))
+  assert.doesNotMatch(block, /bare: true/, '页面壳页不该走裸铺，卡片由 DemoBlock 提供')
+  for (const [id, title] of [
+    ['overview', 'KitPage（集成插件）'],
+    ['nav-settings', '导航栏设置'],
+    ['floating-settings', '悬浮栏设置'],
+  ]) {
+    assert.match(block, new RegExp(`id: '${id}',\\s*title: '${title}'`), `示例 ${id} 缺外层标题`)
+  }
 })
 
 test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 目标', () => {

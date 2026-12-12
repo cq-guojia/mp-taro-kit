@@ -96,7 +96,7 @@ test('演示站不再手写图标样式或包级 iconClass', () => {
     '../demo/src/pages/icon/index.tsx',
     '../demo/src/pages/display/index.tsx',
     '../demo/src/pages/form/index.tsx',
-    '../demo/src/components/DemoNav.tsx',
+    '../demo/src/pages/kit-page/index.tsx',
   ]) {
     const text = read(file)
     assert.doesNotMatch(text, /ui\/icon\/common\/base/, `${file} 仍引旧图标路径`)

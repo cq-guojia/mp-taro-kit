@@ -1,0 +1,74 @@
+# 导航栏 NavBar
+
+## 接口 / 导出
+
+`mp-taro-kit/nav-bar` 导出 `NavBar(props: NavBarProps)` 与自动左键策略函数；`mp-taro-kit/kit-page` 的 `KitPage navBar` 接收 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`，由 `createKitApp` 注入的安全区真值补齐。页面里优先用 `KitPage navBar`，独立 `NavBar` 留给自己控制几何的场景。
+
+同出口另导出 `setNavBarHomePolicy` / `getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 及 `NavBarHomeTarget` / `NavBarHomePayload` / `NavBarHomeOptions` / `NavBarHomePolicy` / `NavBarLeftResolution` 类型，供非 React 场景复用同一判定。
+
+### 参数 / 输入
+
+`NavBarProps` 全量参数如下。标「透传」的五项在 `KitPage navBar` 上同名可用，完整判定规则见[应用级接入](app.md#导航栏左侧按钮与回首页)，这里不重复。
+
+| 参数 | 类型 | 必填 | 约束 | 说明 |
+|---|---|---|---|---|
+| `statusBarHeight` | number | 是 | 非负数 | 状态栏高度（px）；`KitPage navBar` 不传，由宿主注入的真值补齐 |
+| `menuButton` | `{ top: number; height: number }` | 是 | 胶囊顶部与高度（px） | 胶囊几何；同上，`KitPage navBar` 不传 |
+| `title` | string | 否 | — | 标题文本 |
+| `titleIcon` | ReactNode | 否 | — | 标题前的内容，通常是项目 logo |
+| `showBack` | boolean | 否 | `undefined` / `true` / `false` | 三态：不传按栈自动判定，`true` 强制返回，`false` 不渲染；显式传值时不读页面栈、不跑 `isRoot` / `resolveHome` |
+| `backIcon` | ReactNode | 否 | — | 返回键内容，默认 `‹`；根页要返回请用 `onBack`，`router.back()` 在栈深 1 会自行取消 |
+| `onBack` | `() => void` | 否 | — | 返回键动作；不传走 `router.back()`，同步抛与异步 reject 只告警 |
+| `home` | string \| NavBarHomeTarget | 否 | 路径可带前导斜杠；参数由 router 拼查询串 | 透传：本页回首页目标，优先于全局策略 |
+| `homeIcon` | ReactNode | 否 | — | 透传：首页键图标，默认 `common.base:home` 图标字体 |
+| `isRoot` | `(route: string, stack: readonly string[]) => boolean \| undefined` | 否 | `undefined` = 不接管 | 透传：本页是否根页；`true` 不出左键，`false` 显式要首页键 |
+| `resolveHome` | `(route: string) => string \| NavBarHomeTarget \| null \| undefined` | 否 | `null` / `undefined` = 继续下一级 | 透传：按路由解析本页首页目标 |
+| `onHome` | `(payload: NavBarHomePayload) => void \| Promise<void>` | 否 | — | 透传：点击首页键的动作，整体接管默认的 `router.reLaunch` |
+
+`NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `createKitApp({ navBar })` 注入；两项支持函数形式，在页面渲染时懒读。
+
+### 示例
+
+```tsx
+import { KitPage } from 'mp-taro-kit/kit-page'
+import { Icon } from 'mp-taro-kit/icon'
+
+// 页面里只给自己的内容；几何与安全区由 createKitApp + KitPage 补齐
+<KitPage navBar={{
+  title: '订单详情',
+  home: { path: '/pages/home/index', params: { from: 'detail' } },
+  backIcon: <Icon name="common.base:move-left" />,
+}} />
+```
+
+独立出口需要自己传几何：
+
+```tsx
+import { NavBar } from 'mp-taro-kit/nav-bar'
+
+<NavBar
+  title="独立导航栏"
+  statusBarHeight={20}
+  menuButton={{ top: 30, height: 32 }}
+  home="/pages/home/index"
+/>
+```
+
+### 错误 / 抛出
+
+| 场景 | 结果 | 说明 |
+|---|---|---|
+| 页面栈读不到 | 不渲染左键 | 栈未知时不猜按钮，避免点了无效 |
+| `isRoot` / `resolveHome` / `entryPage` / `tabPages` 回调抛错 | 跳过该级并 `console.warn` | 只降级当前级，不把整页渲染带崩 |
+| `onBack` / `onHome` 抛错或返回 rejected Promise | `console.warn` | 不留未处理拒绝 |
+| 默认 `router.back()` / `router.reLaunch()` 失败 | `console.warn` | 路由未配置或在途锁丢弃都已收口 |
+
+### 相关
+
+- [应用级接入](app.md)：`createKitApp({ navBar })` 的全局策略与左键判定表
+- [对外契约](exports.md)：`nav-bar` 出口的函数与类型清单
+- [架构总览](../architecture/overview.md)：组件出口依赖 `router` 的方向约定
+
+## 更新日志
+
+- 2026-12-12 11:13:18：建独立 API 文档：NavBar 全量参数、目标形态与错误收口

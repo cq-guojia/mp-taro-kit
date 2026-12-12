@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { ScrollView, View } from '@tarojs/components'
-import { KitPage, type KitAction } from 'mp-taro-kit/kit-page'
+import { ScrollView, Text, View } from '@tarojs/components'
+import { Icon } from 'mp-taro-kit/icon'
+import { KitPage, type KitAction, type KitPageNavBarProps } from 'mp-taro-kit/kit-page'
 import type { ReactNode } from 'react'
-import { DemoNav } from './DemoNav'
+import { DEMO_LOGO_CLASS } from '../icons/mp-taro-kit/demo/color/class'
 import { DemoSettings } from './DemoSettings'
 
 /**
  * 页面外壳：Skyline 不支持页面全局滚动，滚动必须由 scroll-view 承担，
  * 所以每个页面都是「固定视口高度的外壳 + 唯一滚动区」，导航栏放在滚动区外面。
  *
- * 右侧浮动列默认由 <KitPage /> 提供（回顶 + 业务 actions）。滚动区作为 KitPage 的直接
- * children，KitPage 自动注入回顶所需的 id / enhanced / onScroll——页面不写这些。
+ * 右侧浮动列与顶部导航栏都由 <KitPage /> 提供：navBar 走 KitPage 配置，几何与安全区
+ * 由 createKitApp 注入，DemoShell 不再自己读窗口信息或拼 NavBar。滚动区作为 KitPage 的
+ * 直接 children，KitPage 自动注入回顶所需的 id / enhanced / onScroll——页面不写这些。
  * 要演示底层各轴的 layout 页传 scrollViewId 走显式路径，并挂自己的手写列。
  *
  * 滚动区是非受控的：绝不把 onScroll 的位置回写成 scrollTop 属性——那是每帧 setData、
@@ -19,8 +21,7 @@ import { DemoSettings } from './DemoSettings'
 export function DemoShell({
   title,
   logo,
-  home,
-  nav,
+  navBar,
   actions = [],
   hideActions = [],
   backToTop = true,
@@ -31,9 +32,8 @@ export function DemoShell({
 }: {
   title: string
   logo?: boolean
-  home?: boolean
-  /** 页面顶部导航；默认给 DemoNav，NavBar 自己的展示页传真实 NavBar。 */
-  nav?: ReactNode
+  /** 透传给 KitPage.navBar；导航栏参数只在这一处配置，不在演示页重复。 */
+  navBar?: KitPageNavBarProps
   /** 右侧列的业务按钮；默认只有回顶，设置入口从这里加。 */
   actions?: readonly KitAction[]
   /** 屏蔽默认回顶或业务项：传 id。 */
@@ -54,9 +54,13 @@ export function DemoShell({
     ...actions,
     { id: 'demo-settings', icon: 'common.base:shezhi', onClick: () => setSettingsOpen(true) },
   ]
+  const shellNavBar: KitPageNavBarProps = navBar ?? {
+    title,
+    titleIcon: logo ? <Text className={`${DEMO_LOGO_CLASS} demo-nav__logo`} /> : undefined,
+    backIcon: <Icon name="common.base:move-left" className="demo-nav__back" />,
+  }
   return (
-    <KitPage className="demo-shell" actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>
-      {nav ?? <DemoNav title={title} logo={logo} home={home} />}
+    <KitPage className="demo-shell" navBar={shellNavBar} actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>
       <ScrollView
         key="demo-main-scroll"
         id={scrollViewId}

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Card, CardContent, CardHead } from 'mp-taro-kit/card'
 import { CellGroup } from 'mp-taro-kit/cell'
 import { Divider } from 'mp-taro-kit/divider'
-import type { KitAction } from 'mp-taro-kit/kit-page'
+import type { KitAction, KitPageNavBarProps } from 'mp-taro-kit/kit-page'
 import { catalogPages, pageTitleOf, type CatalogExample } from '../catalog'
 import { DemoShell } from './DemoShell'
 
@@ -91,7 +91,7 @@ export function DemoBlock({
 export function DemoPage({
   pageId,
   render,
-  nav,
+  navBar,
   actions,
   hideActions,
   backToTop,
@@ -102,8 +102,8 @@ export function DemoPage({
 }: {
   pageId: string
   render: (id: string) => ReactNode
-  /** 覆盖 DemoShell 默认顶部导航；只给 NavBar 自己的展示页用。 */
-  nav?: ReactNode
+  /** 透传给 KitPage.navBar；导航栏参数不在演示页重复说明。 */
+  navBar?: KitPageNavBarProps
   actions?: readonly KitAction[]
   hideActions?: readonly string[]
   backToTop?: boolean
@@ -120,7 +120,7 @@ export function DemoPage({
   return (
     <DemoShell
       title={pageTitleOf(page.id)}
-      nav={nav}
+      navBar={navBar}
       actions={actions}
       hideActions={hideActions}
       backToTop={backToTop}

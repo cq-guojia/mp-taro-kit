@@ -1,49 +1,54 @@
 import { useState } from 'react'
-import Taro from '@tarojs/taro'
-import { View, Text } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Icon } from 'mp-taro-kit/icon'
-import { NavBar } from 'mp-taro-kit/nav-bar'
+import type { KitPageNavBarProps } from 'mp-taro-kit/kit-page'
+import { router } from 'mp-taro-kit/router'
 import { showToast } from 'mp-taro-kit/toast'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 
 const HOME_URL = '/pages/index/index'
-// 与 DemoNav 同口径：系统几何进程内只取一次，页面切换不重复查询。
-const windowInfo = Taro.getWindowInfo()
-const menuButton = Taro.getMenuButtonBoundingClientRect()
 
+/** 三个图标同时作用于返回键与首页键，栈深变化也能看出切换结果。 */
+const ICON_MODES: readonly Pick<KitPageNavBarProps, 'backIcon' | 'homeIcon'>[] = [
+  {
+    backIcon: <Icon name="common.base:move-left" className="demo-nav__back" />,
+    homeIcon: <Text className="mptk-navbar__back-icon">‹</Text>,
+  },
+  {
+    backIcon: <Icon name="common.base:home" className="demo-nav__back" />,
+    homeIcon: undefined,
+  },
+  {
+    backIcon: <Icon name="common.base:shoucang" className="demo-nav__back" />,
+    homeIcon: <Icon name="common.base:shoucang" className="demo-nav__back" />,
+  },
+]
+
+/** 导航栏参数只在这里切，几何与安全区由 KitPage + createKitApp 注入。 */
 export default function NavigationPage() {
   const [navTitle, setNavTitle] = useState('自定义导航栏')
   const [showBack, setShowBack] = useState(true)
   const [showLogo, setShowLogo] = useState(false)
-  const canGoBack = Taro.getCurrentPages().length > 1
+  const [iconMode, setIconMode] = useState(0)
 
-  /* 本站每页顶部本来就有 NavBar；这一页把它从壳的默认实现换成可调参数的那条，
-     位置仍在滚动区外，让使用者看到它真正该待的地方。返回键不吞点击：真返回 + toast。 */
   const leave = () => {
     void showToast('已点击返回')
-    if (canGoBack) void Taro.navigateBack({ delta: 1 })
-    else void Taro.reLaunch({ url: HOME_URL })
+    // showBack 强制出键时栈深可能只有 1：back() 会取消，此时落到首页，不做无效点击。
+    void router.back().then((moved) => {
+      if (!moved) void router.reLaunch(HOME_URL)
+    })
   }
 
-  const nav = (
-    <NavBar
-      title={navTitle}
-      titleIcon={showLogo ? <Text className={`${DEMO_LOGO_CLASS} demo-nav__logo`} /> : undefined}
-      statusBarHeight={windowInfo.statusBarHeight ?? 0}
-      menuButton={{ top: menuButton.top, height: menuButton.height }}
-      showBack={showBack}
-      backIcon={
-        <Icon
-          name={canGoBack ? 'common.base:move-left' : 'common.base:home'}
-          className="demo-nav__back"
-        />
-      }
-      onBack={leave}
-    />
-  )
+  const navBar: KitPageNavBarProps = {
+    title: navTitle,
+    titleIcon: showLogo ? <Text className={`${DEMO_LOGO_CLASS} demo-nav__logo`} /> : undefined,
+    showBack,
+    ...ICON_MODES[iconMode],
+    onBack: leave,
+  }
 
   const render = (id: string) => {
     if (id === 'navbar') {
@@ -57,12 +62,15 @@ export default function NavigationPage() {
               切换标题
             </Button>
             <Button className="demo-item" onClick={() => setShowLogo(!showLogo)}>
-              {`切换 logo（当前 ${showLogo ? '开' : '关'}）`}
+              切换 logo
             </Button>
           </View>
           <View className="demo-row">
             <Button className="demo-item" onClick={() => setShowBack(!showBack)}>
-              {`切换返回键（当前 ${showBack ? '开' : '关'}）`}
+              返回键 开/关
+            </Button>
+            <Button className="demo-item" onClick={() => setIconMode((iconMode + 1) % ICON_MODES.length)}>
+              切换返回图标
             </Button>
           </View>
         </View>
@@ -71,5 +79,5 @@ export default function NavigationPage() {
     return null
   }
 
-  return <DemoPage pageId="navigation" render={render} nav={nav} />
+  return <DemoPage pageId="navigation" render={render} navBar={navBar} />
 }

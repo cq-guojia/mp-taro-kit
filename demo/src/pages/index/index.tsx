@@ -33,7 +33,7 @@ export default function IndexPage() {
   }
 
   return (
-    <DemoShell title="MP-TARO-KIT" logo home>
+    <DemoShell title="MP-TARO-KIT" logo>
       <View className="demo-hero">
         <Text className={`${DEMO_LOGO_CLASS} demo-hero__logo`} />
         <Text className="demo-hero__desc">基于 Taro + React 的小程序基础库</Text>

@@ -27,14 +27,13 @@ demo/                                               # 仓库内的 Taro 小程�
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
     ├── app.tsx                                     # 宿主入口：createKitApp 一条接入（faces/安全区/主题/命令宿主）、引 theme/runtime
-    ├── catalog.ts                                  # 单一事实源：26 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
+    ├── catalog.ts                                  # 单一事实源：27 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
-    ├── components/                                 # 演示站共用组件：页面外壳、示例块与统一头部
+    ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
-    │   ├── DemoNav.tsx                             # 统一头部：标题前 logo；栈内有上一页则返回箭头，直达的子页则为小房子回首页；入口页用 home 声明，两者都不出
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 编译模式 / 当前版本；由 DemoShell 每页挂载
-    │   └── DemoShell.tsx                           # 页面外壳：固定视口高度 View + scroll-view；右侧列常驻设置入口，导航栏在滚动区外，可用 nav 覆盖默认头部
-    └── pages/                                      # 演示站页面：1 个索引页 + 26 个展示页
+    │   └── DemoShell.tsx                           # 页面外壳：navBar 透传给 KitPage，右侧列常驻设置入口，滚动区仍是 KitPage 直接子节点
+    └── pages/                                      # 演示站页面：1 个索引页 + 27 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
@@ -51,7 +50,8 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── tag/index.tsx                           # src/tag/：Tag，独立成页
         ├── divider/index.tsx                       # src/divider/：Divider，独立成页
         ├── card/index.tsx                          # src/card/：Card 通用卡片容器，只列自身能力与宿主手搓内容
-        ├── navigation/index.tsx                    # src/nav-bar/：只演示 NavBar 在页面顶部，卡内放切换控件，返回键真实返回并弹 toast
+        ├── kit-page/index.tsx                      # src/kit-page/：导航栏与悬浮栏两组配置入口，分别跳转对应设置页
+        ├── navigation/index.tsx                    # src/nav-bar/：导航经 KitPage.navBar 配置，四个按钮切标题 / logo / 返回键 / 返回图标
         ├── layout/index.tsx                        # src/floating-action/：常驻浮动按钮，四档位置与阈值回顶
         ├── overlay/index.tsx                       # src/overlay/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/popup/：顶部统一配置 + 位置档 + 关闭按钮位置
@@ -99,7 +99,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 分组判据按「使用者找组件时的场景」，不按 `src/` 的组件目录；库侧每个组件各占一条子路径（如 `mp-taro-kit/toast` / `mp-taro-kit/popup`），目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 已提供 `mp-taro-kit/drawer` 细路径，但演示站未单设抽屉页，侧滑由 `Popup` 的左右档承担。命令式 `alert` / `confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（顶部配置区改 `runtime.loading.defaultUi` / `variant` / `color`，开关关闭时样式与颜色两项不显示；下方只列计数并触发真实等待）；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
 - **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉不再单设演示页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已提供库侧细路径，演示站未单设抽屉页（侧滑由 Popup 左右档承担）。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
-- `NavBar` 自己的展示页不把组件塞进滚动区里的卡片：`DemoPage` 的 `nav` 覆盖 `DemoShell` 默认 `DemoNav`，仍放在滚动区外，参数切换控件留在页内。系统几何、返回图标与返回行为都由调用方注入：图标直接用同一个 `Icon`，点击走真实返回并弹 toast，不在演示里吞掉返回。
+- 演示站所有页的导航统一走 `DemoShell` 传给 `KitPage.navBar`，不再单独渲染 `DemoNav`：几何与安全区由 `createKitApp` + `KitPage` 注入。`navigation` 页用四个按钮切标题 / logo / 返回键与三态图标，点击返回走库路由并弹 toast；`kit-page` 页是导航栏与悬浮栏两组配置入口，导航参数不重复。
 - 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），组级上下线用 `border="none"` 关掉（面板里不套 Card），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
 - 菜单显隐只取 `demo/src/catalog.ts` 的 `status`：默认「仅已开发」只渲染 `ready` 条目并隐藏空分组，「显示全部」才把 `planned` 作为不可点占位放出来；不另建第二份状态文件。`demo/src/settings-core.ts` 负责缓存解析与枚举校验（非法值回默认），`demo/src/settings.ts` 用 Taro 同步存储读写 `mptk:demo-settings`，入口在 `createKitApp` 前读回主题、两处主题开关与菜单开关统一经该模块写入。持久化归消费端，库侧契约不变。
 - 控件的效果展示归演示站；props、组内行为与用法代码归 `docs/api/<组件>.md`（如 [Cell 单元格](../api/cell.md)、[Switch 开关](../api/switch.md)、[Segmented 分段选择](../api/segmented.md)），演示站不展示代码。演示站不反向引用 `docs/`，因为消费端看不到仓库内部文档。
@@ -212,3 +212,9 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-10：request 演示页沿用 12-08 四例结构，备注压短；错误类型 auth 替 business，缓存按组补进基本用法
 - 2026-12-10 16:25:33：清掉 demo-mapping 里逐页引 style 的旧判据
 - 2026-12-11：出口重划后同步：`foundation` 页承载 design + platform（原 design + core）；展示页与出口一一对应、无 `style` 子路径；Cell / Card 组合的契约改按现有测试口径描述
+- 2026-12-12 11:13:19：演示站导航统一走 KitPage.navBar，新增 kit-page 展示页
+- 2026-12-12 11:51:15：导航页按钮文案与三态图标收敛，页面壳页改为两组配置入口
+- 2026-12-12 12:00:09：页面壳展示页改为单卡片总览，导航图标三态同时作用于返回键与首页键
+- 2026-12-12 12:04:39：页面壳总卡片改为背景、最小示例与两组设置入口四段
+- 2026-12-12 12:08:36：页面壳展示页改为 catalog 分块：标题与说明由外层卡片提供，块内只放示例与按钮
+- 2026-12-12 12:51:06：页面壳总览块改为 CellGroup 能力对照，演示站不再画代码块

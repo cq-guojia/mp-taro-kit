@@ -125,7 +125,7 @@ function MyPage() {
 </KitPage>
 ```
 
-`navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack`、`home` / `homeIcon` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。左侧按钮与回首页的判定见[导航栏左侧按钮与回首页](#导航栏左侧按钮与回首页)。
+`navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack`、`home` / `homeIcon` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。左侧按钮与回首页的判定见[导航栏左侧按钮与回首页](#导航栏左侧按钮与回首页)，完整 `NavBar` 参数见 [NavBar API](nav-bar.md)；透传内容不在两处重复。
 
 **不用写 `id`、不用开 `enhanced`、不用绑 `onScroll`。** 不传 `scrollViewId` 时，`KitPage` 会认领直接 children 里的第一个 `<ScrollView>`（数组会摊平；包在 `<Fragment>` 或自定义组件里的看不到），自动补上：
 
@@ -188,7 +188,7 @@ createKitApp(App, {
 <KitPage navBar={{ title: '游戏详情', home: '/pages/game/index' }} />
 ```
 
-`isRoot` 返回 `undefined` 表示「这一级不接管」，继续走下一级或默认；返回 `false` 是显式要首页键（解析不到目标时仍不渲染）。`resolveHome` 返回 `null` / `undefined` 表示这一级没目标，继续下一级。`showBack` 是三态：不传按栈自动判断、`true` 强制返回、`false` 强制不渲染；自动返回且没给 `onBack` 时走 `router.back()`。`true` 是显式覆盖，栈深 1 时也照出返回键，此时 `router.back()` 会自行取消——根页要能返回请自己给 `onBack`。默认首页图标是图标字体 `common.base:home`，字体声明随 `nav-bar` 出口带入，字体文件在图标真正渲染时才下载。
+`isRoot` / `resolveHome` 的 `undefined` / `null` / `false` 语义、`showBack` 三态、`onBack` / `homeIcon` 的参数口径统一见 [NavBar API](nav-bar.md)；本页只用上面的判定表说明它们如何影响左键。默认首页图标 `common.base:home` 的字体声明随 `nav-bar` 出口带入，字体文件在图标真正渲染时才下载。
 
 ## 登录与 401
 
@@ -347,3 +347,5 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-12 02:38:00：组件出口 Taro 运行时直连数量同步为 5 处
 - 2026-12-12 02:50:08：`createKitApp` 步骤补导航栏策略注入；左侧按钮与回首页独立成节，不再并入页面壳的滚动说明
 - 2026-12-12 02:58:00：`createKitApp` 步骤顺序对齐实现（先登记命令宿主，再注入导航栏策略）
+- 2026-12-12 11:13:19：导航参数清单指向 nav-bar.md，透传内容不重复
+- 2026-12-12 11:21:12：透传参数口径统一收敛到 nav-bar.md，判定表保留应用级说明
