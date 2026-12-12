@@ -110,11 +110,44 @@ test('页面底色真源分层：编译期出口由 WXSS 画，运行时出口�
   // 导航栏字段归宿主：插件不再代写背景色，胶囊颜色由 demo app.config.ts 自己引用。
   assert.equal(appJson.window.navigationBarBackgroundColor, undefined, '插件不应再写导航栏背景色')
   assert.equal(appJson.window.navigationBarTextStyle, '@navTxtStyle', '胶囊颜色应由宿主自己声明')
+  assert.equal(appJson.window.glassEaselWebview, true, 'Skyline 回退 WebView 时也应走 Glass-Easel')
   // 源码只写开关（darkmode）与导航栏，themeLocation 不能写，否则 Taro 内置通道会去 src 读文件。
   // 只查赋值语句，注释里提到字段名是允许的。
   const config = read('../demo/app.config.ts')
   assert.doesNotMatch(config, /^\s*themeLocation\s*:/m, 'app.config.ts 不应再写 themeLocation 字段')
   assert.match(config, /^\s*darkmode\s*:\s*true/m, 'app.config.ts 必须写 darkmode 作为唯一开关')
+})
+
+test('WXSS 不带 @charset，图标选择器保留且构建链使用 lightningcss', () => {
+  const config = read('../demo/config/index.js')
+  assert.match(config, /cssMinify:\s*'lightningcss'/, 'demo 应用 lightningcss 压缩 CSS')
+  assert.match(config, /cssTarget:\s*\['chrome120', 'ios15\.4', 'safari15\.4'\]/, 'lightningcss 需要显式 CSS 目标')
+
+  for (const file of ['app-origin.wxss', 'common.wxss']) {
+    assert.doesNotMatch(read(`../demo/dist/${file}`), /@charset/, `${file} 不应带 Skyline 不支持的 @charset`)
+  }
+  assert.doesNotMatch(read('../dist/icon/fonts/common-base/style/index.css'), /@charset/, '发布 CSS 不应带 @charset')
+  const origin = read('../demo/dist/app-origin.wxss')
+  assert.match(origin, /\.mptk-i-demo-c-tool-kit::?before/, 'demo 彩色图标选择器必须存在')
+  assert.match(origin, /\.mptk-i-demo-c-logo::?before/, 'demo logo 选择器必须存在')
+})
+
+test('WXSS 不补 Skyline 不支持的私有前缀', () => {
+  const config = read('../demo/config/index.js')
+  assert.match(
+    config,
+    /overrideBrowserslist:\s*\['ios_saf >= 15\.4', 'and_chr >= 120', 'chrome >= 120'\]/,
+    'autoprefixer 目标必须对齐当前微信 WebView 内核',
+  )
+
+  for (const file of ['app-origin.wxss', 'common.wxss']) {
+    const css = read(`../demo/dist/${file}`)
+    assert.doesNotMatch(css, /-webkit-mask-(?:image|repeat|size)\s*:/, `${file} 不应带 -webkit- 遮罩前缀`)
+    assert.doesNotMatch(css, /-moz-column-gap\s*:/, `${file} 不应带 -moz- 列间距前缀`)
+  }
+  const common = read('../demo/dist/common.wxss')
+  assert.match(common, /mask-image:\s*url\(/, '标准 mask-image 必须保留')
+  assert.match(common, /column-gap:\s*var\(/, '标准 column-gap 必须保留')
 })
 
 test('主题构建链自动发现 src/theme/*.scss，不维护模式清单', () => {

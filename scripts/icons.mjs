@@ -34,6 +34,12 @@ function stripFontSmoothing(css) {
   return css.replace(/\s*(?:-webkit-font-smoothing|-moz-osx-font-smoothing)\s*:\s*[^;]+;/g, '')
 }
 
+// 平台产物用单冒号 :before/:after，Skyline 会提示应写双冒号。解析仍按平台原文，
+// 只在写出的 CSS 上规范化，避免 ::before 被二次替换成 :::before。
+function normalizePseudoSelectors(css) {
+  return css.replace(/(?<!:):(before|after)\b/g, '::$1')
+}
+
 function headerOf(pack, colored, paired) {
   return [
     '/* 本文件由 scripts/icons.mjs 生成，请勿手改。',
@@ -66,9 +72,9 @@ async function buildPack(pack) {
   validateParsed(pack, parsed)
   const { baseClass, prefix, icons, variants, paired, colored } = parsed
 
-  const body = stripFontSmoothing(stripBaseFontSize(
+  const body = normalizePseudoSelectors(stripFontSmoothing(stripBaseFontSize(
     text.replace(/url\('\/\//g, "url('https://").replace(/url\("\/\//g, 'url("https://'),
-  ))
+  )))
   if (/\.[\w-]+\s*\{[^}]*font-family[^}]*font-size/.test(body)) {
     throw new Error(`[icons] ${pack.id} 基础类仍带 font-size，拒绝写出：它会覆盖宿主的图标字号`)
   }

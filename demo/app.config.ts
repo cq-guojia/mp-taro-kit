@@ -9,10 +9,11 @@ const appConfig = {
   // 与插件 emit 到 dist 的同名资产冲突。
   darkmode: true,
   // 导航栏字段由宿主自己声明，插件不再代写：页面都是自定义导航栏，
-  // 这里只留胶囊图标颜色，让它跟着明暗主题走。
+  // 这里只留胶囊图标颜色，让它跟着明暗主题走；glassEaselWebview 让 WebView 回退也走 Glass-Easel。
   window: {
     navigationBarTitleText: 'mp-taro-kit',
     navigationBarTextStyle: '@navTxtStyle',
+    glassEaselWebview: true,
   },
   renderer: 'skyline',
   componentFramework: 'glass-easel',

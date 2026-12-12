@@ -134,7 +134,7 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const name = path.basename(file)
   // 下划线开头的是只被 @use 的 partial，不单独出产物。
   if (name.startsWith('_')) continue
-  const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir] })
+  const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir], charset: false })
   const target = path.join(distDir, path.relative(srcDir, file).replace(/\.scss$/, '.css'))
   write(target, result.css)
   writeCssTypeDeclaration(target)

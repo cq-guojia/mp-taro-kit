@@ -18,19 +18,19 @@
   font-style: normal;
 }
 
-.koc-i-common-logo-wechat:before {
+.koc-i-common-logo-wechat::before {
   content: "\e658";
 }
 
-.koc-i-common-logo-npm:before {
+.koc-i-common-logo-npm::before {
   content: "\e600";
 }
 
-.koc-i-common-logo-github:before {
+.koc-i-common-logo-github::before {
   content: "\e85a";
 }
 
-.koc-i-common-logo-deepseek:before {
+.koc-i-common-logo-deepseek::before {
   content: "\e726";
 }
 

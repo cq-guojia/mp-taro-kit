@@ -27,6 +27,7 @@
     "@types/react": "^18.0.0",
     "@vitejs/plugin-react": "^4.7.0",
     "babel-preset-taro": "^4.3.2",
+    "lightningcss": "1.33.0",
     "postcss": "^8.5.32",
     "react-refresh": "^0.14.2",
     "sass": "^1.107.1",

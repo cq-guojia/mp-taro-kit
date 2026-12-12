@@ -38,14 +38,45 @@ export default {
   sourceRoot: 'src',
   outputRoot: 'dist',
   framework: 'react',
-  compiler: 'vite',
+  compiler: {
+    type: 'vite',
+    // Lightning CSS 是 Rust 实现的 CSS parser/transformer/minifier，也是 Vite 新版本与 Tailwind v4
+    // 采用的构建链方向：体积更小、速度更快。它按 CSS 规范把 ::before 等价压成 :before，
+    // Skyline 会提示建议双冒号；当前运行时仍按 CSS2 兼容写法渲染，用户已确认接受该 warning。
+    // Taro 默认把 es6 作为 CSS target 传给 Vite，lightningcss 不接受该值，所以显式给 CSS 目标。
+    vitePlugins: [
+      {
+        name: 'mptk-minify-css-with-lightningcss',
+        config(viteConfig) {
+          viteConfig.build = {
+            ...(viteConfig.build ?? {}),
+            cssMinify: 'lightningcss',
+            cssTarget: ['chrome120', 'ios15.4', 'safari15.4'],
+          }
+        },
+      },
+    ],
+  },
   defineConstants: {
     __MTPK_VERSION__: JSON.stringify(libPkg.version),
     __MTPK_BUILD_ID__: JSON.stringify(buildId),
     __MTPK_RENDERER__: JSON.stringify(rendererLabel),
   },
   mini: {
+    // Sass 官方 charset 选项：发布 CSS 会被拼进 WXSS，不生成 @charset（Skyline 不支持该 at-rule）。
+    sassLoaderOption: {
+      charset: false,
+    },
     postcss: {
+      // Skyline 只认标准属性名，autoprefixer 的默认目标含旧 Firefox / iOS / WebKit，
+      // 会补出 -moz-column-gap 与 -webkit-mask-* 并被逐条警告。按当前微信 WebView 内核
+      // 对齐最低支持版本：iOS WKWebView 15.4+、Android XWeb 120+、工具链 Chromium 120+。
+      autoprefixer: {
+        enable: true,
+        config: {
+          overrideBrowserslist: ['ios_saf >= 15.4', 'and_chr >= 120', 'chrome >= 120'],
+        },
+      },
       pxtransform: {
         enable: true,
         config: {},

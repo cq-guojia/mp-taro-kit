@@ -60,6 +60,19 @@ test('图标基础类不写死 font-size：全部对外包的生成物与发布�
   assert.match(read('../scripts/icons.mjs'), /stripFontSmoothing/, '生成器必须剥离平台产物的 font-smoothing')
 })
 
+test('图标生成物用双冒号伪元素：Skyline 不再提示 :before/:after', () => {
+  for (const pack of SOURCES) {
+    const files = [`../${pathOf(pack)}/style/index.scss`]
+    if (pack.visibility === 'public') files.push(`../dist/${exportPathOf(pack)}/style/index.css`)
+    for (const relative of files) {
+      const css = read(relative)
+      assert.doesNotMatch(css, /(?<!:):(before|after)\b/, `${relative} 不许留单冒号伪元素`)
+      assert.match(css, /::before/, `${relative} 应有双冒号字形类`)
+    }
+  }
+  assert.match(read('../scripts/icons.mjs'), /normalizePseudoSelectors/, '生成器必须规范化伪元素写法')
+})
+
 test('图标库按命名空间分包：public 三件套齐全，demo 不进发布产物，聚合出口只转发字体', () => {
   for (const pack of SOURCES) {
     const dir = pathOf(pack)
