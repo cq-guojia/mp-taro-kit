@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 06:59:26 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 07:02:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -19,10 +19,10 @@
 - **已修（demo 配置）**：`glassEaselWebview: true` 已加进 `demo/app.config.ts` 的 `window`，`demo/dist/app.json` 实测 true，插件背景字段与 `themeLocation` 未被覆盖。
 - **已修（demo 构建链）**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 默认目标补回。按微信开放社区与 Taro 社区口径，`demo/config/index.js:65-73` 给 `mini.postcss.autoprefixer` 配 `overrideBrowserslist: ['ios_saf >= 15.4', 'and_chr >= 120', 'chrome >= 120']`（iOS WKWebView 15.4+、Android XWeb 120+、工具链 Chromium 120+）；本地实测该目标下这些前缀不再生成，标准 `mask-*` / `column-gap` 保留。消费者各自构建链不受本仓库控制。
 - **已修（构建链）**：`@charset "UTF-8"` 用 Sass 官方 `charset: false` 在两处关闭——库 `scripts/build.mjs:137` 的 `sass.compile` 选项、demo `mini.sassLoaderOption.charset`（Taro 会合并进 sass 配置）。实测 `dist` 与 `demo/dist` 两个 WXSS 均为 0，无正则补丁。
-- **已修（构建链，有体积代价）**：demo `::before` 用 Taro 官方 `compiler.vitePlugins` 设 Vite `build.cssMinify: false` 保留双冒号。实测 app-origin 双冒号 2 / 单冒号 0、common 双冒号 577 / 单冒号 0。代价：CSS 不压缩，common.wxss 约 96KB→420KB、app-origin 约 44KB→57KB。**第六轮实测 lightningcss 1.33.0 也把 `::before` 压成 `:before`，不能替代该开关**；体积压缩方案仍未定。
+- **已改（构建链）**：demo 用 lightningcss 1.33.0 压缩 CSS（`compiler.vitePlugins` 设 `build.cssMinify: 'lightningcss'` + 显式 `build.cssTarget`）。它会按 CSS 规范把 `::before` 压成 `:before`，Skyline 保留“建议双冒号”warning；用户查看 demo 图标正常，确认接受该提示，换取约 128KB WXSS 与未来构建链方向。
 - **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
 - **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
-- **待用户验收**：`@charset`、双冒号伪元素、autoprefixer 前缀三条构建链修复均已改完并重编；CSS 体积代价与压缩方案需用户拍板；任务保持 doing。
+- **待用户验收**：WXSS 已恢复压缩，体积 128,018 B；`@charset`、私有前缀为 0；双冒号 warning 按用户决定保留。任务保持 doing。
 
 ## Next
 
@@ -30,9 +30,10 @@
 1. [x] `scripts/icons.mjs` 加 `normalizePseudoSelectors` + 重生成；`pnpm test` 614/614、demo build 通过；库 `dist/icon` 双冒号 114 / 单冒号 0。
 2. [x] `demo/app.config.ts` 的 `window` 加 `glassEaselWebview: true`；`demo/dist/app.json` 实测 true，背景字段与 `themeLocation` 未被覆盖；补 `tests/theme.test.mjs` 断言。
 3. [x] `@charset`：Sass 官方 `charset: false` 两处关闭；615 测试全过，产物 0 处。
-4. [x] 双冒号伪元素：Taro `compiler.vitePlugins` + Vite `build.cssMinify: false`；产物 579 处双冒号、0 单冒号。lightningcss 已于第六轮实测否决；CSS 体积方案待用户拍板。
+4. [x] 双冒号伪元素：先以 Vite `build.cssMinify: false` 验证根因；第七轮按用户决定改 lightningcss 1.33.0，接受单冒号 warning。
 5. [x] `demo/config/index.js` 的 `mini.postcss.autoprefixer`：用 Taro 官方 `config.overrideBrowserslist` 对齐当前微信 WebView 内核；demo 重编后 WXSS 供应商前缀 0，616 测试全过。
-6. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
+6. [x] 第七轮：demo 安装 lightningcss 1.33.0，`cssMinify: 'lightningcss'` + `cssTarget: ['chrome120','ios15.4','safari15.4']`；`pnpm run build` → demo build → `pnpm test` 616/616 → `pnpm run guard` → codelint 16 文件全过；WXSS 合计 128,018 B，图标选择器仍在。
+7. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
 
@@ -112,6 +113,15 @@
 - 撤回：`pnpm --filter mp-taro-kit-demo remove lightningcss`，`demo/config/index.js` 恢复 `cssMinify: false` 并在注释中记录实测结论，`pnpm-lock.yaml` 恢复原状；重编后 616/616、guard、codelint 14 文件 L0-L5 全过，`demo/dist/common.wxss` 420297 B、`app-origin.wxss` 57071 B，双冒号 2 / 单冒号 0。未留下新依赖或测试失败。
 - 剩余候选（未授权未执行）：clean-css 4.2.4 本地实测 level 2 可把同一样本压到 common 约 68KB、app-origin 约 42.6KB 且保留 64/2 个双冒号；但需新增/声明依赖并接一个构建插件，属于另一套方案，须用户明确授权。
 
+**第七轮 · 采用 lightningcss，接受双冒号 warning（已改并验证）**
+
+- 用户纠正前几轮取舍：Lightning CSS 是 Vite 新版本 / Tailwind v4 / Parcel 采用的 CSS 工具链方向，体积更小、速度更快；既然当前 Skyline 对 `:before` 仅打 warning，用户查看 demo 图标正常，决定接受该 warning。
+- 版本核对：npm registry 当前最新稳定版为 `lightningcss@1.33.0`，与第六轮本地实测版本一致；MPL-2.0，Rust 实现的 CSS parser / transformer / minifier。
+- 改动：`demo/package.json` / `pnpm-lock.yaml` 新增 `lightningcss@1.33.0`；`demo/config/index.js` 的 Vite 插件改为 `cssMinify: 'lightningcss'`，并显式 `cssTarget: ['chrome120','ios15.4','safari15.4']`（绕开 Taro 传入 `es6` 导致 lightningcss `convertTargets` 报错）；保留 Sass `charset:false` 与 autoprefixer 窄目标。
+- 测试契约：`tests/theme.test.mjs` 从“产物双冒号”改为“构建链使用 lightningcss + 图标选择器存在”；继续保留 `@charset`、私有前缀、标准 `mask-*`/`column-gap` 断言。
+- 验证：`pnpm run build` 536 产物 → demo build 成功 → `pnpm test` 616/616 → `pnpm run guard` 通过 → `koc-codelint` 16 文件 L0-L5 全过。产物实测 `common.wxss` 85,362 B、`app-origin.wxss` 42,656 B，合计 **128,018 B**；`::before` 0 / `:before` 66，`@charset` 0，`-webkit-mask-*` 0，`-moz-column-gap` 0，标准 `mask-image` 2、`column-gap` 4，两个 demo 图标选择器均存在。
+- 结论：放弃“控制台零 warning”作为硬指标，换取最小体积和未来工具链方向；若后续 Skyline 收紧单冒号兼容，再回到双冒号保真方案。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。
@@ -123,6 +133,8 @@
 第五轮按用户确认“不用坚持特别老的微信和 iOS”修掉 autoprefixer 前缀：`demo/config/index.js` 用 Taro 官方 `mini.postcss.autoprefixer.config.overrideBrowserslist` 对齐当前微信 WebView 内核，不手删产物；616 测试、guard、codelint 全过，`demo/dist` WXSS 供应商前缀 0，标准 `mask-*` / `column-gap` 保留。剩余待确认：CSS 不压缩带来的体积增长是否接受；`navigationStyle` 提示、最低基础库版本、第三方图标告警仍不归本仓库。任务保持 doing，待用户在开发者工具确认告警清零后再结案。
 
 第六轮按用户授权试 lightningcss：开源采用面属实（Vite 8 / Tailwind v4 / Parcel 默认或核心依赖），但本地实测它同样把 `::before` 压成 `:before`，这条链在当前版本被证伪并已完整撤回，616 测试恢复全绿、无新增依赖。剩余可选方案是 clean-css 这类保守压缩器或继续关闭压缩；均未授权，未落盘。任务保持 doing。
+
+第七轮按用户新决定重新采用 lightningcss 1.33.0：接受 Skyline 双冒号 warning，换取 128,018 B WXSS 与未来构建链方向。`demo/config/index.js` 设 `cssMinify:'lightningcss'` + 显式 `cssTarget`，`tests/theme.test.mjs` 改验构建链和图标选择器存在；库 build、demo build、616 测试、guard、codelint 16 文件全过，`@charset`/私有前缀为 0，标准属性与图标选择器保留。任务保持 doing，待用户在开发者工具确认 warning 仅为双冒号提示、图标正常。
 
 ## Execution Log
 
@@ -139,3 +151,4 @@
 - 2026-12-12 05:58:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 5 条已改并记档：demo/config/index.js:65-73 用 Taro 官方 overrideBrowserslist 对齐微信 WebView 内核；demo/dist WXSS 供应商前缀 0，616 测试与 guard 全过，任务保持 doing 待用户验收
 - 2026-12-12 06:16:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第六轮实验已记档：lightningcss 1.33.0 实测同样将 ::before 压成 :before，已卸载并撤回；616 测试恢复全绿，无新增依赖，clean-css 候选待授权
 - 2026-12-12 06:59:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认改用 lightningcss 1.33.0：接受双冒号 warning，换取更小体积与未来方向；开始改 demo 构建链并跑门禁。
+- 2026-12-12 07:02:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第七轮已交付：demo 接入 lightningcss 1.33.0，WXSS 合计 128018 B，616 测试/guard/codelint 16 文件全过，接受双冒号 warning，待开发者工具验收。
