@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:26:19 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:36:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -18,20 +18,21 @@
 - **已修（库侧）**：`Pseudo-elements should use double colons (::)` —— 生成器 `scripts/icons.mjs` 加 `normalizePseudoSelectors`（`:before`/`:after` → `::before`/`::after`，解析仍按平台原文），已重生成 6 对外包 + 2 demo 包；库 `dist/icon` 单冒号 0、双冒号 114。演示站侧仍单冒号，见第三条「构建链」。
 - **已修（demo 配置）**：`glassEaselWebview: true` 已加进 `demo/app.config.ts` 的 `window`，`demo/dist/app.json` 实测 true，插件背景字段与 `themeLocation` 未被覆盖。
 - **可改但要评估**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 补回。`demo/config/index.js` 的 `mini.postcss.autoprefixer` 可配（Taro 默认 `enable: true`、`config: { flexbox: 'no-2009' }`，见 `node_modules/.pnpm/@tarojs+vite-runner.../dist/defaultConfig/defaultConfig.mini.js:27-32`）；关掉或限定前必须评估 WebView 兼容，且消费者各自构建链不受本仓库控制。
-- **可改但要评估**：`@charset "UTF-8"` 由 `scripts/build.mjs:137` 的 sass expanded 输出，发布 CSS 每个首行都有；demo 的 `app-origin.wxss` 同样首行。要在两条 sass/postcss 链上剥，不能只改源码。
-- **新归入构建链**：演示站 CSS 的 esbuild minify 会把 `::before` 压回 `:before`（实测 `esbuild.transformSync(..., { loader: 'css', minify: true })`），所以库产物正确但 demo 仍报双冒号提示；要消得改 demo 构建配置，与 autoprefixer / charset 同类。
+- **已修（构建链）**：`@charset "UTF-8"` 用 Sass 官方 `charset: false` 在两处关闭——库 `scripts/build.mjs:137` 的 `sass.compile` 选项、demo `mini.sassLoaderOption.charset`（Taro 会合并进 sass 配置）。实测 `dist` 与 `demo/dist` 两个 WXSS 均为 0，无正则补丁。
+- **已修（构建链，有体积代价）**：demo `::before` 用 Taro 官方 `compiler.vitePlugins` 设 Vite `build.cssMinify: false`（esbuild issue #2871 明确按 CSS 规范把 `::before` 视为 `:before` 等价、无更细开关；Vite 文档确认 false 关 CSS 压缩）。实测 app-origin 双冒号 2 / 单冒号 0、common 双冒号 577 / 单冒号 0。代价：CSS 不压缩，common.wxss 约 96KB→426KB、app-origin 约 44KB→57KB，待用户决定是否接受或改成引入 lightningcss。
 - **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
 - **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
-- **待用户验收**：两条确定项已改完，用户去测试；任务保持 doing。
+- **待用户验收**：新增两条构建链修复已改完；CSS 体积代价需用户拍板；任务保持 doing。
 
 ## Next
 
-按用户点单逐条做（已完成两条，不合并成大改）：
+按用户点单逐条做：
 1. [x] `scripts/icons.mjs` 加 `normalizePseudoSelectors` + 重生成；`pnpm test` 614/614、demo build 通过；库 `dist/icon` 双冒号 114 / 单冒号 0。
 2. [x] `demo/app.config.ts` 的 `window` 加 `glassEaselWebview: true`；`demo/dist/app.json` 实测 true，背景字段与 `themeLocation` 未被覆盖；补 `tests/theme.test.mjs` 断言。
-3. `demo/config/index.js` 的 `mini.postcss.autoprefixer`：评估只针对 mask / column-gap 去前缀的最小改法。
-4. `scripts/build.mjs:137` 与 demo 侧 sass：评估剥 `@charset`；同一轮评估 demo CSS minify 把 `::before` 压回 `:before` 的处理。
-5. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
+3. [x] `@charset`：Sass 官方 `charset: false` 两处关闭；615 测试全过，产物 0 处。
+4. [x] 双冒号伪元素：Taro `compiler.vitePlugins` + Vite `build.cssMinify: false`；产物 579 处双冒号、0 单冒号。**待用户决定**：接受 CSS 体积增长，还是授权新增 lightningcss 依赖以保留压缩。
+5. `demo/config/index.js` 的 `mini.postcss.autoprefixer`：评估只针对 mask / column-gap 去前缀的最小改法（仍未做）。
+6. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
 
@@ -81,11 +82,26 @@
 - 按 AGENTS.md 顺序 `pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`，614/614 通过。
 - 产物核对：`demo/dist/app.json` 的 `glassEaselWebview: true`、`navigationBarTextStyle: '@navTxtStyle'`、`themeLocation: 'theme.json'`、`backgroundColor: '@bgColor'` 同在，插件未覆盖宿主字段。
 
+**第四轮修复 · 第 3 条：@charset（已改并验证）**
+
+- 文档依据：Sass JS API `Options.charset` 官方说明——`false` 时编译器绝不输出 `@charset`/BOM，适合“输出要被拼接”的场景，输出仍是 UTF-8。
+- 改动：库 `scripts/build.mjs:137` 的 `sass.compile` 加 `charset: false`；demo `demo/config/index.js` 的 `mini.sassLoaderOption` 加 `charset: false`（`vite-runner/dist/mini/config.js:127` 会把 `sassLoaderOption` 合并进 sass 配置）。没有用输出层正则剥离。
+- 验证：`pnpm run build` → demo build → `pnpm test` 615/615；`dist/icon/fonts/common-base/style/index.css`、`demo/dist/app-origin.wxss`、`demo/dist/common.wxss` 的 `@charset` 均为 0；`tests/theme.test.mjs` 加产物断言。
+
+**第四轮修复 · 第 4 条：双冒号伪元素（已改并验证，有体积代价）**
+
+- 文档依据：esbuild issue #2871 作者明确 `::before` → `:before` 是按 CSS 规范（Level 2 伪元素允许单冒号）的等价简写，没有保留双冒号的细粒度开关；Vite Build Options 官方 `build.cssMinify` 可取 `false` 关闭 CSS 压缩。lightningcss 是另一选项，但本工作区未安装，新增依赖需另行授权。
+- 路径纠正：最初按 `modifyViteConfig` 配置无效（产物仍单冒号），改用 Taro 官方扩展点 `compiler.vitePlugins`（`vite-runner/dist/index.mini.js:38-46` 在 Taro 自带插件之后 push），其 `config` 钩子设 `viteConfig.build.cssMinify = false`；重编后生效。
+- 验证：demo build 成功，`app-origin.wxss` 双冒号 2 / 单冒号 0，`common.wxss` 双冒号 577 / 单冒号 0；`pnpm test` 615/615；`tests/theme.test.mjs` 加产物断言。
+- 代价：CSS 不再压缩，`common.wxss` 约 96KB→426KB、`app-origin.wxss` 约 44KB→57KB，注释也保留。已写入 To Do 等用户拍板：接受体积，还是授权新增 lightningcss 依赖以保留压缩。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。
 
-第三轮按用户点单又修两条并验证：① 图标生成器规范化伪元素，614 测试全过，库 `dist/icon` 双冒号 114 / 单冒号 0（demo 侧 esbuild minify 会压回单冒号，归构建链）；② demo `window.glassEaselWebview: true` 已透传到 `app.json`。剩下的 autoprefixer 前缀、`@charset`、demo CSS minify 属构建链待评估，`navigationStyle` 提示与最低基础库版本不归仓库，第三方图标告警归调用方。本轮代码未提交（上一轮已 push `388090a`），等用户测试后再决定。任务保持 doing。
+第三轮按用户点单又修两条并验证：① 图标生成器规范化伪元素，614 测试全过，库 `dist/icon` 双冒号 114 / 单冒号 0（demo 侧 esbuild minify 会压回单冒号，归构建链）；② demo `window.glassEaselWebview: true` 已透传到 `app.json`。本轮代码未提交（上一轮已 push `388090a`），等用户测试后再决定。任务保持 doing。
+
+第四轮按用户要求“查文档、不用补丁”又修两条：`@charset` 用 Sass 官方 `charset:false` 两处关闭；双冒号伪元素用 Taro `compiler.vitePlugins` + Vite 官方 `build.cssMinify:false`，产物实测目标告警清零、615 测试全过。代价是 demo CSS 体积明显增大，是否接受或改为 lightningcss 由用户决定。autoprefixer 前缀仍未处理；`navigationStyle` 提示与最低基础库版本不归仓库；第三方图标告警归调用方。本轮代码未提交。
 
 ## Execution Log
 
@@ -97,3 +113,4 @@
 - 2026-12-12 05:19:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮 demo 日志已逐条判定：:before 与 glassEaselWebview 确定可改，autoprefixer/charset 需评估，navigationStyle 与最低基础库版本不改；代码已提交推送 388090a
 - 2026-12-12 05:25:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 条已改：生成器加 normalizePseudoSelectors 并重生成，614 测试全过，库 dist/icon 双冒号 114/单冒号 0；demo 侧 esbuild minify 会压回单冒号，已归入构建链待评估
 - 2026-12-12 05:26:19 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 条已改并记档：demo window 加 glassEaselWebview:true，app.json 实测透传且插件字段未覆盖，614 测试全过；两条修复与剩余构建链项已写入 Conclusion
+- 2026-12-12 05:36:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 条已改：Sass 官方 charset:false 关掉库构建与 demo sass 的 @charset，产物 0 处，615 测试全过，未用正则补丁
