@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:25:58 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:26:19 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -75,9 +75,17 @@
 - 重生成：`pnpm run icons` 八包全生成；`pnpm run build` 536 产物；`pnpm test` 614/614（新增 `tests/ui.test.mjs` 断言：所有生成 SCSS 与发布 CSS 无单冒号、有 `::before`，生成器含 `normalizePseudoSelectors`）。
 - 产物核对：`dist/icon` 单冒号 0 / 双冒号 114；`demo/dist/common.wxss` 仍单冒号 64、`app-origin.wxss` 2，双冒号 0。定位原因：Taro demo 构建用 esbuild CSS minify，实测 `esbuild.transformSync('.x::before{...}', { loader:'css', minify:true })` 输出 `.x:before{...}`。库侧修正完成，demo 侧归构建链待评估。
 
+**第三轮修复 · 第 2 条：glassEaselWebview（已改并验证）**
+
+- 改动：`demo/app.config.ts` 的 `window` 加 `glassEaselWebview: true`，注释同步说明它是 WebView 回退时走 Glass-Easel 的开关；`tests/theme.test.mjs` 加断言 `appJson.window.glassEaselWebview === true`。
+- 按 AGENTS.md 顺序 `pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`，614/614 通过。
+- 产物核对：`demo/dist/app.json` 的 `glassEaselWebview: true`、`navigationBarTextStyle: '@navTxtStyle'`、`themeLocation: 'theme.json'`、`backgroundColor: '@bgColor'` 同在，插件未覆盖宿主字段。
+
 ## Conclusion
 
-已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。任务保持 doing，等用户看 demo 后逐条处理。
+已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。
+
+第三轮按用户点单又修两条并验证：① 图标生成器规范化伪元素，614 测试全过，库 `dist/icon` 双冒号 114 / 单冒号 0（demo 侧 esbuild minify 会压回单冒号，归构建链）；② demo `window.glassEaselWebview: true` 已透传到 `app.json`。剩下的 autoprefixer 前缀、`@charset`、demo CSS minify 属构建链待评估，`navigationStyle` 提示与最低基础库版本不归仓库，第三方图标告警归调用方。本轮代码未提交（上一轮已 push `388090a`），等用户测试后再决定。任务保持 doing。
 
 ## Execution Log
 
@@ -88,3 +96,4 @@
 - 2026-12-12 05:16:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 库侧确定项已一次改完并验证：613 测试 / demo 编译 / codelint 全过；autoprefixer 补回前缀的新发现与剩余项已写入过程文档，交付待用户验收
 - 2026-12-12 05:19:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮 demo 日志已逐条判定：:before 与 glassEaselWebview 确定可改，autoprefixer/charset 需评估，navigationStyle 与最低基础库版本不改；代码已提交推送 388090a
 - 2026-12-12 05:25:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 条已改：生成器加 normalizePseudoSelectors 并重生成，614 测试全过，库 dist/icon 双冒号 114/单冒号 0；demo 侧 esbuild minify 会压回单冒号，已归入构建链待评估
+- 2026-12-12 05:26:19 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 条已改并记档：demo window 加 glassEaselWebview:true，app.json 实测透传且插件字段未覆盖，614 测试全过；两条修复与剩余构建链项已写入 Conclusion
