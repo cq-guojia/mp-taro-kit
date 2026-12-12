@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261212-0512-5672-消除-demo-skyline-控制台告警": {"category": "缺陷修复", "created": "2026-12-12 05:12:30", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-12 05:12:30", "status": "doing", "tags": ["Skyline", "WXSS", "告警清理", "主题", "图标字体"], "title": "消除 demo Skyline 控制台告警", "updated": "2026-12-12 05:16:17", "worklog": "worklog/202612/12-0512-5672-消除-demo-skyline-控制台告警.md"}
+    "20261212-0512-5672-消除-demo-skyline-控制台告警": {"category": "缺陷修复", "created": "2026-12-12 05:12:30", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-12 05:12:30", "status": "doing", "tags": ["Skyline", "WXSS", "告警清理", "主题", "图标字体"], "title": "消除 demo Skyline 控制台告警", "updated": "2026-12-12 05:19:44", "worklog": "worklog/202612/12-0512-5672-消除-demo-skyline-控制台告警.md"}
   },
   "version": "20261022000000"
 }

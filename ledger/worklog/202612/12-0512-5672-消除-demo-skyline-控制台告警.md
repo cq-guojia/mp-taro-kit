@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:16:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:19:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,17 +15,22 @@
 
 ## To Do
 
-- **新发现，待逐条处理**：宿主构建链的 autoprefixer 在产物阶段把 `-webkit-mask-*` 补了回来（`demo/dist/common.wxss` 仍有 45 处 `-webkit-mask`，15 条 `mask-image`）；`-moz-column-gap` 同理仍 4 处。库 `dist/` 已无前缀，但它们不是库源码写出来的，库侧删声明无法消掉消费者产物里的告警。要消得改宿主构建配置（browserslist / autoprefixer 或产物后处理），并评估 WebView 前缀兼容，不能在本库单方面决定。
-- **本轮不动（非库侧）**：`@charset "UTF-8"` 由 `scripts/build.mjs:137` 的 sass expanded 输出，我们每个发布 CSS 首行都有；Skyline 报 unsupported 但无功能影响，留待后续决定是否剥。
-- **本轮不动（调用方错）**：`[mp-taro-kit:icon] 图标名要写成 库名:图标名： iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；`jiahao` 不在我们 6 个包里。库告警是设计行为（`src/icon/registry.ts:55`、`docs/guides/icon-update.md:47`），不删。
-- **待用户验收**：用户看 demo 后逐条处理剩余比较麻烦的问题；本任务保持 doing，不结案。
+- **可改，等用户点单（库侧）**：`Pseudo-elements should use double colons (::)` —— 生成器 `scripts/icons.mjs:63-74` 原样抄 iconfont 平台的 `:before`（对外包源文件 57 处、demo 包 3 处，发布 CSS 里 114 处）。在解析器之后加 `:before`/`:after` → `::before`/`::after` 变换并重生成即可；`docs/api/icons.md:240` 已实测 Skyline 支持 `::before`。
+- **可改，等用户点单（demo 配置）**：开发者工具建议开 `glassEaselWebview: true`。落点 `demo/app.config.ts:13-16` 的 `window`；插件 `applyWindowTheme` 只补背景四项、保留宿主已有窗口字段（`tests/theme.test.mjs:192,201,204-205` 已覆盖）。
+- **可改但要评估**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 补回。`demo/config/index.js` 的 `mini.postcss.autoprefixer` 可配（Taro 默认 `enable: true`、`config: { flexbox: 'no-2009' }`，见 `node_modules/.pnpm/@tarojs+vite-runner.../dist/defaultConfig/defaultConfig.mini.js:27-32`）；关掉或限定前必须评估 WebView 兼容，且消费者各自构建链不受本仓库控制。
+- **可改但要评估**：`@charset "UTF-8"` 由 `scripts/build.mjs:137` 的 sass expanded 输出，发布 CSS 每个首行都有；demo 的 `app-origin.wxss` 同样首行。要在两条 sass/postcss 链上剥，不能只改源码。
+- **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
+- **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
+- **待用户验收**：用户问「哪些能改」，本轮只判定不改码；任务保持 doing。
 
 ## Next
 
-用户验收后按以下顺序逐条处理（不要合并成大改）：
-1. `demo/config/index.js` 的 `mini.postcss`：确认 Taro autoprefixer 如何补 `-webkit-mask-*` / `-moz-column-gap`，评估只针对这两组属性关掉前缀、且不影响 WebView 兼容的最小改法。
-2. `scripts/build.mjs:137`：评估剥掉 sass 输出的 `@charset "UTF-8"` 是否影响样式解析。
-3. 第三方接入错误不属于本仓库，提供 `库名:图标名` 的迁移说明即可。
+用户点单后按以下顺序逐条处理（不要合并成大改）：
+1. `scripts/icons.mjs`：加 `stripSingleColonPseudo`（`:before`/`:after` → `::before`/`::after`），`pnpm run icons` 重生成 6 对外包 + 2 demo 包 + 聚合入口，`pnpm run build` → demo build，核对 `demo/dist/app-origin.wxss` / `common.wxss` 双冒号与测试断言。
+2. `demo/app.config.ts:13-16`：在 `window` 加 `glassEaselWebview: true`，确认 `demo/dist/app.json` 透传且背景字段没被插件覆盖。
+3. `demo/config/index.js` 的 `mini.postcss.autoprefixer`：评估只针对 mask / column-gap 去前缀的最小改法。
+4. `scripts/build.mjs:137` 与 demo 侧 sass：评估剥 `@charset`。
+5. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
 
@@ -48,6 +53,21 @@
 
 **构建链补充证据**：`pnpm run build` 后 `dist/` 四类声明（`font-smoothing` / `-webkit-mask` / `max-width: none` / `getSystemInfoSync`）全部为 0，标准 `mask-image` 保留 11 个文件；但 `pnpm --filter mp-taro-kit-demo build:weapp` 之后 `demo/dist/common.wxss` 的 `-webkit-mask` 变回 45、`-moz-column-gap` 4，且前缀紧跟标准声明（`-webkit-mask-image` 在 `mask-image` 前、`-moz-column-gap` 在 `column-gap` 前），构建链装有 `autoprefixer@10.6.2`。结论：这两组前缀由宿主构建补入，库侧源码清理无法根除。
 
+**第二轮日志（用户 2026-12-12 13:17 贴入，读自 `/tmp/codebuddy-dropped-files/aac180b7-ee67-490f-8870-e67e58e43dc7/pasted-text-1797052688171.txt`）**
+
+| 日志 | 来源 | 能不能改 |
+|---|---|---|
+| `navigationStyle: custom` 下 window 四字段不生效 | `demo/src/pages/**/index.config.ts` 都写了 custom；`demo/app.config.ts:13-16` 留下 `navigationBarTitleText` / `navigationBarTextStyle: '@navTxtStyle'` | 不改。`@navTxtStyle` 管胶囊明暗，是契约（`tests/theme.test.mjs:112`），删了功能与测试都坏；删 title 也消不掉这条通用提示 |
+| `[system] WeChatLib…/Subpackages: N/A/LazyCodeLoading: true/Lazy code loading is enabled` | 开发者工具启动信息 | 不改，正常日志 |
+| `Pseudo-elements should use double colons (::)` `.mptk-i-demo-c-*:before`（app-origin.wxss） | iconfont 平台 CSS 原文，由 `scripts/icons.mjs:63-74` 抄入；对外包源文件 57 处、demo 包 3 处、发布 CSS 114 处，全部单冒号 | **可改**：生成器加变换后重生成；`docs/api/icons.md:240` 已验证 Skyline 认 `::before` |
+| `Unsupported @charset block`（app-origin.wxss 与 common.wxss） | 两条 sass 链输出，库侧 `scripts/build.mjs:137` 已定位 | 可改但要评估，属构建链 |
+| `-webkit-mask-*` / `-moz-column-gap`（common.wxss） | 宿主 autoprefixer 补回，库 `dist/` 已清零 | 可改但要评估，属构建链 |
+| Skyline 2.29.2+ / 未设置线上最低基础库版本 / 两种渲染模式 | 微信公众平台后台设置 + 开发者工具提示 | 不改，仓库里没有这个开关 |
+| 建议 `glassEaselWebview: true` | 开发者工具建议，插件不代写该字段（`tests/theme.test.mjs:192,201`） | **可改**：`demo/app.config.ts` 的 `window` 顶层加 true |
+| 日志末尾在 `Unsupported Property. Style Text: -m` 处截断 | 粘贴文本不完整 | 未判定；需要用户补发尾部 |
+
+提交：`388090a 20261212：清理 Skyline 控制台告警的库侧来源`（18 文件，已 push）。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。任务保持 doing，等用户看 demo 后逐条处理。
@@ -59,3 +79,4 @@
 - 2026-12-12 05:12:30 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created and claimed
 - 2026-12-12 05:13:05 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已把 8 类告警的逐条归责、重复机制与剩余项写入过程文档前五节；开始一次性修库侧确定项
 - 2026-12-12 05:16:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 库侧确定项已一次改完并验证：613 测试 / demo 编译 / codelint 全过；autoprefixer 补回前缀的新发现与剩余项已写入过程文档，交付待用户验收
+- 2026-12-12 05:19:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮 demo 日志已逐条判定：:before 与 glassEaselWebview 确定可改，autoprefixer/charset 需评估，navigationStyle 与最低基础库版本不改；代码已提交推送 388090a
