@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:36:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:58:46 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,12 +17,12 @@
 
 - **已修（库侧）**：`Pseudo-elements should use double colons (::)` —— 生成器 `scripts/icons.mjs` 加 `normalizePseudoSelectors`（`:before`/`:after` → `::before`/`::after`，解析仍按平台原文），已重生成 6 对外包 + 2 demo 包；库 `dist/icon` 单冒号 0、双冒号 114。演示站侧仍单冒号，见第三条「构建链」。
 - **已修（demo 配置）**：`glassEaselWebview: true` 已加进 `demo/app.config.ts` 的 `window`，`demo/dist/app.json` 实测 true，插件背景字段与 `themeLocation` 未被覆盖。
-- **可改但要评估**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 补回。`demo/config/index.js` 的 `mini.postcss.autoprefixer` 可配（Taro 默认 `enable: true`、`config: { flexbox: 'no-2009' }`，见 `node_modules/.pnpm/@tarojs+vite-runner.../dist/defaultConfig/defaultConfig.mini.js:27-32`）；关掉或限定前必须评估 WebView 兼容，且消费者各自构建链不受本仓库控制。
+- **已修（demo 构建链）**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 默认目标补回。按微信开放社区与 Taro 社区口径，`demo/config/index.js:65-73` 给 `mini.postcss.autoprefixer` 配 `overrideBrowserslist: ['ios_saf >= 15.4', 'and_chr >= 120', 'chrome >= 120']`（iOS WKWebView 15.4+、Android XWeb 120+、工具链 Chromium 120+）；本地实测该目标下这些前缀不再生成，标准 `mask-*` / `column-gap` 保留。消费者各自构建链不受本仓库控制。
 - **已修（构建链）**：`@charset "UTF-8"` 用 Sass 官方 `charset: false` 在两处关闭——库 `scripts/build.mjs:137` 的 `sass.compile` 选项、demo `mini.sassLoaderOption.charset`（Taro 会合并进 sass 配置）。实测 `dist` 与 `demo/dist` 两个 WXSS 均为 0，无正则补丁。
 - **已修（构建链，有体积代价）**：demo `::before` 用 Taro 官方 `compiler.vitePlugins` 设 Vite `build.cssMinify: false`（esbuild issue #2871 明确按 CSS 规范把 `::before` 视为 `:before` 等价、无更细开关；Vite 文档确认 false 关 CSS 压缩）。实测 app-origin 双冒号 2 / 单冒号 0、common 双冒号 577 / 单冒号 0。代价：CSS 不压缩，common.wxss 约 96KB→426KB、app-origin 约 44KB→57KB，待用户决定是否接受或改成引入 lightningcss。
 - **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
 - **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
-- **待用户验收**：新增两条构建链修复已改完；CSS 体积代价需用户拍板；任务保持 doing。
+- **待用户验收**：`@charset`、双冒号伪元素、autoprefixer 前缀三条构建链修复均已改完并重编；CSS 体积代价需用户拍板；任务保持 doing。
 
 ## Next
 
@@ -31,7 +31,7 @@
 2. [x] `demo/app.config.ts` 的 `window` 加 `glassEaselWebview: true`；`demo/dist/app.json` 实测 true，背景字段与 `themeLocation` 未被覆盖；补 `tests/theme.test.mjs` 断言。
 3. [x] `@charset`：Sass 官方 `charset: false` 两处关闭；615 测试全过，产物 0 处。
 4. [x] 双冒号伪元素：Taro `compiler.vitePlugins` + Vite `build.cssMinify: false`；产物 579 处双冒号、0 单冒号。**待用户决定**：接受 CSS 体积增长，还是授权新增 lightningcss 依赖以保留压缩。
-5. `demo/config/index.js` 的 `mini.postcss.autoprefixer`：评估只针对 mask / column-gap 去前缀的最小改法（仍未做）。
+5. [x] `demo/config/index.js` 的 `mini.postcss.autoprefixer`：用 Taro 官方 `config.overrideBrowserslist` 对齐当前微信 WebView 内核；demo 重编后 WXSS 供应商前缀 0，616 测试全过。
 6. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
@@ -95,6 +95,14 @@
 - 验证：demo build 成功，`app-origin.wxss` 双冒号 2 / 单冒号 0，`common.wxss` 双冒号 577 / 单冒号 0；`pnpm test` 615/615；`tests/theme.test.mjs` 加产物断言。
 - 代价：CSS 不再压缩，`common.wxss` 约 96KB→426KB、`app-origin.wxss` 约 44KB→57KB，注释也保留。已写入 To Do 等用户拍板：接受体积，还是授权新增 lightningcss 依赖以保留压缩。
 
+**第五轮修复 · 第 5 条：autoprefixer 私有前缀（已改并验证）**
+
+- 社区/文档依据：微信开放社区「skyline 渲染引擎不支持带浏览器私有前缀的 css 属性值吗?」把问题归到官方 WXSS 支持属性表；Taro 用户在同一帖明确答复要关/调 `postcss` 的 autoprefixer。Taro 编译配置文档确认 `mini.postcss.autoprefixer.enable/config` 是官方入口；autoprefixer 官方 issue #1229 指定用 `browserslist` 或 `overrideBrowserslist` 控制目标，而不是手写产物补丁。
+- 本地实测：autoprefixer 10.6.2 在默认目标下对 `.a{mask-image:url(x);mask-repeat:no-repeat;mask-size:cover;column-gap:4px}` 输出 3 条 `-webkit-mask-*` 与 1 条 `-moz-column-gap`；用 `overrideBrowserslist: ['ios_saf >= 15.4', 'and_chr >= 120', 'chrome >= 120']` 后只剩标准属性。当前 2026 安卓 XWeb 已在 Chromium 138/150 一代，iOS 15.4 是 WKWebView 原生支持 `mask-image` 的分界。
+- 改动：`demo/config/index.js:65-73` 在 `mini.postcss` 显式加 `autoprefixer.enable: true` 与上述 `overrideBrowserslist`；`tests/theme.test.mjs` 加配置契约与 `app-origin.wxss` / `common.wxss` 前缀产物断言，并确认标准 `mask-image` / `column-gap` 仍在。
+- 验证：`pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test` 616/616 → `pnpm run guard` 全过；`koc-codelint` 14 个改动文件 L0-L5 全过。产物核对：`demo/dist` WXSS 中 `-webkit-mask-image/repeat/size` 与 `-moz-column-gap` 全部为 0；标准 `mask-image` 15、`mask-repeat` 15、`mask-size` 15、`column-gap` 7。
+- 代价：iOS 15.4 以下 / Android XWeb 120 以下的旧 WebView 不再拿到这些前缀兜底；用户已明确表示不用坚持特别老的微信和 iOS。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。
@@ -102,6 +110,8 @@
 第三轮按用户点单又修两条并验证：① 图标生成器规范化伪元素，614 测试全过，库 `dist/icon` 双冒号 114 / 单冒号 0（demo 侧 esbuild minify 会压回单冒号，归构建链）；② demo `window.glassEaselWebview: true` 已透传到 `app.json`。本轮代码未提交（上一轮已 push `388090a`），等用户测试后再决定。任务保持 doing。
 
 第四轮按用户要求“查文档、不用补丁”又修两条：`@charset` 用 Sass 官方 `charset:false` 两处关闭；双冒号伪元素用 Taro `compiler.vitePlugins` + Vite 官方 `build.cssMinify:false`，产物实测目标告警清零、615 测试全过。代价是 demo CSS 体积明显增大，是否接受或改为 lightningcss 由用户决定。autoprefixer 前缀仍未处理；`navigationStyle` 提示与最低基础库版本不归仓库；第三方图标告警归调用方。本轮代码未提交。
+
+第五轮按用户确认“不用坚持特别老的微信和 iOS”修掉 autoprefixer 前缀：`demo/config/index.js` 用 Taro 官方 `mini.postcss.autoprefixer.config.overrideBrowserslist` 对齐当前微信 WebView 内核，不手删产物；616 测试、guard、codelint 全过，`demo/dist` WXSS 供应商前缀 0，标准 `mask-*` / `column-gap` 保留。剩余待确认：CSS 不压缩带来的体积增长是否接受；`navigationStyle` 提示、最低基础库版本、第三方图标告警仍不归本仓库。任务保持 doing，待用户在开发者工具确认告警清零后再结案。
 
 ## Execution Log
 
@@ -115,3 +125,4 @@
 - 2026-12-12 05:26:19 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 条已改并记档：demo window 加 glassEaselWebview:true，app.json 实测透传且插件字段未覆盖，614 测试全过；两条修复与剩余构建链项已写入 Conclusion
 - 2026-12-12 05:36:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 条已改：Sass 官方 charset:false 关掉库构建与 demo sass 的 @charset，产物 0 处，615 测试全过，未用正则补丁
 - 2026-12-12 05:36:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 4 条已改：Taro compiler.vitePlugins 设 Vite build.cssMinify:false，demo 双冒号 579/单冒号 0，615 测试全过；CSS 体积增长已记入 To Do 待用户拍板
+- 2026-12-12 05:58:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 5 条已改并记档：demo/config/index.js:65-73 用 Taro 官方 overrideBrowserslist 对齐微信 WebView 内核；demo/dist WXSS 供应商前缀 0，616 测试与 guard 全过，任务保持 doing 待用户验收
