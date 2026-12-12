@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 06:16:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 06:59:26 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -138,3 +138,4 @@
 - 2026-12-12 05:36:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 4 条已改：Taro compiler.vitePlugins 设 Vite build.cssMinify:false，demo 双冒号 579/单冒号 0，615 测试全过；CSS 体积增长已记入 To Do 待用户拍板
 - 2026-12-12 05:58:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 5 条已改并记档：demo/config/index.js:65-73 用 Taro 官方 overrideBrowserslist 对齐微信 WebView 内核；demo/dist WXSS 供应商前缀 0，616 测试与 guard 全过，任务保持 doing 待用户验收
 - 2026-12-12 06:16:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第六轮实验已记档：lightningcss 1.33.0 实测同样将 ::before 压成 :before，已卸载并撤回；616 测试恢复全绿，无新增依赖，clean-css 候选待授权
+- 2026-12-12 06:59:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认改用 lightningcss 1.33.0：接受双冒号 warning，换取更小体积与未来方向；开始改 demo 构建链并跑门禁。
