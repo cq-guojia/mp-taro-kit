@@ -249,7 +249,7 @@ import { setThemeMode } from 'mp-taro-kit/theme'
 import themeConfig from './theme.json'
 
 setThemeMode('auto', {
-  systemDark: () => Taro.getSystemInfoSync().theme === 'dark',
+  systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
   onSystemDarkChange: (notify) => {
     const onChange = ({ theme }) => notify(theme === 'dark')
     Taro.onThemeChange(onChange)

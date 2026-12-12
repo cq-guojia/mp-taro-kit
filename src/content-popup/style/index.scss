@@ -242,8 +242,7 @@
 .mptk-content-popup__image {
   display: block;
   flex: none;
-  /* 不压回容器宽：自定义宽度超出头部时按 align 居中溢出，不被裁。 */
-  max-width: none;
+  /* 不写 max-width：Skyline 不认 none，默认本来就是不限制；超宽图按 align 居中溢出。 */
   /* 四向偏移用相对定位承载，不碰 transform（关闭叉外置档靠它移出面板）。 */
   position: relative;
 }

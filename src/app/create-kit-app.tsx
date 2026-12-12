@@ -154,7 +154,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
     // 业务自定义 onDarkChange 时同样要同步：它只覆盖「主题变化」的副作用，不含页面切换。
     setWindowBackgroundSync(themeConfig === undefined ? null : (dark) => applyWindowBackground(dark, themeConfig))
     setThemeMode(options.theme?.mode ?? 'auto', {
-      systemDark: () => Taro.getSystemInfoSync().theme === 'dark',
+      systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
       onSystemDarkChange: (notify) => {
         const onChange = (res: { theme: 'light' | 'dark' }) => notify(res.theme === 'dark')
         Taro.onThemeChange(onChange)

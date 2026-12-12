@@ -47,11 +47,8 @@ $mptk-spinner-ring-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org
     currentColor 330deg,
     rgba(255, 255, 255, 0) 360deg
   );
-  -webkit-mask-image: $mptk-spinner-ring-mask;
   mask-image: $mptk-spinner-ring-mask;
-  -webkit-mask-repeat: var(--mptk-s-mask-repeat);
   mask-repeat: var(--mptk-s-mask-repeat);
-  -webkit-mask-size: var(--mptk-s-mask-size);
   mask-size: var(--mptk-s-mask-size);
 }
 

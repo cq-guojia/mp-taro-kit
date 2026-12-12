@@ -53,9 +53,11 @@ test('图标基础类不写死 font-size：全部对外包的生成物与发布�
       const rule = css.match(/\.[\w-]+\s*\{[^}]*font-family:[^}]*!important[^}]*\}/)
       assert.ok(rule, `${relative} 找不到图标基础类规则`)
       assert.doesNotMatch(rule[0], /font-size/, `${relative} 基础类不应写死 font-size`)
+      assert.doesNotMatch(css, /font-smoothing/, `${relative} 不许带 Skyline 不支持的 font-smoothing`)
     }
   }
   assert.match(read('../scripts/icons.mjs'), /stripBaseFontSize/, '生成器必须剥离平台产物的基础类字号')
+  assert.match(read('../scripts/icons.mjs'), /stripFontSmoothing/, '生成器必须剥离平台产物的 font-smoothing')
 })
 
 test('图标库按命名空间分包：public 三件套齐全，demo 不进发布产物，聚合出口只转发字体', () => {

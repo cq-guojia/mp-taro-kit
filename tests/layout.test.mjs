@@ -552,7 +552,7 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
 
   const css = read('dist/content-popup/style/index.css')
   assert.match(css, /\.mptk-content-popup__header--image\s*\{[^}]*align-items:\s*center/, '图片头默认交叉轴居中，超宽自然两边溢出')
-  assert.match(css, /\.mptk-content-popup__image\s*\{[^}]*max-width:\s*none/, '图片不再被压回容器宽')
+  assert.doesNotMatch(css, /\.mptk-content-popup__image\s*\{[^}]*max-width:/, '图片不写 max-width：Skyline 不认 none，默认不限制宽度')
   assert.match(css, /\.mptk-content-popup__image\s*\{[^}]*position:\s*relative/, '偏移走相对定位，不碰 transform')
   assert.doesNotMatch(css, /\.mptk-content-popup__image[^}]*margin[^:]*:\s*-/, '不许用负 margin（Skyline 会丢弃）')
 
@@ -634,6 +634,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   const glyphRule = /\.mptk-close-glyph\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
   assert.notEqual(glyphRule, '', '缺 .mptk-close-glyph 规则')
   assert.doesNotMatch(glyphRule, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
+  assert.doesNotMatch(glyphRule, /-webkit-mask/, 'Skyline 不认 -webkit- 前缀遮罩，只留标准 mask')
   const glyphSrc = read('src/close-glyph/CloseGlyph.tsx')
   assert.match(glyphSrc, /size \?\? '1em'/, '叉默认边长 1em，跟随按钮字号')
   assert.match(

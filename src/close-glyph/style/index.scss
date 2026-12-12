@@ -9,10 +9,7 @@ $mptk-close-glyph-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   flex-shrink: var(--mptk-s-flex-none);
   box-sizing: border-box;
   background-color: var(--mptk-s-current-color);
-  -webkit-mask-image: $mptk-close-glyph-mask;
   mask-image: $mptk-close-glyph-mask;
-  -webkit-mask-repeat: var(--mptk-s-mask-repeat);
   mask-repeat: var(--mptk-s-mask-repeat);
-  -webkit-mask-size: var(--mptk-s-mask-size);
   mask-size: var(--mptk-s-mask-size);
 }

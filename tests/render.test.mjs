@@ -87,7 +87,7 @@ export default {
   offWindowResize: noop,
   getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
   getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
-  getSystemInfoSync: () => ({ theme: 'light' }),
+  getAppBaseInfo: () => ({ theme: 'light' }),
   getCurrentInstance: () => ({ page: { route: 'pages/test/index' } }),
   getApp: () => globalThis.__mptkTestApp,
   onThemeChange: noop,

@@ -28,6 +28,12 @@ function stripBaseFontSize(css) {
   })
 }
 
+// 平台产物给基础类写了 font-smoothing，Skyline 不支持这两个属性，原样搬过来就是控制台噪声。
+// 字体平滑只在 WebView 起作用，字形与排版本身不依赖它，生成物一律剥掉。
+function stripFontSmoothing(css) {
+  return css.replace(/\s*(?:-webkit-font-smoothing|-moz-osx-font-smoothing)\s*:\s*[^;]+;/g, '')
+}
+
 function headerOf(pack, colored, paired) {
   return [
     '/* 本文件由 scripts/icons.mjs 生成，请勿手改。',
@@ -60,9 +66,9 @@ async function buildPack(pack) {
   validateParsed(pack, parsed)
   const { baseClass, prefix, icons, variants, paired, colored } = parsed
 
-  const body = stripBaseFontSize(
+  const body = stripFontSmoothing(stripBaseFontSize(
     text.replace(/url\('\/\//g, "url('https://").replace(/url\("\/\//g, 'url("https://'),
-  )
+  ))
   if (/\.[\w-]+\s*\{[^}]*font-family[^}]*font-size/.test(body)) {
     throw new Error(`[icons] ${pack.id} 基础类仍带 font-size，拒绝写出：它会覆盖宿主的图标字号`)
   }
