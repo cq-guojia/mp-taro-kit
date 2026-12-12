@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:36:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:36:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -114,3 +114,4 @@
 - 2026-12-12 05:25:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 条已改：生成器加 normalizePseudoSelectors 并重生成，614 测试全过，库 dist/icon 双冒号 114/单冒号 0；demo 侧 esbuild minify 会压回单冒号，已归入构建链待评估
 - 2026-12-12 05:26:19 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 条已改并记档：demo window 加 glassEaselWebview:true，app.json 实测透传且插件字段未覆盖，614 测试全过；两条修复与剩余构建链项已写入 Conclusion
 - 2026-12-12 05:36:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 条已改：Sass 官方 charset:false 关掉库构建与 demo sass 的 @charset，产物 0 处，615 测试全过，未用正则补丁
+- 2026-12-12 05:36:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 4 条已改：Taro compiler.vitePlugins 设 Vite build.cssMinify:false，demo 双冒号 579/单冒号 0，615 测试全过；CSS 体积增长已记入 To Do 待用户拍板
