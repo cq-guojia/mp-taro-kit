@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 05:19:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 05:25:58 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,21 +15,22 @@
 
 ## To Do
 
-- **可改，等用户点单（库侧）**：`Pseudo-elements should use double colons (::)` —— 生成器 `scripts/icons.mjs:63-74` 原样抄 iconfont 平台的 `:before`（对外包源文件 57 处、demo 包 3 处，发布 CSS 里 114 处）。在解析器之后加 `:before`/`:after` → `::before`/`::after` 变换并重生成即可；`docs/api/icons.md:240` 已实测 Skyline 支持 `::before`。
-- **可改，等用户点单（demo 配置）**：开发者工具建议开 `glassEaselWebview: true`。落点 `demo/app.config.ts:13-16` 的 `window`；插件 `applyWindowTheme` 只补背景四项、保留宿主已有窗口字段（`tests/theme.test.mjs:192,201,204-205` 已覆盖）。
+- **已修（库侧）**：`Pseudo-elements should use double colons (::)` —— 生成器 `scripts/icons.mjs` 加 `normalizePseudoSelectors`（`:before`/`:after` → `::before`/`::after`，解析仍按平台原文），已重生成 6 对外包 + 2 demo 包；库 `dist/icon` 单冒号 0、双冒号 114。演示站侧仍单冒号，见第三条「构建链」。
+- **已修（demo 配置）**：`glassEaselWebview: true` 已加进 `demo/app.config.ts` 的 `window`，`demo/dist/app.json` 实测 true，插件背景字段与 `themeLocation` 未被覆盖。
 - **可改但要评估**：`-webkit-mask-*` / `-moz-column-gap` 由宿主 autoprefixer 补回。`demo/config/index.js` 的 `mini.postcss.autoprefixer` 可配（Taro 默认 `enable: true`、`config: { flexbox: 'no-2009' }`，见 `node_modules/.pnpm/@tarojs+vite-runner.../dist/defaultConfig/defaultConfig.mini.js:27-32`）；关掉或限定前必须评估 WebView 兼容，且消费者各自构建链不受本仓库控制。
 - **可改但要评估**：`@charset "UTF-8"` 由 `scripts/build.mjs:137` 的 sass expanded 输出，发布 CSS 每个首行都有；demo 的 `app-origin.wxss` 同样首行。要在两条 sass/postcss 链上剥，不能只改源码。
+- **新归入构建链**：演示站 CSS 的 esbuild minify 会把 `::before` 压回 `:before`（实测 `esbuild.transformSync(..., { loader: 'css', minify: true })`），所以库产物正确但 demo 仍报双冒号提示；要消得改 demo 构建配置，与 autoprefixer / charset 同类。
 - **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
 - **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
-- **待用户验收**：用户问「哪些能改」，本轮只判定不改码；任务保持 doing。
+- **待用户验收**：两条确定项已改完，用户去测试；任务保持 doing。
 
 ## Next
 
-用户点单后按以下顺序逐条处理（不要合并成大改）：
-1. `scripts/icons.mjs`：加 `stripSingleColonPseudo`（`:before`/`:after` → `::before`/`::after`），`pnpm run icons` 重生成 6 对外包 + 2 demo 包 + 聚合入口，`pnpm run build` → demo build，核对 `demo/dist/app-origin.wxss` / `common.wxss` 双冒号与测试断言。
-2. `demo/app.config.ts:13-16`：在 `window` 加 `glassEaselWebview: true`，确认 `demo/dist/app.json` 透传且背景字段没被插件覆盖。
+按用户点单逐条做（已完成两条，不合并成大改）：
+1. [x] `scripts/icons.mjs` 加 `normalizePseudoSelectors` + 重生成；`pnpm test` 614/614、demo build 通过；库 `dist/icon` 双冒号 114 / 单冒号 0。
+2. [x] `demo/app.config.ts` 的 `window` 加 `glassEaselWebview: true`；`demo/dist/app.json` 实测 true，背景字段与 `themeLocation` 未被覆盖；补 `tests/theme.test.mjs` 断言。
 3. `demo/config/index.js` 的 `mini.postcss.autoprefixer`：评估只针对 mask / column-gap 去前缀的最小改法。
-4. `scripts/build.mjs:137` 与 demo 侧 sass：评估剥 `@charset`。
+4. `scripts/build.mjs:137` 与 demo 侧 sass：评估剥 `@charset`；同一轮评估 demo CSS minify 把 `::before` 压回 `:before` 的处理。
 5. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
@@ -68,6 +69,12 @@
 
 提交：`388090a 20261212：清理 Skyline 控制台告警的库侧来源`（18 文件，已 push）。
 
+**第三轮修复 · 第 1 条：图标伪元素（已改并验证）**
+
+- 改动：`scripts/icons.mjs` 新增 `normalizePseudoSelectors`，用 `(?<!:):(before|after)\b` 只匹配单冒号（避免 `::before` 被二次替换），在 `buildPack` 写盘前套在 `stripFontSmoothing(stripBaseFontSize(...))` 外层；解析器仍吃平台原文 `:before`，`tests/icons*.mjs` 的输入夹具不受影响。
+- 重生成：`pnpm run icons` 八包全生成；`pnpm run build` 536 产物；`pnpm test` 614/614（新增 `tests/ui.test.mjs` 断言：所有生成 SCSS 与发布 CSS 无单冒号、有 `::before`，生成器含 `normalizePseudoSelectors`）。
+- 产物核对：`dist/icon` 单冒号 0 / 双冒号 114；`demo/dist/common.wxss` 仍单冒号 64、`app-origin.wxss` 2，双冒号 0。定位原因：Taro demo 构建用 esbuild CSS minify，实测 `esbuild.transformSync('.x::before{...}', { loader:'css', minify:true })` 输出 `.x:before{...}`。库侧修正完成，demo 侧归构建链待评估。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。任务保持 doing，等用户看 demo 后逐条处理。
@@ -80,3 +87,4 @@
 - 2026-12-12 05:13:05 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已把 8 类告警的逐条归责、重复机制与剩余项写入过程文档前五节；开始一次性修库侧确定项
 - 2026-12-12 05:16:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 库侧确定项已一次改完并验证：613 测试 / demo 编译 / codelint 全过；autoprefixer 补回前缀的新发现与剩余项已写入过程文档，交付待用户验收
 - 2026-12-12 05:19:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮 demo 日志已逐条判定：:before 与 glassEaselWebview 确定可改，autoprefixer/charset 需评估，navigationStyle 与最低基础库版本不改；代码已提交推送 388090a
+- 2026-12-12 05:25:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 条已改：生成器加 normalizePseudoSelectors 并重生成，614 测试全过，库 dist/icon 双冒号 114/单冒号 0；demo 侧 esbuild minify 会压回单冒号，已归入构建链待评估
