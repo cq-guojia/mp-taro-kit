@@ -1,8 +1,9 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 07:20:25 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-12 07:20:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-12 07:20:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -161,3 +162,4 @@
 - 2026-12-12 06:59:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认改用 lightningcss 1.33.0：接受双冒号 warning，换取更小体积与未来方向；开始改 demo 构建链并跑门禁。
 - 2026-12-12 07:02:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第七轮已交付：demo 接入 lightningcss 1.33.0，WXSS 合计 128018 B，616 测试/guard/codelint 16 文件全过，接受双冒号 warning，待开发者工具验收。
 - 2026-12-12 07:20:25 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · work log 收尾：用户确认 demo 图标正常、接受 810 多 K 整包与双冒号 warning；WXSS 128018 B，616 测试/guard/codelint 全过，准备结案发版。
+- 2026-12-12 07:20:31 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: Skyline 告警按用户验收口径收尾：库侧来源清零；demo 用 lightningcss 1.33.0 压缩到 WXSS 128018 B；@charset 与私有前缀清零；双冒号 warning 明确接受；616 测试/guard/codelint 全过。
