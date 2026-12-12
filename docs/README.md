@@ -115,3 +115,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-12 02:50:08：app.md 导航栏回首页独立成节，构建文档同步 render 测试覆盖
 - 2026-12-12 02:58:00：exports.md 出口计数校正、app.md 步骤顺序对齐
 - 2026-12-12 11:13:19：索引补 api/nav-bar.md：NavBar 全量参数与回首页目标契约
+- 2026-12-12 16:05:00：http.md 钩子抛错语义对齐 ky / ofetch / axios：`HttpError` 原样透传、普通 Error 保留 message 与 cause，补信封拆壳示例

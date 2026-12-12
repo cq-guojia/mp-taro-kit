@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
-import { createHttp, bearerAuth, get } from '../dist/http/index.js'
+import { createHttp, bearerAuth, get, HttpError } from '../dist/http/index.js'
 import { createHttpCache } from '../dist/http/cache.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -201,15 +201,145 @@ test('平台超时归一为 timeout 类失败，超时时长透传给平台', as
   assert.equal(calls[0].timeout, 3000)
 })
 
-test('hook 抛错归一为 hook 类失败并抛出', async () => {
+test('onResponse 抛出的 HttpError 原样成为失败原因', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: { flag: 1, msg: '余额不足', data: { id: 7 } }, header: {} }))
+  configure(faces)
+  const business = new HttpError('business', '余额不足', { data: { id: 7 } })
+  const api = createHttp({
+    baseURL: '',
+    hooks: {
+      onResponse: [(ctx) => {
+        ctx.data = ctx.data.data
+        throw business
+      }],
+    },
+  })
+  await assert.rejects(() => api.get('/order'), (err) => {
+    assert.equal(err, business, '宿主抛出的错误对象必须原样透传')
+    assert.equal(err.kind, 'business')
+    assert.equal(err.message, '余额不足')
+    assert.deepEqual(err.data, { id: 7 })
+    return true
+  })
+})
+
+test('onResponse 抛普通 Error 保留 message 与 cause，并带上响应上下文', async () => {
+  resetKitForTests()
+  const cause = new Error('boom')
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: { flag: 1 }, header: { 'x-srv': '1' } }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: { onResponse: [() => { throw cause }] },
+  })
+  await assert.rejects(() => api.get('/order'), (err) => {
+    assert.equal(err.kind, 'hook')
+    assert.equal(err.message, 'boom')
+    assert.equal(err.cause, cause)
+    assert.equal(err.statusCode, 200)
+    assert.deepEqual(err.data, { flag: 1 })
+    assert.equal(err.request.method, 'GET')
+    return true
+  })
+})
+
+test('onResponse 抛非 Error 值也保留原始文案', async () => {
   resetKitForTests()
   const { faces } = mkFaces(() => ({ statusCode: 200, data: 1, header: {} }))
   configure(faces)
   const api = createHttp({
     baseURL: '',
-    hooks: { onResponse: [() => { throw new Error('boom') }] },
+    hooks: { onResponse: [() => { throw 'oops' }] },
   })
-  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'hook')
+  await assert.rejects(() => api.get('/x'), (err) => {
+    assert.equal(err.kind, 'hook')
+    assert.equal(err.message, 'oops')
+    assert.equal(err.cause, 'oops')
+    return true
+  })
+})
+
+test('hook 返回非法值仍归一为 invalid-hook-return', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: 1, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: { onResponse: [() => 1] },
+  })
+  await assert.rejects(() => api.get('/x'), (err) => {
+    assert.equal(err.kind, 'hook')
+    assert.equal(err.message, 'invalid-hook-return')
+    return true
+  })
+})
+
+test('beforeRequest 抛错保留原始 message，且不发请求', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: 1, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: { beforeRequest: [() => { throw new Error('sign failed') }] },
+  })
+  await assert.rejects(() => api.get('/x'), (err) => {
+    assert.equal(err.kind, 'hook')
+    assert.equal(err.message, 'sign failed')
+    assert.equal(err.cause.message, 'sign failed')
+    return true
+  })
+  assert.equal(calls.length, 0, 'beforeRequest 抛错后不能发请求')
+})
+
+test('isExpired 抛错保留原始 message 与 cause', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: { flag: -9999 }, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: { ensureAuth: async () => ({}), isExpired: () => { throw new Error('bad predicate') } },
+  })
+  await assert.rejects(() => api.get('/x'), (err) => {
+    assert.equal(err.kind, 'hook')
+    assert.equal(err.message, 'bad predicate')
+    assert.equal(err.cause.message, 'bad predicate')
+    return true
+  })
+})
+
+test('async hook 可用，返回值照常生效', async () => {
+  resetKitForTests()
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: 2, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: {
+      onResponse: [async (ctx) => {
+        await Promise.resolve()
+        ctx.data = ctx.data * 2
+        return true
+      }],
+    },
+  })
+  assert.equal(await api.get('/x'), 4)
+})
+
+test('onResponse 失败时 onError / onComplete 仍执行且不替换失败原因', async () => {
+  resetKitForTests()
+  const seen = []
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: 1, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: {
+      onResponse: [() => { throw new HttpError('business', '业务失败', { data: 1 }) }],
+      onError: [() => { seen.push('error'); throw new Error('observer boom') }],
+      onComplete: [() => { seen.push('complete') }],
+    },
+  })
+  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'business' && err.message === '业务失败')
+  assert.deepEqual(seen, ['error', 'complete'])
 })
 
 test('平台取消异常归一为 cancelled', async () => {

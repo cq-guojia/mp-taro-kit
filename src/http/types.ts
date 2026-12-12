@@ -69,7 +69,15 @@ export interface HookContext<T = unknown> extends RequestContext {
   }
 }
 
-export type Hook<T = unknown> = (ctx: HookContext<T>) => boolean | undefined
+/**
+ * hook 返回 true / undefined 继续，返回 false 短路；`ctx.data` 可改并传给下一个 hook。
+ * 允许异步与抛错：
+ * - `onResponse` 中抛出 `HttpError`（如 `kind:'business'`）会原样成为本次请求的失败原因，
+ *   message / data / cause 不被改写（对齐 ky / ofetch / axios 的拦截器语义）；
+ * - 抛出普通 `Error` 会归一成 `HttpError('hook', 原 message, { cause })`，保留原始 message 与 cause；
+ * - `onError` / `onComplete` 是旁路观察钩子，其抛错不影响请求结果。
+ */
+export type Hook<T = unknown> = (ctx: HookContext<T>) => boolean | undefined | Promise<boolean | undefined>
 
 export interface Hooks {
   beforeRequest?: readonly Hook[]

@@ -107,33 +107,40 @@ function mergeHooks(base: Hooks, perInstance: Hooks | undefined, perRequest: Req
   }
 }
 
-function decide(value: boolean | undefined): { proceed: boolean; invalid: boolean } {
-  if (value === undefined || value === true) return { proceed: true, invalid: false }
-  if (value === false) return { proceed: false, invalid: false }
-  return { proceed: false, invalid: true }
-}
+/**
+ * 钩子链的执行结果。三种失败原因分开表达，调用方不再靠外部可变标记反推：
+ * - `stopped`：钩子返回 false，主动短路；
+ * - `invalid`：钩子返回 true / false / undefined 之外的值；
+ * - `threw`：钩子抛错，错误对象原样交给调用方。对齐 ky / ofetch / axios：
+ *   响应钩子抛出的错误直接成为本次请求的失败原因，不被替换成通用错误。
+ */
+type HookRun =
+  | { ok: true }
+  | { ok: false; reason: 'stopped' }
+  | { ok: false; reason: 'invalid'; value: unknown }
+  | { ok: false; reason: 'threw'; error: unknown }
+
+type FailedHookRun = Extract<HookRun, { ok: false }>
 
 async function runHooks(
   hooks: readonly Hook[] | undefined,
   makeCtx: () => HookContext,
-  onInvalid: () => void,
-  swallowErrors = false,
-): Promise<boolean> {
-  if (hooks === undefined) return true
+  mode: 'pipeline' | 'observer' = 'pipeline',
+): Promise<HookRun> {
+  if (hooks === undefined) return { ok: true }
   for (const hook of hooks) {
     let value: boolean | undefined
     try {
       value = await hook(makeCtx())
-    } catch {
-      if (!swallowErrors) onInvalid()
-      else continue
-      return false
+    } catch (error) {
+      // observer 只做旁路观察（onError / onComplete）：抛错不改变请求结果，继续跑后续钩子。
+      if (mode === 'observer') continue
+      return { ok: false, reason: 'threw', error }
     }
-    const result = decide(value)
-    if (result.invalid) onInvalid()
-    if (!result.proceed) return false
+    if (value === false) return { ok: false, reason: 'stopped' }
+    if (value !== undefined && value !== true) return { ok: false, reason: 'invalid', value }
   }
-  return true
+  return { ok: true }
 }
 
 async function singleFlight(
@@ -371,7 +378,6 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const baseHeader = mergeHeaders(defaults.header, getConfigureHeadersOverride() ?? kit.core.headers, options.header)
     let ctxData: unknown = config.data
     const state: Record<string, unknown> = {}
-    let invalidHook = false
     let attemptNo = 1
     let lastStatus = 0
     let lastHeader: Record<string, string> = {}
@@ -426,11 +432,32 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       request: { url: config.url, method },
       cause: extra.cause,
     })
+    /**
+     * 钩子失败的唯一构造入口。对齐 ky / ofetch / axios：钩子抛出的 HttpError
+     * 原样作为本次请求的失败原因（kind / message / data / cause 一律不改写）；
+     * 普通 Error 归一成 `kind:'hook'`，保留原始 message 并挂在 cause 上。
+     */
+    const hookFailure = (
+      run: FailedHookRun,
+      statusCode: number,
+      extra: { header?: Record<string, string>; data?: unknown } = {},
+    ): HttpError => {
+      if (run.reason === 'threw') {
+        if (run.error instanceof HttpError) return run.error
+        const message = run.error instanceof Error ? run.error.message : String(run.error)
+        return makeError('hook', message || 'hook 抛错', statusCode, { ...extra, cause: run.error })
+      }
+      const message = run.reason === 'invalid' ? 'invalid-hook-return' : 'hook-stopped'
+      return makeError('hook', message, statusCode, {
+        ...extra,
+        cause: run.reason === 'invalid' ? run.value : undefined,
+      })
+    }
     const failWith = async (err: HttpError): Promise<never> => {
       lastStatus = err.statusCode
       if (err.header !== undefined) lastHeader = err.header
       if (err.data !== undefined) sharedCtx.data = err.data
-      await runHooks(hooks.onError, () => makeCtx(err.statusCode, err.header ?? lastHeader), () => {}, true)
+      await runHooks(hooks.onError, () => makeCtx(err.statusCode, err.header ?? lastHeader), 'observer')
       throw err
     }
 
@@ -438,9 +465,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const loadingId = autoLoading ? sharedLoadingSlot().show(currentPageKey()) : null
     const ownedSeqs: number[] = []
     try {
-      const beforeOk = await runHooks(hooks.beforeRequest, () => makeCtx(0, {}), () => { invalidHook = true })
-      if (!beforeOk) {
-        return failWith(makeError('hook', invalidHook ? 'invalid-hook-return' : 'hook-stopped', 0))
+      const before = await runHooks(hooks.beforeRequest, () => makeCtx(0, {}))
+      if (!before.ok) {
+        return failWith(hookFailure(before, 0))
       }
       ctxData = sharedCtx.data
       // beforeRequest 可改 ctx.header：写回 effective，否则签名/时间戳头永远发不出去。
@@ -510,9 +537,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         try {
           // 不能重发的通道（POST / 上传）第一次判定就已经没有刷新机会了
           expired = await expiredOf(inspectOf(response, attemptNo, false, !run.retryOnAuth))
-        } catch (err) {
-          return failWith(makeError('hook', 'isExpired 异常', response.statusCode, {
-            header: response.header, data: response.data, cause: err,
+        } catch (error) {
+          return failWith(hookFailure({ ok: false, reason: 'threw', error }, response.statusCode, {
+            header: response.header, data: response.data,
           }))
         }
         if (expired) {
@@ -560,9 +587,9 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           let stillExpired = false
           try {
             stillExpired = await expiredOf(inspectOf(response, attemptNo, true, true))
-          } catch (err) {
-            return failWith(makeError('hook', 'isExpired 异常', response.statusCode, {
-              header: response.header, data: response.data, cause: err,
+          } catch (error) {
+            return failWith(hookFailure({ ok: false, reason: 'threw', error }, response.statusCode, {
+              header: response.header, data: response.data,
             }))
           }
           if (stillExpired) {
@@ -581,10 +608,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
 
       ctxData = response.data
       sharedCtx.data = response.data
-      const responseOk = await runHooks(hooks.onResponse, () => makeCtx(response.statusCode, response.header ?? {}), () => { invalidHook = true })
-      if (!responseOk) {
-        return failWith(makeError('hook', invalidHook ? 'invalid-hook-return' : 'hook-stopped', response.statusCode, {
-          header: response.header, data: response.data,
+      const outcome = await runHooks(hooks.onResponse, () => makeCtx(response.statusCode, response.header ?? {}))
+      if (!outcome.ok) {
+        return failWith(hookFailure(outcome, response.statusCode, {
+          header: response.header, data: sharedCtx.data,
         }))
       }
       ctxData = sharedCtx.data
@@ -617,7 +644,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     } finally {
       for (const seq of ownedSeqs) activeSeqs.delete(seq)
       if (loadingId !== null) sharedLoadingSlot().hide(loadingId)
-      await runHooks(hooks.onComplete, () => makeCtx(lastStatus, lastHeader), () => {}, true)
+      await runHooks(hooks.onComplete, () => makeCtx(lastStatus, lastHeader), 'observer')
     }
   }
 

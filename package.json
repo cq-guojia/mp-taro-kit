@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "0.0.21",
+  "version": "0.0.22",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",

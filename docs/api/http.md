@@ -116,8 +116,28 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 |---|---|---|
 | `HttpError('auth')` | token 失效、重取失败或重发后仍失效 | 重取失败的原始错误在 `cause` |
 | `HttpError('http')` | 状态码不在 2xx | 不因 `retryOnAuth` 重放 |
-| `HttpError('hook')` | 钩子返回无效值或 `isExpired` 抛错 | `onComplete` 仍会执行 |
+| `HttpError`（`kind` 由宿主决定，如 `'business'`） | `beforeRequest` / `onResponse` / `isExpired` 中主动抛出 | **原样透传**：kind / message / data / cause 一律不改写 |
+| `HttpError('hook')` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
 | `HttpError`（`kind`: network / timeout / cancelled） | 平台层失败 | 通用网络重试不在本库范围内 |
+
+钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封因此可以在 `onResponse` 里一次拆完，业务失败直接抛 `HttpError('business', msg, { data })`，调用方拿到的就是这条错误，不需要在每个请求外面再包一层拆壳函数：
+
+```ts
+import { createHttp, HttpError } from 'mp-taro-kit/http'
+
+const api = createHttp({
+  baseURL: 'https://api.example.com',
+  hooks: {
+    onResponse: [(ctx) => {
+      const body = ctx.data as { flag: number; msg: string; data: unknown }
+      ctx.data = body.data
+      if (body.flag !== 0) throw new HttpError('business', body.msg, { data: body.data })
+    }],
+  },
+})
+```
+
+`onError` / `onComplete` 是旁路观察钩子：它们抛错不影响请求结果，也不会替换失败原因。
 
 ### 相关
 
@@ -133,3 +153,4 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 - 2026-12-09：缓存键补参数键序与传输口径归一口径、命中值只读契约、按发送序与 URL 前缀裁决回写；补 upload 拒绝缓存字段的运行时口径
 - 2026-12-09 21:25:49：补写 TTL 起算点、失效前缀原序匹配、不可序列化请求体与复位边界
 - 2026-12-11：请求级 `auth` 从 `'none'` 字符串收敛为 `false`：不传 = 继承实例鉴权，显式 `false` 跳过 token 注入与失效重发；取 token 端点传 `false` 防递归
+- 2026-12-12：钩子抛错语义对齐 ky / ofetch / axios：`onResponse` / `beforeRequest` / `isExpired` 抛出的 `HttpError` 原样成为失败原因，普通 Error 保留 message 并挂 `cause`；补信封拆壳示例
