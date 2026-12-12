@@ -1,7 +1,7 @@
 # 20261212-0512-5672-消除-demo-skyline-控制台告警: 消除 demo Skyline 控制台告警
 
 - **Tags**: Skyline, WXSS, 告警清理, 主题, 图标字体
-- **Status**: doing · 2026-12-12 07:02:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-12 07:20:25 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-12 05:12:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -22,7 +22,7 @@
 - **已改（构建链）**：demo 用 lightningcss 1.33.0 压缩 CSS（`compiler.vitePlugins` 设 `build.cssMinify: 'lightningcss'` + 显式 `build.cssTarget`）。它会按 CSS 规范把 `::before` 压成 `:before`，Skyline 保留“建议双冒号”warning；用户查看 demo 图标正常，确认接受该提示，换取约 128KB WXSS 与未来构建链方向。
 - **不动（非本仓库）**：`navigationStyle: custom` 下 window 四字段不生效的提示——`navigationBarTextStyle: '@navTxtStyle'` 是胶囊明暗跟随的契约（`tests/theme.test.mjs:112`、`docs/api/exports.md:294`），删了会丢功能且直接打破测试；线上最低基础库版本属于微信公众平台后台设置，仓库里改不了。
 - **不动（调用方错）**：`[mp-taro-kit:icon] … iconfont-common icon-c-jiahao` 是第三方把别的项目 className 当 `name` 传；库告警是设计行为，不删。
-- **待用户验收**：WXSS 已恢复压缩，体积 128,018 B；`@charset`、私有前缀为 0；双冒号 warning 按用户决定保留。任务保持 doing。
+- **已验收**：用户在微信开发者工具确认 demo 图标正常；WXSS 128,018 B；`@charset`、私有前缀为 0；双冒号 warning 按用户决定保留。小程序整包约 810 多 K，主要是 JS 633,408 B，非本轮 CSS 改动引入；用户表示“就这样吧”，任务可结案并发版。
 
 ## Next
 
@@ -33,7 +33,9 @@
 4. [x] 双冒号伪元素：先以 Vite `build.cssMinify: false` 验证根因；第七轮按用户决定改 lightningcss 1.33.0，接受单冒号 warning。
 5. [x] `demo/config/index.js` 的 `mini.postcss.autoprefixer`：用 Taro 官方 `config.overrideBrowserslist` 对齐当前微信 WebView 内核；demo 重编后 WXSS 供应商前缀 0，616 测试全过。
 6. [x] 第七轮：demo 安装 lightningcss 1.33.0，`cssMinify: 'lightningcss'` + `cssTarget: ['chrome120','ios15.4','safari15.4']`；`pnpm run build` → demo build → `pnpm test` 616/616 → `pnpm run guard` → codelint 16 文件全过；WXSS 合计 128,018 B，图标选择器仍在。
-7. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
+7. [x] 第八轮收尾：核对 `demo/dist` 总包 832,339 B（`.js` 633,408 / `.wxss` 128,068 / `.wxml` 63,618 / `.json` 6,248 / `.wxs` 997），确认 810 多 K 是整包而非 WXSS；用户在开发者工具验收后同意结案。
+8. [x] 结案后升版 `0.0.21`、提交并推送，打 `v0.0.21` tag 触发 CI 发版。
+9. 第三方接入错误不属于本仓库，提供 `库名:图标名` 迁移说明即可。
 
 ## Process
 
@@ -122,6 +124,12 @@
 - 验证：`pnpm run build` 536 产物 → demo build 成功 → `pnpm test` 616/616 → `pnpm run guard` 通过 → `koc-codelint` 16 文件 L0-L5 全过。产物实测 `common.wxss` 85,362 B、`app-origin.wxss` 42,656 B，合计 **128,018 B**；`::before` 0 / `:before` 66，`@charset` 0，`-webkit-mask-*` 0，`-moz-column-gap` 0，标准 `mask-image` 2、`column-gap` 4，两个 demo 图标选择器均存在。
 - 结论：放弃“控制台零 warning”作为硬指标，换取最小体积和未来工具链方向；若后续 Skyline 收紧单冒号兼容，再回到双冒号保真方案。
 
+**第八轮 · 包体核对与验收（已结案）**
+
+- 用户看到开发者工具展示整包 810 多 K，记忆中上次约 770 多 K。本地核对 `demo/dist`：合计 832,339 B，其中 `.js` 633,408 B、`.wxss` 128,068 B、`.wxml` 63,618 B、`.json` 6,248 B、`.wxs` 997 B；810 多 K 与本地整包吻合，主体是 JS，不是 WXSS。
+- lightningcss 只影响 WXSS，已把 WXSS 从 `cssMinify:false` 时的 477,418 B 降到 128,068 B；本轮没有改 `demo/src/pages/`，也没有改 JS 源码，无法用当前无版本化的 `demo/dist/` 复现 770 K 基线，用户确认接受当前包体。
+- 用户在微信开发者工具确认图标正常，接受双冒号 warning；无 `@charset`、私有前缀 warning。任务验收通过，结案并以 `0.0.21` 发版。
+
 ## Conclusion
 
 已一次改完库侧确定项并验证：`pnpm test` 613/613 通过；`pnpm run build` 与 `pnpm --filter mp-taro-kit-demo build:weapp` 均成功；`koc-codelint` 六层 18 文件全过。实测 `demo/dist/`：`font-smoothing` 0、`max-width:none` 0、`app.js` 中 `getSystemInfoSync` 0。未消除：`-webkit-mask` 45 处、`-moz-column-gap` 4 处、`@charset` 1 处，均为宿主构建链产物；图标告警为第三方调用错误。
@@ -134,7 +142,7 @@
 
 第六轮按用户授权试 lightningcss：开源采用面属实（Vite 8 / Tailwind v4 / Parcel 默认或核心依赖），但本地实测它同样把 `::before` 压成 `:before`，这条链在当前版本被证伪并已完整撤回，616 测试恢复全绿、无新增依赖。剩余可选方案是 clean-css 这类保守压缩器或继续关闭压缩；均未授权，未落盘。任务保持 doing。
 
-第七轮按用户新决定重新采用 lightningcss 1.33.0：接受 Skyline 双冒号 warning，换取 128,018 B WXSS 与未来构建链方向。`demo/config/index.js` 设 `cssMinify:'lightningcss'` + 显式 `cssTarget`，`tests/theme.test.mjs` 改验构建链和图标选择器存在；库 build、demo build、616 测试、guard、codelint 16 文件全过，`@charset`/私有前缀为 0，标准属性与图标选择器保留。任务保持 doing，待用户在开发者工具确认 warning 仅为双冒号提示、图标正常。
+第七轮按用户新决定重新采用 lightningcss 1.33.0：接受 Skyline 双冒号 warning，换取 128,018 B WXSS 与未来构建链方向。`demo/config/index.js` 设 `cssMinify:'lightningcss'` + 显式 `cssTarget`，`tests/theme.test.mjs` 改验构建链和图标选择器存在；库 build、demo build、616 测试、guard、codelint 16 文件全过，`@charset`/私有前缀为 0，标准属性与图标选择器保留。第八轮用户确认开发者工具图标正常并接受整包体积，任务验收通过并结案。
 
 ## Execution Log
 
@@ -152,3 +160,4 @@
 - 2026-12-12 06:16:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第六轮实验已记档：lightningcss 1.33.0 实测同样将 ::before 压成 :before，已卸载并撤回；616 测试恢复全绿，无新增依赖，clean-css 候选待授权
 - 2026-12-12 06:59:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认改用 lightningcss 1.33.0：接受双冒号 warning，换取更小体积与未来方向；开始改 demo 构建链并跑门禁。
 - 2026-12-12 07:02:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第七轮已交付：demo 接入 lightningcss 1.33.0，WXSS 合计 128018 B，616 测试/guard/codelint 16 文件全过，接受双冒号 warning，待开发者工具验收。
+- 2026-12-12 07:20:25 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · work log 收尾：用户确认 demo 图标正常、接受 810 多 K 整包与双冒号 warning；WXSS 128018 B，616 测试/guard/codelint 全过，准备结案发版。
