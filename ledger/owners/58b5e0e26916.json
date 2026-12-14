@@ -1,6 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
+    "20261214-0759-dade-同步槽位-启动准备": {"category": "功能建设", "created": "2026-12-14 07:59:35", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-14 07:59:35", "status": "doing", "tags": ["同步槽位", "启动准备", "生命周期"], "title": "同步槽位：启动准备", "updated": "2026-12-14 07:59:35", "worklog": "worklog/202612/14-0759-dade-同步槽位-启动准备.md"}
   },
   "version": "20261022000000"
 }
