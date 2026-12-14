@@ -22,8 +22,9 @@ export default createKitApp(App, {
 2. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
 3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
-5. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
-6. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+5. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
+6. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
+7. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -44,6 +45,115 @@ export default createKitApp(App, {
 | `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
 | `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；**`setKitConfig` 必须早于 `createKitApp`**，之后改前缀不会重修已有存储实例 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
+| `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
+| `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
+
+## 应用启动（startup）
+
+冷启动阶段在 App 入口配置一次，跨副本单例，HMR / 多 App 实例沿用同一轮。下面是第三方小程序的完整接入：app 入口配置两个阶段，页面继承基类后写自己的生命周期，控件按细粒度出口引入。
+
+```tsx
+// app.tsx
+import type { ReactNode } from 'react'
+import { createKitApp } from 'mp-taro-kit/app'
+import { ToastHost } from 'mp-taro-kit/toast'
+import themeConfig from './theme.json'
+import { loadConfig, ensureSession, downloadAssets, prefetchHome } from './services'
+import type { Session } from './services'
+
+let session: Session
+
+function App({ children }: { children?: ReactNode }) {
+  return <>{children}</>
+}
+
+export default createKitApp(App, {
+  theme: { mode: 'auto', themeConfig },
+  hosts: [ToastHost],
+  startup: {
+    async init() {
+      await loadConfig()
+      session = await ensureSession()
+    },
+    async background() {
+      await downloadAssets(session)
+      await prefetchHome()
+    },
+  },
+})
+```
+
+`init` / `background` 写在 `createKitApp` 的 `startup` 选项里。`init` 用 `await` 串行完成初始化步骤，完成后页面生命周期才继续；网络请求按使用方的 `createHttp` 实例设置超时。`background` 在 `init` 成功后启动，进度展示、失败重试和资源下载由业务在这个函数里实现；失败会记录日志，页面流程继续。`session` 由 app 入口的闭包持有，`init` 写入后 `background` 与页面按需读取。未配置 `startup` 时页面直接进入自身生命周期。
+
+页面侧实现三个生命周期方法，调用时机由 `KitPageBase` 接管：
+
+```tsx
+// pages/home.tsx
+import { Text, View } from '@tarojs/components'
+import { Button } from 'mp-taro-kit/button'
+import { KitPage, KitPageBase } from 'mp-taro-kit/kit-page'
+import { showToast } from 'mp-taro-kit/toast'
+import { fetchList, refreshBadge } from './services'
+
+type HomeState = { list: string[]; badge: number }
+
+export default class Home extends KitPageBase<Record<string, never>, HomeState> {
+  state: HomeState = { list: [], badge: 0 }
+
+  async onWillMount() {
+    // APP init 完成后进入；这里放依赖初始化结果的同步准备
+  }
+
+  async onDidMount() {
+    this.setState({ list: await fetchList() })
+  }
+
+  async onDidShow() {
+    this.setState({ badge: await refreshBadge() })
+  }
+
+  render() {
+    return (
+      <KitPage>
+        <View className="home">
+          <Text>{`列表 ${this.state.list.length} 项 · 角标 ${this.state.badge}`}</Text>
+          <Button onClick={() => void showToast('已刷新')}>刷新</Button>
+        </View>
+      </KitPage>
+    )
+  }
+}
+```
+
+`KitPageBase` 把 `APP init → onWillMount → onDidMount → onDidShow` 串成一条 promise 链，等待用 `await`，不阻塞主线程；页面钩子抛错会记录日志并继续后续相位。`KitPageBase` 与 `KitPage` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+
+页面里的子组件继承 `KitComponentBase` 即可在页面对应相位完成后执行自己的逻辑，消费方不写 `await`、不调 hook：
+
+```tsx
+// components/profile-card.tsx
+import { View } from '@tarojs/components'
+import { KitComponentBase } from 'mp-taro-kit/kit-page'
+
+type CardState = { ready: boolean }
+
+export default class ProfileCard extends KitComponentBase<Record<string, never>, CardState> {
+  state: CardState = { ready: false }
+
+  onDidMount() {
+    // 页面 onDidMount 完成后由基类自动调用
+    this.setState({ ready: true })
+  }
+
+  onDidShow() {
+    // 页面 onDidShow 完成后由基类自动调用
+    this.refresh()
+  }
+
+  render() { return <View>{this.state.ready ? '就绪' : '加载中'}</View> }
+}
+```
+
+`KitComponentBase` 从 `mp-taro-kit/kit-page` 引入，按当前页面身份匹配相位，**不要求页面用 `<KitPage>` 把 children 包一层**，也不要求消费方自己写构造函数传递上下文。`onWillMount` / `onDidMount` / `onDidShow` 分别在页面同名相位兑现后调用；组件自己的异步请求是否 `await` 由业务决定，与「等页面」无关。页面未继承 `KitPageBase` 或拿不到页面栈时门默认已兑现，子组件照常初始化；组件卸载后未兑现的相位不再触发方法。三个相位都是一次性门：`onDidShow` 在页面首次显示完成后触发一次。
 
 ## 用哪个挂哪个（按能力）
 
@@ -349,3 +459,10 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-12 02:58:00：`createKitApp` 步骤顺序对齐实现（先登记命令宿主，再注入导航栏策略）
 - 2026-12-12 11:13:19：导航参数清单指向 nav-bar.md，透传内容不重复
 - 2026-12-12 11:21:12：透传参数口径统一收敛到 nav-bar.md，判定表保留应用级说明
+- 2026-12-14：新增应用启动 `startup.init` / `startup.background`；页面侧继承 `mp-taro-kit/kit-page` 的 `KitPageBase`，由基类把生命周期接在 init 之后
+- 2026-12-14 17:23:38：补 createKitApp 启动门步骤并修正 init 失败日志口径
+- 2026-12-14 17:47:58：将启动准备改称应用启动，补第三方 app/页面/控件完整示例
+- 2026-12-14 21:20:05：补 KitComponentBase 子组件接入示例：继承后只实现生命周期方法，等待由基类接管
+- 2026-12-14 21:33:00：修正 KitComponentBase 说明：按当前页身份取相位，不依赖 Context / KitPage 包裹；补 state 类型示例
+- 2026-12-14 21:34:57：页面身份改走 utils/page-route 注入口，KitComponentBase 不引入 Taro
+- 2026-12-14 23:05:11：启动链正文统一写 APP init，避免被读成页面生命周期

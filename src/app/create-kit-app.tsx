@@ -16,8 +16,10 @@ import { toStateStorage } from '../storage/to-state-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
 import { setNavBarHomePolicy, type NavBarHomePolicy } from '../nav-bar/home.js'
 import { readTaroAppConfig } from './taro-app-config.js'
+import { startStartup, type StartupHooks } from './startup.js'
 
 export type { CommandHost } from './kit-hosts.js'
+export type { StartupHooks } from './startup.js'
 
 export interface ThemeConfig {
   readonly light: { readonly bgColor: string }
@@ -51,6 +53,12 @@ export interface CreateKitAppOptions {
    * 页面级同名配置走 KitPage 的 navBar，优先于这里。
    */
   navBar?: NavBarHomePolicy
+  /**
+   * 应用启动。init 完成后页面生命周期继续；background 在 init 成功后启动，
+   * 与页面流程并行，失败记录日志。跨阶段传值用业务闭包变量。
+   * 未配置时页面直接进入自身生命周期。
+   */
+  startup?: StartupHooks
 }
 
 interface KitAppSlot {
@@ -164,6 +172,10 @@ export function createKitApp<P extends { children?: ReactNode }>(
     })
     state.fingerprint = fingerprint
   }
+
+  // 应用启动在 configure 之后起跑：init 里常要发请求 / 读存储，依赖上面的平台装配。
+  // startStartup 自带单例幂等，HMR / 多 App 实例都只跑一轮；不受配置指纹重放影响。
+  startStartup(options.startup)
 
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
   setKitHosts(options.hosts ?? [])

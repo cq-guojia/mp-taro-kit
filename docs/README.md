@@ -13,7 +13,7 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：createKitApp、按需命令宿主、KitPage 页面壳（含可选导航栏与回首页策略）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：createKitApp、应用启动 startup、按需命令宿主、KitPage 页面壳与 KitPageBase / KitComponentBase 基类（同 kit-page 出口）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
@@ -116,3 +116,6 @@ docs/                                               # 项目文档库入口
 - 2026-12-12 02:58:00：exports.md 出口计数校正、app.md 步骤顺序对齐
 - 2026-12-12 11:13:19：索引补 api/nav-bar.md：NavBar 全量参数与回首页目标契约
 - 2026-12-12 16:05:00：http.md 钩子抛错语义对齐 ky / ofetch / axios：`HttpError` 原样透传、普通 Error 保留 message 与 cause，补信封拆壳示例
+- 2026-12-14：索引同步 app.md 应用启动 startup 与 KitPageBase 页面基类（随 kit-page 出口，不另设顶层目录）
+- 2026-12-14 17:47:58：索引同步应用启动命名
+- 2026-12-14 23:05:11：索引 app.md 说明补 KitComponentBase 子组件基类

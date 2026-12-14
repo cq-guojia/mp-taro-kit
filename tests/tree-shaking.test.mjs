@@ -193,6 +193,37 @@ test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
   }
 })
 
+test('KitPageBase 单元只带启动门依赖，不串入页面壳 / 命令宿主 / 样式', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    // KitPageBase 已并入 kit-page 出口；直引单元文件验证它自己不拖入无关域。
+    const output = bundle(['KitPageBase'], dir, join(root, 'dist/kit-page/KitPageBase.js'))
+    assert.match(output, /getStartupReady|startup/, 'KitPageBase 产物缺启动门依赖')
+    assert.match(output, /createSingleton/, '启动门应复用跨副本单例')
+    for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `KitPageBase 产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('KitComponentBase 单元只带相位表与当前页身份，不串入页面壳 / 命令宿主 / 样式', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['KitComponentBase'], dir, join(root, 'dist/kit-page/KitComponentBase.js'))
+    assert.match(output, /currentPageKey/, '子组件基类没按当前页身份取相位')
+    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '子组件基类不该把 Taro 拖进来')
+    assert.match(output, /createSingleton/, '相位表应复用跨副本单例')
+    assert.doesNotMatch(output, /PageGatesContext|page-gates-context/, '相位不应再走 Context')
+    for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `KitComponentBase 产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('display 组件级细路径各引各的，不串入兄弟组件', () => {
   const cases = [
     ['Divider', 'divider', ['Badge', 'Tag', 'Cell']],

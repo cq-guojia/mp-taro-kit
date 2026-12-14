@@ -1,0 +1,61 @@
+/**
+ * 页面相位表：内部接缝，不对外导出。
+ *
+ * KitPageBase 构造期以「当前页身份」为 key 登记自己的三个相位 promise；
+ * 继承 KitComponentBase 的子组件在挂载时按同一个 key 取表。
+ * 身份来自 utils/page-route 的注入口（createKitApp 已注入 Taro 页面栈读取器），
+ * 本模块不 import Taro，Node 单测可直接引。按页分表，多页共存 / 返回上一页都不串相位。
+ */
+import { createSingleton } from '../utils/singleton.js'
+import { currentPageKey } from '../utils/page-route.js'
+
+export interface PageGates {
+  willMount: Promise<void>
+  didMount: Promise<void>
+  didShow: Promise<void>
+  /** 启动门失败时页面钩子不跑；子组件同样跳过。 */
+  stopped: () => boolean
+}
+
+const resolved = Promise.resolve()
+
+/** 没拿到页面身份（未走 createKitApp / H5 非页面子树）时的默认门：全部已兑现。 */
+export const OPEN_PAGE_GATES: PageGates = {
+  willMount: resolved,
+  didMount: resolved,
+  didShow: resolved,
+  stopped: () => false,
+}
+
+interface PageGatesSlot {
+  byPage: Map<string, PageGates>
+  /** 空身份共用的门，resetKitForTests 复位。 */
+  fallback: PageGates
+}
+
+function slot(): PageGatesSlot {
+  return createSingleton<PageGatesSlot>('page-gates', () => ({
+    byPage: new Map<string, PageGates>(),
+    fallback: OPEN_PAGE_GATES,
+  }))
+}
+
+/** KitPageBase 构造期调用；key 是注入口给出的当前页身份。 */
+export function setPageGates(gates: PageGates): void {
+  const key = currentPageKey()
+  if (key === '') slot().fallback = gates
+  else slot().byPage.set(key, gates)
+}
+
+/** KitComponentBase 挂载期调用；与登记侧用同一个当前页身份。 */
+export function getPageGates(): PageGates {
+  const key = currentPageKey()
+  return key === '' ? slot().fallback : slot().byPage.get(key) ?? OPEN_PAGE_GATES
+}
+
+/** 仅供 resetKitForTests 使用。 */
+export function resetPageGatesForTests(): void {
+  const state = slot()
+  state.byPage = new Map<string, PageGates>()
+  state.fallback = OPEN_PAGE_GATES
+}

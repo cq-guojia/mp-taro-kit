@@ -8,14 +8,14 @@
 
 ## 2. 目录树
 
-小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 26 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。Toast 独立成页；Loader 并入 Loading 页。
+小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 29 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。应用启动归基础能力组，独立成页且只做静态说明，演示站 app 入口保持原样；页面与子组件基类同组独立成页，只讲消费方写法，不做异步等待演示。Toast 独立成页；Loader 并入 Loading 页。
 
 以下是约定的目录结构，每个节点后的备注说明该路径的职责与对应的库侧能力域；骨架屏只在 `catalog.ts` 预留 id，树中不生成节点。
 
 ```text
 demo/                                               # 仓库内的 Taro 小程序宿主
 ├── package.json                                    # 演示站清单：mp-taro-kit 用 workspace:*，并装宿主 peer 与 Taro Vite 编译链
-├── app.config.ts                                   # 页面路由真源：pages 共 27 项，由 src/app.config.ts 转发给 Taro
+├── app.config.ts                                   # 页面路由真源：pages 共 30 项，由 src/app.config.ts 转发给 Taro
 ├── project.config.json                             # 微信开发者工具工程配置：工程名 / appid / 编译设置；不含 renderer
 ├── tsconfig.json                                   # 演示站 TS 配置：jsx 用 react-jsx、target 用 es2020
 ├── babel.config.js                                 # Taro React + Vite 的 babel 预设，编译期使用
@@ -27,13 +27,13 @@ demo/                                               # 仓库内的 Taro 小程�
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
     ├── app.tsx                                     # 宿主入口：createKitApp 一条接入（faces/安全区/主题/命令宿主）、引 theme/runtime
-    ├── catalog.ts                                  # 单一事实源：27 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
+    ├── catalog.ts                                  # 单一事实源：29 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 编译模式 / 当前版本；由 DemoShell 每页挂载
     │   └── DemoShell.tsx                           # 页面外壳：navBar 透传给 KitPage，右侧列常驻设置入口，滚动区仍是 KitPage 直接子节点
-    └── pages/                                      # 演示站页面：1 个索引页 + 27 个展示页
+    └── pages/                                      # 演示站页面：1 个索引页 + 29 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
@@ -57,6 +57,8 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── popup/index.tsx                         # src/popup/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
         ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座（含库内订阅）/ 主题设置
+        ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
+        ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
         ├── foundation/index.tsx                    # design + platform 两域合并：换肤、configure 注入
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
@@ -70,7 +72,7 @@ demo/                                               # 仓库内的 Taro 小程�
 
 - Taro 4 按 `sourceRoot: 'src'` 定位入口，`demo/src/app.tsx` 与 `demo/src/app.config.ts` 必须在该目录下；根目录 `demo/app.config.ts` 是 pages 真源，由 `demo/src/app.config.ts` 转发。编译器用 esbuild bundle 求值配置，因此 `pages` 可由 `demo/src/catalog.ts` 动态派生。
 - `pnpm-workspace.yaml` 的 `publicHoistPattern` 必须提升 `@tarojs/plugin-platform-weapp`：主库 `dist` 位于工作区根，Taro 把其中的 `@tarojs/components` 重写成该插件的裸包名，不提升则跨目录解析失败。
-- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载 design + platform 两域），路由由 `pages` 派生；命令 API 不再单设页，`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts` 与 `demo/app.config.ts` 的 `pages`。
+- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载 design + platform 两域），路由由 `pages` 派生；命令 API 不再单设页，`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts`；`demo/app.config.ts` 的 `pages` 由 `appPages` 派生，不手改。应用启动与页面/子组件基类各单独成页，静态说明，演示站 app 入口保持原样。
 - 已实现的多个组件各占一页，不混排：Switch、Segmented、Cell / CellGroup、Badge、Divider 各自成页，Loader 并入 Loading 页；`card` 通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
 - 演示内容之间必须留空隙，组件不许一个个贴在一起：横排用 `.demo-row`、纵向多段用 `.demo-stack`，其中的组件一律带 `.demo-item`（只带右侧外边距，取值 `--mptk-space-3`）。不用 `gap` —— 老 WebView 内核不支持，Skyline 与 WebView 会呈现两种结果。
 - **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由块自身（`CardHead` / `CardContent` / `mptk-card__footer`）的四向 `var(--mptk-c-card-spacing)` 给，Card 壳四向 padding 恒为 0，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩块自身的 `padding-bottom`，不叠第二份 —— demo 不覆盖这些块的 `padding-bottom`；演示外壳 `DemoBlock` 也不把 `CellGroup` 等块再包进 `CardContent`。
@@ -218,3 +220,6 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-12 12:04:39：页面壳总卡片改为背景、最小示例与两组设置入口四段
 - 2026-12-12 12:08:36：页面壳展示页改为 catalog 分块：标题与说明由外层卡片提供，块内只放示例与按钮
 - 2026-12-12 12:51:06：页面壳总览块改为 CellGroup 能力对照，演示站不再画代码块
+- 2026-12-14 17:36:52：新增基础能力组的应用启动展示页：静态说明，不动 app 入口
+- 2026-12-14 17:47:58：演示页改称应用启动并移到运行时底座与网络请求之间
+- 2026-12-14 22:26:36：基础能力组新增页面与子组件基类静态展示页，页数与菜单映射同步

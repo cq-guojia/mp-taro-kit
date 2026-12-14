@@ -42,7 +42,7 @@ mp-taro-kit/
 ├── floating-action/              悬浮操作与回到顶部
 ├── drawer/  dropdown/            侧滑抽屉 / 下拉面板
 ├── nav-bar/                      导航栏 + 左侧返回 / 回首页策略
-├── kit-page/                     每页外壳：KitPage、SafeArea 与页面行为
+├── kit-page/                     每页外壳：KitPage、SafeArea、KitPageBase 页面基类、KitComponentBase 子组件基类与页面行为
 ├── plugin/                       Taro 构建插件
 └── package.json                  包清单自身
 ```
@@ -104,7 +104,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
 - **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象与低层导航方法；`platform` 给 `configure` / `getFaces` / `getConfig` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等）；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
+- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等），`startup` 选项配置应用启动；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管。应用启动见[应用级接入](app.md#应用启动startup)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题四选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
@@ -457,3 +457,6 @@ export default {
 - 2026-12-12 01:15:35：nav-bar 出口补回首页策略与图标字体样式链
 - 2026-12-12 02:10:13：nav-bar 策略函数与 `NavBarHomeTarget` / `NavBarHomePayload` 等类型登记到出口说明
 - 2026-12-12 02:58:00：出口计数按 `package.json#exports` 校正为 41 条 / 38 个 `src` 入口
+- 2026-12-14：新增应用启动（`createKitApp` 的 `startup` 选项）与页面基类 `KitPageBase`；基类并入 `kit-page` 出口，出口仍 41 条
+- 2026-12-14 17:47:58：应用启动命名与应用级接入文档锚点同步
+- 2026-12-14 21:20:05：kit-page 出口补登记 KitComponentBase：子组件继承后由基类等待页面相位，出口数仍 41 条

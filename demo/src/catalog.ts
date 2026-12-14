@@ -903,6 +903,54 @@ export const pages: CatalogPage[] = [
     ],
   },
   {
+    id: 'startup',
+    title: '应用启动',
+    path: 'pages/startup/index',
+    summary: 'app 入口的 init 与 background 两个阶段；页面基类把生命周期接在 init 之后',
+    examples: [
+      {
+        id: 'startup-order',
+        title: '启动时序',
+        hint: 'init 完成后放行页面生命周期；background 在 init 成功后启动，与页面后续流程并行',
+        usage: '',
+        imports: ['mp-taro-kit/app', 'mp-taro-kit/kit-page'],
+        renderNotes: '静态说明，不在 app 入口接演示 startup；真实时序由 Node 断言覆盖，双端实机未验证',
+      },
+      {
+        id: 'startup-failure',
+        title: '失败处理',
+        hint: 'init 失败时页面停在启动页；background 失败记录日志，页面流程继续',
+        usage: '',
+        imports: ['mp-taro-kit/app'],
+        renderNotes: '错误由启动层记录一次；静态说明，双端实机未验证',
+      },
+    ],
+  },
+  {
+    id: 'lifecycle-base',
+    title: '页面与子组件基类',
+    path: 'pages/lifecycle-base/index',
+    summary: '页面基类与子组件基类：生命周期时序由基类接管，消费方只写自己的方法',
+    examples: [
+      {
+        id: 'page-base-usage',
+        title: 'KitPageBase',
+        hint: '页面继承后照常写 onWillMount / onDidMount / onDidShow，时序由基类接管',
+        usage: '',
+        imports: ['mp-taro-kit/kit-page'],
+        renderNotes: '静态说明：只讲页面侧写法与相位顺序，不在演示站改造 app 入口',
+      },
+      {
+        id: 'component-base-usage',
+        title: 'KitComponentBase',
+        hint: '子组件继承后只写自己的同名方法，零 await、零 hook',
+        usage: '',
+        imports: ['mp-taro-kit/kit-page'],
+        renderNotes: '静态说明：只讲消费方写法与边界，不做异步等待的能力演示',
+      },
+    ],
+  },
+  {
     id: 'foundation',
     title: '基础能力',
     path: 'pages/foundation/index',
@@ -1219,6 +1267,8 @@ export const menu: MenuGroup[] = [
     entries: [
       { id: 'platform-inject', label: '初始化配置', status: 'ready', pageId: 'foundation' },
       { id: 'runtime-base', label: '运行时底座', status: 'ready', pageId: 'runtime' },
+      { id: 'startup', label: '应用启动', status: 'ready', pageId: 'startup' },
+      { id: 'lifecycle-base', label: '页面与子组件基类', status: 'ready', pageId: 'lifecycle-base' },
       { id: 'http', label: '网络请求', status: 'ready', pageId: 'request' },
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'router' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'weapp' },

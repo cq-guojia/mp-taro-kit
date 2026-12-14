@@ -56,6 +56,7 @@ pnpm pack --dry-run
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
+| `tests/startup.test.mjs` | 应用启动：`init` 先于 `background`、background 不阻塞页面且失败只记日志、页面 Base 三相位挂在 APP init 之后、跨副本只跑一轮 |
 | `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
 | `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter / 读失败告警与 `onRehydrateStorage`、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
@@ -107,3 +108,6 @@ pnpm pack --dry-run
 - 2026-12-10 11:57:08：foundations 断言同步：app.wxss 纯 @import 入口与覆盖层追加顺序
 - 2026-12-11：测试表补 KitPage 导航栏装配与跨组件整体装配边界断言
 - 2026-12-12 02:50:08：`render.test.mjs` 覆盖描述补 NavBar 自动左键、回首页解析与默认动作
+- 2026-12-14：测试表补 `startup.test.mjs`（启动门、后台槽不阻塞、KitPageBase 三相位）；启动门落内部 `src/app/startup.ts`，KitPageBase 随 `kit-page` 出口
+- 2026-12-14 17:47:58：测试表命名同步为应用启动
+- 2026-12-14 23:05:11：startup.test.mjs 的相位起点写清 APP init

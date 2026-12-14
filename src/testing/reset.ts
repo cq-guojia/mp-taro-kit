@@ -14,6 +14,8 @@ import { resetRouterForTests } from '../router/reset.js'
 import { resetHttpForTests } from '../http/client.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
+import { resetStartupForTests } from '../app/startup.js'
+import { resetPageGatesForTests } from '../kit-page/page-gates.js'
 
 /**
  * 全局测试复位唯一入口。顺序不可换：
@@ -33,6 +35,8 @@ export function resetKitForTests(): void {
   resetCoreForTests()
   resetRouterForTests()
   resetHttpForTests()
+  resetStartupForTests()
+  resetPageGatesForTests()
   clearDefaultStorageDriver()
   setDefaultPersistStorage(undefined)
 
