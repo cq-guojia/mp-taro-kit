@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261214-0805-e4d0-页面生命周期等待阻塞": {"category": "功能建设", "created": "2026-12-14 08:05:41", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-14 08:05:41", "status": "doing", "tags": ["生命周期", "等待阻塞", "页面"], "title": "页面生命周期等待阻塞", "updated": "2026-12-14 13:36:05", "worklog": "worklog/202612/14-0805-e4d0-页面生命周期等待阻塞.md"}
+    "20261214-0805-e4d0-页面生命周期等待阻塞": {"category": "功能建设", "created": "2026-12-14 08:05:41", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-14 08:05:41", "status": "doing", "tags": ["生命周期", "等待阻塞", "页面"], "title": "页面生命周期等待阻塞", "updated": "2026-12-14 14:28:11", "worklog": "worklog/202612/14-0805-e4d0-页面生命周期等待阻塞.md"}
   },
   "version": "20261022000000"
 }
