@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 09:53:34 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 10:06:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -28,12 +28,12 @@
 - [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
 - [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [x] 初始化配置入口收敛（用户拍板成熟实践写法，已完成落码与全链路验证，待用户验收）：`createKitApp` 新增 `hostConfig` 根选项，把插件生成的 `HOST_KIT_CONFIG` 从入口独立 `setKitConfig(...)` 调用收敛为根选项注入；保留 `config/index.js` 插件注册、`kit.config.mjs` 唯一差异文件、主题 CSS 编译期 import、`app.config.ts` 的 `darkmode`；不加 `defineKitAppConfig` / `platform.skin` / 新出口。演示站 foundation 页加「初始化配置项」一行一项总览。
-- [ ] 第 3 项·业务定制槽位（**命名已定为 `behaviors`，开始落码；工厂方案已作废，见 Next 节「第 3 项·讨论后的方案」**）：放弃 `createKitPageBase(behavior)` 工厂（等于让消费方再建一层基类）；改为 `createKitApp` 一处注册 + 页面/组件仍 extends 原基类 + 只写一个字段（`behaviors`）；单套全局注入、多套按页选择并传参；生命周期 `on*` / `after*`，基座机制最前、行为在宿主钩子前后；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`。权限只是示例。
+- [x] 第 3 项·业务定制槽位（**已完成落码与全链路验证，待用户验收**；命名定为 `behaviors`，工厂方案已作废，见 Next 节「第 3 项·讨论后的方案」）：放弃 `createKitPageBase(behavior)` 工厂（等于让消费方再建一层基类）；改为 `createKitApp` 一处注册 + 页面/组件仍 extends 原基类 + 只写一个字段（`behaviors`）；单套全局注入、多套按页选择并传参；生命周期 `on*` / `after*`，基座机制最前、行为在宿主钩子前后；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`。权限只是示例。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-当前下一步：本任务前两项（相位表回收、分享设置）与初始化配置收敛、演示站打磨均已落码、推送、待用户整体验收。用户已决定**开新会话专门处理第 3 项·业务定制槽位**；本会话到此不再动第 3 项，下面「第 3 项交接说明」供新会话直接接手。
+当前下一步：三项（相位表回收、分享设置、业务定制槽位）与初始化配置收敛、演示站打磨均已落码、过全部门禁，等待用户整体验收。第 3 项已在本会话完成实现（见下方 Process「第 3 项实现与验证」）；下面的「第 3 项交接说明」与「讨论后的方案」保留为设计与决策依据，不再代表待办。
 
 ### 第 3 项交接说明（给新会话，**工厂方案已作废，以本节后面的「讨论后的方案」为准**）
 
@@ -167,19 +167,29 @@
 - 断言与文档：`tests/ui.test.mjs:936` 把 isLink+open 计数从 2（startup / navBar）改 3（含 share），并加 `:937` 断言 share 跳 `open('lifecycle-base')`；`docs/architecture/demo-mapping.md` 变更日志加一条。
 - 门禁（改后全链路）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（15.91s，仅 Sass legacy-js-api 警告）→ `pnpm test` 659/659 → `pnpm run guard` 通过 → `pnpm pack --dry-run` 通过 → `docwriter check` 30 篇全过（69 条既存 WARN、无 FAIL）→ `koc-codelint` 3 文件六层全过。产物核对：`demo/dist/pages/foundation/index.js` 的 share 行带 `isLink` + `open('lifecycle-base')`（经 `pagePathOf`），三行右箭头齐全；箭头样式属库侧既有 CSS，本轮未改。未做真机验证。
 
+**第 3 项实现与验证（2026-12-15）**：
+- 新增 `src/behaviors/`：`index.ts` 公开类型（`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorHookResult` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`；扩展目标 `KitBehaviorsMap` / `KitBehaviorMethods` 必须声明在公开模块里，`declare module` 才能合并，转发声明不生效）；`registry.ts` 跨副本单例（`createSingleton('behaviors')`、单套/多套二选一、hook/method/scope 形状校验、每次 `createKitApp` 整体重设）；`runner.ts` 每宿主一个执行器（相位顺序 `on*` → 宿主钩子 → `after*`、返回 `false` 中止、每个行为独立 try/catch、方法在首个相位注入且宿主同名成员优先）。公开出口零 Taro / React。
+- 基类接入：`KitPageBase` 三相位改走新增内部 `src/kit-page/behavior-phase.ts` 的 `runHostPhase`，will 相位挂在 `startup` 门之后；中止后后续相位不再跑钩子但相位门照常兑现；新增 `behaviors` 字段与 `after*` 三对。`KitComponentBase` 三相位由三个独立 `then` 串成 will → did → show 一条链（落码前置），同样接行为执行器。方法类型用类 / 接口合并把 `this.<方法>()` 与 `this.<分组>.<方法>()` 暴露给消费方；`behaviors` 字段只在相位期读取（构造期读不到派生类字段）。
+- 装配与复位：`createKitApp` 新增 `behavior` / `behaviors` 选项，在配置指纹之外每次调用 `setBehaviorRegistry`（不传即清空），两者同给当场抛；`resetKitForTests` 复位注册表并删 `behaviors` 单例。
+- 出口与测试：`package.json#exports` 增 `./behaviors`（43 条 = 40 个 `src` 入口 + 3），`scripts/check.mjs` 必需清单与计数同步；`tests/behaviors.test.mjs` 10 条（单套顺序与平铺方法、多套声明序与 params 重读、scope、`on*`/`after*` 中止、抛错降级、宿主同名优先、注册校验、复位、createKitApp 接线）；`tests/startup.test.mjs` 出口计数 42→43，组件相位断言改成「子组件三相位串行 + 各自不早于页面同名相位」（页面 show 与子组件 did 的相对顺序不是契约）；`tests/tree-shaking.test.mjs` 增 behaviors 零 Taro / React 探针；总 670/670。
+- 类型扩展验证：用临时 tsc 探针跑过 `declare module 'mp-taro-kit/behaviors'` 扩 `KitBehaviorMethods` / `KitBehaviorsMap` 后 `this.can('edit')`、`this.order.mark(2)`、`this.behaviors?.order?.editable` 与 `createKitApp` 的 `params` 上下文推断均成立（探针已删）。
+- 文档：新增 `docs/api/behaviors.md`（注册、参数、执行顺序、中止、方法注入、类型扩展、边界），同步 `docs/api/app.md`（步骤 11、两个选项、基类段落里的入口）、`docs/api/exports.md`（43 / 40 与出口树、出口说明）、`docs/README.md`、`docs/architecture/overview.md`（模块表、依赖链、能力域）。
+- 门禁：`pnpm run build` 584 产物 → `pnpm --filter mp-taro-kit-demo build:weapp`（17.02s）→ `pnpm test` 670/670 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/behaviors/*`）→ `docwriter check` 31 篇全过（70 条既存 WARN、无 FAIL）→ `koc-codelint`：本轮改动全过，仅剩 3 条 `.trae/` 规则与 skill 文件的历史问题（markdownlint MD036 ×2、`docwriter.py` 无执行位），不在本次改动范围，未擅改规则文件。
+- 产物核对：`dist/behaviors/{index,registry,runner}.{js,cjs,d.ts}` 齐全；`dist/kit-page/KitComponentBase.js` 有 will → did → show 串行调用；`dist/app/create-kit-app.js` 有 `setBehaviorRegistry`。未做真机验证；演示站未注册行为，demo 编译只验证不回归。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
 
 1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。已新增 `mp-taro-kit/share` 出口（42 条 = 39 个 `src` 入口 + 3）、插件按页注入与回归测试。
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
-3. 槽位（命名已定为 `behaviors`，开始落码）：放弃工厂基类，改为 `createKitApp` 一处注册 + 页面/组件 extends 原基类 + 只写一个字段；单套全局注入，多套按页选择并传参；生命周期 `on*`/`after*`；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`；`this.state`/`this.setState` 可用但页面 `onWillMount` 不依赖 `setState`；不透传生命周期返回值。命名定为 `behaviors`，`scope` 默认 `'both'`，`after*` 三对全做；组件侧三相位串联是落码前置。本任务保持 doing、不结案。
+3. 槽位（已完成落码，待用户验收）：放弃工厂基类，改为 `createKitApp` 一处注册 + 页面/组件 extends 原基类 + 只写一个字段；单套全局注入，多套按页选择并传参；生命周期 `on*`/`after*`；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`；`this.state`/`this.setState` 可用但页面 `onWillMount` 不依赖 `setState`；不透传生命周期返回值。命名定为 `behaviors`，`scope` 默认 `'both'`，`after*` 三对全做；组件侧三相位串联是落码前置。本任务保持 doing、不结案。
 
-已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项随后继续。
+已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项已落码、过全部门禁，待用户验收。
 
-另：初始化配置入口收敛（hostConfig）按用户拍板的成熟实践实现并过全链路门禁，与第 2 项一并待用户验收、准备提交；未引入自制 API，未改 demo 显示页受保护文案；第 3 项仍未开始。
+另：初始化配置入口收敛（hostConfig）按用户拍板的成熟实践实现并过全链路门禁，与第 2 项一并待用户验收、准备提交；未引入自制 API，未改 demo 显示页受保护文案。
 
-再：初始化配置页 share 行按用户要求补 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在），初始化配置页仍只留一行全站默认总览、不另建分享页；全链路门禁重跑全过，产物核对三行右箭头齐全、share 跳 `lifecycle-base` 生效，待用户验收；第 3 项仍未开始。
+再：初始化配置页 share 行按用户要求补 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在），初始化配置页仍只留一行全站默认总览、不另建分享页；全链路门禁重跑全过，产物核对三行右箭头齐全、share 跳 `lifecycle-base` 生效，待用户验收。
 
 ## Execution Log
 
@@ -214,3 +224,4 @@
 - 2026-12-15 09:05:54 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求把第 3 项业务定制槽位写成新会话可接手的交接说明：To Do 第3项标注留新会话、Next 加「第3项交接说明」（前因=用户原话三问题/权限只是举例/纠正没需求就不给槽位；依赖=相位表与分享注册表基础设施、构造期读不到实例字段；做法=方案C createKitPageBase(behavior) 工厂相位里读 this、多业务两次工厂调用、拒绝即停待拍板、router.beforeEach 不是权限闸门、细出口与门禁清单）并核对当前源码行号 KitPageBase:50/82/87/99/108、page-gates:36-60、router.md:85、singleton.ts:9、reset.ts:29；任务仍 doing 不结案，用户开新会话处理第3项
 - 2026-12-15 09:48:59 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 项讨论结论写入 worklog：放弃 createKitPageBase 工厂，改为 createKitApp 一处注册 + 宿主 extends 原基类 + 只写一个字段；单套全局注入、多套按页选择并传参；on*/after* 顺序与中止语义、组件同机制、方法命名空间、this.state/setState 口径已定；命名待用户在 behaviors/mixins/plugins/middleware/extensions 中选定
 - 2026-12-15 09:53:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 命名定为 behaviors，开始落码；worklog 已更新：scope 默认 both、after* 三对全做、单套 behavior/多套 behaviors、方法单套 this.<方法>()/多套 this.<分组>.<方法>()
+- 2026-12-15 10:06:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 项业务行为 behaviors 已落码并过全链路门禁：新增 mp-taro-kit/behaviors 类型出口与注册表/执行器（单套 behavior、多套 behaviors、on*/after* 顺序与 false 中止、方法在首相位注入且宿主同名优先）、两个基类接入并串联组件三相位；测试 670/670，build 584、demo build 17.02s、guard、pack、docwriter 31 篇全过；codelint 仅剩 3 条 .trae 历史问题；待用户验收
