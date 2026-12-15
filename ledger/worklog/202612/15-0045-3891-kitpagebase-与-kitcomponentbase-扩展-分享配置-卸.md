@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 09:02:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 09:05:54 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -28,12 +28,34 @@
 - [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
 - [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [x] 初始化配置入口收敛（用户拍板成熟实践写法，已完成落码与全链路验证，待用户验收）：`createKitApp` 新增 `hostConfig` 根选项，把插件生成的 `HOST_KIT_CONFIG` 从入口独立 `setKitConfig(...)` 调用收敛为根选项注入；保留 `config/index.js` 插件注册、`kit.config.mjs` 唯一差异文件、主题 CSS 编译期 import、`app.config.ts` 的 `darkmode`；不加 `defineKitAppConfig` / `platform.skin` / 新出口。演示站 foundation 页加「初始化配置项」一行一项总览。
-- [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
+- [ ] 第 3 项·业务定制槽位（**未开始，留给新会话处理；前因后果与做法见 Next 节「第 3 项交接说明」**）：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍 extends 底座、只多写一个工厂调用；在相位钩子里读页面实例字段（构造期读不到）；两套业务 = 两次工厂调用；「拒绝即停」语义待用户确认。权限只是示例，需求不锁死在权限上。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-当前下一步：初始化配置页 share 行加 Cell 内置右箭头跳 lifecycle-base 分享说明已落码、文档与全链路验证，本轮提交后等用户验收；第 2 项分享设置 + 初始化配置入口收敛（hostConfig）同样已完成待整体验收；第 3 项业务定制槽位继续排队，未获用户明确指令不动。
+当前下一步：本任务前两项（相位表回收、分享设置）与初始化配置收敛、演示站打磨均已落码、推送、待用户整体验收。用户已决定**开新会话专门处理第 3 项·业务定制槽位**；本会话到此不再动第 3 项，下面「第 3 项交接说明」供新会话直接接手。
+
+### 第 3 项交接说明（给新会话）
+
+**一、前因（为什么要做、用户到底要什么）**
+
+- 源头是用户 2026-12-15 原话三问题里的第 3 个（见 Background:18）：现状要定制业务方式，只能自己写一个类继承底座、再让所有页面继承这个类，不优雅。用户要的是在**配置处注入业务行为**的「槽位」，页面仍继承 `KitPageBase`。用户列举的形态都要保留可能：大多数场景注册一个统一 base；特殊场景两个不同业务 base（通用函数 + 每页传参）；或继承时传参查找对应内容。
+- **用户两次强调，别定死到权限上**：①「权限只是举例，不能把需求定死到这个例子上」；②第二轮复审明确纠正「消费方没需求所以不提供槽位」的判断——kit 要把能想到的扩展点都提供给消费方，老项目只是最小功能需求，写法不合理就重构（Process:62）。所以这是**通用业务注入能力**，不是权限功能，权限（每页判断能否进入、无权限跳哪、页面写一变量即生效）只是验证用的示例场景。
+- 用户拍板三项按依赖排序（Process/Execution Log 01:10:50）：先相位表回收 → 再微信优先分享 → 最后业务定制槽位。第 1、2 项已落码验收/待验收，本项是最后一项，现在轮到它。
+
+**二、为什么排最后、验收时它靠什么（后果与依赖）**
+
+- 槽位要读「页面实例字段」，而这类字段只在相位钩子（`onWillMount` 起，微任务里）才初始化——这个坑正是第 1 项相位表回收时发现的（Process:60）。第 1 项的 `setPageGates` / `deletePageGates` 双身份回收、第 2 项的分享注册表 `key + token` 回收，都是本项可直接复用的基础设施。
+- 必须守住（Process:77）：库零 Taro import；新能力给细粒度出口，不能只挂 `kit-page`/`app` 聚合出口；`createSingleton`（`src/utils/singleton.ts:9`）+ `currentPageKey()` 是槽位/注册表基础设施，新增注册表须进 `resetKitForTests`（`src/testing/reset.ts:29`）；相位表按 `currentPageKey()` 分表（`src/kit-page/page-gates.ts:36-60`），不是原生实例 WeakMap。
+
+**三、怎么处理（已收敛的方案 + 待确认项）**
+
+- 方案 C 已由架构专家推荐、两轮评审收敛（Process:60,66-69）：`createKitPageBase(behavior)` 工厂生成定制基类；**在相位钩子里读 `this`**，不在构造期读——`KitPageBase` 构造期同步段 `super → setPageGates → start()`（`src/kit-page/KitPageBase.tsx:50-76`），`start()` 里 `await getStartupReady()`（:87）把 `onWillMount`（:99）推到微任务，派生类字段在 `super()` 之后才初始化，所以构造期读不到、相位期读得到。
+- 多业务形态：两套业务 = 两次工厂调用（不用全局单槽，那只能一套；页面级 static 配置没消除重复）。behavior 形态倾向「配置对象 + 函数、按页具名槽」，值在相位/点击时读而非注册时读；结构化字段替代魔术值。
+- **待用户拍板后再做**：「拒绝即停」语义（无权限时停在该相位、后续相位不跑）用户说「按后续确认再加」——动手前先问清要不要这一版就做，别默认加。
+- **明确不做/别踩**：`router.beforeEach` 不是权限闸门、可被 `skipBefore` 跳过（`docs/api/router.md:85`），不要拿它当拦截入口；不复用 app 级 `router.extend`（无注销、按页高频变化）；老项目的 `_inviter` / `_to` / `APPConfig.ShareConfig` 快照、具体权限键与 auth 页协议属业务专属，不进通用 kit。
+- 动手时按项目铁律走：细出口登记 `package.json#exports` + `scripts/check.mjs`（当前 42 条出口）、`tests/tree-shaking.test.mjs` 探针；文档按 `koc-code-docwriter` 建/改并记 changelog；交付前按顺序 `pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test` → `pnpm run guard` → `pnpm pack --dry-run` → docwriter check → `koc-codelint`，并核对 `dist/` 产物。演示站显示页（`demo/src/pages/` 与 `demo/src/catalog.ts`）未经用户明确同意不得改。
+- 老项目参考路径（只读核对过，供查证写法，非照搬）：`/code/koc/koc-weapp/koc-weapp-zuche-user` 的 `pagebase.ts:89-93,154-160,162-207,256-259`、`utils.ts:462-489,586-596,597-673`；迁移项目 `/code/koc/koc-weapp/koc-weapp-zuche` 的 `use-page-base.ts:187-241,313-325,466`、`componentbase.ts:22,67`。
 
 第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
@@ -114,7 +136,7 @@
 
 1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。已新增 `mp-taro-kit/share` 出口（42 条 = 39 个 `src` 入口 + 3）、插件按页注入与回归测试。
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
-3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
+3. 槽位（未动手，交接已写）：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；在相位钩子里读实例字段；权限只是示例，需求不锁死在权限上。前因后果、依赖、待确认项与落地约束见 Next 节「第 3 项交接说明」，用户已决定开新会话处理，本任务保持 doing、不结案。
 
 已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项随后继续。
 
@@ -152,3 +174,4 @@
 - 2026-12-15 08:52:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求：createKitApp 分组标题中文化（Startup→应用启动、NavBar→导航栏，左边选项名保留英文）；startup/navBar 行右加「详细」按钮经 Taro.navigateTo+pagePathOf 跳专门页（照 display/kit-page 现有模式）；去口水话：share 改全站分享默认内容、storage 改存储驱动配置、hosts 改命令宿主按需挂载，删「不开分享/不传用默认/默认空」。catalog/ui.test/demo-mapping 同步。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对中文分组+详细按钮+书面语在、口水话全删；分享详情页（页面壳与导航组加页）按用户说先不动
 - 2026-12-15 08:55:12 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · startup/navBar 跳转入口从文字「详细」改成 Cell 内置 isLink 向右箭头（mptk-cell__arrow--right，纯视觉+onClick），去掉 Text 导入；ui.test 断言改锁 isLink+open 两处。codelint 3 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 page js isLink:!0+onClick、箭头样式在 common.js、详细文字已消失；待用户验收
 - 2026-12-15 09:02:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求给初始化配置页 share 行加 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在，不另建分享页）：foundation/index.tsx:38 加 isLink+open('lifecycle-base')，ui.test 断言计数 2→3 并锁 lifecycle-base，demo-mapping 补变更日志；worklog 前五节已写。codelint 3 文件/build 572/demo build/test 659/guard/pack/docwriter 30 篇全过；产物核对 share 行 isLink+open('lifecycle-base') 生效、三行右箭头齐全；本轮提交后待验收，第 3 项仍未开始
+- 2026-12-15 09:05:54 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求把第 3 项业务定制槽位写成新会话可接手的交接说明：To Do 第3项标注留新会话、Next 加「第3项交接说明」（前因=用户原话三问题/权限只是举例/纠正没需求就不给槽位；依赖=相位表与分享注册表基础设施、构造期读不到实例字段；做法=方案C createKitPageBase(behavior) 工厂相位里读 this、多业务两次工厂调用、拒绝即停待拍板、router.beforeEach 不是权限闸门、细出口与门禁清单）并核对当前源码行号 KitPageBase:50/82/87/99/108、page-gates:36-60、router.md:85、singleton.ts:9、reset.ts:29；任务仍 doing 不结案，用户开新会话处理第3项
