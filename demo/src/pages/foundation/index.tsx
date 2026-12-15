@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro'
-import { Text, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 
 import { DemoPage } from '../../components/DemoBlock'
@@ -39,21 +39,11 @@ export default function FoundationPage() {
           </CellGroup>
           <View className="mptk-card__title">应用启动</View>
           <CellGroup>
-            <Cell
-              title="startup"
-              value="init 阻塞 / background 并行"
-              extra={<Text>详细</Text>}
-              onClick={() => open('startup')}
-            />
+            <Cell title="startup" value="init 阻塞 / background 并行" isLink onClick={() => open('startup')} />
           </CellGroup>
           <View className="mptk-card__title">导航栏</View>
           <CellGroup>
-            <Cell
-              title="navBar"
-              value="回首页策略，不配读 app 配置"
-              extra={<Text>详细</Text>}
-              onClick={() => open('navigation')}
-            />
+            <Cell title="navBar" value="回首页策略，不配读 app 配置" isLink onClick={() => open('navigation')} />
           </CellGroup>
         </>
       )

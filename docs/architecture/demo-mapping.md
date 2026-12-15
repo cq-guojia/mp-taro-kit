@@ -232,4 +232,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 17:10:00：初始化配置页砍重复与口水话——setup 三步去掉单列 hostConfig 行并入入口装配，可选项从 11 行砍到 faces/core/主题/存储 4 行（删插件/统一配置等重复项与不属于 createKitApp 的 runtime.*），每行改成单列一行文本无标题值两列
 - 2026-12-15 17:40:00：初始化配置页改两卡结构——第一卡「初始化配置事项」列四处文件（config/index.js、kit.config.mjs、app.config.ts、app.tsx），第二卡「createKitApp 配置」把 9 项按基础配置/分享/Startup/NavBar 四类分组，每组一行单列文本
 - 2026-12-15 18:00:00：初始化配置页每行改成「标题｜怎么做」两列，每项一标题对应一句 10-20 字说明
-- 2026-12-15 18:20:00：createKitApp 分组标题中文化（应用启动 / 导航栏），startup 与 navBar 行右加「详细」按钮经 pagePathOf 跳专门页，去掉「不开分享 / 不传用默认 / 默认空」等口水话改书面语
+- 2026-12-15 18:20:00：createKitApp 分组标题中文化（应用启动 / 导航栏），startup 与 navBar 行加 isLink 向右箭头经 pagePathOf 跳专门页，去掉「不开分享 / 不传用默认 / 默认空」等口水话改书面语
+- 2026-12-15 18:35:00：startup / navBar 跳转入口从「详细」文字改成 Cell 内置 isLink 右箭头图标
