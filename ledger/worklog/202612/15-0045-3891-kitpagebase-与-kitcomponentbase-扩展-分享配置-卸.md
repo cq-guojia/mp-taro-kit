@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 13:31:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 13:38:11 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -198,6 +198,12 @@
 - 门禁：build 584 → demo build → test 675/675 → guard → pack → docwriter 31 篇全过 → codelint 12 个文件全过。
 - 未做：`demo/src/pages/foundation` 的 `createKitApp` 选项总览仍是旧结构（显示页受保护，需用户明确同意才改）。
 
+**demo 同步（2026-12-15，用户已授权）**：
+- `demo/src/pages/foundation/index.tsx`：分组由「基础配置 / 分享 / 应用启动 / 导航栏」改为「基础配置 / 应用启动 / kitPage」；`share`、`navBar` 两行移入 `kitPage` 组，新增 `behaviors` 行（值：页面 / 组件基类的钩子与方法，不带跳转，因 demo 暂无行为演示页）；`createKitApp` 展示行 9 → 10。
+- `demo/src/catalog.ts:962`：初始化配置卡 hint 「9 项按职责分基础配置 / 分享 / 应用启动 / 导航栏四类」→「10 项按职责分基础配置 / 应用启动 / kitPage 三类」。
+- `tests/ui.test.mjs:927-935`：选项清单加 `startup` / `kitPage` / `behaviors`，分组断言改三组，Cell / title / value 计数 13 → 14。
+- 门禁：build 584 → demo build 通过 → test 675/675 → 产物核对（foundation bundle 含 `kitPage` / `behaviors` 与新文案，`common.js` 含新 hint）。demo 改动未提交。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -248,3 +254,4 @@
 - 2026-12-15 10:06:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 项业务行为 behaviors 已落码并过全链路门禁：新增 mp-taro-kit/behaviors 类型出口与注册表/执行器（单套 behavior、多套 behaviors、on*/after* 顺序与 false 中止、方法在首相位注入且宿主同名优先）、两个基类接入并串联组件三相位；测试 670/670，build 584、demo build 17.02s、guard、pack、docwriter 31 篇全过；codelint 仅剩 3 条 .trae 历史问题；待用户验收
 - 2026-12-15 12:16:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求把 behavior / behaviors 双键统一为 behaviors 单键，改由对象形状判别：含 scope/methods/钩子键即单套，否则按分组字典；同一对象既有单套字段又有分组名当场抛；新增 KitBehaviorsOption 联合类型，测试与四篇文档同步，670/670、guard、pack、docwriter 全过
 - 2026-12-15 13:31:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · createKitApp 选项收敛为用户拍板的 kitPage 容器（share/navBar/behaviors），新增 KitPageDefaults；test 675/675、docwriter 31 篇、codelint 全过；demo foundation 旧结构待用户同意后改
+- 2026-12-15 13:38:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已提交 aad98ca：kitPage 容器收敛（12 文件）；demo 同步 foundation 分组/behaviors 行、catalog hint、ui.test 计数，demo build 与 test 675/675 全过，demo 改动待用户查看
