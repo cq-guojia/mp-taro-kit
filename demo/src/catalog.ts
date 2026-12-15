@@ -954,7 +954,7 @@ export const pages: CatalogPage[] = [
         hint: '先配置再用：挂插件 → 写差异配置 → createKitApp 装配',
         usage: '',
         imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
-        renderNotes: '静态说明：三步接入链，hostConfig 取代旧版单独 setKitConfig 调用',
+        renderNotes: '静态说明：三步接入链，每行单列一行文本',
       },
       {
         id: 'init-options',

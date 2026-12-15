@@ -922,6 +922,8 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   assert.doesNotMatch(foundationSource, /theme\/runtime/, '编译期主题出口不在初始化配置页出现，归主题配置页')
   assert.match(foundationSource, /主题启动默认/, '初始化配置页主题只讲启动默认值')
   assert.match(foundationSource, /存储装配/, '初始化配置页存储只讲启动注入位')
+  assert.doesNotMatch(foundationSource, /title="[^"]*" value=/, '初始化配置页每行单列显示，不再用标题+值两列')
+  assert.equal([...foundationSource.matchAll(/<Cell /g)].length, 7, '接入三步 3 行 + 可选项 4 行，共 7 行')
   const themeSource = read('../demo/src/pages/theme-config/index.tsx')
   assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))
