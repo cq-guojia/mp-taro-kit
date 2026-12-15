@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 15:44:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 15:51:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -216,6 +216,7 @@
 - 三轮审查（4 专家 → 修复 → 2 专家 → 修复 → 终审）修复：被覆盖旧实例不再清新实例 loading / 触发全局；StrictMode 下改为挂载时重登记，活实例胜出；全局回调在 await 前取 route、空路由补取且不漂移；`onLifecycleStop` 返回类型放宽为 `unknown`（void 兼容）；page-route provider 抛错降级；组件卸载后 stop 忽略；删除无法 100% 准确的“页面未退出”自动告警；测试补 did/show 停止、行为 on* 停止、回调抛错/卸载、同 key 旧实例、挂载重登记、route 补取；文档同步。
 - 第四轮审查修复：`componentWillMount` 迁移身份时无条件 `deletePageGates(previousKey, gates)`——空身份也要回收 fallback，否则 `deletePageGates('')` 分支永不执行、空身份门会一直指向被丢弃的旧实例；`docs/development/build-and-test.md` 测试表去掉「整栈告警」、`tests/lifecycle-stop.test.mjs` 头注释改为「不告警，跳转由业务负责」；`docs/api/app.md` 步骤 5/6 按代码真实顺序对调（`setThemeMode` 在前、`setGlobalShareDefaults` 在后），步骤 2 补 `setDefaultPersistStorage`。门禁重跑：build 587 → demo build → test 692/692 → guard → pack → docwriter 32 篇无 FAIL → codelint 18 文件全过。未提交。
 - 演示站补「生命周期停止」静态卡（用户确认）：`demo/src/catalog.ts` 在 lifecycle-base 页新增 `lifecycle-stop` 示例，`demo/src/pages/lifecycle-base/index.tsx` 加对应 CellGroup；内容为调用 `stopLifecycle`、停止范围、页面 / 全局两个善后回调与执行顺序，不做交互演示。build → demo build → 产物核对（`pages/lifecycle-base/index.js` 与 `common.js` 均含新卡）→ test 692/692 → codelint 20 文件全过。
+- 初始化配置页 kitPage 组补 `onLifecycleStop` 行（Cell `isLink` 右箭头经 `pagePathOf` 跳 lifecycle-base），createKitApp 配置总览改为 11 项；`tests/ui.test.mjs` 计数与选项清单同步（Cell 15 行、isLink 4 处），`docs/architecture/demo-mapping.md` 目录说明与更新日志同步。全门禁重跑：build 587 → demo build → test 692/692 → guard → pack → docwriter 32 篇无 FAIL → codelint 23 文件全过。
 
 ## Conclusion
 
@@ -273,3 +274,4 @@
 - 2026-12-15 15:31:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求删除“页面未退出”自动告警（异步导航无法 100% 准确）；StrictMode 改挂载时重登记；test 692/692、docwriter 32、codelint 18 全过，未提交
 - 2026-12-15 15:36:45 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第四轮审查修复：空身份迁移回收 fallback（KitPageBase.tsx:117-124）；app.md 步骤 5/6 按代码对调并补 setDefaultPersistStorage；build 587 / demo / test 692 / guard / pack / docwriter / codelint 全过，未提交
 - 2026-12-15 15:44:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 演示站 lifecycle-base 补「生命周期停止」静态卡：调用 stopLifecycle、停止范围、页面/全局善后与顺序；demo build 产物核对通过，test 692/692、codelint 20 文件全过，未提交
+- 2026-12-15 15:51:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 初始化配置页 kitPage 补 onLifecycleStop 行与 isLink 跳转；createKitApp 总览 11 项；ui 测试计数同步、demo-mapping 文档同步；build/demo/test 692/guard/pack/docwriter/codelint 全过，准备提交
