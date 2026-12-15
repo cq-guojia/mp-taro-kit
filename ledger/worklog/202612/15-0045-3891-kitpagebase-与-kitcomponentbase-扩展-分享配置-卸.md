@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 01:14:36 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 02:42:28 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -25,14 +25,25 @@
 
 用户 2026-12-15 第二轮拍板：三项按依赖排序，**一项一项做，先做相位表回收**；分享先做微信端，其余端能匹配多少算多少（不承诺全端），配置槽位和代码要写清楚，不做「最小改动 + 随手扔文件」。
 
-- [x] 第 1 项·相位表回收（已交付待验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
+- [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
 - [ ] 第 2 项·分享设置：库出零 Taro 的配置与拼装、app 层唯一 Taro 桥接；**首版只承诺微信**，`enableShareAppMessage` 逐页声明是硬成本；其余端按 Taro 能匹配的做，不写进承诺；默认值/函数配置形态在实现前再定。
 - [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-等用户验收第 1 项；通过后开第 2 项·分享设置，先定「默认关闭」语义与配置是否函数形态，再按「库出零 Taro 配置/拼装 + app 层唯一桥接、首版只承诺微信」落码（细出口与登记同步 `docs/api/exports.md`、`scripts/check.mjs`、`tests/tree-shaking.test.mjs`）。
+第 2 项·分享设置：先由用户拍板下面 4 个问题，再按「库出零 Taro 配置/拼装 + app 层唯一 Taro 桥接、首版只承诺微信」落码。
+
+**第 2 项实施步骤（规划，未落码）**：
+
+1. 定契约：`src/share/` 新增细出口，导出 `ShareConfig`（title / imageUrl / path / params）、纯函数 `buildShareContent(config, ctx)`、按页注册表 `setShareConfig/getShareConfig`（key 用 `currentPageKey()`，与 loading/toast 同一身份口径），不 import Taro。
+2. 定开关：页面用变量声明分享配置；默认关闭。Taro 侧每页 config 必须写 `enableShareAppMessage: true`，库无法代劳——要消除这笔逐页成本只能改 `scripts/plugin/index.cjs` 在构建期按约定注入，需用户单独授权。
+3. 桥接：`createKitApp` 里注册唯一的 `Taro.useShareAppMessage` 桥接（放 app 层，不进 `kit-page`），回调期读当前页注册表 → `buildShareContent` → 返回；同页只允许一个分享 hook（`safeExecute` 只取 `res[0]`）。
+4. 接线与回收：页面配置在构造/相位期登记，`componentWillUnmount` 按第 1 项的 key + 身份口径删分享注册表项；`resetKitForTests()` 补复位。
+5. 注册出口：`package.json#exports` 加 `./share`，`scripts/check.mjs` 必需清单、`tests/tree-shaking.test.mjs` 探针、`docs/api/exports.md` 计数、`docs/README.md` 索引、`docs/api/share.md` 新文档、`docs/architecture/overview.md` 能力域。
+6. 验证：纯函数拼装/系统参数剔除/未配置返回 undefined、按页隔离、卸载回收、app 桥接只挂一个 hook；再按门禁顺序 build → demo build → test → guard → pack → docwriter check → codelint。
+
+**待用户拍板的 4 个问题**：①「默认关闭」是菜单里没有转发项，还是有转发项但走微信默认截图？②首版只做发给好友，还是同时做朋友圈（iOS 不支持、开发者工具看不到，不承诺）？③配置是否允许函数形态（依赖异步数据 / button dataset）？④是否授权改 Taro 插件在构建期注入 `enableShareAppMessage`，省掉消费方逐页写 config？
 
 ## Process
 
@@ -70,3 +81,4 @@
 - 2026-12-15 00:50:37 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 调研完成并落 process 文档：三方只读核对老/迁移/kit 源码，组织 Taro 平台、kit 架构、迁移三位专家评审；结论为分享需逐页 enableShareAppMessage+app 层桥接、卸载缺按页 gate 删除、业务定制推荐 createKitPageBase(behavior) 工厂；5 个开放问题待用户拍板，未改任何源码
 - 2026-12-15 01:10:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板三项顺序：先相位表回收、再微信优先分享、最后业务定制槽位；已写入 worklog 的 To Do/Next/Conclusion，开始第 1 项实现
 - 2026-12-15 01:14:36 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：第 1 项相位表回收落码（deletePageGates 双身份校验 + KitPageBase.componentWillUnmount settle/注销 + 4 组回归），docs/api/app.md 同步；build/demo build/test 641/guard/pack/docwriter check/codelint 全过，worklog 已写过程与证据
+- 2026-12-15 02:42:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 项用户已验收；worklog 补第 2 项六步实施规划与 4 个待拍板问题（默认关闭语义/朋友圈范围/配置函数形态/是否改插件免逐页 config），未落码
