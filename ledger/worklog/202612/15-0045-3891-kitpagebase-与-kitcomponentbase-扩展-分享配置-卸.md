@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 03:34:58 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 03:42:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -26,36 +26,24 @@
 用户 2026-12-15 第二轮拍板：三项按依赖排序，**一项一项做，先做相位表回收**；分享先做微信端，其余端能匹配多少算多少（不承诺全端），配置槽位和代码要写清楚，不做「最小改动 + 随手扔文件」。
 
 - [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
-- [ ] 第 2 项·分享设置：库只做配置与透传，「分享到哪儿」由消费方在配置里定、由用户选；默认关闭 = 未声明分享配置就保持小程序原生行为。内容必须在点击那一刻求值：静态对象 / 同步 resolver / 按钮 key 分流 / 具名槽位都要提供，异步素材先落 state 再同步读；首版只承诺微信，其他端字段透传。插件注入、hook owner 与 API 细节按下面「推荐契约」待用户确认后落码。
+- [ ] 第 2 项·分享设置（用户已确认 `triggers` 与流程，正在落码）：库只做配置与透传，「分享到哪儿」由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-第 2 项·分享设置：专家复审后收敛为下面一套契约。**默认关闭、目的地由消费方定、动态点击求值、必须留扩展槽位**已是用户拍板，不再重问；下列 API 形态与插件注入范围仍需用户确认，确认前不落码。
+第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
-**推荐契约（未落码）**：
+**已确认契约**：
 
-1. 细出口 `mp-taro-kit/share`（零 Taro）：导出 `KitShareContent`（title / imageUrl / path / params）、`KitShareContext`（`from: 'menu' | 'button'` + `target.dataset` 透传）、`KitShareResolver` / `KitShareSource`、`resolveShare(ctx, pageSource)`、`registerShareSlot(key, source): dispose`、`useKitShare(source)`、`resetShareForTests()`。合并顺序：页面 source → 具名槽（后注册覆盖），无内容返回 `undefined` = 原生默认；不设计 async resolver，因为 `onShareAppMessage` 不等待 Promise。
-2. 页面接线：class 页面只写 `share?: KitShareSource` 字段；`KitPageBase` 构造期登记的是「点按时读 `this.share` 的闭包」，不在基类定义 `onShareAppMessage` 方法（否则所有 class 页都会被 Taro 识别为可分享，破坏默认关闭），也不在构造期读派生类字段。函数组件用 `useKitShare` 在 effect 登记求值器闭包。菜单与按钮共用同一回调，按钮 `data-share-key` 选 `byKey` / 具名槽；`path` / `params` 只透传，不编码 `_inviter`、不硬编码业务落地页。
-3. 唯一 hook owner：只有 `KitPage` 内挂一个 `Taro.useShareAppMessage` 桥接（组件出口 Taro 直连 5→6，同步 `docs/api/platform.md` 与 `app.md`）。Taro `safeExecute` 执行全部回调但只返回 `res[0]`，顺序不可靠，因此受支持路径禁止消费方再挂 hook；未配置返回 `undefined` 是显式结果，不是被吞。不用 `KitPage` 的页面需自己挂桥接，否则分享不生效。
-4. 注册与回收：按页 key 沿用 `currentPageKey()`；`registerShareSlot` 捕获注册时的 key + token，`dispose` 按 key + token 双身份校验删除，和 `deletePageGates` 同口径，卸载时不重读栈顶 key；进 `resetKitForTests()`。
-5. 插件注入（待授权范围确认）：只对「声明了 share 变量且未写 `useShareAppMessage` / `onShareAppMessage` 字面量」的页面，在微信产物注入 `enableShareAppMessage: true`；其他页面不动，非微信端不写 flag。上一轮那句「授权改」发生在解释含义之前，按摘要标记仍为未确认，不自动续期。
-6. 出口与验证：`package.json#exports` 加 `./share`，`scripts/check.mjs` 必需清单、`tests/tree-shaking.test.mjs` 探针、`docs/api/share.md` / `exports.md` / `app.md` / `platform.md` / `docs/README.md` / `docs/architecture/overview.md` 同步；测试覆盖点击时求值、按页隔离、stale token 不误删、fallback 复位、无 Taro、唯一 hook；最后按门禁顺序 build → demo build（不改展示页）→ test → guard → pack → docwriter check → codelint，并核对 `dist/share/*` 产物。
+1. 细出口 `mp-taro-kit/share`（零 Taro）：统一配置形状 `KitShareConfig` —— `title` / `imageUrl` / `path` / `params` + `triggers: Record<key, 对象 | 点击时同步函数>`；class 页面/组件写 `share = true | {...}`（或函数逃生口），函数页面/组件用 `useShare(...)`。不写 `share` 或 `share = false` 即关闭（两者等价，文档只教不写）；总配置只是默认值，不打开任何页面。
+2. 总配置放 `app.tsx` 的 `createKitApp(App, { share: {...} })`；页面/组件只写自己的覆盖项。字段继承：按钮 trigger 项 → 组件顶层默认 → 页面顶层默认 → 总配置 → 平台默认；组件按钮按 `data-share-key` 匹配 `triggers`，组件配置只服务组件自己的按钮，不污染页面默认；组件不写配置时按钮走页面默认。字段写 `false` 跳过总配置回平台默认。
+3. 平台默认：`title` 当前页标题（返回时不传让微信兜底）、`imageUrl` 页面截图（不传）、`path` 当前页完整 URL（含当前参数，剔除 `$taro*` 系统参数）、`params` 不追加。配置 `params` 按 sync 方式编码追加到解析后的 `path`。`triggers` 函数与配置函数在点击分享时求值，不做异步 resolver。朋友圈只透传字段，不实现、不承诺。
+4. 页面桥接：唯一 hook owner 是 `KitPage` 内单一 `useShareAppMessage` 桥接；类页面 `KitPageBase` 在构造期登记“点击时读 `this.share`”的闭包并挂实例自身 `onShareAppMessage`（不在原型上定义，保持默认关闭且不破坏 Taro 页面注册），卸载按登记 key + token 回收；`KitComponentBase` 在挂载期登记组件配置闭包，卸载回收。按 `currentPageKey()` 分页隔离；`KitComponentBase` 仍零 Taro import；`mp-taro-kit/share` 也零 Taro import，React hook 仅用 React。
+5. 插件注入：仅微信端构建，且只对页面（含其本地依赖）确实声明了 `share` / `useShare`、并且没有手写 `onShareAppMessage` / `useShareAppMessage` 字面量的页面，在页面加载模块注入 `enableShareAppMessage`；其他页面不动，非微信端不写。未声明分享的页面保持原生默认。
+6. 出口与验证：`package.json#exports` 加 `./share`；`scripts/check.mjs` 必需清单/出口计数（42 条 = 39 src 入口 + 3）、`tests/tree-shaking.test.mjs` 探针、`tests/startup.test.mjs` 计数断言、Taro 测试桩补 `useShareAppMessage`、`src/testing/reset.ts` 加 `resetShareForTests` + 删除 share 单例；新增 `docs/api/share.md`，同步 `exports.md` / `app.md` / `platform.md` / `docs/README.md` / `architecture/overview.md`。测试覆盖点击时求值、字段继承与 `false` 回平台默认、总配置不启用、组件隔离、按钮 key、按页隔离、token 严格回收、无 Taro、唯一 hook；最后按顺序 build → demo build（不改展示页）→ test → guard → pack → docwriter check → codelint，并核对 `dist/share/*` 与插件产物。
 
-**用户 2026-12-15 追问后的表达要求**：不要在问答控件里逐项追问，改为在对话里一个一个讲；用户确认后仍**不直接落码**，先把消费端最小用法示例给他看，确认用法再决定实现。朋友圈按用户口径只透传字段，不实现、不承诺。
-
-**仍待用户确认（对话里逐项讲，不用问答控件）**：①是否按「单一 hook owner + 同步 resolver + 具名槽位」契约落码；②是否授权插件按第 5 点的限定范围注入 `enableShareAppMessage`；③是否接受 `KitPageBase` 增加 `share` 字段并在构造期登记「点击时读 `this.share`」的闭包（不在基类定义 `onShareAppMessage` 方法，仍零 Taro import）。
-
-**用户 2026-12-15 对示例的反馈与 API 收敛方向（讨论稿，未确认、未落码）**：用户指出 `byKey`、`registerShareSlot`、`useKitShare` 三套写法混乱，要求组件与页面使用同一套配置。收敛方向：
-
-1. 映射名待用户选择：`overrides` 因不体现“动作触发”被用户否掉，撤回；已调研成熟用法并给候选，推荐 `triggers`（被按钮/动作触发时取对应配置），其余候选 `actions` / `on` / `byTrigger` / `triggerOverrides`。以下暂用 `triggers`：`share.triggers.invite` 的 key 对应按钮上的 `data-share-key`；里面可写多个，每项是对象或函数；缺的字段按字段继承，显式 `false` 回到平台默认。
-2. 去掉 `registerShareSlot` 这层槽位概念；组件配置必须写在组件内部，不回到页面写。页面与组件配置形状统一：class 写 `share = {...}` 字段，函数组件/函数页面用 `useShare({...})`；函数组件因为没有类字段，才需要 hook，不是第二套配置。组件顶层字段是组件内公共默认（5 个按钮共用），`triggers` 是各按钮的自定义；组件配置只服务组件内分享按钮，不污染页面默认，不靠层级猜；组件不写配置时按钮走页面默认。
-3. 总配置只是默认值，不是开关：初始化总配置不打开任何页面分享，页面/组件仍须显式声明 `share: true` 或配置对象才开；不写 `share` 默认就是关，写 `share: false` 效果相同，文档不单列。页面 `share: true` 用总配置/平台默认；页面对象逐字段覆盖总配置。
-4. 继承顺序：按钮 `triggers[key]` → 组件顶层默认 → 页面顶层默认 → 总配置 → 平台默认；字段不写按此顺序继承，字段写 `false` 跳过总配置回平台默认。平台默认：`title` 当前页标题、`imageUrl` 页面截图、`path` 当前页完整路径（含当前参数）、`params` 不追加。
-5. 总配置位置：`app.tsx` 的 `createKitApp(App, { share: {...} })` 选项里配一次（现有消费入口见 `demo/src/app.tsx:30-33`、`docs/api/app.md:7-16`）；页面/组件只写自己的覆盖项。动态内容仍是点击时求值，按钮覆盖同样按字段合并。
-6. 组件里的分享按钮不配置 `path` 时：先继承组件默认/页面默认/总配置的 `path`，都没有才用当前页面 URL（组件没有自己的页面 URL）。分享只由按钮触发，不按“打开组件再分享”的层级推断，按钮 key 决定取哪份覆盖。
-7. 老项目核对：`pagebase.ts:162-207,241-259` 的 `onShareApp = true` 表示当前页含参分享、`imageUrl` 注释「不传默认配置图片 / null 当前页截图」、全局 `ShareConfig` 提供 Title/Page/Image_Url；迁移版 `use-page-base.ts:192-240` 的 `true` 也是当前页含参。新契约保留这些默认语义，但把 `null`/`'true'`/魔术值换成明确字段与 `false`。
+**落码中的实现决定（按用户确认契约细化）**：组件配置以 `triggers` 的 key 归属组件自己的按钮；组件没匹配到 key 的按钮回页面默认；`useShare` 依据是否在 `<KitPage>` 内区分页面级与组件级（分享桥接要求页面用 `KitPage`）；页面/组件都走同一套字段合并与 `resolveShare` 纯函数。
 
 
 ## Process
@@ -87,13 +75,13 @@
 
 ## Conclusion
 
-调研与专家讨论完成，用户已拍板方向，当前进入第 1 项实现。三项结论：
+调研与专家讨论完成，用户已拍板方向；第 1 项已验收，当前进入第 2 项分享设置实现。三项结论：
 
-1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。`KitPage` 内单一 Taro 桥接独占 res[0]；静态对象、同步 resolver、按钮 key 分流、具名槽位都必须提供，不能因「目前零消费」删扩展点。插件注入范围仍待确认，不按上一轮解释前的「授权改」自动生效。
+1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
 3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
 
-已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项按 Next 等用户确认推荐契约后落码，第 3 项随后继续。
+已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项按已确认契约正在落码，第 3 项随后继续。
 
 ## Execution Log
 
@@ -113,3 +101,4 @@
 - 2026-12-15 03:24:55 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户澄清修正讨论稿：总配置只当默认不启用分享；命名推荐 variants；配置位置 app.tsx 的 createKitApp share 选项；组件按按钮 key 选变体而非层级猜，缺 path 用当前页 URL
 - 2026-12-15 03:31:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈再收敛讨论稿：映射命名推荐 overrides；组件配置写在组件内、不写 share 默认即关；明确 overrides→组件→页面→总配置→平台默认继承顺序；未落码
 - 2026-12-15 03:34:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否掉 overrides（未体现动作触发），调研成熟命名后给候选并将工作稿暂改 triggers，待用户选定；未落码
+- 2026-12-15 03:42:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 triggers 命名并按流程落码；worklog 已收敛为既定契约（统一 share/useShare + triggers、字段继承与 false 回平台默认、总配置仅默认、点击求值、KitPage 单一桥接、按页 key+token 回收、插件仅微信按页面声明注入），开始实现第 2 项
