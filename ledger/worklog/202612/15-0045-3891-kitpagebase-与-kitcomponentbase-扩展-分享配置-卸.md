@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 04:09:06 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 07:32:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -27,12 +27,13 @@
 
 - [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
 - [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
+- [x] 初始化配置入口收敛（用户拍板成熟实践写法，已完成落码与全链路验证，待用户验收）：`createKitApp` 新增 `hostConfig` 根选项，把插件生成的 `HOST_KIT_CONFIG` 从入口独立 `setKitConfig(...)` 调用收敛为根选项注入；保留 `config/index.js` 插件注册、`kit.config.mjs` 唯一差异文件、主题 CSS 编译期 import、`app.config.ts` 的 `darkmode`；不加 `defineKitAppConfig` / `platform.skin` / 新出口。演示站 foundation 页加「初始化配置项」一行一项总览。
 - [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-当前下一步：第 2 项复查与演示站分享简介已完成，等用户验收；初始化默认配置的演示落点给建议待用户拍板；第 3 项业务定制槽位继续排队未开始。
+当前下一步：第 2 项分享设置 + 初始化配置入口收敛（hostConfig）均已完成落码、文档与全链路验证，等用户验收并准备提交；第 3 项业务定制槽位继续排队，未获用户明确指令不动。
 
 第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
@@ -93,6 +94,14 @@
 - 本轮门禁：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m24s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/share/*`）→ `docwriter check` 30 篇通过（69 条既存 WARN）→ `koc-codelint` 31 个文件六层全过。
 - 遗留待用户拍板：初始化默认配置在 demo 的落点建议（用户问是否放到菜单「初始化配置」对应的 foundation 页做简介；本轮只给建议未改该页）。
 
+**初始化配置入口收敛：hostConfig 根选项（2026-12-15）**：
+- 用户拍板按成熟实践收敛，先调研再定写法，否决自制 API。查证结论：配置对象作根 Provider / 入口 API 的参数是成熟模式；CSS 皮肤走编译期 import、Taro/WeChat `darkmode` 留 `app.config.ts`，样板由 starter / 模板处理而非核心里塞 hack。据此不加 `defineKitAppConfig`、不加 `platform.skin`、不加 `mp-taro-kit/app-config` 出口，只把 `setKitConfig(HOST_KIT_CONFIG)` 收敛为 `createKitApp` 的根选项。
+- 落码：`src/app/create-kit-app.tsx` 的 `CreateKitAppOptions` 加 `hostConfig?: KitConfig`，`createKitApp` 在任何配置读取前 `if (options.hostConfig !== undefined) setKitConfig(options.hostConfig)`；`src/config/kit-config.ts` 注释改为推荐 `createKitApp({ hostConfig })`、`setKitConfig` 保留高级 API；`scripts/lib/kit-config.mjs` 注释同步（该注释改动使生成器输入指纹 `corePath` 变化，六个生成物头部 `@mptk-inputs` hash 刷新、内容逐字未变）。
+- 演示站：`demo/src/app.tsx` 删独立 `setKitConfig`，改传 `hostConfig: HOST_KIT_CONFIG`、`themeConfig: HOST_KIT_CONFIG.window`；`demo/src/catalog.ts` 与 `demo/src/pages/foundation/index.tsx` 落「初始化配置项」一行一项静态总览（用户拍板的落点）。演示站显示页文案里「统一配置」仍写 `setKitConfig(HOST_KIT_CONFIG)`，因该 API 仍有效且显示页受 `AGENTS.md` 保护未擅改，已在交付说明中提示用户。
+- 测试：`tests/app.test.mjs` 断言 hostConfig 注入早于主题 / 指纹装配；`tests/kit-config-chain.test.mjs` 入口断言改 `hostConfig: HOST_KIT_CONFIG`；`tests/render.test.mjs` 补 `getKitConfig` 断言 `createKitApp({ hostConfig })` 先写配置槽。
+- 文档：`docs/api/app.md`（入口示例、内部步骤、参数表、启动示例、场景示例均改 hostConfig，修正 `theme.json` 旧说法）、`docs/api/config.md`、`docs/api/exports.md`（低层主题示例改 `HOST_KIT_CONFIG.window`）、`docs/architecture/demo-mapping.md`、`README.md` 同步并各加 changelog。
+- 门禁（改后全链路）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（仅 Sass legacy-js-api 警告）→ `pnpm test` 659/659 → `pnpm run guard` 通过 → `docwriter check` 30 篇全过（69 条既存 WARN、无 FAIL）→ `koc-codelint` 20 文件六层全过（中途修 `tests/app.test.mjs` 一处 biome 正则空格警告）。产物核对：`demo/dist/app.js` 含 hostConfig 装配流，`init-options` 在 `demo/dist/common.js` 与 `demo/dist/pages/foundation/index.js`（unicode 转义）。未做真机验证。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -102,6 +111,8 @@
 3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
 
 已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项随后继续。
+
+另：初始化配置入口收敛（hostConfig）按用户拍板的成熟实践实现并过全链路门禁，与第 2 项一并待用户验收、准备提交；未引入自制 API，未改 demo 显示页受保护文案；第 3 项仍未开始。
 
 ## Execution Log
 
@@ -124,3 +135,4 @@
 - 2026-12-15 03:42:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 triggers 命名并按流程落码；worklog 已收敛为既定契约（统一 share/useShare + triggers、字段继承与 false 回平台默认、总配置仅默认、点击求值、KitPage 单一桥接、按页 key+token 回收、插件仅微信按页面声明注入），开始实现第 2 项
 - 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始
 - 2026-12-15 04:09:06 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项复查完成：修复 KitPage 子节点上下文（组件内 useShare 正确登记）、resolver 忽略 Promise/非普通对象、插件 share 字段识别收敛；补 2 条回归测试 658/658；lifecycle-base 两个 Card 内补「分享」静态简介并同步 catalog/docs；build 572、demo build、guard、pack、docwriter、codelint 全过；初始化默认配置演示落点仅给建议待拍板
+- 2026-12-15 07:32:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 初始化配置入口收敛落码并过全链路门禁：createKitApp 新增 hostConfig 根选项注入 HOST_KIT_CONFIG，setKitConfig 保留高级 API，不加 defineKitAppConfig/platform.skin/新出口；demo 入口与 foundation 初始化配置项总览、docs/README 同步；build 572/demo build/test 659/guard/docwriter 30 篇/codelint 20 文件全过；worklog 前五节已写，准备提交，第 3 项未开始
