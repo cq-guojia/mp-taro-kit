@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 08:55:12 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 09:02:02 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -33,7 +33,7 @@
 
 ## Next
 
-当前下一步：第 2 项分享设置 + 初始化配置入口收敛（hostConfig）均已完成落码、文档与全链路验证，等用户验收并准备提交；第 3 项业务定制槽位继续排队，未获用户明确指令不动。
+当前下一步：初始化配置页 share 行加 Cell 内置右箭头跳 lifecycle-base 分享说明已落码、文档与全链路验证，本轮提交后等用户验收；第 2 项分享设置 + 初始化配置入口收敛（hostConfig）同样已完成待整体验收；第 3 项业务定制槽位继续排队，未获用户明确指令不动。
 
 第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
@@ -102,6 +102,12 @@
 - 文档：`docs/api/app.md`（入口示例、内部步骤、参数表、启动示例、场景示例均改 hostConfig，修正 `theme.json` 旧说法）、`docs/api/config.md`、`docs/api/exports.md`（低层主题示例改 `HOST_KIT_CONFIG.window`）、`docs/architecture/demo-mapping.md`、`README.md` 同步并各加 changelog。
 - 门禁（改后全链路）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（仅 Sass legacy-js-api 警告）→ `pnpm test` 659/659 → `pnpm run guard` 通过 → `docwriter check` 30 篇全过（69 条既存 WARN、无 FAIL）→ `koc-codelint` 20 文件六层全过（中途修 `tests/app.test.mjs` 一处 biome 正则空格警告）。产物核对：`demo/dist/app.js` 含 hostConfig 装配流，`init-options` 在 `demo/dist/common.js` 与 `demo/dist/pages/foundation/index.js`（unicode 转义）。未做真机验证。
 
+**初始化配置页 share 行加分享说明跳转（2026-12-15）**：
+- 用户要求给 share 也加一个相应 icon，链接到「页面与子组件基类」页，那里有专门的分享配置说明。核对该页：`demo/src/pages/lifecycle-base/index.tsx:19-27`「分享配置」（页面基类用法）与 `:40-48`「分享」（组件基类用法）两节已在，无需另建分享页（页面壳与导航加分享页用户先前说「先不管」）。
+- 落码：`demo/src/pages/foundation/index.tsx:38` 的 share 行由 `<Cell title="share" value="全站分享默认内容" />` 加 `isLink onClick={() => open('lifecycle-base')}`，复用与 startup / navBar 相同的 `pagePathOf` + `Taro.navigateTo` 通道；不引入自造图标，沿用 Cell 内置右箭头。初始化配置页仍只保留一行全站默认总览，分享详情留在 lifecycle-base。
+- 断言与文档：`tests/ui.test.mjs:936` 把 isLink+open 计数从 2（startup / navBar）改 3（含 share），并加 `:937` 断言 share 跳 `open('lifecycle-base')`；`docs/architecture/demo-mapping.md` 变更日志加一条。
+- 门禁（改后全链路）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（15.91s，仅 Sass legacy-js-api 警告）→ `pnpm test` 659/659 → `pnpm run guard` 通过 → `pnpm pack --dry-run` 通过 → `docwriter check` 30 篇全过（69 条既存 WARN、无 FAIL）→ `koc-codelint` 3 文件六层全过。产物核对：`demo/dist/pages/foundation/index.js` 的 share 行带 `isLink` + `open('lifecycle-base')`（经 `pagePathOf`），三行右箭头齐全；箭头样式属库侧既有 CSS，本轮未改。未做真机验证。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -113,6 +119,8 @@
 已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项随后继续。
 
 另：初始化配置入口收敛（hostConfig）按用户拍板的成熟实践实现并过全链路门禁，与第 2 项一并待用户验收、准备提交；未引入自制 API，未改 demo 显示页受保护文案；第 3 项仍未开始。
+
+再：初始化配置页 share 行按用户要求补 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在），初始化配置页仍只留一行全站默认总览、不另建分享页；全链路门禁重跑全过，产物核对三行右箭头齐全、share 跳 `lifecycle-base` 生效，待用户验收；第 3 项仍未开始。
 
 ## Execution Log
 
@@ -143,3 +151,4 @@
 - 2026-12-15 08:45:04 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按负责人格式要求把初始化配置页每行改成标题|怎么做两列：13 项每项一标题对应一句 10-20 字说明（四处文件+createKitApp 9 项四类），分组标题保留；catalog/ui.test/demo-mapping 同步并把断言改为 13 行配对。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 13/13 标题说明配对；分享详情移到页面壳与导航加分享页暂不动，待用户验收
 - 2026-12-15 08:52:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求：createKitApp 分组标题中文化（Startup→应用启动、NavBar→导航栏，左边选项名保留英文）；startup/navBar 行右加「详细」按钮经 Taro.navigateTo+pagePathOf 跳专门页（照 display/kit-page 现有模式）；去口水话：share 改全站分享默认内容、storage 改存储驱动配置、hosts 改命令宿主按需挂载，删「不开分享/不传用默认/默认空」。catalog/ui.test/demo-mapping 同步。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对中文分组+详细按钮+书面语在、口水话全删；分享详情页（页面壳与导航组加页）按用户说先不动
 - 2026-12-15 08:55:12 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · startup/navBar 跳转入口从文字「详细」改成 Cell 内置 isLink 向右箭头（mptk-cell__arrow--right，纯视觉+onClick），去掉 Text 导入；ui.test 断言改锁 isLink+open 两处。codelint 3 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 page js isLink:!0+onClick、箭头样式在 common.js、详细文字已消失；待用户验收
+- 2026-12-15 09:02:02 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求给初始化配置页 share 行加 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在，不另建分享页）：foundation/index.tsx:38 加 isLink+open('lifecycle-base')，ui.test 断言计数 2→3 并锁 lifecycle-base，demo-mapping 补变更日志；worklog 前五节已写。codelint 3 文件/build 572/demo build/test 659/guard/pack/docwriter 30 篇全过；产物核对 share 行 isLink+open('lifecycle-base') 生效、三行右箭头齐全；本轮提交后待验收，第 3 项仍未开始
