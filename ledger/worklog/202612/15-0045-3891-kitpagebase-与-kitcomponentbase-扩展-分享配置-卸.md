@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 03:31:49 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 03:34:58 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -49,10 +49,10 @@
 
 **用户 2026-12-15 对示例的反馈与 API 收敛方向（讨论稿，未确认、未落码）**：用户指出 `byKey`、`registerShareSlot`、`useKitShare` 三套写法混乱，要求组件与页面使用同一套配置。收敛方向：
 
-1. 映射名推荐 `overrides`（覆盖），不用 `buttons` / `shareKeys` / `variants`：`share.overrides.invite` 表示按按钮 key 覆盖默认配置；成熟配置体系（如 ESLint/Babel 系 overrides、nudeps overrides）普遍用 `overrides` 表达“按名称/条件覆盖默认值”，不绑定按钮，也不是整份变体。key 仍对应按钮上的 `data-share-key`；里面可写多个，每项是对象或函数；缺的字段按字段继承，显式 `false` 回到平台默认。
-2. 去掉 `registerShareSlot` 这层槽位概念；组件配置必须写在组件内部，不回到页面写。页面与组件配置形状统一：class 写 `share = {...}` 字段，函数组件/函数页面用 `useShare({...})`；函数组件因为没有类字段，才需要 hook，不是第二套配置。组件顶层字段是组件内公共默认（5 个按钮共用），`overrides` 是各按钮的自定义；组件配置只服务组件内分享按钮，不污染页面默认，不靠层级猜；组件不写配置时按钮走页面默认。
+1. 映射名待用户选择：`overrides` 因不体现“动作触发”被用户否掉，撤回；已调研成熟用法并给候选，推荐 `triggers`（被按钮/动作触发时取对应配置），其余候选 `actions` / `on` / `byTrigger` / `triggerOverrides`。以下暂用 `triggers`：`share.triggers.invite` 的 key 对应按钮上的 `data-share-key`；里面可写多个，每项是对象或函数；缺的字段按字段继承，显式 `false` 回到平台默认。
+2. 去掉 `registerShareSlot` 这层槽位概念；组件配置必须写在组件内部，不回到页面写。页面与组件配置形状统一：class 写 `share = {...}` 字段，函数组件/函数页面用 `useShare({...})`；函数组件因为没有类字段，才需要 hook，不是第二套配置。组件顶层字段是组件内公共默认（5 个按钮共用），`triggers` 是各按钮的自定义；组件配置只服务组件内分享按钮，不污染页面默认，不靠层级猜；组件不写配置时按钮走页面默认。
 3. 总配置只是默认值，不是开关：初始化总配置不打开任何页面分享，页面/组件仍须显式声明 `share: true` 或配置对象才开；不写 `share` 默认就是关，写 `share: false` 效果相同，文档不单列。页面 `share: true` 用总配置/平台默认；页面对象逐字段覆盖总配置。
-4. 继承顺序：按钮 `overrides[key]` → 组件顶层默认 → 页面顶层默认 → 总配置 → 平台默认；字段不写按此顺序继承，字段写 `false` 跳过总配置回平台默认。平台默认：`title` 当前页标题、`imageUrl` 页面截图、`path` 当前页完整路径（含当前参数）、`params` 不追加。
+4. 继承顺序：按钮 `triggers[key]` → 组件顶层默认 → 页面顶层默认 → 总配置 → 平台默认；字段不写按此顺序继承，字段写 `false` 跳过总配置回平台默认。平台默认：`title` 当前页标题、`imageUrl` 页面截图、`path` 当前页完整路径（含当前参数）、`params` 不追加。
 5. 总配置位置：`app.tsx` 的 `createKitApp(App, { share: {...} })` 选项里配一次（现有消费入口见 `demo/src/app.tsx:30-33`、`docs/api/app.md:7-16`）；页面/组件只写自己的覆盖项。动态内容仍是点击时求值，按钮覆盖同样按字段合并。
 6. 组件里的分享按钮不配置 `path` 时：先继承组件默认/页面默认/总配置的 `path`，都没有才用当前页面 URL（组件没有自己的页面 URL）。分享只由按钮触发，不按“打开组件再分享”的层级推断，按钮 key 决定取哪份覆盖。
 7. 老项目核对：`pagebase.ts:162-207,241-259` 的 `onShareApp = true` 表示当前页含参分享、`imageUrl` 注释「不传默认配置图片 / null 当前页截图」、全局 `ShareConfig` 提供 Title/Page/Image_Url；迁移版 `use-page-base.ts:192-240` 的 `true` 也是当前页含参。新契约保留这些默认语义，但把 `null`/`'true'`/魔术值换成明确字段与 `false`。
@@ -112,3 +112,4 @@
 - 2026-12-15 03:19:14 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈收敛分享 API 讨论稿：去 byKey/registerShareSlot/useKitShare，统一 share/useShare + buttons；补全局默认、true/false、字段继承与 false 回平台默认语义；核对老项目默认行为，未落码
 - 2026-12-15 03:24:55 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户澄清修正讨论稿：总配置只当默认不启用分享；命名推荐 variants；配置位置 app.tsx 的 createKitApp share 选项；组件按按钮 key 选变体而非层级猜，缺 path 用当前页 URL
 - 2026-12-15 03:31:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈再收敛讨论稿：映射命名推荐 overrides；组件配置写在组件内、不写 share 默认即关；明确 overrides→组件→页面→总配置→平台默认继承顺序；未落码
+- 2026-12-15 03:34:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否掉 overrides（未体现动作触发），调研成熟命名后给候选并将工作稿暂改 triggers，待用户选定；未落码
