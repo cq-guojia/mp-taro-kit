@@ -25,7 +25,7 @@
 | `resolveHome` | `(route: string) => string \| NavBarHomeTarget \| null \| undefined` | 否 | `null` / `undefined` = 继续下一级 | 透传：按路由解析本页首页目标 |
 | `onHome` | `(payload: NavBarHomePayload) => void \| Promise<void>` | 否 | — | 透传：点击首页键的动作，整体接管默认的 `router.reLaunch` |
 
-`NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `createKitApp({ navBar })` 注入；两项支持函数形式，在页面渲染时懒读。
+`NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `createKitApp({ kitPage: { navBar } })` 注入；两项支持函数形式，在页面渲染时懒读。
 
 ### 示例
 
@@ -65,7 +65,7 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 
 ### 相关
 
-- [应用级接入](app.md)：`createKitApp({ navBar })` 的全局策略与左键判定表
+- [应用级接入](app.md)：`createKitApp({ kitPage: { navBar } })` 的全局策略与左键判定表
 - [对外契约](exports.md)：`nav-bar` 出口的函数与类型清单
 - [架构总览](../architecture/overview.md)：组件出口依赖 `router` 的方向约定
 

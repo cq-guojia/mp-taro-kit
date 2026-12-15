@@ -14,7 +14,11 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
 test('mp-taro-kit/app 出口存在，且仍是唯一 Taro-aware 装配入口', () => {
   assert.equal(existsSync(join(root, 'dist/app/index.js')), true, 'dist/app/index.js 不存在')
   assert.match(read('src/app/index.ts'), /createKitApp/)
-  assert.doesNotMatch(read('src/app/index.ts'), /KitPage|LoginDialogHost/, '页面壳与登录宿主不该再经 app 出口')
+  assert.doesNotMatch(
+    read('src/app/index.ts'),
+    /\bKitPage\b|LoginDialogHost/,
+    '页面壳与登录宿主不该再经 app 出口',
+  )
   assert.match(read('src/app/create-kit-app.tsx'), /from '@tarojs\/taro'/, 'app 出口必须自己 import Taro')
   assert.match(read('package.json'), /"\.\/app"/, 'package.json 缺 ./app 出口')
   const pkg = JSON.parse(read('package.json'))

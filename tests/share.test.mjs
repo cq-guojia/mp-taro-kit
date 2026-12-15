@@ -395,8 +395,9 @@ test('公开出口与唯一 hook owner：share 细出口、useShare、KitPage �
     assert.doesNotMatch(read('src/share/index.ts'), new RegExp(`\\b${gone}\\b`), `旧 API 残留：${gone}`)
   }
   const app = read('src/app/create-kit-app.tsx')
-  assert.match(app, /share\?: KitShareDefaults/, 'CreateKitAppOptions 缺 share')
-  assert.match(app, /setGlobalShareDefaults\(options\.share\)/, 'createKitApp 没写入总配置默认值')
+  assert.match(app, /kitPage\?: KitPageDefaults/, 'CreateKitAppOptions 缺 kitPage 容器')
+  assert.match(app, /share\?: KitShareDefaults/, 'KitPageDefaults 缺 share')
+  assert.match(app, /setGlobalShareDefaults\(options\.kitPage\?\.share\)/, 'createKitApp 没写入总配置默认值')
   assert.match(app, /setShareCurrentPagePathProvider\(currentPageUrlFromTaro\)/, 'createKitApp 没注入当前页 URL 读取')
   assert.match(read('src/testing/reset.ts'), /resetShareForTests\(\)/, '测试复位没清分享注册表')
   assert.match(read('src/testing/reset.ts'), /deleteSingleton\('share'\)/, '测试复位没删分享单例')

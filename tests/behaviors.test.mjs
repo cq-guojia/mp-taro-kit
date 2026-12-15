@@ -334,11 +334,16 @@ test('resetKitForTests 清空行为注册表，形状判别认单套与分组字
   assert.equal(getBehaviorRegistry().named.size, 0)
 })
 
-test('createKitApp 接线：behaviors 一个键、两种形状，每次重设注册表且不进配置指纹', () => {
+test('createKitApp 接线：behaviors 挂在 kitPage 容器下、一个键两种形状，每次重设注册表且不进配置指纹', () => {
   const src = read('src/app/create-kit-app.tsx')
-  assert.match(src, /behaviors\?: KitBehaviorsOption/, 'CreateKitAppOptions 缺 behaviors 选项')
-  assert.doesNotMatch(src, /\bbehavior\?:/, '不应再有第二个 behavior 选项')
-  assert.match(src, /setBehaviorRegistry\(\{/, 'createKitApp 没重设行为注册表')
+  assert.match(src, /kitPage\?: KitPageDefaults/, 'CreateKitAppOptions 缺 kitPage 容器')
+  assert.match(src, /behaviors\?: KitBehaviorsOption/, 'KitPageDefaults 缺 behaviors 选项')
+  assert.doesNotMatch(src, /options\.behaviors/, 'behaviors 只能从 kitPage 容器读')
+  assert.match(
+    src,
+    /setBehaviorRegistry\(\{\s*behaviors: options\.kitPage\?\.behaviors/,
+    'createKitApp 没从 kitPage 重设行为注册表',
+  )
   const register = src.indexOf('setBehaviorRegistry({')
   const fingerprint = src.indexOf('state.fingerprint = fingerprint')
   assert.ok(fingerprint > 0 && register > fingerprint, '注册表重设必须在指纹块之后，每次调用都执行')

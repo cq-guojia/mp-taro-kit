@@ -4,7 +4,7 @@
 
 ## 导出
 
-`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `behaviors` 选项，宿主字段与钩子由 `mp-taro-kit/kit-page` 的两个基类消费。
+`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `kitPage.behaviors`，宿主字段与钩子由 `mp-taro-kit/kit-page` 的两个基类消费。
 
 | 导出 | 说明 |
 |---|---|
@@ -13,7 +13,7 @@
 | `KitBehaviorMethodTable` | 方法表；注入宿主后 `this` 绑定宿主 |
 | `KitBehaviorScope` | `page` / `component` / `both`（默认 `both`） |
 | `KitBehaviorPhase` | `willMount` / `didMount` / `didShow` |
-| `KitBehaviorsOption` | `createKitApp` 的 `behaviors` 选项类型：一套配置或分组字典 |
+| `KitBehaviorsOption` | `createKitApp` 的 `kitPage.behaviors` 选项类型：一套配置或分组字典 |
 | `KitBehaviorsConfig` | 多套分组字典；键受 `KitBehaviorsMap` 约束 |
 | `KitBehaviorSelection` | 宿主 `behaviors` 字段的类型；分组名 → 参数 |
 | `KitBehaviorGroups` | 多套命名空间类型：`this.<分组>` 上就是该分组的方法表 |
@@ -22,7 +22,7 @@
 
 ### 参数 / 输入
 
-`createKitApp(App, options)` 的行为选项只有一个 `behaviors`，**同一个键、两种形状**：
+`createKitApp(App, { kitPage: { behaviors } })` 里的行为选项只有一个 `behaviors`，**同一个键、两种形状**：
 
 | 形状 | 类型 | 判别 | 说明 |
 |---|---|---|---|
@@ -68,15 +68,17 @@
 import { createKitApp } from 'mp-taro-kit/app'
 
 export default createKitApp(App, {
-  behaviors: {
-    onWillMount() {
-      // this 是宿主实例（页面或组件）
-      this.tracked = false
-    },
-    methods: {
-      track(name: string) {
-        this.tracked = true
-        return name
+  kitPage: {
+    behaviors: {
+      onWillMount() {
+        // this 是宿主实例（页面或组件）
+        this.tracked = false
+      },
+      methods: {
+        track(name: string) {
+          this.tracked = true
+          return name
+        },
       },
     },
   },
@@ -103,23 +105,25 @@ export default class Home extends KitPageBase {
 import { createKitApp } from 'mp-taro-kit/app'
 
 export default createKitApp(App, {
-  behaviors: {
-    order: {
-      onWillMount(params) {
-        // params 是宿主 behaviors.order 那份参数，每个相位重读
-        this.editable = params.editable
-      },
-      methods: {
-        can(action: string) {
-          return this.editable && action === 'edit'
+  kitPage: {
+    behaviors: {
+      order: {
+        onWillMount(params) {
+          // params 是宿主 behaviors.order 那份参数，每个相位重读
+          this.editable = params.editable
+        },
+        methods: {
+          can(action: string) {
+            return this.editable && action === 'edit'
+          },
         },
       },
-    },
-    permission: {
-      scope: 'page',
-      onWillMount() {
-        // 拒绝即停：返回 false 后宿主钩子与后续相位都不再执行
-        return false
+      permission: {
+        scope: 'page',
+        onWillMount() {
+          // 拒绝即停：返回 false 后宿主钩子与后续相位都不再执行
+          return false
+        },
       },
     },
   },

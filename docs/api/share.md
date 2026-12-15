@@ -39,13 +39,13 @@ function useShare(source: KitShareSource): void
 
 | 场景 | 继承顺序（高 → 低） |
 |---|---|
-| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `createKitApp({ share })` 总配置 → 平台默认 |
+| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `createKitApp({ kitPage: { share } })` 总配置 → 平台默认 |
 | 组件按钮 | 匹配组件的 `triggers[key]` → 组件顶层 → 页面顶层 → 总配置 → 平台默认 |
 
 - 组件配置必须写在组件内部；只有组件声明了匹配当前按钮 `data-share-key` 的 trigger 时，该按钮才命中这个组件。没有任何组件匹配（或按钮没有 `data-share-key`）时落回页面配置；组件的配置不会接管页面菜单或其他组件。
 - 同一页有多个组件命中同一个 trigger 名时，后登记（后挂载）的组件优先。
 - 页面与组件都没有打开分享、且没有组件 trigger 命中时，不返回分享结果，保持微信原生不可分享行为。
-- `createKitApp({ share })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己写 `share` 或 `useShare`。
+- `createKitApp({ kitPage: { share } })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己写 `share` 或 `useShare`。
 - 总配置计入 `createKitApp` 的配置指纹，HMR / 重建后会重放。
 
 平台默认值：
@@ -78,8 +78,10 @@ function useShare(source: KitShareSource): void
 import { createKitApp } from 'mp-taro-kit/app'
 
 export default createKitApp(App, {
-  share: {
-    imageUrl: '/assets/share-default.png',
+  kitPage: {
+    share: {
+      imageUrl: '/assets/share-default.png',
+    },
   },
 })
 ```
@@ -190,7 +192,7 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它只在 `weapp` 下、且页�
 
 ### 相关
 
-- [应用级接入](app.md)：`createKitApp` 的 `share` 选项与页面壳 `KitPage`
+- [应用级接入](app.md)：`createKitApp` 的 `kitPage.share` 选项与页面壳 `KitPage`
 - [对外出口](exports.md)：`mp-taro-kit/share` 出口登记与计数
 - [平台能力注入](platform.md)：运行时直连边界
 

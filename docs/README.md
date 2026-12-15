@@ -123,3 +123,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-14 23:05:11：索引 app.md 说明补 KitComponentBase 子组件基类
 - 2026-12-15 11:48:06：索引补 api/share.md（分享配置与透传）
 - 2026-12-15 18:02:08：索引补 api/behaviors.md
+- 2026-12-15 21:40:00：`createKitApp` 选项收敛为 `kitPage` 容器（share / navBar / behaviors），app.md / share.md / behaviors.md / nav-bar.md / exports.md / overview.md 同步

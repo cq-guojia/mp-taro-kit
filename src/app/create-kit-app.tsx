@@ -32,6 +32,34 @@ export interface ThemeConfig {
   readonly dark: { readonly bgColor: string }
 }
 
+/**
+ * kit-page 域的 app 级配置：分享默认值、导航栏策略、页面 / 组件基类行为。
+ * 这三项的消费方都在 mp-taro-kit/kit-page（KitPage 与两个基类），页面级可覆盖，
+ * 收在一个容器里，避免和 App 装配（faces / 存储 / 主题）混在顶层。
+ */
+export interface KitPageDefaults {
+  /**
+   * 分享全局默认值（title / imageUrl / path / params）。只作为各页面的默认来源，
+   * 本身不打开任何页面分享；页面 / 组件仍需写自己的 share / useShare。
+   */
+  share?: KitShareDefaults
+  /**
+   * 导航栏回首页策略：全局默认首页 + 整体接管。
+   * 不传也能用——注册首页（entryPagePath / pages[0]）与 tabBar 清单自动从 app 配置读；
+   * 页面级同名配置走 KitPage 的 navBar，优先于这里。
+   */
+  navBar?: NavBarHomePolicy
+  /**
+   * 页面 / 组件基类的钩子与方法扩展：一个键、两种形状。
+   * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：全局注入所有页面与组件，
+   *   宿主不写选择字段，方法平铺成 `this.<方法>()`。
+   * - 分组字典（键为分组名）：宿主写 `behaviors = { <分组>: <参数> }` 选择并按页传参，
+   *   方法挂成 `this.<分组>.<方法>()`。
+   * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 六个钩子名重名。
+   */
+  behaviors?: KitBehaviorsOption
+}
+
 export interface CreateKitAppOptions {
   /**
    * 宿主统一配置：由插件生成的 HOST_KIT_CONFIG。
@@ -59,31 +87,16 @@ export interface CreateKitAppOptions {
    */
   hosts?: readonly CommandHost[]
   /**
-   * 导航栏回首页策略：全局默认首页 + 整体接管。
-   * 不传也能用——注册首页（entryPagePath / pages[0]）与 tabBar 清单自动从 app 配置读；
-   * 页面级同名配置走 KitPage 的 navBar，优先于这里。
-   */
-  navBar?: NavBarHomePolicy
-  /**
    * 应用启动。init 完成后页面生命周期继续；background 在 init 成功后启动，
    * 与页面流程并行，失败记录日志。跨阶段传值用业务闭包变量。
    * 未配置时页面直接进入自身生命周期。
    */
   startup?: StartupHooks
   /**
-   * 分享全局默认值（title / imageUrl / path / params）。只作为各页面的默认来源，
-   * 本身不打开任何页面分享；页面 / 组件仍需写自己的 share / useShare。
+   * kit-page 域的 app 级配置：`share`（分享默认值）、`navBar`（导航栏策略）、
+   * `behaviors`（页面 / 组件基类行为）。消费方都在 mp-taro-kit/kit-page。
    */
-  share?: KitShareDefaults
-  /**
-   * 业务行为：一个键、两种形状。
-   * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：全局注入所有页面与组件，
-   *   可用 `scope` 收窄，宿主不写选择字段，方法平铺成 `this.<方法>()`。
-   * - 分组字典（键为分组名）：宿主写 `behaviors = { <分组>: <参数> }` 选择并按页传参，
-   *   方法挂成 `this.<分组>.<方法>()`。
-   * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 六个钩子名重名。
-   */
-  behaviors?: KitBehaviorsOption
+  kitPage?: KitPageDefaults
 }
 
 interface KitAppSlot {
@@ -153,7 +166,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
     colors: themeConfig === undefined ? null : [themeConfig.light.bgColor, themeConfig.dark.bgColor],
     faces: options.faces ?? null,
     onDarkChange: options.theme?.onDarkChange ?? null,
-    share: options.share ?? null,
+    share: options.kitPage?.share ?? null,
     // 前缀决定 persist 落在哪个域：它变了必须重建存储实例，否则业务按新配置读不到旧数据。
     storagePrefix: getKitConfig().runtime.core.storagePrefix,
   }))
@@ -197,7 +210,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
       },
       onDarkChange,
     })
-    setGlobalShareDefaults(options.share)
+    setGlobalShareDefaults(options.kitPage?.share)
     state.fingerprint = fingerprint
   }
 
@@ -213,12 +226,12 @@ export function createKitApp<P extends { children?: ReactNode }>(
   // 行为注册表跨副本单例：每次 createKitApp 整体重设（不传即清空），不进配置指纹。
   // 已挂载的宿主只在后续相位读新实现；方法在首个相位才注入，构造期读不到 behaviors 字段。
   setBehaviorRegistry({
-    behaviors: options.behaviors,
+    behaviors: options.kitPage?.behaviors,
   })
 
   // 导航栏回首页策略：app 级一次注入，页面级同名键在 NavBar 上覆盖。
   // 注册首页与 tabBar 清单懒读：createKitApp 执行时 App 还没构造，Taro.getApp() 取不到配置。
-  const navBar = options.navBar
+  const navBar = options.kitPage?.navBar
   setNavBarHomePolicy({
     ...navBar,
     entryPage: navBar?.entryPage ?? (() => {
