@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 01:10:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 01:14:36 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -25,14 +25,14 @@
 
 用户 2026-12-15 第二轮拍板：三项按依赖排序，**一项一项做，先做相位表回收**；分享先做微信端，其余端能匹配多少算多少（不承诺全端），配置槽位和代码要写清楚，不做「最小改动 + 随手扔文件」。
 
-- [x] 第 1 项·相位表回收（进行中）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。补单测、文档与全链路门禁。
+- [x] 第 1 项·相位表回收（已交付待验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
 - [ ] 第 2 项·分享设置：库出零 Taro 的配置与拼装、app 层唯一 Taro 桥接；**首版只承诺微信**，`enableShareAppMessage` 逐页声明是硬成本；其余端按 Taro 能匹配的做，不写进承诺；默认值/函数配置形态在实现前再定。
 - [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-第 1 项落地：改 `src/kit-page/page-gates.ts`（`setPageGates` 返回登记 key、新增 `deletePageGates(key, gates)` 身份校验删除）与 `src/kit-page/KitPageBase.tsx`（构造期记 key、新增 `componentWillUnmount` settle + 删除），在 `tests/startup.test.mjs` 补「两页互不误删 / 卸载后门必兑现 / 严格模式重登记不误删 / 空身份 fallback 回收」四组断言，再按门禁顺序 build → demo build → test → guard → pack 全跑，并过 `koc-codelint`。
+等用户验收第 1 项；通过后开第 2 项·分享设置，先定「默认关闭」语义与配置是否函数形态，再按「库出零 Taro 配置/拼装 + app 层唯一桥接、首版只承诺微信」落码（细出口与登记同步 `docs/api/exports.md`、`scripts/check.mjs`、`tests/tree-shaking.test.mjs`）。
 
 ## Process
 
@@ -44,6 +44,10 @@
 | 卸载 | Taro 卸载顺序 `useUnload → React componentWillUnmount → removePageInstance`（`@tarojs/plugin-framework-react/dist/runtime.js:667-687`）。现有功能不会坏，但 `page-gates.ts:43-48` 的 `byPage` Map 随每次导航无界增长是真泄漏；加分享注册表必须配套清理。Loading / dialog 已由各自 effect 回收，Toast 跨页交接不能依赖卸载清。 | `KitPageBase.start()` 相位悬挂时闭包持有页面；需在卸载时 resolve 未兑现相位并置 `stopped`。 | 老 `componentWillUnmount`（`pagebase.ts:154-160`）清的是三相轮询标志（`PageState.Pre('DELETE')`）、`PageStore` 整槽（全局事件/分享函数/防连击）、`LoadingP(0)`、业务钩子。业务 `onWillUnmount` 全为空，「弹窗是否亮」印象不成立；最接近的是 LoadingP/PageStoreClear 的遮罩与回调注销。迁移项目改为 settle + gate 删除 + mountedRef，更优。Kit 缺按页 gate 删除、卸载钩子、超时与失败护栏。 |
 | 业务定制 | — | 构造时序坑：`KitPageBase` 构造函数同步段 `super → setPageGates → start()`（`KitPageBase.tsx:42-53`），但 `start()` 里 `await getStartupReady()`（:64）把 `onWillMount` 推到微任务，所以**构造期读不到页面实例字段，相位期读得到**。推荐方案 C：`createKitPageBase(behavior)` 工厂，在相位里读 `this`；两套业务 = 两次工厂调用。全局单槽只能一套业务，页面级 static 配置没消除重复。现有 `router.beforeEach` 明示不是权限闸门（`docs/api/router.md:85`）。 | 老 `pagePermission → Utils.Permission('R',{Next}) → auth 页 + Next 回跳`（`pagebase.ts:89-93`, `utils.ts:462-489,597-673`）；迁移拆成 `permission 变量 → ensure → setPagePermissionDeniedHandler`（`use-page-base.ts:313-325`），但两个 handler 当前未装配、跳转链路未接通。`_inviter`、Init `_to`、`APPConfig.ShareConfig` 快照、具体权限键与 auth 页协议属业务专属，不进通用 kit。 |
 
+**第 1 项实现与验证（2026-12-15）**：`page-gates.ts` 的 `setPageGates` 改为返回登记 key，新增 `deletePageGates(key, gates)` 按 key + 门对象身份双重校验删除（空身份放回 `OPEN_PAGE_GATES`）；`KitPageBase` 构造期记下 key/门对象，新增 `componentWillUnmount` 先置 `stopped`、兑现三相再注销本页表，`start()` 在 init await 后补 stopped 检查防卸载后调钩子；`tests/startup.test.mjs` 补四组断言（两页互不误删 / 严格模式重登记 / init 期卸载兑现 / fallback 回收）。产物核对：`dist/kit-page/page-gates.js:50` 有 `deletePageGates`，`dist/kit-page/KitPageBase.js:87` 调用它。演示站 `lifecycle-base` 页只在文案里提到基类、未 import，故 `demo/dist/` 无基类代码可核，demo 编译本身通过（12.77s，产物齐全）。
+
+门禁：`pnpm run build`（548 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（641/641 通过）→ `pnpm run guard` → `pnpm pack --dry-run` 全过；`docwriter check` 29 篇通过（68 条既存 WARN）；`koc-codelint` 4 个改动文件六层全过。
+
 **必须守住的项目约束**：库零 Taro import；组件出口仅 5 处 Taro 直连（`docs/api/platform.md:48-53`）；新能力按用途给细粒度出口，不能只挂 `kit-page`/`app`（`AGENTS.md:17-21`、`docs/api/exports.md`）；`createSingleton` 是槽位基础设施（`src/utils/singleton.ts:9-22`），新增注册表须进 `resetKitForTests`；相位表按 `currentPageKey()` 分表（`src/kit-page/page-gates.ts:30-54`），不是按原生实例 WeakMap。
 
 ## Conclusion
@@ -54,7 +58,7 @@
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
 3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
 
-已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表）。三项按 1 → 2 → 3 顺序交付，每项单独过门禁与 codelint。
+已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表）。三项按 1 → 2 → 3 顺序交付：第 1 项已落码并过全部门禁，待用户验收；第 2、3 项按 Next 继续。
 
 ## Execution Log
 
@@ -65,3 +69,4 @@
 - 2026-12-15 00:45:35 · claim · @8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed (cleanup after a partial run)
 - 2026-12-15 00:50:37 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 调研完成并落 process 文档：三方只读核对老/迁移/kit 源码，组织 Taro 平台、kit 架构、迁移三位专家评审；结论为分享需逐页 enableShareAppMessage+app 层桥接、卸载缺按页 gate 删除、业务定制推荐 createKitPageBase(behavior) 工厂；5 个开放问题待用户拍板，未改任何源码
 - 2026-12-15 01:10:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板三项顺序：先相位表回收、再微信优先分享、最后业务定制槽位；已写入 worklog 的 To Do/Next/Conclusion，开始第 1 项实现
+- 2026-12-15 01:14:36 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：第 1 项相位表回收落码（deletePageGates 双身份校验 + KitPageBase.componentWillUnmount settle/注销 + 4 组回归），docs/api/app.md 同步；build/demo build/test 641/guard/pack/docwriter check/codelint 全过，worklog 已写过程与证据
