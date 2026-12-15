@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 04:15:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 04:23:54 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -92,7 +92,7 @@
 - 文档：`docs/api/share.md` 把 `KitShareResult` 从“内部类型”改为公开类型、错误表明确非普通对象 / Promise；`docs/api/platform.md` 参数表补指向 `app.md` 的 `navBar` / `startup` / `share` 入口并记 changelog。
 - 本轮门禁：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m24s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/share/*`）→ `docwriter check` 30 篇通过（69 条既存 WARN）→ `koc-codelint` 31 个文件六层全过。
 - 遗留待用户拍板：初始化默认配置在 demo 的落点建议（用户问是否放到菜单「初始化配置」对应的 foundation 页做简介；本轮只给建议未改该页）。
-- 用户反馈分享段右侧长句折行：把每张卡片的 4 行拆成 6 行短 `Cell`（页面：写法 / 按钮键 / 覆盖 / 继承 / 取值 / 关闭；组件：写法 / 按钮键 / 覆盖 / 归属 / 落回 / 继承）。新值最长 14 个半角字符（`data-share-key`），其余 5–13 字符；`demo/dist/pages/lifecycle-base/index.js` 解码 unicode 后核对全部新文案存在、旧长句 `share = { title` 已移除。重跑 `pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m10s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run` → `docwriter check` 30 篇（69 条既存 WARN）→ `koc-codelint` 31 文件全过。
+- 用户先反馈分享段右侧长句折行，曾尝试把每张卡片的 4 行压成 6 行短 `Cell`，但该版本被用户否掉（「又没刚刚清楚了」「基于刚刚那个上面做一下微调就行」「后面的字数控制一下，不要让它折行」）。最终在上一版清楚文案上只做微调、不替换说明性字段：`demo/src/pages/lifecycle-base/index.tsx:22-31` 页面卡片 10 行（写法 / 内容字段 / 跳转字段 / 按钮字段 / 按钮键 / 覆盖 / 继承 / 关闭 / 跳过 / 取值），`:49-56` 组件卡片 8 行（写法 / 位置 / 按钮键 / 覆盖 / 归属 / 落回 / 菜单 / 继承），长句拆成独立 `Cell` 以控制右侧值长度。`demo/dist/pages/lifecycle-base/index.js` 解码 unicode 后核对全部最终标签与值存在，旧的压缩值 `value:"share 字段"` 不存在；未做真机视觉折行检查。最终门禁按序重跑：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（36.90s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run` → `docwriter check` 30 篇（69 条既存 WARN）→ `koc-codelint` 31 文件六层全过 → `git diff --check` 通过；此后未再改源码或展示页。
 
 ## Conclusion
 
@@ -126,3 +126,4 @@
 - 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始
 - 2026-12-15 04:09:06 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项复查完成：修复 KitPage 子节点上下文（组件内 useShare 正确登记）、resolver 忽略 Promise/非普通对象、插件 share 字段识别收敛；补 2 条回归测试 658/658；lifecycle-base 两个 Card 内补「分享」静态简介并同步 catalog/docs；build 572、demo build、guard、pack、docwriter、codelint 全过；初始化默认配置演示落点仅给建议待拍板
 - 2026-12-15 04:15:30 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈压缩 lifecycle-base 分享段：4 行长句拆成 6 行短 Cell，值最长 14 半角字符，产物解码核对无旧长句；build 572、demo build、test 658/658、guard、pack、docwriter、codelint 全过
+- 2026-12-15 04:23:54 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 更正 04:15 记录：用户否掉 6 行短 Cell 压缩版，lifecycle-base 分享段恢复上一版清楚文案并仅拆长行（页面 10 行 demo/src/pages/lifecycle-base/index.tsx:22-31、组件 8 行 :49-56）；产物核对通过，build 572/demo build 36.90s/test 658/guard/pack/docwriter/codelint/git diff --check 全过
