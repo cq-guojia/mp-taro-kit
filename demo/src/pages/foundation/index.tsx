@@ -35,7 +35,7 @@ export default function FoundationPage() {
           </CellGroup>
           <View className="mptk-card__title">分享</View>
           <CellGroup>
-            <Cell title="share" value="全站分享默认内容" />
+            <Cell title="share" value="全站分享默认内容" isLink onClick={() => open('lifecycle-base')} />
           </CellGroup>
           <View className="mptk-card__title">应用启动</View>
           <CellGroup>
