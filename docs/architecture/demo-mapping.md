@@ -60,7 +60,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # 初始化配置：三步接入链 + 入口可选项速查，每行单列一行文本
+        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 九项按四类分组
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
@@ -230,3 +230,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 16:10:00：初始化配置页删换肤色块、core-configure 改三步接入链；运行时底座页删空泛的平台底座块，两页只重排内容、菜单名与顺序不变
 - 2026-12-15 16:40:00：按时态定归属消混沌——主题编译期出口只在主题配置页、启动默认在初始化配置页、运行时 API 在运行时底座页；初始化配置页删「主题样式 import」行并把主题/存储两行改「主题启动默认/存储装配」，运行时底座 cap-theme 改「主题模式 API」并补订阅 API
 - 2026-12-15 17:10:00：初始化配置页砍重复与口水话——setup 三步去掉单列 hostConfig 行并入入口装配，可选项从 11 行砍到 faces/core/主题/存储 4 行（删插件/统一配置等重复项与不属于 createKitApp 的 runtime.*），每行改成单列一行文本无标题值两列
+- 2026-12-15 17:40:00：初始化配置页改两卡结构——第一卡「初始化配置事项」列四处文件（config/index.js、kit.config.mjs、app.config.ts、app.tsx），第二卡「createKitApp 配置」把 9 项按基础配置/分享/Startup/NavBar 四类分组，每组一行单列文本

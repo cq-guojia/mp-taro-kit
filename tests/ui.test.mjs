@@ -907,8 +907,10 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   const foundation = catalogPages.find((item) => item.id === 'foundation')
   assert.deepEqual(
     foundation.examples.map((example) => example.id), ['setup', 'init-options'],
-    '初始化配置页只留接入三步与可配项索引，换肤色块已挪走',
+    '初始化配置页两张卡：四处配置总览 + createKitApp 配置',
   )
+  assert.equal(foundation.examples[0].title, '初始化配置事项', '第一张卡讲四处接入位置')
+  assert.equal(foundation.examples[1].title, 'createKitApp 配置', '第二张卡讲 createKitApp 参数明细')
   const runtime = catalogPages.find((item) => item.id === 'runtime')
   assert.deepEqual(
     runtime.examples.map((example) => example.id), ['storage', 'state-base', 'cap-theme'],
@@ -919,11 +921,17 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
     '运行时主题块要明确是 API，不再叫含混的「主题设置」',
   )
   const foundationSource = read('../demo/src/pages/foundation/index.tsx')
-  assert.doesNotMatch(foundationSource, /theme\/runtime/, '编译期主题出口不在初始化配置页出现，归主题配置页')
-  assert.match(foundationSource, /主题启动默认/, '初始化配置页主题只讲启动默认值')
-  assert.match(foundationSource, /存储装配/, '初始化配置页存储只讲启动注入位')
+  for (const file of ['config/index.js', 'kit.config.mjs', 'app.config.ts', 'app.tsx']) {
+    assert.ok(foundationSource.includes(file), `四处配置缺文件：${file}`)
+  }
+  for (const opt of ['hostConfig', 'faces', 'core', 'storage', 'theme', 'hosts', 'share', 'startup', 'navBar']) {
+    assert.ok(foundationSource.includes(opt), `createKitApp 缺选项：${opt}`)
+  }
+  for (const group of ['基础配置', '分享', 'Startup', 'NavBar']) {
+    assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
+  }
   assert.doesNotMatch(foundationSource, /title="[^"]*" value=/, '初始化配置页每行单列显示，不再用标题+值两列')
-  assert.equal([...foundationSource.matchAll(/<Cell /g)].length, 7, '接入三步 3 行 + 可选项 4 行，共 7 行')
+  assert.equal([...foundationSource.matchAll(/<Cell /g)].length, 13, '四处配置 4 行 + createKitApp 9 行，共 13 行')
   const themeSource = read('../demo/src/pages/theme-config/index.tsx')
   assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))
