@@ -5,6 +5,7 @@
 // theme.json 由 generateBundle emit。app.wxss 保持 Taro 原生纯 @import 入口：Skyline 只认文件头的 @import。
 // CLI --print 以 stdout 输出内存 JSON，插件同步取用（CJS 无法同步 require ESM 生成器，spawnSync 是原生同步路径）。
 const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
 
 const PLUGIN_NAME = 'mptk-kit-config'
@@ -35,6 +36,136 @@ function applyWindowTheme(appJson) {
     if (!(key in appJson.window)) appJson.window[key] = value
   }
   return true
+}
+
+
+const SHARE_SOURCE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+function resolveLocalImport(fromFile, specifier) {
+  if (!specifier.startsWith('.') && !path.isAbsolute(specifier)) return null
+  const clean = specifier.split('?')[0].split('#')[0]
+  const base = path.isAbsolute(clean) ? clean : path.resolve(path.dirname(fromFile), clean)
+  const candidates = [base]
+  const ext = path.extname(base)
+  if (ext !== '') candidates.push(base.slice(0, -ext.length))
+  for (const item of [...candidates]) {
+    if (ext === '.js' || ext === '.jsx') {
+      for (const targetExt of SHARE_SOURCE_EXTS) candidates.push(item + targetExt)
+    }
+  }
+  for (const suffix of SHARE_SOURCE_EXTS) {
+    for (const item of [...candidates]) {
+      candidates.push(item.endsWith(suffix) ? item : item + suffix)
+      candidates.push(path.join(item, `index${suffix}`))
+    }
+  }
+  for (const candidate of candidates) {
+    if (isFile(candidate)) return candidate
+  }
+  return null
+}
+
+/** 去掉注释但保留字符串，避免注释里的示例被当成页面声明。 */
+function stripComments(source) {
+  let out = ''
+  let i = 0
+  let quote = ''
+  while (i < source.length) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (quote !== '') {
+      out += ch
+      if (ch === '\\') {
+        out += next ?? ''
+        i += 2
+        continue
+      }
+      if (ch === quote) quote = ''
+      i += 1
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch
+      out += ch
+      i += 1
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') i += 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1
+      i += 2
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+function readImports(code) {
+  const regex = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g
+  return [...code.matchAll(regex)].map((match) => match[1])
+}
+
+function fileDeclaresShare(code) {
+  const usesBase = /\b(?:KitPageBase|KitComponentBase)\b/.test(code)
+  const shareField = /(?:^|[{;}\n])\s*(?:(?:public|private|protected|static|readonly|override)\s+)*share\s*[?!]?\s*(?::\s*[^=;\n]+)?=(?!=)/m.test(code)
+  if (usesBase && shareField) return true
+  const hasUseShareCall = /\buseShare\s*\(/.test(code)
+  const hasShareImport = /['"]mp-taro-kit\/share['"]/.test(code)
+  const importsUseShareName =
+    /(?:import|export)\s*\{[^}]*\buseShare\b[^}]*\}/.test(code) ||
+    /(?:import|export)[^;\n]*\buseShare\b[^;\n]*from\s*['"]/.test(code)
+  return hasUseShareCall && (hasShareImport || importsUseShareName)
+}
+
+/** 从页面出发扫局部依赖图：是否声明了分享、是否自己写了 Taro 分享生命周期。 */
+function analyzePageShare(pageFile) {
+  const visited = new Set()
+  const result = { declares: false, customHook: false }
+  function visit(file) {
+    if (visited.has(file) || visited.size >= 500) return
+    visited.add(file)
+    let source
+    try {
+      source = fs.readFileSync(file, 'utf8')
+    } catch {
+      return
+    }
+    const code = stripComments(source)
+    if (/\b(?:onShareAppMessage|useShareAppMessage)\b/.test(code)) result.customHook = true
+    if (fileDeclaresShare(code)) result.declares = true
+    for (const specifier of readImports(code)) {
+      const target = resolveLocalImport(file, specifier)
+      if (target !== null) visit(target)
+    }
+  }
+  visit(pageFile)
+  return result
+}
+
+/** 给 Taro 生成的页面加载模块注入 enableShareAppMessage，使页面拥有分享回调入口。 */
+function applyEnableShareAppMessage(code) {
+  if (code.includes('component.enableShareAppMessage = true')) return code
+  const lines = code.split('\n')
+  const index = lines.findIndex((line) => /(?:^|\s)(?:var\s+)?inst\s*=\s*Page\s*\(/.test(line))
+  if (index >= 0) {
+    lines.splice(index, 0, 'component.enableShareAppMessage = true')
+    return lines.join('\n')
+  }
+  return `component.enableShareAppMessage = true\n${code}`
 }
 
 module.exports = function kitConfigPlugin(ctx, options) {
@@ -92,6 +223,24 @@ module.exports = function kitConfigPlugin(ctx, options) {
       load(id) {
         if (id !== RESOLVED_ID) return null
         return assets().runtimeJs
+      },
+    })
+    // 分享开关只按页面声明注入：仅微信端，且页面（含本地依赖图）确实写了 share / useShare、
+    // 自己又没有写 Taro 分享生命周期字面量时才补 enableShareAppMessage；其他页面保持原生默认。
+    viteConfig.plugins.push({
+      name: `${PLUGIN_NAME}:share-config`,
+      enforce: 'post',
+      transform(code, id) {
+        if (process.env.TARO_ENV !== 'weapp') return null
+        const suffix = '?page-loader=true'
+        if (!id.endsWith(suffix)) return null
+        const raw = id.startsWith('\0') ? id.slice(1) : id
+        const pageFile = raw.slice(0, -suffix.length)
+        const analysis = analyzePageShare(pageFile)
+        if (!analysis.declares || analysis.customHook) return null
+        const next = applyEnableShareAppMessage(code)
+        if (next === code) return null
+        return { code: next, map: null }
       },
     })
     // 输出钩子保持 normal：必须在 Taro emit 插件之后跑，否则 bundle['app.json'] 还没生成。
@@ -154,3 +303,5 @@ module.exports = function kitConfigPlugin(ctx, options) {
 
 // 纯函数单独暴露给回归测试；插件默认导出不变。
 module.exports.applyWindowTheme = applyWindowTheme
+module.exports.analyzePageShare = analyzePageShare
+module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage

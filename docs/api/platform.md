@@ -27,6 +27,8 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 | `options.theme` | `object` | 否 | mode / themeConfig / onDarkChange | 不传为 auto |
 | `options.hosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
 
+其余应用级选项（`navBar` / `startup` / `share`）见[应用级接入](app.md)。
+
 `PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；还有可选的 `upload(options)`，供 `HttpInstance.upload` 使用，返回 `{ task, response }`——`task` 提供 `abort()` 与 `onProgressUpdate()`（只返回 Promise 就再也拿不到进度和取消入口），`response` 是 `{ statusCode, data, header? }`，`data` 为字符串体，解析由内核按 `dataType` 负责（`createKitApp` 默认提供，未注入时调用 `upload` 抛带修复指引的 Error）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口的返回形状与 `success` 语义见[对外出口](exports.md)。
 
 `request(options)` 的 `options` 除 `url` / `method` / `data` / `header` / `timeout` / `signal` / `responseType` / `dataType` 外，还接受可选的 `enableCache`（透传 `wx.request` 的 `enableCache`，仅 weapp / tt、基础库 2.10.4+；不传时由平台按默认 `false` 处理）。它只表示「允许平台按 HTTP 语义缓存这条请求」：缓存键、过期与复用全由平台和服务端响应头（`Cache-Control` / `Expires` / `ETag` / `Last-Modified`）决定，JS 侧读不到、列不出、也清不掉，没有客户端强制刷新或精准失效的 API。带身份的 GET 必须让服务端给 `Cache-Control: private` 或 `no-store`，否则平台可能把 A 会话的响应复用给 B 会话。宿主自建 `faces.request` 时必须把 `PlatformRequestOptions` 的全部字段（含 `enableCache`）原样转到底层，漏一个就会让对应能力静默失效。
@@ -47,8 +49,8 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 
 | 层 | 是否 import Taro | 说明 |
 |---|---|---|
-| `config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` | 否 | 只认注入的 faces 或回调 |
-| 组件出口 | 5 处例外 | `ToastHost`、`ContentPopup`、`Segmented`、`KitPage`、`NavBar` 直接用 Taro 运行时 API（页面栈 / 测量 / 窗口事件 / 页面显示事件）；其余组件只 import `@tarojs/components` 的视图组件 |
+| `config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` / `share` | 否 | 只认注入的 faces 或回调；`share` 的当前页 URL 由 `createKitApp` 注入读取器，公开出口仅 `useShare` 用 React |
+| 组件出口 | 5 处例外 | `ToastHost`、`ContentPopup`、`Segmented`、`KitPage`、`NavBar` 直接用 Taro 运行时 API（页面栈 / 测量 / 窗口事件 / 页面显示事件 / 页面分享回调）；其余组件只 import `@tarojs/components` 的视图组件 |
 | `app` | 是 | 唯一 Taro 适配层，生成 faces 并装配 |
 | 发布产物 | 不打包 Taro | ESM 保留 `import`，CJS 保留 `require` |
 
@@ -83,7 +85,7 @@ export default createKitApp(App, {
 1. 在对应 faces 接口增加函数；需要 Taro 默认实现时同步 `createTaroFaces`。
 2. 更新必填表、测试替身、`docs/api/platform.md` 的函数清单；不在多处写死数量。
 3. 新增可选能力时，同时补[对外出口](exports.md)的出口行与错误口径（失败是折成结果对象还是照抛要说清），并确认 `scripts/check.mjs` 的必需出口清单与产物路径一致。
-4. 组件出口的 5 处 Taro 运行时直连仅用于页面栈、测量、窗口事件与页面显示事件，不作为新增平台能力的落点；新能力先进 faces / `configure`。
+4. 组件出口的 5 处 Taro 运行时直连仅用于页面栈、测量、窗口事件、页面显示事件与页面分享回调，不作为新增平台能力的落点；新能力先进 faces / `configure`。
 
 ### 无障碍属性的实际边界
 
@@ -104,3 +106,5 @@ Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-09：`request(options)` 增加可选 `enableCache`，透传平台 HTTP 缓存开关（仅 weapp / tt）；缓存键与过期由平台和服务端响应头决定，库不提供强制刷新与失效 API
 - 2026-12-11：出口重划后同步：宿主示例改从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 取命令宿主；分层边界表按现有目录重写（`config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` 不 import Taro，组件出口 4 处运行时直连：`ToastHost` / `ContentPopup` / `Segmented` / `KitPage`）
 - 2026-12-12 02:38:00：组件出口运行时直连增至 5 处：`NavBar` 用 `useDidShow` 在页面显示时重算左侧按钮
+- 2026-12-15 11:48:07：分层边界补 share（零 Taro、仅 useShare 用 React），组件出口直连仍 5 处并补页面分享回调用途
+- 2026-12-15 12:04:04：createKitApp 参数表补充指向应用级选项（navBar / startup / share）的入口

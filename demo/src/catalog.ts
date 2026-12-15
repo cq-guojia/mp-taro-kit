@@ -938,7 +938,7 @@ export const pages: CatalogPage[] = [
         hint: '页面继承后照常写 onWillMount / onDidMount / onDidShow，时序由基类接管',
         usage: '',
         imports: ['mp-taro-kit/kit-page'],
-        renderNotes: '静态说明：只讲页面侧写法与相位顺序，不在演示站改造 app 入口',
+        renderNotes: '静态说明：只讲页面侧写法与相位顺序，卡片内附分享使用简介；不在演示站改造 app 入口',
       },
       {
         id: 'component-base-usage',
@@ -946,7 +946,7 @@ export const pages: CatalogPage[] = [
         hint: '子组件继承后只写自己的同名方法，零 await、零 hook',
         usage: '',
         imports: ['mp-taro-kit/kit-page'],
-        renderNotes: '静态说明：只讲消费方写法与边界，不做异步等待的能力演示',
+        renderNotes: '静态说明：只讲消费方写法与边界，卡片内附分享使用简介；不做异步等待的能力演示',
       },
     ],
   },

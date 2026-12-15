@@ -81,6 +81,7 @@ const taroStub = `
 const noop = () => {}
 export const useDidShow = (fn) => { (globalThis.__mptkShowHooks ??= []).push(fn) }
 export const useDidHide = noop
+export const useShareAppMessage = noop
 export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
   onWindowResize: noop,
@@ -135,7 +136,7 @@ const { toastState } = await import('../dist/toast/state.js')
 const { hostMountScope, markHostMounted } = await import('../dist/utils/host-mounts.js')
 const { decideGate } = await import('../dist/utils/gate-decide.js')
 const { LayerLockContext } = await import('../dist/hooks/use-layer-lock.js')
-const { PageKeyContext } = await import('../dist/hooks/use-page-context.js')
+const { PageKeyContext, usePageKey } = await import('../dist/hooks/use-page-context.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 const { useLoadingState } = await import('../dist/loading/index.js')
 const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
@@ -1273,6 +1274,14 @@ test('useLoadingState 按所在页读 loading：子树内不传参只看本页�
   slot.hide(onA)
   slot.hide(onB)
   assert.match(bare(undefined), /<span>off:0<\/span>/, '句柄全部关闭后回到空闲')
+  resetKitForTests()
+})
+
+test('KitPage 子节点拿到本页身份：组件内 useShare 按组件登记，useLoadingState 只看本页', () => {
+  resetKitForTests()
+  const Probe = () => h('span', null, String(usePageKey() ?? 'none'))
+  const html = render(h(KitPage, null, h(Probe)))
+  assert.match(html, /<span>mptk-page-\d+<\/span>/, 'KitPage 子树应位于 PageKeyContext.Provider 内')
   resetKitForTests()
 })
 

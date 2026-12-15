@@ -21,10 +21,12 @@ export default createKitApp(App, {
 1. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
 2. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
 3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
-4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
-5. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-6. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
-7. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+4. `setGlobalShareDefaults(options.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
+5. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
+6. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
+7. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
+8. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -47,6 +49,7 @@ export default createKitApp(App, {
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
+| `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
 
 ## 应用启动（startup）
 
@@ -125,7 +128,7 @@ export default class Home extends KitPageBase<Record<string, never>, HomeState> 
 }
 ```
 
-`KitPageBase` 把 `APP init → onWillMount → onDidMount → onDidShow` 串成一条 promise 链，等待用 `await`，不阻塞主线程；页面钩子抛错会记录日志并继续后续相位。`KitPageBase` 与 `KitPage` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+`KitPageBase` 把 `APP init → onWillMount → onDidMount → onDidShow` 串成一条 promise 链，等待用 `await`，不阻塞主线程；页面钩子抛错会记录日志并继续后续相位。页面卸载时 `KitPageBase` 会兑现尚未兑现的相位门并置 `stopped`，让仍在 await 的子组件跳过钩子、不留悬挂；同时按构造期登记的身份回收本页相位表（同 route 重建 / 严格模式双构造时只回收自己那张，不误删新实例）。`KitPageBase` 与 `KitPage` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
 页面里的子组件继承 `KitComponentBase` 即可在页面对应相位完成后执行自己的逻辑，消费方不写 `await`、不调 hook：
 
@@ -154,6 +157,14 @@ export default class ProfileCard extends KitComponentBase<Record<string, never>,
 ```
 
 `KitComponentBase` 从 `mp-taro-kit/kit-page` 引入，按当前页面身份匹配相位，**不要求页面用 `<KitPage>` 把 children 包一层**，也不要求消费方自己写构造函数传递上下文。`onWillMount` / `onDidMount` / `onDidShow` 分别在页面同名相位兑现后调用；组件自己的异步请求是否 `await` 由业务决定，与「等页面」无关。页面未继承 `KitPageBase` 或拿不到页面栈时门默认已兑现，子组件照常初始化；组件卸载后未兑现的相位不再触发方法。三个相位都是一次性门：`onDidShow` 在页面首次显示完成后触发一次。
+
+## 分享配置
+
+页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型与 `useShare` 统一承载，字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ share })` 提供全局默认值（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
+
+- class 页面继承 `KitPageBase`、class 组件继承 `KitComponentBase`：写 `share = ...` 字段；Base 在点击时读取字段，并负责卸载回收。
+- 函数式页面 / 组件：用 `mp-taro-kit/share` 的 `useShare(...)`；页面内组件须在 `<KitPage>` 子树中才按组件登记。
+- `KitPage` 内挂唯一的 `useShareAppMessage` 桥接，函数式页面须用 `<KitPage>` 包一层才会把回调接进页面；声明了分享的页面由 `mp-taro-kit/plugin` 在 `weapp` 构建时自动补 `enableShareAppMessage`，无需手写 Taro 分享生命周期。
 
 ## 用哪个挂哪个（按能力）
 
@@ -466,3 +477,5 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-14 21:33:00：修正 KitComponentBase 说明：按当前页身份取相位，不依赖 Context / KitPage 包裹；补 state 类型示例
 - 2026-12-14 21:34:57：页面身份改走 utils/page-route 注入口，KitComponentBase 不引入 Taro
 - 2026-12-14 23:05:11：启动链正文统一写 APP init，避免被读成页面生命周期
+- 2026-12-15 09:12:31：补页面卸载契约：相位门 settle 与按登记身份回收表项
+- 2026-12-15 11:48:07：createKitApp 补 share 全局默认与分享当前页 URL 读取器，新增分享配置一节

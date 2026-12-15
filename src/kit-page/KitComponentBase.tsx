@@ -9,6 +9,9 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { getPageGates, type PageGates } from './page-gates.js'
+import { currentPageKey } from '../utils/page-route.js'
+import { registerComponentShare, releaseShare, type ShareRegistration } from '../share/registry.js'
+import type { KitShareSource } from '../share/types.js'
 
 type HookName = 'onWillMount' | 'onDidMount' | 'onDidShow'
 
@@ -19,11 +22,15 @@ export class KitComponentBase<P = Record<string, unknown>, S = Record<string, un
   onDidMount?(): void | Promise<void>
   /** 页面 onDidShow 完成后调用。 */
   onDidShow?(): void | Promise<void>
+  /** 组件分享配置：顶层是组件内按钮默认，triggers 按 data-share-key 覆盖。 */
+  share?: KitShareSource
 
   private mounted = false
+  private shareRegistration: ShareRegistration | null = null
 
   componentDidMount(): void {
     this.mounted = true
+    this.shareRegistration = registerComponentShare(currentPageKey(), () => this.share)
     const gates: PageGates = getPageGates()
     this.watch(gates, 'onWillMount', gates.willMount)
     this.watch(gates, 'onDidMount', gates.didMount)
@@ -32,6 +39,10 @@ export class KitComponentBase<P = Record<string, unknown>, S = Record<string, un
 
   componentWillUnmount(): void {
     this.mounted = false
+    if (this.shareRegistration !== null) {
+      releaseShare(this.shareRegistration)
+      this.shareRegistration = null
+    }
   }
 
   private watch(gates: PageGates, name: HookName, gate: Promise<void>): void {

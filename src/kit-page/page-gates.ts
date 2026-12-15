@@ -40,17 +40,38 @@ function slot(): PageGatesSlot {
   }))
 }
 
-/** KitPageBase 构造期调用；key 是注入口给出的当前页身份。 */
-export function setPageGates(gates: PageGates): void {
+/**
+ * KitPageBase 构造期调用；key 是注入口给出的当前页身份。
+ * 返回登记用的 key：页面卸载时栈退到上一页，当下身份已不是本页，
+ * 必须用构造期记下的 key 回收，不能用卸载时再读的 currentPageKey()。
+ */
+export function setPageGates(gates: PageGates): string {
   const key = currentPageKey()
   if (key === '') slot().fallback = gates
   else slot().byPage.set(key, gates)
+  return key
 }
 
-/** KitComponentBase 挂载期调用；与登记侧用同一个当前页身份。 */
+/**
+ * KitComponentBase 挂载期调用；与登记侧用同一个当前页身份。
+ */
 export function getPageGates(): PageGates {
   const key = currentPageKey()
   return key === '' ? slot().fallback : slot().byPage.get(key) ?? OPEN_PAGE_GATES
+}
+
+/**
+ * KitPageBase 卸载期调用：回收构造期登记的那张表。
+ * 必须同时校验门对象身份——同 key 可能被后构造的实例覆盖（严格模式双构造 / 同 route 重建），
+ * 旧实例卸载时只能删自己那张，不能把新实例的表连带删掉。
+ */
+export function deletePageGates(key: string, gates: PageGates): void {
+  const state = slot()
+  if (key === '') {
+    if (state.fallback === gates) state.fallback = OPEN_PAGE_GATES
+    return
+  }
+  if (state.byPage.get(key) === gates) state.byPage.delete(key)
 }
 
 /** 仅供 resetKitForTests 使用。 */

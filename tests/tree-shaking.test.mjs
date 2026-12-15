@@ -193,6 +193,20 @@ test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
   }
 })
 
+test('share 细出口零 Taro：只带分享配置 hook 与注册表，不串入页面壳 / 命令宿主', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['useShare'], dir, join(root, 'dist/share/index.js'))
+    assert.match(output, /\bregisterPageShare\b/, 'share 产物缺页面登记实现')
+    assert.match(output, /\buseEffect\b/, 'share 产物缺 useShare hook')
+    for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage', 'ToastHost', 'DialogHost']) {
+      assert.doesNotMatch(output, new RegExp(gone), `share 产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('KitPageBase 单元只带启动门依赖，不串入页面壳 / 命令宿主 / 样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
@@ -200,6 +214,7 @@ test('KitPageBase 单元只带启动门依赖，不串入页面壳 / 命令宿�
     const output = bundle(['KitPageBase'], dir, join(root, 'dist/kit-page/KitPageBase.js'))
     assert.match(output, /getStartupReady|startup/, 'KitPageBase 产物缺启动门依赖')
     assert.match(output, /createSingleton/, '启动门应复用跨副本单例')
+    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, 'KitPageBase 不该把 Taro 拖进来')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
       assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `KitPageBase 产物混进了 ${gone}`)
     }

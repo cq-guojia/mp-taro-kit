@@ -16,6 +16,7 @@ import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
 import { resetStartupForTests } from '../app/startup.js'
 import { resetPageGatesForTests } from '../kit-page/page-gates.js'
+import { resetShareForTests } from '../share/registry.js'
 
 /**
  * 全局测试复位唯一入口。顺序不可换：
@@ -37,6 +38,7 @@ export function resetKitForTests(): void {
   resetHttpForTests()
   resetStartupForTests()
   resetPageGatesForTests()
+  resetShareForTests()
   clearDefaultStorageDriver()
   setDefaultPersistStorage(undefined)
 
@@ -63,6 +65,8 @@ export function resetKitForTests(): void {
   deleteSingleton('kit-app')
   deleteSingleton('kit-hosts')
   deleteSingleton('kit-window-background')
+  deleteSingleton('share')
+  deleteSingleton('share-platform')
   // 导航栏回首页策略是 app 级全局默认，不复位会把上一个用例的首页带进下一个。
   deleteSingleton('nav-bar-home')
   clearRegistryForTesting()

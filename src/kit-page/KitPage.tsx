@@ -1,6 +1,6 @@
 import './style/index.css'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidShow, useShareAppMessage } from '@tarojs/taro'
 import { ScrollView, View } from '@tarojs/components'
 import { getThemeSnapshot } from '../theme/theme.js'
 import { useThemeDark } from '../theme/use-theme.js'
@@ -23,6 +23,8 @@ import { syncWindowBackground } from '../app/kit-window-background.js'
 import { injectFirstScrollView } from './scroll-inject.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { currentPageKey } from '../utils/page-route.js'
+import { dispatchShare } from '../share/registry.js'
 
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
@@ -186,6 +188,12 @@ export function KitPage({
   const pageScopeRef = useRef('')
   const unloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => { pageScopeRef.current = pageKey ?? '' }, [pageKey])
+  // 页面唯一分享桥接：消费方只写配置，不再自己挂 hook（多个 hook 时 Taro 只取 res[0]）。
+  const shareKey = pageKey ?? currentPageKey()
+  useShareAppMessage((payload) => {
+    const key = shareKey === '' ? pageScopeRef.current : shareKey
+    return (key === '' ? undefined : dispatchShare(key, payload)) as unknown as { title?: string; path?: string; imageUrl?: string }
+  })
   /*
    * 页面卸载回收本页等待句柄：Loading 已无界面宿主，没有别处替它做这件事。
    * 延后一拍执行：React 严格模式会「挂载 → 模拟卸载 → 再挂载」，同步清理会把首帧发起的等待抹掉；
@@ -225,12 +233,12 @@ export function KitPage({
         <PageKeyContext.Provider value={pageKey}>
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
+          {navBarProps === null ? null : <NavBar {...navBarProps} />}
+          {renderedChildren}
+          {items.length === 0 ? null : (
+            <FloatingActionGroup position={position}>{items}</FloatingActionGroup>
+          )}
         </PageKeyContext.Provider>
-        {navBarProps === null ? null : <NavBar {...navBarProps} />}
-        {renderedChildren}
-        {items.length === 0 ? null : (
-          <FloatingActionGroup position={position}>{items}</FloatingActionGroup>
-        )}
       </KitPageScrollContext.Provider>
     </View>
   )

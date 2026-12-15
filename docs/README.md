@@ -32,6 +32,7 @@ docs/                                               # 项目文档库入口
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片弹窗尺寸模型
 │   ├── router.md                                   # 路由五跳转 + 参数消费、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
+│   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
 │   └── toast.md                                    # Toast 命令式轻提示：可序列化载荷、scope 交接、平铺与折叠堆叠、多按钮逐配外观与事件
@@ -119,3 +120,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-14：索引同步 app.md 应用启动 startup 与 KitPageBase 页面基类（随 kit-page 出口，不另设顶层目录）
 - 2026-12-14 17:47:58：索引同步应用启动命名
 - 2026-12-14 23:05:11：索引 app.md 说明补 KitComponentBase 子组件基类
+- 2026-12-15 11:48:06：索引补 api/share.md（分享配置与透传）

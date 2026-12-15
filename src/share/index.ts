@@ -1,0 +1,13 @@
+// 分享配置与点击时求值的公开出口（零 Taro）：页面/组件配置形状统一。
+export { useShare } from './use-share.js'
+export type {
+  KitShareConfig,
+  KitShareContext,
+  KitShareDefaults,
+  KitShareFields,
+  KitShareParams,
+  KitShareResolver,
+  KitShareResult,
+  KitShareSource,
+  KitShareTrigger,
+} from './types.js'

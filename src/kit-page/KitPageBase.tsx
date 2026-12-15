@@ -9,11 +9,14 @@
  * 等待 = await Promise，不是阻塞主线程。相位 promise 只 resolve，不 reject：
  * 页面钩子自己抛的错在这里打日志后继续，不让后续相位悬挂。
  * 相位表在构造期发布给页面壳，供继承 KitComponentBase 的子组件消费；页面消费方不感知。
+ * 页面卸载时 settle 全部相位并注销本页表项：子组件 await 不会悬挂，表也不随导航无界增长。
  */
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { getStartupReady } from '../app/startup.js'
-import { setPageGates } from './page-gates.js'
+import { setPageGates, deletePageGates, type PageGates } from './page-gates.js'
+import { dispatchShare, registerPageShare, releaseShare, type ShareRegistration } from '../share/registry.js'
+import type { KitShareSource } from '../share/types.js'
 
 type Phase = { promise: Promise<void>; resolve: () => void }
 
@@ -32,22 +35,42 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   onDidMount?(): void | Promise<void>
   /** 每次显示：等前两个相位结束再调用。 */
   onDidShow?(): void | Promise<void>
+  /** 分享配置：不写 / false = 不打开；true / 对象 / 同步函数 = 打开，点击时求值。 */
+  share?: KitShareSource
 
   private readonly willMount = phase()
   private readonly didMount = phase()
   private readonly didShow = phase()
   private started = false
   private stopped = false
+  private registeredKey = ''
+  private registeredGates: PageGates | null = null
+  private shareRegistration: ShareRegistration | null = null
 
   constructor(props: P) {
     super(props)
     // 相位表在构造期登记：子组件挂载晚于页面构造，取到的就是本页这张表。
-    setPageGates({
+    // 记下 key 与表对象：卸载时按这两个身份回收，不能用那时的栈顶身份。
+    const gates: PageGates = {
       willMount: this.willMount.promise,
       didMount: this.didMount.promise,
       didShow: this.didShow.promise,
       stopped: () => this.stopped,
-    })
+    }
+    this.registeredKey = setPageGates(gates)
+    this.registeredGates = gates
+    // 登记点击时读 this.share 的闭包（派生类字段在 super 之后才初始化）；不在原型定义 onShareAppMessage，
+    // 否则 Taro 会把所有 KitPageBase 页面都识别成可分享，破坏默认关闭。
+    this.shareRegistration = registerPageShare(this.registeredKey, () => this.share)
+    const proto = Object.getPrototypeOf(this) as { onShareAppMessage?: unknown } | null
+    if (proto === null || typeof proto.onShareAppMessage !== 'function') {
+      ;(this as unknown as { onShareAppMessage: (payload: unknown) => unknown }).onShareAppMessage = (
+        payload: unknown,
+      ) => {
+        if (this.stopped) return undefined
+        return dispatchShare(this.registeredKey, payload)
+      }
+    }
     // 构造期先起跑，保证 onWillMount 之前 init 已在等待中；componentWillMount 再调是空操作。
     this.start()
   }
@@ -70,6 +93,8 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
         this.didShow.resolve()
         return
       }
+      // 卸载发生在 init 等待期间：门已由 componentWillUnmount 兑现，别再调页面钩子。
+      if (this.stopped) return
       try {
         await this.onWillMount?.()
       } catch (error) {
@@ -78,6 +103,22 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
         this.willMount.resolve()
       }
     })()
+  }
+
+  componentWillUnmount(): void {
+    // 卸载后页面钩子不再跑；先置 stopped 再兑现三门，让还在 await 的子组件取到跳过标记。
+    this.stopped = true
+    this.willMount.resolve()
+    this.didMount.resolve()
+    this.didShow.resolve()
+    if (this.registeredGates !== null) {
+      deletePageGates(this.registeredKey, this.registeredGates)
+      this.registeredGates = null
+    }
+    if (this.shareRegistration !== null) {
+      releaseShare(this.shareRegistration)
+      this.shareRegistration = null
+    }
   }
 
   componentDidMount(): void {

@@ -58,7 +58,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
         ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座（含库内订阅）/ 主题设置
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
-        ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法（静态说明）
+        ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
         ├── foundation/index.tsx                    # design + platform 两域合并：换肤、configure 注入
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
@@ -223,3 +223,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-14 17:36:52：新增基础能力组的应用启动展示页：静态说明，不动 app 入口
 - 2026-12-14 17:47:58：演示页改称应用启动并移到运行时底座与网络请求之间
 - 2026-12-14 22:26:36：基础能力组新增页面与子组件基类静态展示页，页数与菜单映射同步
+- 2026-12-15 12:04:04：页面与子组件基类页补分享使用简介，同步目录说明

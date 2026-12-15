@@ -4,7 +4,7 @@
 
 ## 出口清单
 
-本版本对外 **41 条 export 键** = 38 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口，也没有 `ui/` / `core/` / `runtime/` 前缀层：组件与能力各占一条按用途命名的子路径。
+本版本对外 **42 条 export 键** = 39 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口，也没有 `ui/` / `core/` / `runtime/` 前缀层：组件与能力各占一条按用途命名的子路径。
 
 ```text
 mp-taro-kit/
@@ -13,6 +13,7 @@ mp-taro-kit/
 │   └── generated/                HOST_KIT_CONFIG 虚拟模块，构建期内联
 ├── http/                         请求能力：createHttp / bearerAuth / HttpError / request 等
 ├── router/                       页面跳转、页面栈与守卫
+├── share/                        分享配置与透传：useShare 与分享配置类型（零 Taro）
 ├── platform/                     平台能力注入与读取：configure / getFaces / getConfig / configureSafeArea
 ├── native                        （平铺文件）平台原生能力直通：call / callSync / callOn / callOnSync
 ├── design/                       设计常量：CONTROL_SIZE_DEFAULT / ControlSizeTier
@@ -104,7 +105,8 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
 - **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象与低层导航方法；`platform` 给 `configure` / `getFaces` / `getConfig` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等），`startup` 选项配置应用启动；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管。应用启动见[应用级接入](app.md#应用启动startup)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
+- **share**：`useShare(source)` 与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；统一 class 的 `share` 字段与函数式 `useShare` 的配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
+- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` 等），`startup` 选项配置应用启动，`share` 选项只提供分享全局默认值且不打开任何页面；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管；`KitPageBase` / `KitComponentBase` 另用 `share` 字段登记页面或组件分享配置（点击时读取），`KitPage` 内单一 `useShareAppMessage` 桥接负责页面回调并随卸载回收。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题四选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
@@ -460,3 +462,4 @@ export default {
 - 2026-12-14：新增应用启动（`createKitApp` 的 `startup` 选项）与页面基类 `KitPageBase`；基类并入 `kit-page` 出口，出口仍 41 条
 - 2026-12-14 17:47:58：应用启动命名与应用级接入文档锚点同步
 - 2026-12-14 21:20:05：kit-page 出口补登记 KitComponentBase：子组件继承后由基类等待页面相位，出口数仍 41 条
+- 2026-12-15 11:48:06：新增 ./share 出口：useShare 与分享类型（零 Taro），出口计数更新为 42 条 / 39 个 src 入口，补 share 说明与 kit-page 分享桥接

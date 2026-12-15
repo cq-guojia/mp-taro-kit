@@ -202,6 +202,11 @@
       "import": "./dist/kit-page/index.js",
       "require": "./dist/kit-page/index.cjs"
     },
+    "./share": {
+      "types": "./dist/share/index.d.ts",
+      "import": "./dist/share/index.js",
+      "require": "./dist/share/index.cjs"
+    },
     "./config/generated": {
       "types": "./dist/config/generated.d.ts",
       "import": "./dist/config/generated.js",

@@ -7,6 +7,7 @@ import { configureSafeArea } from '../utils/safe-area.js'
 import { setPageKeyProvider } from '../utils/page-route.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { currentPageKeyFromTaro } from './current-page.js'
+import { currentPageUrlFromTaro } from './current-page-url.js'
 import { setKitHosts, type CommandHost } from './kit-hosts.js'
 import { setWindowBackgroundSync } from './kit-window-background.js'
 import { createTaroFaces } from './taro-faces.js'
@@ -17,6 +18,9 @@ import { setDefaultPersistStorage } from '../store/index.js'
 import { setNavBarHomePolicy, type NavBarHomePolicy } from '../nav-bar/home.js'
 import { readTaroAppConfig } from './taro-app-config.js'
 import { startStartup, type StartupHooks } from './startup.js'
+import { setGlobalShareDefaults } from '../share/registry.js'
+import { setShareCurrentPagePathProvider } from '../share/platform.js'
+import type { KitShareDefaults } from '../share/types.js'
 
 export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
@@ -59,6 +63,11 @@ export interface CreateKitAppOptions {
    * 未配置时页面直接进入自身生命周期。
    */
   startup?: StartupHooks
+  /**
+   * 分享全局默认值（title / imageUrl / path / params）。只作为各页面的默认来源，
+   * 本身不打开任何页面分享；页面 / 组件仍需写自己的 share / useShare。
+   */
+  share?: KitShareDefaults
 }
 
 interface KitAppSlot {
@@ -127,6 +136,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
     colors: themeConfig === undefined ? null : [themeConfig.light.bgColor, themeConfig.dark.bgColor],
     faces: options.faces ?? null,
     onDarkChange: options.theme?.onDarkChange ?? null,
+    share: options.share ?? null,
     // 前缀决定 persist 落在哪个域：它变了必须重建存储实例，否则业务按新配置读不到旧数据。
     storagePrefix: getKitConfig().runtime.core.storagePrefix,
   }))
@@ -170,6 +180,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
       },
       onDarkChange,
     })
+    setGlobalShareDefaults(options.share)
     state.fingerprint = fingerprint
   }
 
@@ -180,6 +191,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
   setKitHosts(options.hosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
+  setShareCurrentPagePathProvider(currentPageUrlFromTaro)
 
   // 导航栏回首页策略：app 级一次注入，页面级同名键在 NavBar 上覆盖。
   // 注册首页与 tabBar 清单懒读：createKitApp 执行时 App 还没构造，Taro.getApp() 取不到配置。

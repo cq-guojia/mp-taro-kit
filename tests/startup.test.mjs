@@ -47,7 +47,8 @@ const {
 // 出口是否带它另由下面的源码断言 + tree-shaking 测试核对。
 const { KitPageBase } = await import('../dist/kit-page/KitPageBase.js')
 const { KitComponentBase } = await import('../dist/kit-page/KitComponentBase.js')
-const { setPageGates } = await import('../dist/kit-page/page-gates.js')
+const { setPageGates, getPageGates, OPEN_PAGE_GATES } = await import('../dist/kit-page/page-gates.js')
+const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -226,7 +227,7 @@ test('出口登记：KitPageBase 随 kit-page 出口，startup 是内部模块�
   assert.match(read('src/kit-page/index.ts'), /export \{ KitPageBase \}/, 'kit-page 出口没带 KitPageBase')
   const check = read('scripts/check.mjs')
   assert.doesNotMatch(check, /'\.\/page-base'/, 'check.mjs 还留着已删的 page-base 出口')
-  assert.match(check, /41 条出口 = 38 条 src 入口/, '出口计数未回退')
+  assert.match(check, /42 条出口 = 39 条 src 入口/, '出口计数未回退')
   assert.match(read('src/kit-page/index.ts'), /export \{ KitComponentBase \}/, 'kit-page 出口没带 KitComponentBase')
 })
 
@@ -324,4 +325,95 @@ test('KitComponentBase：init 失败时页面钩子与子组件方法都不调�
     console.error = original
     resetKitForTests()
   }
+})
+
+test('KitPageBase 卸载：按构造期 key 回收本页相位表，不动当前栈顶页', async () => {
+  resetKitForTests()
+  startStartup(undefined)
+  setPageKeyProvider(() => 'pages/a')
+  class A extends KitPageBase {}
+  const a = new A({})
+  const gatesA = getPageGates()
+  assert.notEqual(gatesA, OPEN_PAGE_GATES, '构造期应登记本页相位表')
+  // 卸载发生在已跳到 B 页之后：当下身份是 B，不能拿它删表。
+  setPageKeyProvider(() => 'pages/b')
+  class B extends KitPageBase {}
+  const b = new B({})
+  const gatesB = getPageGates()
+  assert.notEqual(gatesB, gatesA, '两页各有一张表')
+  a.componentWillUnmount()
+  assert.equal(getPageGates(), gatesB, 'A 卸载不该动 B 的表')
+  setPageKeyProvider(() => 'pages/a')
+  assert.equal(getPageGates(), OPEN_PAGE_GATES, 'A 的表项应已回收')
+  // 门在卸载时全部兑现，stopped 为真，等待方据此跳过。
+  await gatesA.willMount
+  await gatesA.didMount
+  await gatesA.didShow
+  assert.equal(gatesA.stopped(), true)
+  b.componentWillUnmount()
+  setPageKeyProvider(() => '')
+  resetKitForTests()
+})
+
+test('KitPageBase 卸载：同 key 重登记时只删自己那张（严格模式双构造）', async () => {
+  resetKitForTests()
+  startStartup(undefined)
+  setPageKeyProvider(() => 'pages/dup')
+  class Page extends KitPageBase {}
+  const old = new Page({})
+  const oldGates = getPageGates()
+  const fresh = new Page({})
+  const freshGates = getPageGates()
+  assert.notEqual(freshGates, oldGates, '后构造的实例覆盖登记')
+  old.componentWillUnmount()
+  assert.equal(getPageGates(), freshGates, '旧实例卸载不能删掉新实例的表')
+  fresh.componentWillUnmount()
+  assert.equal(getPageGates(), OPEN_PAGE_GATES, '新实例卸载后表项才回收')
+  setPageKeyProvider(() => '')
+  resetKitForTests()
+})
+
+test('KitPageBase 卸载：init 等待期卸载也兑现三门，且不调页面钩子', async () => {
+  resetKitForTests()
+  let releaseInit
+  startStartup({ init: () => new Promise((resolve) => { releaseInit = resolve }) })
+  setPageKeyProvider(() => 'pages/pending')
+  const order = []
+  class Page extends KitPageBase {
+    onWillMount() { order.push('will') }
+    onDidMount() { order.push('did') }
+    onDidShow() { order.push('show') }
+  }
+  const page = new Page({})
+  const gates = getPageGates()
+  class Card extends KitComponentBase {
+    onDidMount() { order.push('child:did') }
+  }
+  const child = new Card({})
+  child.componentDidMount()
+  await tick()
+  assert.deepEqual(order, [], 'init 未完成前钩子都不该跑')
+  page.componentWillUnmount()
+  await gates.willMount
+  await gates.didMount
+  await gates.didShow
+  child.componentWillUnmount()
+  releaseInit()
+  await tick()
+  assert.deepEqual(order, [], '卸载后 init 兑现，页面与子组件钩子都不再跑')
+  assert.equal(getPageGates(), OPEN_PAGE_GATES)
+  setPageKeyProvider(() => '')
+  resetKitForTests()
+})
+
+test('KitPageBase 卸载：无页面身份的 fallback 表同样回收', async () => {
+  resetKitForTests()
+  startStartup(undefined)
+  setPageKeyProvider(() => '')
+  class Page extends KitPageBase {}
+  const page = new Page({})
+  assert.notEqual(getPageGates(), OPEN_PAGE_GATES, '空身份页登记到 fallback')
+  page.componentWillUnmount()
+  assert.equal(getPageGates(), OPEN_PAGE_GATES, 'fallback 恢复为默认门')
+  resetKitForTests()
 })
