@@ -13,14 +13,20 @@
  *
  * 业务行为（behaviors）在 createKitApp 一处注册：每个相位先跑行为的 on*、再跑页面自己的钩子、
  * 最后跑行为的 after*；选择字段 behaviors 只在相位期读，构造期读不到派生类字段。
+ *
+ * 停止：`stopLifecycle(payload)` 停止后续相位（卸载照常），再把 payload 交给
+ * `onLifecycleStop` 与全局 `kitPage.onLifecycleStop`；页面不自动跳转，是否退出由业务负责。
  */
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { getStartupReady } from '../app/startup.js'
 import { createBehaviorRunner } from '../behaviors/runner.js'
 import type { KitBehaviorGroups, KitBehaviorMethods, KitBehaviorSelection } from '../behaviors/index.js'
-import { setPageGates, deletePageGates, type PageGates } from './page-gates.js'
+import { setPageGates, deletePageGates, ownsPageGates, type PageGates } from './page-gates.js'
 import { runHostPhase } from './behavior-phase.js'
+import { currentPageRoute } from '../utils/page-route.js'
+import { sharedLoadingSlot } from '../loading/state.js'
+import { getLifecycleStopHandler } from '../app/lifecycle-stop.js'
 import { dispatchShare, registerPageShare, releaseShare, type ShareRegistration } from '../share/registry.js'
 import type { KitShareSource } from '../share/types.js'
 
@@ -46,13 +52,29 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   share?: KitShareSource
   /** 业务行为选择：多套时写 `{ <分组>: <参数> }`；单套不写。只在相位期读取。 */
   behaviors?: KitBehaviorSelection
+  /**
+   * 本页路由：构造期先取一次，身份重试期间可能还是空串，首次读取时补取；
+   * 一旦拿到就不再变化（不随后续导航漂移）。
+   */
+  get route(): string {
+    if (this.routeSnapshot === '') this.routeSnapshot = currentPageRoute()
+    return this.routeSnapshot
+  }
+
+  /**
+   * 停止后的善后：`stopLifecycle` 触发，返回 `false` 表示不执行全局 `kitPage.onLifecycleStop`。
+   * 其他返回值忽略；跳转由这里自己负责（基类不猜）。
+   */
+  onLifecycleStop?(payload: unknown): unknown
 
   private readonly willMount = phase()
   private readonly didMount = phase()
   private readonly didShow = phase()
   private readonly behaviorRunner = createBehaviorRunner(this, 'page')
+  private routeSnapshot = currentPageRoute()
   private started = false
   private stopped = false
+  private lifecycleStopped = false
   private registeredKey = ''
   private registeredGates: PageGates | null = null
   private shareRegistration: ShareRegistration | null = null
@@ -65,7 +87,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
       willMount: this.willMount.promise,
       didMount: this.didMount.promise,
       didShow: this.didShow.promise,
-      stopped: () => this.stopped,
+      stopped: () => this.stopped || this.lifecycleStopped,
     }
     this.registeredKey = setPageGates(gates)
     this.registeredGates = gates
@@ -86,6 +108,21 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   }
 
   componentWillMount(): void {
+    // 构造期身份可能还没就绪，StrictMode / 同 route 重建也可能先构造后丢弃：
+    // 真正挂载时按当前身份重新登记，保证注册表里留下的是活实例这张表。
+    // 只覆盖「构造后被丢弃」；实例卸载后不会被 React 复用，重新挂载会走新实例。
+    const gates = this.registeredGates
+    if (gates !== null) {
+      const key = setPageGates(gates)
+      if (key !== this.registeredKey) {
+        const previousKey = this.registeredKey
+        this.registeredKey = key
+        // 空身份也要回收：deletePageGates 会把 fallback 复位，否则空身份门会一直指向本页。
+        deletePageGates(previousKey, gates)
+        if (this.shareRegistration !== null) releaseShare(this.shareRegistration)
+        this.shareRegistration = registerPageShare(key, () => this.share)
+      }
+    }
     this.start()
   }
 
@@ -104,7 +141,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
         return
       }
       // 卸载发生在 init 等待期间：门已由 componentWillUnmount 兑现，别再调页面钩子。
-      if (this.stopped) return
+      if (this.stopped || this.lifecycleStopped) return
       try {
         await runHostPhase(this.behaviorRunner, 'willMount', this, '[kit-page-base]')
       } catch (error) {
@@ -134,7 +171,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   componentDidMount(): void {
     void (async () => {
       await this.willMount.promise
-      if (this.stopped || this.behaviorRunner.halted()) {
+      if (this.stopped || this.lifecycleStopped || this.behaviorRunner.halted()) {
         this.didMount.resolve()
         return
       }
@@ -152,7 +189,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     void (async () => {
       await this.willMount.promise
       await this.didMount.promise
-      if (this.stopped || this.behaviorRunner.halted()) {
+      if (this.stopped || this.lifecycleStopped || this.behaviorRunner.halted()) {
         this.didShow.resolve()
         return
       }
@@ -164,6 +201,51 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
         this.didShow.resolve()
       }
     })()
+  }
+
+  /**
+   * 停止后续相位：之后不再进入 onDidMount / onDidShow，当前相位的 after* 也跳过。
+   * 幂等；停止不等于卸载——页面不会自动消失，路由由 `onLifecycleStop` 自己处理。
+   * 停止时兑现三个相位门并清本页 loading，等门的子组件不会悬挂。
+   */
+  stopLifecycle(payload?: unknown): void {
+    if (this.lifecycleStopped || this.stopped) return
+    this.lifecycleStopped = true
+    this.willMount.resolve()
+    this.didMount.resolve()
+    this.didShow.resolve()
+    this.behaviorRunner.halt()
+    // 同 key 可能已被后构造的实例覆盖（严格模式双构造 / 同 route 重建）：
+    // 旧实例只停自己，不能清新实例的 loading，也不能替它触发全局回调。
+    if (this.registeredGates === null || !ownsPageGates(this.registeredKey, this.registeredGates)) return
+    // 本页 loading 没有后续相位收尾，停止时一并归零；空身份不清，避免误伤别页。
+    if (this.registeredKey !== '') sharedLoadingSlot().clear(this.registeredKey)
+    void this.notifyLifecycleStop(payload)
+  }
+
+  private async notifyLifecycleStop(payload: unknown): Promise<void> {
+    // 路由必须在 await 之前取：回调里可能已经跳转，之后再读会读到别的页。
+    let route = this.route
+    let overridden = false
+    if (typeof this.onLifecycleStop === 'function') {
+      try {
+        overridden = (await this.onLifecycleStop(payload)) === false
+      } catch (error) {
+        console.error('[kit-page-base] onLifecycleStop', error)
+      }
+    }
+    if (!overridden && !this.stopped) {
+      // 身份未就绪时首次读到空串：页面还在，再补取一次；已跳转的页面不再补，避免读到新页。
+      if (route === '') route = this.route
+      const handler = getLifecycleStopHandler()
+      if (handler !== null) {
+        try {
+          await handler(payload, { route })
+        } catch (error) {
+          console.error('[kit-page-base] kitPage.onLifecycleStop', error)
+        }
+      }
+    }
   }
 
   render(): ReactNode {

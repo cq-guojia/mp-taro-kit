@@ -44,6 +44,7 @@ pnpm pack --dry-run
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/share.test.mjs` | 分享配置：总配置不启用页面、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、无 Taro 与唯一 hook、插件按页面声明注入 |
 | `tests/behaviors.test.mjs` | 业务行为：单套/多套、按宿主声明序与 `params` 每相位重读、`scope`、`on*` / `after*` 中止、行为抛错降级、宿主同名方法优先、注册校验与复位、`createKitApp` 接线 |
+| `tests/lifecycle-stop.test.mjs` | 生命周期停止：will / did / show 三处停止、行为 `on*` 内停止、页面回调与全局回调时序及 `false` 覆盖、回调抛错降级、回调内卸载、组件隔离、同 key 旧实例、loading 清理、挂载时按身份重登记 |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
 | `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
@@ -115,3 +116,4 @@ pnpm pack --dry-run
 - 2026-12-14 23:05:11：startup.test.mjs 的相位起点写清 APP init
 - 2026-12-15 11:48:07：测试表补 tests/share.test.mjs 分享配置回归覆盖
 - 2026-12-15 18:07:23：测试表补 tests/behaviors.test.mjs
+- 2026-12-15 23:30:00：测试表补 tests/lifecycle-stop.test.mjs（停止相位、回调时序、组件隔离、同 key 旧实例）

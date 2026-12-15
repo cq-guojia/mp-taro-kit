@@ -16,5 +16,32 @@ export function setPageKeyProvider(provider: PageKeyProvider): void {
 }
 
 export function currentPageKey(): string {
-  return store().get()
+  try {
+    return store().get()
+  } catch {
+    return ''
+  }
+}
+
+type PageRouteProvider = () => string
+
+interface PageRouteSlot {
+  get: PageRouteProvider
+}
+
+function routeStore(): PageRouteSlot {
+  return createSingleton<PageRouteSlot>('page-route', () => ({ get: () => '' }))
+}
+
+/** 由 app 层注入 Taro 页面栈读取器；页面/组件在构造期快照本页路由，不随后续导航变化。 */
+export function setPageRouteProvider(provider: PageRouteProvider): void {
+  routeStore().get = provider
+}
+
+export function currentPageRoute(): string {
+  try {
+    return routeStore().get()
+  } catch {
+    return ''
+  }
 }

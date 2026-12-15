@@ -74,6 +74,17 @@ export function deletePageGates(key: string, gates: PageGates): void {
   if (state.byPage.get(key) === gates) state.byPage.delete(key)
 }
 
+/**
+ * 停止路径用：确认登记的仍是自己这张表。
+ * 同 key 可能被后构造的实例覆盖（严格模式双构造 / 同 route 重建），
+ * 旧实例停止时不能清新实例的 loading，也不能替它触发全局回调。
+ */
+export function ownsPageGates(key: string, gates: PageGates): boolean {
+  const state = slot()
+  if (key === '') return state.fallback === gates
+  return state.byPage.get(key) === gates
+}
+
 /** 仅供 resetKitForTests 使用。 */
 export function resetPageGatesForTests(): void {
   const state = slot()

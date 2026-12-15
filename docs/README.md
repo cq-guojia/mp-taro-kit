@@ -27,6 +27,7 @@ docs/                                               # 项目文档库入口
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
 │   ├── http.md                                     # 请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重、retryOnAuth 覆盖语义、上传不重发、返回与抛错
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
+│   ├── lifecycle-stop.md                           # 生命周期停止：stopLifecycle 停后续相位、页面/全局停止回调、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
@@ -124,3 +125,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-15 11:48:06：索引补 api/share.md（分享配置与透传）
 - 2026-12-15 18:02:08：索引补 api/behaviors.md
 - 2026-12-15 21:40:00：`createKitApp` 选项收敛为 `kitPage` 容器（share / navBar / behaviors），app.md / share.md / behaviors.md / nav-bar.md / exports.md / overview.md 同步
+- 2026-12-15 22:10:00：索引补 api/lifecycle-stop.md（生命周期停止与停止回调）

@@ -924,17 +924,17 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   for (const file of ['config/index.js', 'kit.config.mjs', 'app.config.ts', 'app.tsx']) {
     assert.ok(foundationSource.includes(file), `四处配置缺文件：${file}`)
   }
-  for (const opt of ['hostConfig', 'faces', 'core', 'storage', 'theme', 'hosts', 'startup', 'kitPage', 'share', 'navBar', 'behaviors']) {
+  for (const opt of ['hostConfig', 'faces', 'core', 'storage', 'theme', 'hosts', 'startup', 'kitPage', 'share', 'navBar', 'behaviors', 'onLifecycleStop']) {
     assert.ok(foundationSource.includes(opt), `createKitApp 缺选项：${opt}`)
   }
   for (const group of ['基础配置', '应用启动', 'kitPage']) {
     assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
   }
-  assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 14, '四处配置 4 行 + createKitApp 10 行，共 14 行')
-  assert.equal([...foundationSource.matchAll(/title="/g)].length, 14, '每行一标题')
-  assert.equal([...foundationSource.matchAll(/value="/g)].length, 14, '每行一说明')
-  assert.equal([...foundationSource.matchAll(/isLink onClick=\{\(\) => open\('/g)].length, 3, 'share / startup / navBar 各带向右箭头可跳专门页')
-  assert.match(foundationSource, /open\('lifecycle-base'\)/, 'share 详细跳到页面与子组件基类页的分享说明')
+  assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 15, '四处配置 4 行 + createKitApp 11 行，共 15 行')
+  assert.equal([...foundationSource.matchAll(/title="/g)].length, 15, '每行一标题')
+  assert.equal([...foundationSource.matchAll(/value="/g)].length, 15, '每行一说明')
+  assert.equal([...foundationSource.matchAll(/isLink onClick=\{\(\) => open\('/g)].length, 4, 'share / navBar / onLifecycleStop / startup 各带向右箭头可跳专门页')
+  assert.match(foundationSource, /open\('lifecycle-base'\)/, 'share 与 onLifecycleStop 详细跳到页面与子组件基类页')
   assert.match(foundationSource, /open\('startup'\)/, 'startup 详细跳到专门的应用启动页')
   assert.match(foundationSource, /open\('navigation'\)/, 'navBar 详细跳到专门的导航栏页')
   assert.doesNotMatch(foundationSource, /不开分享|不传用默认|默认空/, '不写过程口水话')

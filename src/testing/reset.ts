@@ -18,6 +18,7 @@ import { resetStartupForTests } from '../app/startup.js'
 import { resetPageGatesForTests } from '../kit-page/page-gates.js'
 import { resetShareForTests } from '../share/registry.js'
 import { resetBehaviorsForTests } from '../behaviors/registry.js'
+import { resetLifecycleStopForTests } from '../app/lifecycle-stop.js'
 
 /**
  * 全局测试复位唯一入口。顺序不可换：
@@ -41,6 +42,7 @@ export function resetKitForTests(): void {
   resetPageGatesForTests()
   resetShareForTests()
   resetBehaviorsForTests()
+  resetLifecycleStopForTests()
   clearDefaultStorageDriver()
   setDefaultPersistStorage(undefined)
 
@@ -54,6 +56,8 @@ export function resetKitForTests(): void {
   deleteSingleton('safe-area')
   deleteSingleton('kit-config')
   deleteSingleton('page-key')
+  // 路由 provider 与页面身份同源注入，不复位会把上一个用例的读取器带进下一个。
+  deleteSingleton('page-route')
   // 语言表与当前语言也挂在共享单例上，不复位会让上一个用例的语言串到下一个。
   deleteSingleton('i18n')
   // 页面身份表（page-keys）故意不删：KitPage 的 useState 已存下旧 id，

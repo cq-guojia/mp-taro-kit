@@ -4,9 +4,9 @@ import { configure, type CoreConfig, type PlatformFaces } from '../platform/inde
 import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
 import { setThemeMode, type ThemeMode } from '../theme/theme.js'
 import { configureSafeArea } from '../utils/safe-area.js'
-import { setPageKeyProvider } from '../utils/page-route.js'
+import { setPageKeyProvider, setPageRouteProvider } from '../utils/page-route.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
-import { currentPageKeyFromTaro } from './current-page.js'
+import { currentPageKeyFromTaro, currentPageRouteFromTaro } from './current-page.js'
 import { currentPageUrlFromTaro } from './current-page-url.js'
 import { setKitHosts, type CommandHost } from './kit-hosts.js'
 import { setWindowBackgroundSync } from './kit-window-background.js'
@@ -23,6 +23,7 @@ import { setShareCurrentPagePathProvider } from '../share/platform.js'
 import type { KitShareDefaults } from '../share/types.js'
 import { setBehaviorRegistry } from '../behaviors/registry.js'
 import type { KitBehaviorsOption } from '../behaviors/index.js'
+import { setLifecycleStopHandler, type LifecycleStopHandler } from './lifecycle-stop.js'
 
 export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
@@ -58,6 +59,11 @@ export interface KitPageDefaults {
    * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 六个钩子名重名。
    */
   behaviors?: KitBehaviorsOption
+  /**
+   * 生命周期停止的全局兜底：页面调用 `stopLifecycle` 后、页面自己的 `onLifecycleStop`
+   * 没返回 `false` 时执行。只对页面生效（组件停止只影响组件自己）。
+   */
+  onLifecycleStop?: LifecycleStopHandler
 }
 
 export interface CreateKitAppOptions {
@@ -221,6 +227,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
   setKitHosts(options.hosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
+  setPageRouteProvider(currentPageRouteFromTaro)
   setShareCurrentPagePathProvider(currentPageUrlFromTaro)
 
   // 行为注册表跨副本单例：每次 createKitApp 整体重设（不传即清空），不进配置指纹。
@@ -228,6 +235,10 @@ export function createKitApp<P extends { children?: ReactNode }>(
   setBehaviorRegistry({
     behaviors: options.kitPage?.behaviors,
   })
+
+  // 停止回调：页面调用 stopLifecycle 且未自行接管（onLifecycleStop 返回 false）时执行。
+  // 与行为注册表同一口径：每次调用整体重设、不传即清空，不进配置指纹。
+  setLifecycleStopHandler(options.kitPage?.onLifecycleStop)
 
   // 导航栏回首页策略：app 级一次注入，页面级同名键在 NavBar 上覆盖。
   // 注册首页与 tabBar 清单懒读：createKitApp 执行时 App 还没构造，Taro.getApp() 取不到配置。

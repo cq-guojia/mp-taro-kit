@@ -29,6 +29,20 @@ export function currentPageKeyFromTaro(): string {
   return keyOf(current) ?? ''
 }
 
+/**
+ * 当前页路由（如 pages/pay/index）：与页面身份同源读栈顶，供基类在构造期快照。
+ * 拿不到时返回空串，调用方按降级处理。
+ */
+export function currentPageRouteFromTaro(): string {
+  const taro = Taro as TaroWithStack
+  const stack = typeof taro.getCurrentPages === 'function' ? taro.getCurrentPages() : []
+  const current = stack.length === 0 ? undefined : (stack[stack.length - 1] as
+    | { route?: string; __route__?: string; $taroPath?: string }
+    | undefined)
+  // 微信 / 支付宝走 route；H5 等运行时可能只给 __route__ 或 $taroPath。
+  return current?.route ?? current?.__route__ ?? current?.$taroPath ?? ''
+}
+
 /** KitPage 用自己的 page 实例取同一个 id，和命令侧的身份体系一致。 */
 export function pageKeyOf(page: unknown): string | null {
   return keyOf(page)

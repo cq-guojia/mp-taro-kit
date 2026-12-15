@@ -191,6 +191,7 @@ declare module 'mp-taro-kit/behaviors' {
 ### 相关
 
 - [应用级接入](app.md)：`createKitApp` 的完整选项与两个基类的生命周期。
+- [生命周期停止](lifecycle-stop.md)：`stopLifecycle` 不走 behaviors 的相位钩子，当前相位的 `after*` 与后续相位都会跳过。
 - [对外契约](exports.md)：`mp-taro-kit/behaviors` 在出口清单里的位置。
 
 ## 更新日志

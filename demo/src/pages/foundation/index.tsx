@@ -42,6 +42,7 @@ export default function FoundationPage() {
             <Cell title="share" value="全站分享默认内容" isLink onClick={() => open('lifecycle-base')} />
             <Cell title="navBar" value="回首页策略，不配读 app 配置" isLink onClick={() => open('navigation')} />
             <Cell title="behaviors" value="页面 / 组件基类的钩子与方法" />
+            <Cell title="onLifecycleStop" value="页面停止后的全局善后回调" isLink onClick={() => open('lifecycle-base')} />
           </CellGroup>
         </>
       )

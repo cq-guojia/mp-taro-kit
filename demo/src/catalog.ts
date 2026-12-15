@@ -940,6 +940,14 @@ export const pages: CatalogPage[] = [
         imports: ['mp-taro-kit/kit-page'],
         renderNotes: '静态说明：只讲消费方写法与边界，卡片内附分享使用简介；不做异步等待的能力演示',
       },
+      {
+        id: 'lifecycle-stop',
+        title: '生命周期停止',
+        hint: '相位中调用 stopLifecycle 终止后续相位，再由页面与全局回调完成善后',
+        usage: '',
+        imports: ['mp-taro-kit/kit-page', 'mp-taro-kit/app'],
+        renderNotes: '静态说明：调用入口、停止范围与两个善后回调的执行顺序；不做可交互演示',
+      },
     ],
   },
   {
@@ -959,7 +967,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'init-options',
         title: 'createKitApp 配置',
-        hint: '10 项按职责分基础配置 / 应用启动 / kitPage 三类',
+        hint: '11 项按职责分基础配置 / 应用启动 / kitPage 三类',
         usage: '',
         imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
         renderNotes: '静态说明：每项一标题一说明（10-20 字），分组标题用 mptk-card__title；细节查对应文档',

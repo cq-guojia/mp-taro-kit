@@ -58,9 +58,9 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
         ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题模式 API（setThemeMode 等运行时调用）
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
-        ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
+        ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法、分享使用简介与生命周期停止（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 九项按四类分组
+        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 11 项按三类分组
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
@@ -235,3 +235,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 18:20:00：createKitApp 分组标题中文化（应用启动 / 导航栏），startup 与 navBar 行加 isLink 向右箭头经 pagePathOf 跳专门页，去掉「不开分享 / 不传用默认 / 默认空」等口水话改书面语
 - 2026-12-15 18:35:00：startup / navBar 跳转入口从「详细」文字改成 Cell 内置 isLink 右箭头图标
 - 2026-12-15 18:50:00：share 行也加 Cell 内置 isLink 右箭头，经 pagePathOf 跳 lifecycle-base（页面与子组件基类）页的分享配置说明；分享详情仍留该页，初始化配置页只留一行默认内容总览
+- 2026-12-15 23:50:24：页面与子组件基类页补「生命周期停止」静态卡（调用 / 停止范围 / 页面与全局善后 / 执行顺序）；初始化配置页 kitPage 组补 onLifecycleStop 行与 isLink 右箭头，跳 lifecycle-base 页；createKitApp 配置总览 11 项

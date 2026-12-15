@@ -25,6 +25,8 @@ export interface KitBehaviorRunner {
   after(phase: KitBehaviorPhase): Promise<void>
   /** 是否已被行为中止（返回过 false）。 */
   halted(): boolean
+  /** 外部停止（页面/组件 stopLifecycle）：当前相位的 after* 与后续相位都不再跑。 */
+  halt(): void
 }
 
 type OnHookName = 'onWillMount' | 'onDidMount' | 'onDidShow'
@@ -151,5 +153,8 @@ export function createBehaviorRunner(
     before: (phase) => run(phase, 'on'),
     after: (phase) => run(phase, 'after'),
     halted: () => halted,
+    halt: () => {
+      halted = true
+    },
   }
 }

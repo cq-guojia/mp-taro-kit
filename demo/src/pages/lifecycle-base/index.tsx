@@ -49,6 +49,17 @@ export default function LifecycleBasePage() {
         </>
       )
     }
+    if (id === 'lifecycle-stop') {
+      return (
+        <CellGroup>
+          <Cell title="调用" value="this.stopLifecycle(payload)" />
+          <Cell title="停止范围" value="后续相位不执行；卸载流程照常" />
+          <Cell title="善后" value="onLifecycleStop(payload) return false 跳过全局" />
+          <Cell title="全局善后" value="kitPage.onLifecycleStop(payload, { route })" />
+          <Cell title="执行顺序" value="页面回调 → 全局回调" />
+        </CellGroup>
+      )
+    }
     return null
   }
 

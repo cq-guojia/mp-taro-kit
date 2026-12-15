@@ -8,6 +8,7 @@ export {
   type ThemeConfig,
   type StartupHooks,
 } from './create-kit-app.js'
+export type { LifecycleStopHandler } from './lifecycle-stop.js'
 export { createTaroFaces } from './taro-faces.js'
 export { createTaroStorageDriver } from './taro-storage-driver.js'
 export { setDefaultStorageDriver } from '../storage/create-storage.js'

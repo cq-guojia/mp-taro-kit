@@ -21,16 +21,17 @@ export default createKitApp(App, {
 `createKitApp` 内部依次做：
 
 1. `setKitConfig(options.hostConfig)` —— 把插件生成的 `HOST_KIT_CONFIG` 写进运行时配置槽；不传时沿用此前注入结果或库默认表。这一步在后续任何配置读取之前完成，所以消费端不再需要单独写 `setKitConfig(HOST_KIT_CONFIG)`。
-2. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
+2. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册，并按 `storagePrefix` 装好 `setDefaultPersistStorage`（Taro 存储、persist 命名空间），业务只写 `persist.name`。
 3. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
-4. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
-5. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
-6. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
+4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
+5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景；之后才写分享默认值，保证主题先就位。
+6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
 7. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
-9. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
-10. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
-11. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
+8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供页面基类在构造期快照。
+9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
+10. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
+11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stopLifecycle` 且未自行接管时执行。契约见[生命周期停止](lifecycle-stop.md)。
+12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -62,6 +63,7 @@ export default createKitApp(App, {
 | `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
 | `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）全局注入页面与组件、方法平铺 `this.<方法>()`；分组字典（键为分组名）由宿主 `behaviors = { <分组>: <参数> }` 选择、方法挂 `this.<分组>.<方法>()`。形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
+| `onLifecycleStop` | 生命周期停止的全局兜底：页面调用 `stopLifecycle` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
 
 ## 应用启动（startup）
 
@@ -172,6 +174,8 @@ export default class ProfileCard extends KitComponentBase<Record<string, never>,
 `KitComponentBase` 从 `mp-taro-kit/kit-page` 引入，按当前页面身份匹配相位，**不要求页面用 `<KitPage>` 把 children 包一层**，也不要求消费方自己写构造函数传递上下文。`onWillMount` / `onDidMount` / `onDidShow` 分别在页面同名相位兑现后调用；组件自己的异步请求是否 `await` 由业务决定，与「等页面」无关。页面未继承 `KitPageBase` 或拿不到页面栈时门默认已兑现，子组件照常初始化；组件卸载后未兑现的相位不再触发方法。三个相位都是一次性门：`onDidShow` 在页面首次显示完成后触发一次；组件侧三个相位串成 will → did → show 一条链，不会因为页面相位早已兑现而乱序。
 
 要定制业务方式不必再继承第二层基类：在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），页面 / 组件仍继承上面两个基类，多套时只多写一个 `behaviors` 字段选择分组并按页传参。生命周期、方法注入与形状判别见[业务行为](behaviors.md)。
+
+页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时，调 `this.stopLifecycle(payload)` 停住后续相位；停止后由 `onLifecycleStop` 自己跳转，全局兜底在 `kitPage.onLifecycleStop`。基类不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
 
 ## 分享配置
 
@@ -501,3 +505,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-15 18:02:08：补行为注册步骤、behavior / behaviors 选项与基类段落里的业务行为入口
 - 2026-12-15 20:15:51：行为选项由 behavior / behaviors 合并为 behaviors 单键，按形状判别
 - 2026-12-15 21:40:00：createKitApp 选项收敛：share / navBar / behaviors 收进 `kitPage` 容器（类型 `KitPageDefaults`），顶层不再分散；示例与步骤同步
+- 2026-12-15 22:10:00：`kitPage` 增 `onLifecycleStop` 全局停止回调，补步骤 12 与基类段落入口，新增[生命周期停止](lifecycle-stop.md)

@@ -15,7 +15,7 @@ import { createBehaviorRunner } from '../behaviors/runner.js'
 import type { KitBehaviorGroups, KitBehaviorMethods, KitBehaviorSelection } from '../behaviors/index.js'
 import { getPageGates, type PageGates } from './page-gates.js'
 import { runHostPhase } from './behavior-phase.js'
-import { currentPageKey } from '../utils/page-route.js'
+import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { registerComponentShare, releaseShare, type ShareRegistration } from '../share/registry.js'
 import type { KitShareSource } from '../share/types.js'
 
@@ -31,8 +31,21 @@ export class KitComponentBase<P = Record<string, unknown>, S = Record<string, un
   share?: KitShareSource
   /** 业务行为选择：多套时写 `{ <分组>: <参数> }`；单套不写。只在相位期读取。 */
   behaviors?: KitBehaviorSelection
+  /**
+   * 本页路由：构造期先取一次，身份重试期间可能还是空串，首次读取时补取；
+   * 一旦拿到就不再变化（不随后续导航漂移）。
+   */
+  get route(): string {
+    if (this.routeSnapshot === '') this.routeSnapshot = currentPageRoute()
+    return this.routeSnapshot
+  }
+  /** 停止后的善后：`stopLifecycle` 触发；只影响本组件，不通知页面、不执行全局回调。其他返回值忽略。 */
+  onLifecycleStop?(payload: unknown): unknown
 
   private mounted = false
+  private unmounted = false
+  private lifecycleStopped = false
+  private routeSnapshot = currentPageRoute()
   private shareRegistration: ShareRegistration | null = null
   private readonly behaviorRunner = createBehaviorRunner(this, 'component')
 
@@ -44,6 +57,7 @@ export class KitComponentBase<P = Record<string, unknown>, S = Record<string, un
 
   componentWillUnmount(): void {
     this.mounted = false
+    this.unmounted = true
     if (this.shareRegistration !== null) {
       releaseShare(this.shareRegistration)
       this.shareRegistration = null
@@ -63,7 +77,25 @@ export class KitComponentBase<P = Record<string, unknown>, S = Record<string, un
   }
 
   private canRun(gates: PageGates): boolean {
-    return this.mounted && !gates.stopped() && !this.behaviorRunner.halted()
+    return this.mounted && !this.lifecycleStopped && !gates.stopped() && !this.behaviorRunner.halted()
+  }
+
+  /**
+   * 停止本组件后续相位：不再进入 onDidMount / onDidShow，当前相位的 after* 也跳过。
+   * 幂等；只影响本组件——页面与同页其他组件不受影响。
+   */
+  stopLifecycle(payload?: unknown): void {
+    if (this.lifecycleStopped || this.unmounted) return
+    this.lifecycleStopped = true
+    this.behaviorRunner.halt()
+    void (async () => {
+      if (typeof this.onLifecycleStop !== 'function') return
+      try {
+        await this.onLifecycleStop(payload)
+      } catch (error) {
+        console.error('[kit-component-base] onLifecycleStop', error)
+      }
+    })()
   }
 
   render(): ReactNode {
