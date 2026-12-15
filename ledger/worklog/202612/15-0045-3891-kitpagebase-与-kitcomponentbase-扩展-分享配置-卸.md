@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 07:32:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 07:58:09 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -136,3 +136,4 @@
 - 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始
 - 2026-12-15 04:09:06 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项复查完成：修复 KitPage 子节点上下文（组件内 useShare 正确登记）、resolver 忽略 Promise/非普通对象、插件 share 字段识别收敛；补 2 条回归测试 658/658；lifecycle-base 两个 Card 内补「分享」静态简介并同步 catalog/docs；build 572、demo build、guard、pack、docwriter、codelint 全过；初始化默认配置演示落点仅给建议待拍板
 - 2026-12-15 07:32:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 初始化配置入口收敛落码并过全链路门禁：createKitApp 新增 hostConfig 根选项注入 HOST_KIT_CONFIG，setKitConfig 保留高级 API，不加 defineKitAppConfig/platform.skin/新出口；demo 入口与 foundation 初始化配置项总览、docs/README 同步；build 572/demo build/test 659/guard/docwriter 30 篇/codelint 20 文件全过；worklog 前五节已写，准备提交，第 3 项未开始
+- 2026-12-15 07:58:09 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户拍板重排初始化配置/运行时底座两页展示（菜单名与顺序不变）：foundation 删换肤色块、core-configure 改三步接入链并改 hostConfig 口径；runtime 删空泛的平台底座块，保留存储/状态/主题；catalog 同步 examples 与 summary，demo-mapping 同步职责，ui.test.mjs 加块结构断言。codelint 5 文件全过；build 572→demo build→test 659→guard→pack→docwriter 30 篇全过；产物核对 hostConfig 口径入 common.js/page js、空块已删；待用户验收
