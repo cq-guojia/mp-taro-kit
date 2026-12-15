@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 02:42:28 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 02:43:11 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -38,12 +38,12 @@
 
 1. 定契约：`src/share/` 新增细出口，导出 `ShareConfig`（title / imageUrl / path / params）、纯函数 `buildShareContent(config, ctx)`、按页注册表 `setShareConfig/getShareConfig`（key 用 `currentPageKey()`，与 loading/toast 同一身份口径），不 import Taro。
 2. 定开关：页面用变量声明分享配置；默认关闭。Taro 侧每页 config 必须写 `enableShareAppMessage: true`，库无法代劳——要消除这笔逐页成本只能改 `scripts/plugin/index.cjs` 在构建期按约定注入，需用户单独授权。
-3. 桥接：`createKitApp` 里注册唯一的 `Taro.useShareAppMessage` 桥接（放 app 层，不进 `kit-page`），回调期读当前页注册表 → `buildShareContent` → 返回；同页只允许一个分享 hook（`safeExecute` 只取 `res[0]`）。
+3. 桥接：实测 Taro 4.3.2 的 `createTaroHook` 用 React `PageContext` 取页面 id，hook 必须在页面 React 树里调用才挂到本页（`@tarojs/plugin-framework-react/dist/runtime.js:45-90`）；App 根节点不投影成页面树，放 app 层会挂到 `HOOKS_APP_ID` 而失效。改为在 `KitPage` 内挂唯一的 `Taro.useShareAppMessage` 桥接（组件出口 Taro 直连 5→6 处，同步 `docs/api/platform.md` 与 `app.md`），回调期按当前页注册表 → `buildShareContent` → 返回；同页只允许一个分享 hook（`safeExecute` 只取 `res[0]`），没用 `KitPage` 的页面分享不生效，写进契约。
 4. 接线与回收：页面配置在构造/相位期登记，`componentWillUnmount` 按第 1 项的 key + 身份口径删分享注册表项；`resetKitForTests()` 补复位。
 5. 注册出口：`package.json#exports` 加 `./share`，`scripts/check.mjs` 必需清单、`tests/tree-shaking.test.mjs` 探针、`docs/api/exports.md` 计数、`docs/README.md` 索引、`docs/api/share.md` 新文档、`docs/architecture/overview.md` 能力域。
 6. 验证：纯函数拼装/系统参数剔除/未配置返回 undefined、按页隔离、卸载回收、app 桥接只挂一个 hook；再按门禁顺序 build → demo build → test → guard → pack → docwriter check → codelint。
 
-**待用户拍板的 4 个问题**：①「默认关闭」是菜单里没有转发项，还是有转发项但走微信默认截图？②首版只做发给好友，还是同时做朋友圈（iOS 不支持、开发者工具看不到，不承诺）？③配置是否允许函数形态（依赖异步数据 / button dataset）？④是否授权改 Taro 插件在构建期注入 `enableShareAppMessage`，省掉消费方逐页写 config？
+**待用户拍板的 4 个问题**：①「默认关闭」是菜单里没有转发项，还是有转发项但走微信默认截图？②首版只做发给好友，还是同时做朋友圈（iOS 不支持、开发者工具看不到，不承诺）？③配置是否允许函数形态（依赖异步数据 / button dataset）？④是否授权改 Taro 插件在构建期注入 `enableShareAppMessage`，省掉消费方逐页写 config？另需知悉一项硬约束：分享桥接必须在页面树内，故只在用了 `KitPage` 的页面生效，不用 `KitPage` 的页面需自己挂 hook。
 
 ## Process
 
@@ -82,3 +82,4 @@
 - 2026-12-15 01:10:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板三项顺序：先相位表回收、再微信优先分享、最后业务定制槽位；已写入 worklog 的 To Do/Next/Conclusion，开始第 1 项实现
 - 2026-12-15 01:14:36 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：第 1 项相位表回收落码（deletePageGates 双身份校验 + KitPageBase.componentWillUnmount settle/注销 + 4 组回归），docs/api/app.md 同步；build/demo build/test 641/guard/pack/docwriter check/codelint 全过，worklog 已写过程与证据
 - 2026-12-15 02:42:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 项用户已验收；worklog 补第 2 项六步实施规划与 4 个待拍板问题（默认关闭语义/朋友圈范围/配置函数形态/是否改插件免逐页 config），未落码
+- 2026-12-15 02:43:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核 Taro 4.3.2 运行时：createTaroHook 用 React PageContext 取页面 id，分享 hook 必须在页面树内调用；纠正第 2 项桥接落点为 KitPage 而非 createKitApp，组件直连 5→6 需同步文档，已更新 worklog
