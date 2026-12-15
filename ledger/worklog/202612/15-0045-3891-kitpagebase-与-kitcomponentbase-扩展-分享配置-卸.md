@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 02:58:12 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 03:04:08 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -37,13 +37,15 @@
 **推荐契约（未落码）**：
 
 1. 细出口 `mp-taro-kit/share`（零 Taro）：导出 `KitShareContent`（title / imageUrl / path / params）、`KitShareContext`（`from: 'menu' | 'button'` + `target.dataset` 透传）、`KitShareResolver` / `KitShareSource`、`resolveShare(ctx, pageSource)`、`registerShareSlot(key, source): dispose`、`useKitShare(source)`、`resetShareForTests()`。合并顺序：页面 source → 具名槽（后注册覆盖），无内容返回 `undefined` = 原生默认；不设计 async resolver，因为 `onShareAppMessage` 不等待 Promise。
-2. 页面接线：class 页面增加 `share?: KitShareSource` 字段，`KitPageBase.onShareAppMessage(res)` 在点击时读 `this.share`（构造期读不到派生类字段，绝不缓存值）；函数组件用 `useKitShare` 在 effect 登记求值器闭包。菜单与按钮共用同一回调，按钮 `data-share-key` 选 `byKey` / 具名槽；`path` / `params` 只透传，不编码 `_inviter`、不硬编码业务落地页。
+2. 页面接线：class 页面只写 `share?: KitShareSource` 字段；`KitPageBase` 构造期登记的是「点按时读 `this.share` 的闭包」，不在基类定义 `onShareAppMessage` 方法（否则所有 class 页都会被 Taro 识别为可分享，破坏默认关闭），也不在构造期读派生类字段。函数组件用 `useKitShare` 在 effect 登记求值器闭包。菜单与按钮共用同一回调，按钮 `data-share-key` 选 `byKey` / 具名槽；`path` / `params` 只透传，不编码 `_inviter`、不硬编码业务落地页。
 3. 唯一 hook owner：只有 `KitPage` 内挂一个 `Taro.useShareAppMessage` 桥接（组件出口 Taro 直连 5→6，同步 `docs/api/platform.md` 与 `app.md`）。Taro `safeExecute` 执行全部回调但只返回 `res[0]`，顺序不可靠，因此受支持路径禁止消费方再挂 hook；未配置返回 `undefined` 是显式结果，不是被吞。不用 `KitPage` 的页面需自己挂桥接，否则分享不生效。
 4. 注册与回收：按页 key 沿用 `currentPageKey()`；`registerShareSlot` 捕获注册时的 key + token，`dispose` 按 key + token 双身份校验删除，和 `deletePageGates` 同口径，卸载时不重读栈顶 key；进 `resetKitForTests()`。
 5. 插件注入（待授权范围确认）：只对「声明了 share 变量且未写 `useShareAppMessage` / `onShareAppMessage` 字面量」的页面，在微信产物注入 `enableShareAppMessage: true`；其他页面不动，非微信端不写 flag。上一轮那句「授权改」发生在解释含义之前，按摘要标记仍为未确认，不自动续期。
 6. 出口与验证：`package.json#exports` 加 `./share`，`scripts/check.mjs` 必需清单、`tests/tree-shaking.test.mjs` 探针、`docs/api/share.md` / `exports.md` / `app.md` / `platform.md` / `docs/README.md` / `docs/architecture/overview.md` 同步；测试覆盖点击时求值、按页隔离、stale token 不误删、fallback 复位、无 Taro、唯一 hook；最后按门禁顺序 build → demo build（不改展示页）→ test → guard → pack → docwriter check → codelint，并核对 `dist/share/*` 产物。
 
-**仍待用户确认**：①是否按上面「单一 hook owner + 同步 resolver + 具名槽位」契约落码；②是否授权插件按第 5 点的限定范围注入 `enableShareAppMessage`；③是否接受 `KitPageBase` 增加 `share` 字段与 `onShareAppMessage` 方法（仍零 Taro import）。朋友圈按用户口径只透传字段，不实现、不承诺，无需再拍板。
+**用户 2026-12-15 追问后的表达要求**：不要在问答控件里逐项追问，改为在对话里一个一个讲；用户确认后仍**不直接落码**，先把消费端最小用法示例给他看，确认用法再决定实现。朋友圈按用户口径只透传字段，不实现、不承诺。
+
+**仍待用户确认（对话里逐项讲，不用问答控件）**：①是否按「单一 hook owner + 同步 resolver + 具名槽位」契约落码；②是否授权插件按第 5 点的限定范围注入 `enableShareAppMessage`；③是否接受 `KitPageBase` 增加 `share` 字段并在构造期登记「点击时读 `this.share`」的闭包（不在基类定义 `onShareAppMessage` 方法，仍零 Taro import）。
 
 ## Process
 
@@ -95,3 +97,4 @@
 - 2026-12-15 02:42:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 1 项用户已验收；worklog 补第 2 项六步实施规划与 4 个待拍板问题（默认关闭语义/朋友圈范围/配置函数形态/是否改插件免逐页 config），未落码
 - 2026-12-15 02:43:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核 Taro 4.3.2 运行时：createTaroHook 用 React PageContext 取页面 id，分享 hook 必须在页面树内调用；纠正第 2 项桥接落点为 KitPage 而非 createKitApp，组件直连 5→6 需同步文档，已更新 worklog
 - 2026-12-15 02:58:12 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 补录第二轮专家复审结论：分享改为点击时求值+单一hook owner+具名槽位，纠正无需求不给槽位的判断；Next 收敛为细出口 mp-taro-kit/share 与 3 项待确认，未改源码
+- 2026-12-15 03:04:08 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求改为对话逐项说明、确认后先给消费端最小用法再落码；纠正基类方案：不在 KitPageBase 定义 onShareAppMessage，改构造期登记点击时读 this.share 的闭包，避免默认关闭被破坏
