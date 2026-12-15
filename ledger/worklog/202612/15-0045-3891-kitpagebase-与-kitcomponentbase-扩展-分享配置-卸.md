@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 03:42:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 03:54:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -26,7 +26,7 @@
 用户 2026-12-15 第二轮拍板：三项按依赖排序，**一项一项做，先做相位表回收**；分享先做微信端，其余端能匹配多少算多少（不承诺全端），配置槽位和代码要写清楚，不做「最小改动 + 随手扔文件」。
 
 - [x] 第 1 项·相位表回收（用户已验收）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。单测与全链路门禁已过。
-- [ ] 第 2 项·分享设置（用户已确认 `triggers` 与流程，正在落码）：库只做配置与透传，「分享到哪儿」由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
+- [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
@@ -73,15 +73,25 @@
 
 **必须守住的项目约束**：库零 Taro import；组件出口仅 5 处 Taro 直连（`docs/api/platform.md:48-53`）；新能力按用途给细粒度出口，不能只挂 `kit-page`/`app`（`AGENTS.md:17-21`、`docs/api/exports.md`）；`createSingleton` 是槽位基础设施（`src/utils/singleton.ts:9-22`），新增注册表须进 `resetKitForTests`；相位表按 `currentPageKey()` 分表（`src/kit-page/page-gates.ts:30-54`），不是按原生实例 WeakMap。
 
+**第 2 项实现与验证（2026-12-15）**：
+- 新增 `src/share/`：`types.ts` 公开类型、`resolve.ts` 纯字段合并/求值（`triggers`、`false` 回平台默认、params 追加、错误只记日志降级）、`context.ts` 规整事件与 `data-share-key`（兼容 `shareKey` / `share-key` / `sharekey`）、`platform.ts` 当前页 URL 注入槽、`registry.ts` 按页注册表（页面单槽 + 组件列表、点击时读闭包、key + token 双重回收、事件对象弱缓存去重）、`use-share.ts` 区分页面 / 组件登记、`index.ts` 只导出 `useShare` 与类型；公开出口零 Taro。
+- 集成：`KitPageBase` 构造期登记点击时读 `this.share` 的闭包并只在子类原型没有 `onShareAppMessage` 时挂实例自身方法，卸载按登记身份回收；`KitComponentBase` 挂载/卸载登记回收组件闭包，仍零 Taro；`KitPage` 内唯一 `useShareAppMessage` 桥接按页分派；`createKitApp` 新增 `share` 总配置（计入指纹，只当默认）与会话外重绑的当前页 URL 读取器（`src/app/current-page-url.ts`，读 `getCurrentInstance().router` / 页面栈，剥 `$taro*` 系统参数）；`resetKitForTests` 复位分享槽并删对应单例。
+- 插件：`scripts/plugin/index.cjs` 新增 `analyzePageShare` / `applyEnableShareAppMessage`，仅 `TARO_ENV === 'weapp'` 且页面（含本地 import 依赖图）声明 `share` / `useShare`、未手写 `onShareAppMessage` / `useShareAppMessage` 时注入 `component.enableShareAppMessage = true`，普通页面与其他端不动；导出辅助函数供单测。
+- 出口与测试：`package.json#exports` 增 `./share`（42 条 = 39 个 `src` 入口 + 3）；`scripts/check.mjs` 必需清单同步；`tests/share.test.mjs` 新增 14 条覆盖；`tests/tree-shaking.test.mjs` 增 share 零 Taro 探针与基类零 Taro 断言；`tests/startup.test.mjs` 计数 41→42；`tests/render.test.mjs` 桩补 `useShareAppMessage`。
+- 文档：新增 `docs/api/share.md`；同步 `docs/README.md`、`docs/api/exports.md`（42 条 / 39 个 `src` 入口与 share 说明）、`docs/api/app.md`（createKitApp 步骤、`share` 参数、分享配置一节）、`docs/api/platform.md`（分层补 share、组件直连仍 5 处并补分享回调用途）、`docs/architecture/overview.md`（模块、依赖链、能力域补 share）、`docs/development/build-and-test.md`（测试表）。
+- 核对修正：源码实际统计组件出口直接 import `@tarojs/taro` 仍为 5 个文件（`ToastHost` / `ContentPopup` / `Segmented` / `KitPage` / `NavBar`），`KitPage` 原本已计入，新增 `useShareAppMessage` 只是同文件内新增回调用途，因此文档保持 5 处并补用途说明，不虚增为 6。
+- 最终门禁（清理末尾空白后按顺序重跑）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（16.18s）→ `pnpm test` 656/656 通过 → `pnpm run guard` 通过 → `pnpm pack --dry-run` 包含 `dist/share/*` 与 `dist/plugin/index.cjs` → `docwriter check` 30 篇通过（69 条既存 WARN，含 exports 树既有 WARN）→ `koc-codelint` 28 个文件六层全过。中途中修掉两条 L1：`src/share/resolve.ts` 的 `hasOwnProperty.call` 改 `Object.getOwnPropertyDescriptor`（ES2020 兼容且过 biome），`scripts/plugin/index.cjs` 的 while 赋值表达式改 `matchAll`。产物核对：`dist/share/*` 齐全，`dist/kit-page/KitPage.js` 有 `useShareAppMessage`，`demo/dist/common.js` 含 share 注册表与桥接，`dist/plugin/index.cjs` 含分享分析与注入逻辑。
+- 已知边界（交付说明需如实告知）：未做真机验证；演示站没有声明分享的页面，所以插件 `enableShareAppMessage` 注入只在单测验证分析器/注入函数，未在真实演示站页面走通；首版只承诺微信 `onShareAppMessage`，不实现也不保证 `onShareTimeline`；函数式页面分享回调需用 `<KitPage>` 包一层。
+
 ## Conclusion
 
-调研与专家讨论完成，用户已拍板方向；第 1 项已验收，当前进入第 2 项分享设置实现。三项结论：
+调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
 
-1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。
+1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。已新增 `mp-taro-kit/share` 出口（42 条 = 39 个 `src` 入口 + 3）、插件按页注入与回归测试。
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
 3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
 
-已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项按已确认契约正在落码，第 3 项随后继续。
+已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表），并纠正一轮「没需求就不给槽位」的错误倾向。三项按 1 → 2 → 3 顺序交付：第 1 项已落码、过全部门禁且用户已验收；第 2 项已落码、过全部门禁，待用户验收；第 3 项随后继续。
 
 ## Execution Log
 
@@ -102,3 +112,4 @@
 - 2026-12-15 03:31:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈再收敛讨论稿：映射命名推荐 overrides；组件配置写在组件内、不写 share 默认即关；明确 overrides→组件→页面→总配置→平台默认继承顺序；未落码
 - 2026-12-15 03:34:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否掉 overrides（未体现动作触发），调研成熟命名后给候选并将工作稿暂改 triggers，待用户选定；未落码
 - 2026-12-15 03:42:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 triggers 命名并按流程落码；worklog 已收敛为既定契约（统一 share/useShare + triggers、字段继承与 false 回平台默认、总配置仅默认、点击求值、KitPage 单一桥接、按页 key+token 回收、插件仅微信按页面声明注入），开始实现第 2 项
+- 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始

@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸": {"category": "设计", "created": "2026-12-15 00:45:04", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-15 00:45:20", "status": "doing", "tags": ["调研", "设计", "页面基类", "分享配置", "业务槽位"], "title": "KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位", "updated": "2026-12-15 03:42:07", "worklog": "worklog/202612/15-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸.md"}
+    "20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸": {"category": "设计", "created": "2026-12-15 00:45:04", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-15 00:45:20", "status": "doing", "tags": ["调研", "设计", "页面基类", "分享配置", "业务槽位"], "title": "KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位", "updated": "2026-12-15 03:54:27", "worklog": "worklog/202612/15-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸.md"}
   },
   "version": "20261022000000"
 }
