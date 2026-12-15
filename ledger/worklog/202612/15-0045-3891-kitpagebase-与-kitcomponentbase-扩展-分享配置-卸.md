@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 08:41:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 08:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -140,3 +140,4 @@
 - 2026-12-15 08:24:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户'主题/存储两页混沌'反馈，按时态定唯一归属消歧（编译期→主题配置页、启动默认→初始化配置页、运行时API→运行时底座页）：初始化配置页删 theme/runtime import 行、主题/存储两行改「主题启动默认/存储装配」；运行时底座 cap-theme 改「主题模式 API」补 useThemeSnapshot；主题配置页 theme-flow 副标题明确编译期四选一；catalog/ui.test/demo-mapping 同步。codelint 6 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对主题三层无重叠、含混「主题设置」已消失；待用户验收
 - 2026-12-15 08:31:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户体验专家+消费端工程师评审砍初始化配置页：setup 四行砍到三行（单列 hostConfig 并入入口装配），可选项 11 行砍到 faces/core/主题/存储四行（删重复项与不属于 createKitApp 的 runtime.* 事实错误），每行改单列一行文本无标题值两列、去口水话；catalog/ui.test/demo-mapping 同步并加 7 行断言。codelint 5 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 7 行在、口水话全删；待用户验收
 - 2026-12-15 08:41:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按负责人两卡片设想重构初始化配置页（三路专家UX/架构/消费端打磨）：第一卡「初始化配置事项」列四处文件（config/index.js、kit.config.mjs、app.config.ts、app.tsx），第二卡「createKitApp 配置」把 9 项按基础配置(hostConfig/faces/core/storage/theme/hosts)/分享/Startup/NavBar 四类分组，每行单列文本；catalog/ui.test/demo-mapping 同步。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对两卡标题+四处文件+9选项+四分组全在；待用户验收
+- 2026-12-15 08:45:04 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按负责人格式要求把初始化配置页每行改成标题|怎么做两列：13 项每项一标题对应一句 10-20 字说明（四处文件+createKitApp 9 项四类），分组标题保留；catalog/ui.test/demo-mapping 同步并把断言改为 13 行配对。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 13/13 标题说明配对；分享详情移到页面壳与导航加分享页暂不动，待用户验收
