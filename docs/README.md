@@ -16,6 +16,7 @@ docs/                                               # 项目文档库入口
 │   ├── app.md                                      # 应用级一条接入：createKitApp、应用启动 startup、按需命令宿主、KitPage 页面壳与 KitPageBase / KitComponentBase 基类（同 kit-page 出口）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
+│   ├── behaviors.md                                # 业务行为：createKitApp 一处注册、宿主 behaviors 字段选择、on* / after* 生命周期、方法注入与类型扩展
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
@@ -121,3 +122,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-14 17:47:58：索引同步应用启动命名
 - 2026-12-14 23:05:11：索引 app.md 说明补 KitComponentBase 子组件基类
 - 2026-12-15 11:48:06：索引补 api/share.md（分享配置与透传）
+- 2026-12-15 18:02:08：索引补 api/behaviors.md

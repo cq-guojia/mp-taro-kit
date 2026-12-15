@@ -1,0 +1,122 @@
+/**
+ * 行为注册表：内部模块，不单独作为公开子路径。
+ *
+ * `createKitApp` 每次执行都整体重设（与 HMR / 多 App 实例对齐），不进配置指纹：
+ * 注册表变了不影响已完成的装配，新挂载的宿主直接读新实现。
+ * 状态放跨副本单例，主包 / 分包各打一份时仍只有一套。
+ */
+import { createSingleton } from '../utils/singleton.js'
+import type { KitBehaviorConfig, KitBehaviorScope } from './index.js'
+
+export interface BehaviorRegistry {
+  /** 单套：全局注入页面与组件，宿主不写选择字段。 */
+  single: KitBehaviorConfig | undefined
+  /** 多套：键为分组名，宿主按 behaviors 字段选择。 */
+  named: Map<string, KitBehaviorConfig>
+}
+
+const SCOPES: readonly KitBehaviorScope[] = ['page', 'component', 'both']
+
+const HOOK_NAMES = [
+  'onWillMount',
+  'onDidMount',
+  'onDidShow',
+  'afterWillMount',
+  'afterDidMount',
+  'afterDidShow',
+] as const
+
+function slot(): BehaviorRegistry {
+  return createSingleton<BehaviorRegistry>('behaviors', () => ({
+    single: undefined,
+    named: new Map<string, KitBehaviorConfig>(),
+  }))
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false
+  const proto = Object.getPrototypeOf(value) as object | null
+  return proto === Object.prototype || proto === null
+}
+
+function assertConfig(name: string, value: unknown): asserts value is KitBehaviorConfig {
+  if (!isPlainObject(value)) {
+    throw new Error(`[mp-taro-kit/behaviors] ${name} 必须是对象`)
+  }
+  const scope = value.scope
+  if (scope !== undefined && !SCOPES.includes(scope as KitBehaviorScope)) {
+    throw new Error(`[mp-taro-kit/behaviors] ${name}.scope 只能是 page / component / both`)
+  }
+  for (const hook of HOOK_NAMES) {
+    const fn = value[hook]
+    if (fn !== undefined && typeof fn !== 'function') {
+      throw new Error(`[mp-taro-kit/behaviors] ${name}.${hook} 必须是函数`)
+    }
+  }
+  const methods = value.methods
+  if (methods !== undefined) {
+    if (!isPlainObject(methods)) {
+      throw new Error(`[mp-taro-kit/behaviors] ${name}.methods 必须是对象`)
+    }
+    for (const [method, fn] of Object.entries(methods)) {
+      if (typeof fn !== 'function') {
+        throw new Error(`[mp-taro-kit/behaviors] ${name}.methods.${method} 必须是函数`)
+      }
+    }
+  }
+}
+
+export interface SetBehaviorRegistryOptions {
+  /**
+   * 一个键、两种形状：含 `scope` / `methods` / 任一钩子键即一套配置（单套），
+   * 否则按键为分组名的字典处理（多套）。形状判别只认键名，不认值。
+   */
+  behaviors?: unknown
+}
+
+/** 判定「一套配置」的保留键；多套的分组名不许用它们。 */
+const RESERVED_KEYS: ReadonlySet<string> = new Set<string>([...HOOK_NAMES, 'scope', 'methods'])
+
+/**
+ * 整体重设注册表。没给 behaviors 即清空——`createKitApp` 不再带行为时，上一次注册不残留。
+ * 单套 / 多套由对象形状决定：出现保留键按单套；既有一套配置的字段又出现别的分组名则当场抛，
+ * 不做「猜一半、静默忽略一半」。
+ */
+export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
+  const state = slot()
+  state.single = undefined
+  state.named = new Map<string, KitBehaviorConfig>()
+  const behaviors = options.behaviors
+  if (behaviors === undefined) return
+  if (!isPlainObject(behaviors)) {
+    throw new Error('[mp-taro-kit/behaviors] behaviors 必须是对象：一套行为的配置，或「分组名 → 配置」的字典')
+  }
+  const looksSingle = Object.keys(behaviors).some((key) => RESERVED_KEYS.has(key))
+  if (looksSingle) {
+    const strays = Object.keys(behaviors).filter((key) => !RESERVED_KEYS.has(key))
+    if (strays.length > 0) {
+      throw new Error(
+        `[mp-taro-kit/behaviors] behaviors.${strays[0]}：同一个对象里不能既有一套行为的字段（scope / methods / on* / after*）又有分组名；多套时分组名也不能用这些保留键`,
+      )
+    }
+    assertConfig('behaviors', behaviors)
+    state.single = behaviors
+    return
+  }
+  for (const [group, config] of Object.entries(behaviors)) {
+    if (config === undefined) continue
+    assertConfig(`behaviors.${group}`, config)
+    state.named.set(group, config)
+  }
+}
+
+export function getBehaviorRegistry(): Readonly<BehaviorRegistry> {
+  return slot()
+}
+
+/** 仅供 resetKitForTests 使用。 */
+export function resetBehaviorsForTests(): void {
+  const state = slot()
+  state.single = undefined
+  state.named = new Map<string, KitBehaviorConfig>()
+}

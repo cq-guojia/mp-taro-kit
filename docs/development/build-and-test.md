@@ -43,6 +43,7 @@ pnpm pack --dry-run
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
 | `tests/share.test.mjs` | 分享配置：总配置不启用页面、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、无 Taro 与唯一 hook、插件按页面声明注入 |
+| `tests/behaviors.test.mjs` | 业务行为：单套/多套、按宿主声明序与 `params` 每相位重读、`scope`、`on*` / `after*` 中止、行为抛错降级、宿主同名方法优先、注册校验与复位、`createKitApp` 接线 |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
 | `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
@@ -113,3 +114,4 @@ pnpm pack --dry-run
 - 2026-12-14 17:47:58：测试表命名同步为应用启动
 - 2026-12-14 23:05:11：startup.test.mjs 的相位起点写清 APP init
 - 2026-12-15 11:48:07：测试表补 tests/share.test.mjs 分享配置回归覆盖
+- 2026-12-15 18:07:23：测试表补 tests/behaviors.test.mjs

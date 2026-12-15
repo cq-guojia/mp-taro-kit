@@ -197,6 +197,11 @@
       "import": "./dist/nav-bar/index.js",
       "require": "./dist/nav-bar/index.cjs"
     },
+    "./behaviors": {
+      "types": "./dist/behaviors/index.d.ts",
+      "import": "./dist/behaviors/index.js",
+      "require": "./dist/behaviors/index.cjs"
+    },
     "./kit-page": {
       "types": "./dist/kit-page/index.d.ts",
       "import": "./dist/kit-page/index.js",

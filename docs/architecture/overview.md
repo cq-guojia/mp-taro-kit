@@ -23,14 +23,15 @@
 | `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto,runtime}.scss` 是四条 CSS 出口的源 | `store`、`utils` | Taro、`app` |
 | `src/hooks` | 跨出口共用的 hook：`use-layer-lock`（闸门）/ `use-page-context` / `use-presence` / `use-async-change`；不出公开出口 | `utils`、React peer | 具体组件出口、`app` |
 | `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 只导出 `useShare` 与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
+| `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主（多套）写 `behaviors` 字段选择分组并按页传参；运行器按相位跑 `on*` → 宿主钩子 → `after*`，并在第一个相位把方法注入宿主（单套平铺 / 多套命名空间）；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
 | `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
 | `src/overlay` | 全库唯一遮罩、条目栈与通用生命周期 | `dialog`（载荷类型）、`hooks`、`store`、`utils` | `app`、宿主业务模块 |
 | `src/{button,card,cell,divider,badge,tag,icon,switch,segmented,toast,dialog,loading,popup,close-glyph,image-popup,content-popup,floating-action,drawer,dropdown,nav-bar}` | 每个组件目录一条出口，样式随出口带入；`nav-bar` 另读页面栈与回首页策略，并随页面显示重算 | `design` 的 CSS 变量契约、`utils` / `hooks` / `platform` / `overlay` / `router` 的共享实现 | `app`、宿主业务模块；可把别的组件当整体装配，但只从对方公开出口引入，不拿其内部零件 |
-| `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主；页面基类 `KitPageBase` 把 `onWillMount → onDidMount → onDidShow` 接在启动门之后，子组件基类 `KitComponentBase` 按当前页身份等对应相位后调同名方法，消费方不写 `await` / hook；两个基类登记点击时读取的 `share` 闭包，`KitPage` 内唯一 `useShareAppMessage` 桥接负责页面分享回调；内部 `page-gates.ts` 经 `utils/page-route` 的注入口按页分表、不 import Taro | 组件出口、`app` 的宿主注册表、`share` 注册表与类型、`utils/page-route` 的页面身份注入、`platform`、`theme`，`app` 的启动门（内部 `src/app/startup.ts`），React peer | 宿主业务模块 |
-| `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / 导航栏全局策略（懒读 app 配置的注册首页与 tabBar）/ 分享全局默认值与当前页 URL 读取器，登记命令宿主与窗口背景同步；内部 `src/app/startup.ts` 管应用启动（`init` 阶段 + `background` 并行阶段，跨副本单例；进度与重试由业务在阶段内实现），仅内部引用 | 全部能力域 + `utils`（单例 / thenable 判定） | 宿主业务模块 |
+| `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主；页面基类 `KitPageBase` 把 `onWillMount → onDidMount → onDidShow` 接在启动门之后，子组件基类 `KitComponentBase` 按当前页身份等对应相位后调同名方法，消费方不写 `await` / hook；两个基类登记点击时读取的 `share` 闭包，`KitPage` 内唯一 `useShareAppMessage` 桥接负责页面分享回调；内部 `page-gates.ts` 经 `utils/page-route` 的注入口按页分表、不 import Taro；两个基类另按 `behaviors` 注册表在每个相位跑行为 `on*` → 宿主钩子 → `after*`，并在首个相位把行为方法注入宿主 | 组件出口、`app` 的宿主注册表、`share` 注册表与类型、`behaviors` 注册表与类型、`utils/page-route` 的页面身份注入、`platform`、`theme`，`app` 的启动门（内部 `src/app/startup.ts`），React peer | 宿主业务模块 |
+| `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / 导航栏全局策略（懒读 app 配置的注册首页与 tabBar）/ 分享全局默认值与当前页 URL 读取器 / 行为注册表，登记命令宿主与窗口背景同步；内部 `src/app/startup.ts` 管应用启动（`init` 阶段 + `background` 并行阶段，跨副本单例；进度与重试由业务在阶段内实现），仅内部引用 | 全部能力域 + `utils`（单例 / thenable 判定） | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、经 `utils/page-route` 注入口取页面身份、取 `share` 注册表与类型，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
+依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / behaviors / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、经 `utils/page-route` 注入口取页面身份、取 `share` 与 `behaviors` 注册表与类型，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、向 `behaviors` 重设注册表、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
 
 ## 3. 关键链路
 
@@ -84,7 +85,7 @@
 |---|---|---|
 | kit | UI 容器能力 + 通用操作功能封装，能力域开放 | 基础库；不写成 UI 基础库 |
 | 宿主 | import 本库的 Taro 小程序 | 接入方、消费端 |
-| 能力域 | `src/` 下的顶层目录（design / utils / hooks / config / platform / theme / share / http / router / overlay / store / storage / 各组件目录 / kit-page / app；另有 testing 复位入口） | 层 |
+| 能力域 | `src/` 下的顶层目录（design / utils / hooks / config / platform / theme / share / behaviors / http / router / overlay / store / storage / 各组件目录 / kit-page / app；另有 testing 复位入口） | 层 |
 | token | `--mptk-*` 样式变量 | 样式变量 |
 | 命令式 API | `alert` / `confirm` 等无需 JSX 的调用 | 无 |
 
@@ -124,3 +125,5 @@
 - 2026-12-14 21:33:00：kit-page 模块表补 KitComponentBase 内部相位表与按页分表依赖；例外说明点名 current-page.ts
 - 2026-12-14 21:34:57：相位表按页分表走 page-route 注入口，不 import Taro；模块表与例外说明同步
 - 2026-12-15 11:48:07：模块与依赖表补 src/share（配置透传与注册表），kit-page / app 补分享登记、桥接与注入职责，能力域清单同步
+- 2026-12-15 18:02:08：模块与依赖表补 src/behaviors，kit-page / app 补行为执行与注册职责
+- 2026-12-15 20:15:51：behaviors 模块描述改为单键按形状分单套 / 多套

@@ -227,7 +227,8 @@ test('出口登记：KitPageBase 随 kit-page 出口，startup 是内部模块�
   assert.match(read('src/kit-page/index.ts'), /export \{ KitPageBase \}/, 'kit-page 出口没带 KitPageBase')
   const check = read('scripts/check.mjs')
   assert.doesNotMatch(check, /'\.\/page-base'/, 'check.mjs 还留着已删的 page-base 出口')
-  assert.match(check, /42 条出口 = 39 条 src 入口/, '出口计数未回退')
+  assert.match(check, /43 条出口 = 40 条 src 入口/, '出口计数未同步')
+  assert.ok(pkg.exports['./behaviors'], '缺 ./behaviors 出口')
   assert.match(read('src/kit-page/index.ts'), /export \{ KitComponentBase \}/, 'kit-page 出口没带 KitComponentBase')
 })
 
@@ -260,7 +261,9 @@ test('KitComponentBase：子组件方法在页面对应相位完成后自动调�
 
   releaseInit()
   await tick()
-  assert.deepEqual(order, ['page:will', 'page:did', 'child:will', 'child:did', 'page:show', 'child:show'])
+  // 子组件三相位串行；页面 show 与子组件 did 都挂在页面 did 之后，两者相对顺序不是契约。
+  assert.deepEqual(order.filter((name) => name.startsWith('child:')), ['child:will', 'child:did', 'child:show'], '子组件相位必须按 will → did → show 串行')
+  assert.deepEqual(order.filter((name) => name.startsWith('page:')), ['page:will', 'page:did', 'page:show'])
   assert.ok(order.indexOf('page:will') < order.indexOf('child:will'), 'child:will 必须在 page:will 之后')
   assert.ok(order.indexOf('page:did') < order.indexOf('child:did'), 'child:did 必须在 page:did 之后')
   assert.ok(order.indexOf('page:show') < order.indexOf('child:show'), 'child:show 必须在 page:show 之后')

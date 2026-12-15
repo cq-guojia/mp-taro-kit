@@ -21,6 +21,8 @@ import { startStartup, type StartupHooks } from './startup.js'
 import { setGlobalShareDefaults } from '../share/registry.js'
 import { setShareCurrentPagePathProvider } from '../share/platform.js'
 import type { KitShareDefaults } from '../share/types.js'
+import { setBehaviorRegistry } from '../behaviors/registry.js'
+import type { KitBehaviorsOption } from '../behaviors/index.js'
 
 export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
@@ -73,6 +75,15 @@ export interface CreateKitAppOptions {
    * 本身不打开任何页面分享；页面 / 组件仍需写自己的 share / useShare。
    */
   share?: KitShareDefaults
+  /**
+   * 业务行为：一个键、两种形状。
+   * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：全局注入所有页面与组件，
+   *   可用 `scope` 收窄，宿主不写选择字段，方法平铺成 `this.<方法>()`。
+   * - 分组字典（键为分组名）：宿主写 `behaviors = { <分组>: <参数> }` 选择并按页传参，
+   *   方法挂成 `this.<分组>.<方法>()`。
+   * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 六个钩子名重名。
+   */
+  behaviors?: KitBehaviorsOption
 }
 
 interface KitAppSlot {
@@ -126,7 +137,7 @@ function applyWindowBackground(dark: boolean, themeConfig?: ThemeConfig): void {
 }
 
 /**
- * 消费方 app 入口一行接入：configure(faces) + storage driver + 安全区 + 主题 + 命令宿主。
+ * 消费方 app 入口一行接入：configure(faces) + storage driver + 安全区 + 主题 + 命令宿主 + 行为注册。
  * 初始化按配置指纹去重：configure 是整体覆盖，同样配置只做一次，
  * 配置变了（改 faces / 主题，或 HMR 重载）则整体重放，不静默吞掉新配置。
  */
@@ -198,6 +209,12 @@ export function createKitApp<P extends { children?: ReactNode }>(
   setKitHosts(options.hosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
   setShareCurrentPagePathProvider(currentPageUrlFromTaro)
+
+  // 行为注册表跨副本单例：每次 createKitApp 整体重设（不传即清空），不进配置指纹。
+  // 已挂载的宿主只在后续相位读新实现；方法在首个相位才注入，构造期读不到 behaviors 字段。
+  setBehaviorRegistry({
+    behaviors: options.behaviors,
+  })
 
   // 导航栏回首页策略：app 级一次注入，页面级同名键在 NavBar 上覆盖。
   // 注册首页与 tabBar 清单懒读：createKitApp 执行时 App 还没构造，Taro.getApp() 取不到配置。

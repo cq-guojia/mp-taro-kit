@@ -10,11 +10,17 @@
  * 页面钩子自己抛的错在这里打日志后继续，不让后续相位悬挂。
  * 相位表在构造期发布给页面壳，供继承 KitComponentBase 的子组件消费；页面消费方不感知。
  * 页面卸载时 settle 全部相位并注销本页表项：子组件 await 不会悬挂，表也不随导航无界增长。
+ *
+ * 业务行为（behaviors）在 createKitApp 一处注册：每个相位先跑行为的 on*、再跑页面自己的钩子、
+ * 最后跑行为的 after*；选择字段 behaviors 只在相位期读，构造期读不到派生类字段。
  */
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { getStartupReady } from '../app/startup.js'
+import { createBehaviorRunner } from '../behaviors/runner.js'
+import type { KitBehaviorGroups, KitBehaviorMethods, KitBehaviorSelection } from '../behaviors/index.js'
 import { setPageGates, deletePageGates, type PageGates } from './page-gates.js'
+import { runHostPhase } from './behavior-phase.js'
 import { dispatchShare, registerPageShare, releaseShare, type ShareRegistration } from '../share/registry.js'
 import type { KitShareSource } from '../share/types.js'
 
@@ -28,6 +34,7 @@ function phase(): Phase {
   return { promise, resolve }
 }
 
+// biome-ignore lint/suspicious/noUnsafeDeclarationMerging: 类型合并只为把行为注入的 this.<方法>() 暴露给消费方，运行时由执行器注入
 export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown>> extends Component<P, S> {
   /** 装载前：init 兑现后调用。 */
   onWillMount?(): void | Promise<void>
@@ -37,10 +44,13 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   onDidShow?(): void | Promise<void>
   /** 分享配置：不写 / false = 不打开；true / 对象 / 同步函数 = 打开，点击时求值。 */
   share?: KitShareSource
+  /** 业务行为选择：多套时写 `{ <分组>: <参数> }`；单套不写。只在相位期读取。 */
+  behaviors?: KitBehaviorSelection
 
   private readonly willMount = phase()
   private readonly didMount = phase()
   private readonly didShow = phase()
+  private readonly behaviorRunner = createBehaviorRunner(this, 'page')
   private started = false
   private stopped = false
   private registeredKey = ''
@@ -96,7 +106,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
       // 卸载发生在 init 等待期间：门已由 componentWillUnmount 兑现，别再调页面钩子。
       if (this.stopped) return
       try {
-        await this.onWillMount?.()
+        await runHostPhase(this.behaviorRunner, 'willMount', this, '[kit-page-base]')
       } catch (error) {
         console.error('[kit-page-base] onWillMount', error)
       } finally {
@@ -124,9 +134,12 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   componentDidMount(): void {
     void (async () => {
       await this.willMount.promise
-      if (this.stopped) return
+      if (this.stopped || this.behaviorRunner.halted()) {
+        this.didMount.resolve()
+        return
+      }
       try {
-        await this.onDidMount?.()
+        await runHostPhase(this.behaviorRunner, 'didMount', this, '[kit-page-base]')
       } catch (error) {
         console.error('[kit-page-base] onDidMount', error)
       } finally {
@@ -139,9 +152,12 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     void (async () => {
       await this.willMount.promise
       await this.didMount.promise
-      if (this.stopped) return
+      if (this.stopped || this.behaviorRunner.halted()) {
+        this.didShow.resolve()
+        return
+      }
       try {
-        await this.onDidShow?.()
+        await runHostPhase(this.behaviorRunner, 'didShow', this, '[kit-page-base]')
       } catch (error) {
         console.error('[kit-page-base] onDidShow', error)
       } finally {
@@ -154,3 +170,12 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     return null
   }
 }
+
+/**
+ * 行为方法按类型合并到页面实例：单套平铺 `this.<方法>()`，多套挂 `this.<分组>.<方法>()`。
+ * 类型由消费方 `declare module 'mp-taro-kit/behaviors'` 扩展；运行时只在选中分组时注入。
+ */
+// biome-ignore lint/correctness/noUnusedVariables: 与类声明的类型参数必须完全一致（类型合并要求）
+export interface KitPageBase<P = Record<string, unknown>, S = Record<string, unknown>>
+  extends KitBehaviorMethods,
+    KitBehaviorGroups {}

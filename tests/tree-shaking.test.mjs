@@ -207,6 +207,22 @@ test('share 细出口零 Taro：只带分享配置 hook 与注册表，不串入
   }
 })
 
+test('behaviors 出口只有类型，运行器零 Taro / React：只复用跨副本单例', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['createBehaviorRunner'], dir, join(root, 'dist/behaviors/runner.js'))
+    assert.match(output, /\bgetBehaviorRegistry\b/, '运行器缺注册表读数')
+    for (const gone of ['@tarojs', 'react', 'jsx-runtime', 'KitPage', 'ToastHost']) {
+      assert.doesNotMatch(output, new RegExp(gone), `behaviors 产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  const declaration = readFileSync(join(root, 'dist/behaviors/index.d.ts'), 'utf8')
+  assert.match(declaration, /interface KitBehaviorsMap/, '公开出口应带扩展目标 KitBehaviorsMap')
+  assert.match(declaration, /interface KitBehaviorMethods/, '公开出口应带扩展目标 KitBehaviorMethods')
+})
+
 test('KitPageBase 单元只带启动门依赖，不串入页面壳 / 命令宿主 / 样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
