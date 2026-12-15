@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 13:38:11 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 15:10:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -29,6 +29,8 @@
 - [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [x] 初始化配置入口收敛（用户拍板成熟实践写法，已完成落码与全链路验证，待用户验收）：`createKitApp` 新增 `hostConfig` 根选项，把插件生成的 `HOST_KIT_CONFIG` 从入口独立 `setKitConfig(...)` 调用收敛为根选项注入；保留 `config/index.js` 插件注册、`kit.config.mjs` 唯一差异文件、主题 CSS 编译期 import、`app.config.ts` 的 `darkmode`；不加 `defineKitAppConfig` / `platform.skin` / 新出口。演示站 foundation 页加「初始化配置项」一行一项总览。
 - [x] 第 3 项·业务定制槽位（**已完成落码与全链路验证，待用户验收**；命名定为 `behaviors`，工厂方案已作废，见 Next 节「第 3 项·讨论后的方案」）：放弃 `createKitPageBase(behavior)` 工厂（等于让消费方再建一层基类）；改为 `createKitApp` 一处注册 + 页面/组件仍 extends 原基类 + 只写一个字段（`behaviors`）；单套全局注入、多套按页选择并传参；生命周期 `on*` / `after*`，基座机制最前、行为在宿主钩子前后；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`。权限只是示例。
+- [ ] 配置分区命名（最后讨论，2026-12-15 用户提出）：`hostConfig` / `faces` / `storage` / `hosts` 四项职责边界现在看着糊——各自到底是什么、该不该留在 `createKitApp` 顶层、要不要重新分组，收尾时统一讨论；本轮不动代码。
+- [x] 生命周期中途中止（已落码，待验收）：`stopLifecycle` 停后续相位、`onLifecycleStop` 页面善后、`kitPage.onLifecycleStop` 全局兜底；页面未退出只 `console.error`，不自动跳转（异步导航无法可靠感知）。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
@@ -204,6 +206,13 @@
 - `tests/ui.test.mjs:927-935`：选项清单加 `startup` / `kitPage` / `behaviors`，分组断言改三组，Cell / title / value 计数 13 → 14。
 - 门禁：build 584 → demo build 通过 → test 675/675 → 产物核对（foundation bundle 含 `kitPage` / `behaviors` 与新文案，`common.js` 含新 hint）。demo 改动未提交。
 
+**生命周期停止（2026-12-15，已落码待验收）**：
+- API：页面 / 组件 `stopLifecycle(payload?)`；`onLifecycleStop(payload)` 返回 `false` 表示自行接管；全局 `kitPage.onLifecycleStop(payload, { route })` 只对页面生效；顺序「页面 → 全局」；payload 引用直传（原始值改不了）；`route` 构造期快照。
+- 内部：独立 `lifecycleStopped`，不动 `stopped`（分享仍只看卸载）；停止只 settle 三门、**不删相位表**；`gates.stopped()` 同时认两者；停本页行为链与 loading；组件 stop 只影响自己。
+- 不自动跳转：异步导航无可靠「已发起」信号，自动返回会抢跑；页面未退出时 `console.error` 告警（页面仍在栈顶且未卸载才判）。
+- 文件：`src/app/lifecycle-stop.ts`（新）、`src/utils/page-route.ts` 路由 provider、`src/app/current-page.ts` 路由读取、`src/app/create-kit-app.tsx`、两个基类、`runner.halt`、`testing/reset.ts`、`tests/lifecycle-stop.test.mjs`（8 条）、`docs/api/lifecycle-stop.md`（新）+ app / exports / overview / README 索引。
+- 门禁：build 587 → demo build → test 683/683 → guard → pack（含 `dist/app/lifecycle-stop.*`）→ docwriter 32 篇 → codelint 15 文件全过。未提交。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -255,3 +264,4 @@
 - 2026-12-15 12:16:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求把 behavior / behaviors 双键统一为 behaviors 单键，改由对象形状判别：含 scope/methods/钩子键即单套，否则按分组字典；同一对象既有单套字段又有分组名当场抛；新增 KitBehaviorsOption 联合类型，测试与四篇文档同步，670/670、guard、pack、docwriter 全过
 - 2026-12-15 13:31:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · createKitApp 选项收敛为用户拍板的 kitPage 容器（share/navBar/behaviors），新增 KitPageDefaults；test 675/675、docwriter 31 篇、codelint 全过；demo foundation 旧结构待用户同意后改
 - 2026-12-15 13:38:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已提交 aad98ca：kitPage 容器收敛（12 文件）；demo 同步 foundation 分组/behaviors 行、catalog hint、ui.test 计数，demo build 与 test 675/675 全过，demo 改动待用户查看
+- 2026-12-15 15:10:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 生命周期停止落码：stopLifecycle / onLifecycleStop / kitPage.onLifecycleStop，独立 lifecycleStopped 保住分享，未退出只告警；test 683/683、docwriter 32 篇、codelint 15 文件全过，未提交
