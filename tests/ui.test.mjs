@@ -927,11 +927,16 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   for (const opt of ['hostConfig', 'faces', 'core', 'storage', 'theme', 'hosts', 'share', 'startup', 'navBar']) {
     assert.ok(foundationSource.includes(opt), `createKitApp 缺选项：${opt}`)
   }
-  for (const group of ['基础配置', '分享', 'Startup', 'NavBar']) {
+  for (const group of ['基础配置', '分享', '应用启动', '导航栏']) {
     assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
   }
-  assert.equal([...foundationSource.matchAll(/<Cell /g)].length, 13, '四处配置 4 行 + createKitApp 9 行，共 13 行')
-  assert.equal([...foundationSource.matchAll(/<Cell title="[^"]+" value="[^"]+"/g)].length, 13, '每行一标题对应一说明')
+  assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 13, '四处配置 4 行 + createKitApp 9 行，共 13 行')
+  assert.equal([...foundationSource.matchAll(/title="/g)].length, 13, '每行一标题')
+  assert.equal([...foundationSource.matchAll(/value="/g)].length, 13, '每行一说明')
+  assert.equal([...foundationSource.matchAll(/extra=\{<Text>详细<\/Text>\}/g)].length, 2, 'startup / navBar 各有一个详细按钮')
+  assert.match(foundationSource, /open\('startup'\)/, 'startup 详细跳到专门的应用启动页')
+  assert.match(foundationSource, /open\('navigation'\)/, 'navBar 详细跳到专门的导航栏页')
+  assert.doesNotMatch(foundationSource, /不开分享|不传用默认|默认空/, '不写过程口水话')
   const themeSource = read('../demo/src/pages/theme-config/index.tsx')
   assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))
