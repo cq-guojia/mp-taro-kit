@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 04:09:06 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 04:15:30 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -92,6 +92,7 @@
 - 文档：`docs/api/share.md` 把 `KitShareResult` 从“内部类型”改为公开类型、错误表明确非普通对象 / Promise；`docs/api/platform.md` 参数表补指向 `app.md` 的 `navBar` / `startup` / `share` 入口并记 changelog。
 - 本轮门禁：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m24s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/share/*`）→ `docwriter check` 30 篇通过（69 条既存 WARN）→ `koc-codelint` 31 个文件六层全过。
 - 遗留待用户拍板：初始化默认配置在 demo 的落点建议（用户问是否放到菜单「初始化配置」对应的 foundation 页做简介；本轮只给建议未改该页）。
+- 用户反馈分享段右侧长句折行：把每张卡片的 4 行拆成 6 行短 `Cell`（页面：写法 / 按钮键 / 覆盖 / 继承 / 取值 / 关闭；组件：写法 / 按钮键 / 覆盖 / 归属 / 落回 / 继承）。新值最长 14 个半角字符（`data-share-key`），其余 5–13 字符；`demo/dist/pages/lifecycle-base/index.js` 解码 unicode 后核对全部新文案存在、旧长句 `share = { title` 已移除。重跑 `pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m10s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run` → `docwriter check` 30 篇（69 条既存 WARN）→ `koc-codelint` 31 文件全过。
 
 ## Conclusion
 
@@ -124,3 +125,4 @@
 - 2026-12-15 03:42:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 triggers 命名并按流程落码；worklog 已收敛为既定契约（统一 share/useShare + triggers、字段继承与 false 回平台默认、总配置仅默认、点击求值、KitPage 单一桥接、按页 key+token 回收、插件仅微信按页面声明注入），开始实现第 2 项
 - 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始
 - 2026-12-15 04:09:06 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项复查完成：修复 KitPage 子节点上下文（组件内 useShare 正确登记）、resolver 忽略 Promise/非普通对象、插件 share 字段识别收敛；补 2 条回归测试 658/658；lifecycle-base 两个 Card 内补「分享」静态简介并同步 catalog/docs；build 572、demo build、guard、pack、docwriter、codelint 全过；初始化默认配置演示落点仅给建议待拍板
+- 2026-12-15 04:15:30 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户反馈压缩 lifecycle-base 分享段：4 行长句拆成 6 行短 Cell，值最长 14 半角字符，产物解码核对无旧长句；build 572、demo build、test 658/658、guard、pack、docwriter、codelint 全过
