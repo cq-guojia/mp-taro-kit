@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 08:52:49 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 08:55:12 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -142,3 +142,4 @@
 - 2026-12-15 08:41:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按负责人两卡片设想重构初始化配置页（三路专家UX/架构/消费端打磨）：第一卡「初始化配置事项」列四处文件（config/index.js、kit.config.mjs、app.config.ts、app.tsx），第二卡「createKitApp 配置」把 9 项按基础配置(hostConfig/faces/core/storage/theme/hosts)/分享/Startup/NavBar 四类分组，每行单列文本；catalog/ui.test/demo-mapping 同步。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对两卡标题+四处文件+9选项+四分组全在；待用户验收
 - 2026-12-15 08:45:04 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按负责人格式要求把初始化配置页每行改成标题|怎么做两列：13 项每项一标题对应一句 10-20 字说明（四处文件+createKitApp 9 项四类），分组标题保留；catalog/ui.test/demo-mapping 同步并把断言改为 13 行配对。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 13/13 标题说明配对；分享详情移到页面壳与导航加分享页暂不动，待用户验收
 - 2026-12-15 08:52:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求：createKitApp 分组标题中文化（Startup→应用启动、NavBar→导航栏，左边选项名保留英文）；startup/navBar 行右加「详细」按钮经 Taro.navigateTo+pagePathOf 跳专门页（照 display/kit-page 现有模式）；去口水话：share 改全站分享默认内容、storage 改存储驱动配置、hosts 改命令宿主按需挂载，删「不开分享/不传用默认/默认空」。catalog/ui.test/demo-mapping 同步。codelint 4 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对中文分组+详细按钮+书面语在、口水话全删；分享详情页（页面壳与导航组加页）按用户说先不动
+- 2026-12-15 08:55:12 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · startup/navBar 跳转入口从文字「详细」改成 Cell 内置 isLink 向右箭头（mptk-cell__arrow--right，纯视觉+onClick），去掉 Text 导入；ui.test 断言改锁 isLink+open 两处。codelint 3 文件/build 572/demo build/test 659/guard/pack/docwriter 全过；产物核对 page js isLink:!0+onClick、箭头样式在 common.js、详细文字已消失；待用户验收
