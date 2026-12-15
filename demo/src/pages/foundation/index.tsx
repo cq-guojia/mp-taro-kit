@@ -33,17 +33,15 @@ export default function FoundationPage() {
             <Cell title="theme" value="启动 mode / themeConfig" />
             <Cell title="hosts" value="命令宿主按需挂载" />
           </CellGroup>
-          <View className="mptk-card__title">分享</View>
-          <CellGroup>
-            <Cell title="share" value="全站分享默认内容" isLink onClick={() => open('lifecycle-base')} />
-          </CellGroup>
           <View className="mptk-card__title">应用启动</View>
           <CellGroup>
             <Cell title="startup" value="init 阻塞 / background 并行" isLink onClick={() => open('startup')} />
           </CellGroup>
-          <View className="mptk-card__title">导航栏</View>
+          <View className="mptk-card__title">kitPage</View>
           <CellGroup>
+            <Cell title="share" value="全站分享默认内容" isLink onClick={() => open('lifecycle-base')} />
             <Cell title="navBar" value="回首页策略，不配读 app 配置" isLink onClick={() => open('navigation')} />
+            <Cell title="behaviors" value="页面 / 组件基类的钩子与方法" />
           </CellGroup>
         </>
       )
