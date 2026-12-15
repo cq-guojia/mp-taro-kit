@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 03:54:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 04:09:06 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -31,6 +31,8 @@
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
+
+当前下一步：第 2 项复查与演示站分享简介已完成，等用户验收；初始化默认配置的演示落点给建议待用户拍板；第 3 项业务定制槽位继续排队未开始。
 
 第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
@@ -83,6 +85,14 @@
 - 最终门禁（清理末尾空白后按顺序重跑）：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（16.18s）→ `pnpm test` 656/656 通过 → `pnpm run guard` 通过 → `pnpm pack --dry-run` 包含 `dist/share/*` 与 `dist/plugin/index.cjs` → `docwriter check` 30 篇通过（69 条既存 WARN，含 exports 树既有 WARN）→ `koc-codelint` 28 个文件六层全过。中途中修掉两条 L1：`src/share/resolve.ts` 的 `hasOwnProperty.call` 改 `Object.getOwnPropertyDescriptor`（ES2020 兼容且过 biome），`scripts/plugin/index.cjs` 的 while 赋值表达式改 `matchAll`。产物核对：`dist/share/*` 齐全，`dist/kit-page/KitPage.js` 有 `useShareAppMessage`，`demo/dist/common.js` 含 share 注册表与桥接，`dist/plugin/index.cjs` 含分享分析与注入逻辑。
 - 已知边界（交付说明需如实告知）：未做真机验证；演示站没有声明分享的页面，所以插件 `enableShareAppMessage` 注入只在单测验证分析器/注入函数，未在真实演示站页面走通；首版只承诺微信 `onShareAppMessage`，不实现也不保证 `onShareTimeline`；函数式页面分享回调需用 `<KitPage>` 包一层。
 
+**第 2 项复查与演示站补充（2026-12-15）**：
+- 代码复查修复：`KitPage` 将 `PageKeyContext.Provider` 扩到 navBar / 页面子节点 / 浮动列，组件内 `useShare` 能按组件登记，且 `useLoadingState` 在子树内拿到本页；`src/share/resolve.ts` 收紧 `isPlainObject` 只认普通对象，resolver 返回 Promise / Date 等不再误启用分享，`path` 拼接后再次归一带前导 `/`；插件 `shareField` 正则收敛，避免页面本地变量 `share =` 误判，兼容 `public share` 与 `!` 定值。
+- 回归测试：`tests/share.test.mjs` 补 Promise / 非普通对象与插件局部变量 / 修饰符用例；`tests/render.test.mjs` 补 `KitPage` 子节点 `usePageKey()` 拿到页面身份用例；总数 656 → 658 全过。
+- 演示站：`demo/src/pages/lifecycle-base/index.tsx` 保留原两张卡片与原有列表，每张卡片内新增 `CardHead` 标题「分享」及静态简介（KitPageBase 写法/按钮/继承/开关；KitComponentBase 写法/归属/落回/继承）；`demo/src/catalog.ts` 同步 renderNotes；`docs/architecture/demo-mapping.md` 同步目录说明。演示站 `demo/dist/pages/lifecycle-base/index.js` 已核对含两个 `mptk-card__title` 的「分享」与对应文案（unicode 转义）。
+- 文档：`docs/api/share.md` 把 `KitShareResult` 从“内部类型”改为公开类型、错误表明确非普通对象 / Promise；`docs/api/platform.md` 参数表补指向 `app.md` 的 `navBar` / `startup` / `share` 入口并记 changelog。
+- 本轮门禁：`pnpm run build` 572 产物 → `pnpm --filter mp-taro-kit-demo build:weapp` 成功（1m24s）→ `pnpm test` 658/658 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/share/*`）→ `docwriter check` 30 篇通过（69 条既存 WARN）→ `koc-codelint` 31 个文件六层全过。
+- 遗留待用户拍板：初始化默认配置在 demo 的落点建议（用户问是否放到菜单「初始化配置」对应的 foundation 页做简介；本轮只给建议未改该页）。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -113,3 +123,4 @@
 - 2026-12-15 03:34:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否掉 overrides（未体现动作触发），调研成熟命名后给候选并将工作稿暂改 triggers，待用户选定；未落码
 - 2026-12-15 03:42:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 triggers 命名并按流程落码；worklog 已收敛为既定契约（统一 share/useShare + triggers、字段继承与 false 回平台默认、总配置仅默认、点击求值、KitPage 单一桥接、按页 key+token 回收、插件仅微信按页面声明注入），开始实现第 2 项
 - 2026-12-15 03:54:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项分享设置已落码并过全部门禁：新增 ./share 出口（42=39 src+3）、src/share 注册表+resolve+useShare、KitPageBase/KitComponentBase/KitPage/createKitApp 集成、插件按页注入；tests/share.test.mjs 14 条、总 656/656；build 572、demo build、guard、pack、docwriter 30 篇、codelint 28 文件全过；docs 新增 share.md 并同步；待用户验收，第 3 项未开始
+- 2026-12-15 04:09:06 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 2 项复查完成：修复 KitPage 子节点上下文（组件内 useShare 正确登记）、resolver 忽略 Promise/非普通对象、插件 share 字段识别收敛；补 2 条回归测试 658/658；lifecycle-base 两个 Card 内补「分享」静态简介并同步 catalog/docs；build 572、demo build、guard、pack、docwriter、codelint 全过；初始化默认配置演示落点仅给建议待拍板
