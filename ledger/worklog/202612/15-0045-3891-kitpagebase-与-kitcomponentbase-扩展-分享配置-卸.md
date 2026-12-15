@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 15:31:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 15:36:45 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -214,6 +214,7 @@
 - 文件：`src/app/lifecycle-stop.ts`（新）、`src/utils/page-route.ts` 路由 provider、`src/app/current-page.ts` 路由读取、`src/app/create-kit-app.tsx`、两个基类、`runner.halt`、`testing/reset.ts`、`tests/lifecycle-stop.test.mjs`（8 条）、`docs/api/lifecycle-stop.md`（新）+ app / exports / overview / README 索引。
 - 门禁：build 587 → demo build → test 692/692 → guard → pack（含 `dist/app/lifecycle-stop.*`）→ docwriter 32 篇 → codelint 18 文件全过。未提交。
 - 三轮审查（4 专家 → 修复 → 2 专家 → 修复 → 终审）修复：被覆盖旧实例不再清新实例 loading / 触发全局；StrictMode 下改为挂载时重登记，活实例胜出；全局回调在 await 前取 route、空路由补取且不漂移；`onLifecycleStop` 返回类型放宽为 `unknown`（void 兼容）；page-route provider 抛错降级；组件卸载后 stop 忽略；删除无法 100% 准确的“页面未退出”自动告警；测试补 did/show 停止、行为 on* 停止、回调抛错/卸载、同 key 旧实例、挂载重登记、route 补取；文档同步。
+- 第四轮审查修复：`componentWillMount` 迁移身份时无条件 `deletePageGates(previousKey, gates)`——空身份也要回收 fallback，否则 `deletePageGates('')` 分支永不执行、空身份门会一直指向被丢弃的旧实例；`docs/development/build-and-test.md` 测试表去掉「整栈告警」、`tests/lifecycle-stop.test.mjs` 头注释改为「不告警，跳转由业务负责」；`docs/api/app.md` 步骤 5/6 按代码真实顺序对调（`setThemeMode` 在前、`setGlobalShareDefaults` 在后），步骤 2 补 `setDefaultPersistStorage`。门禁重跑：build 587 → demo build → test 692/692 → guard → pack → docwriter 32 篇无 FAIL → codelint 18 文件全过。未提交。
 
 ## Conclusion
 
@@ -269,3 +270,4 @@
 - 2026-12-15 15:10:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 生命周期停止落码：stopLifecycle / onLifecycleStop / kitPage.onLifecycleStop，独立 lifecycleStopped 保住分享，未退出只告警；test 683/683、docwriter 32 篇、codelint 15 文件全过，未提交
 - 2026-12-15 15:26:45 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 生命周期停止经三轮审查并修复：旧实例身份校验、整栈告警、route 先取后补、返回类型 unknown、provider 降级；test 692/692、docwriter 32、codelint 18 全过，未提交
 - 2026-12-15 15:31:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求删除“页面未退出”自动告警（异步导航无法 100% 准确）；StrictMode 改挂载时重登记；test 692/692、docwriter 32、codelint 18 全过，未提交
+- 2026-12-15 15:36:45 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第四轮审查修复：空身份迁移回收 fallback（KitPageBase.tsx:117-124）；app.md 步骤 5/6 按代码对调并补 setDefaultPersistStorage；build 587 / demo / test 692 / guard / pack / docwriter / codelint 全过，未提交
