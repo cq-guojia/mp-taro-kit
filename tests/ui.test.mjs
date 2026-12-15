@@ -914,6 +914,16 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
     runtime.examples.map((example) => example.id), ['storage', 'state-base', 'cap-theme'],
     '运行时底座页只留存储/状态/主题三块，空泛的平台底座块已删',
   )
+  assert.equal(
+    runtime.examples.find((example) => example.id === 'cap-theme').title, '主题模式 API',
+    '运行时主题块要明确是 API，不再叫含混的「主题设置」',
+  )
+  const foundationSource = read('../demo/src/pages/foundation/index.tsx')
+  assert.doesNotMatch(foundationSource, /theme\/runtime/, '编译期主题出口不在初始化配置页出现，归主题配置页')
+  assert.match(foundationSource, /主题启动默认/, '初始化配置页主题只讲启动默认值')
+  assert.match(foundationSource, /存储装配/, '初始化配置页存储只讲启动注入位')
+  const themeSource = read('../demo/src/pages/theme-config/index.tsx')
+  assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))
   const ids = new Set()
   let ready = 0

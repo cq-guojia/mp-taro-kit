@@ -185,7 +185,7 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead>
               <View className="mptk-card__title">主题接入与生效链路</View>
-              <View className="mptk-card__subtitle">四种出口选一个引入；运行时切换再调 setThemeMode</View>
+              <View className="mptk-card__subtitle">编译期四选一：引入哪套色值；运行时切换 API（setThemeMode）在运行时底座页</View>
             </CardHead>
             <CellGroup>
               {EXPORT_ROWS.map((row) => (

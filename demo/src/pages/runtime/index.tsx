@@ -51,8 +51,10 @@ export default function RuntimePage() {
     if (id === 'cap-theme') {
       return (
         <CellGroup>
-          <Cell title="设置" value="setThemeMode('light' | 'dark' | 'auto')" />
+          <Cell title="切换" value="setThemeMode('light' | 'dark' | 'auto')" />
+          <Cell title="订阅" value="useThemeSnapshot() / useThemeDark()" />
           <Cell title="默认值" value="auto，跟随环境明暗" />
+          <Cell title="说明" value="运行时调用的 API；编译期出口与配色规范见主题配置页" />
         </CellGroup>
       )
     }

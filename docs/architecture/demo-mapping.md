@@ -56,7 +56,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── overlay/index.tsx                       # src/overlay/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/popup/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
-        ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题热切换
+        ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题模式 API（setThemeMode 等运行时调用）
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
@@ -89,6 +89,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `configure(faces)`）；内置样式出口（`theme/*` 四档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
 - 基础规范组按「使用者查规范」的场景归类，不按 `src/` 的组件目录归类；「主题配置」「设计基础」与「尺寸」各指向自己的展示页，一页只装一件事，不把几块内容并回同页。三页各有自己的示例块，路由由 `pages` 派生；`tests/foundations.test.mjs` 断言各页独立、内容不串页。取值依据见[设计基础](design-foundation.md)，演示站不复制正文。
 - 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 其他控件配置，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
+- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（主题四出口 `theme/{light,dark,auto,runtime}`、色板档位）归「主题配置」；启动时在入口 / 配置里定一次的（`createKitApp` 的 `theme.mode`/`themeConfig`、`storage.driver`/前缀）归「初始化配置」；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只写主题 / 存储的**启动默认与注入位**（措辞用「主题启动默认」「存储装配」），运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
 - 页面外壳归属只看 `page.bare`，判据一张表：
 
 | `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup` |
@@ -227,3 +228,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 14:22:10：初始化配置页新增一行一项的可配面总览，细节留在 API 文档
 - 2026-12-15 15:22:23：演示站入口映射同步 hostConfig 注入与主题皮肤 import
 - 2026-12-15 16:10:00：初始化配置页删换肤色块、core-configure 改三步接入链；运行时底座页删空泛的平台底座块，两页只重排内容、菜单名与顺序不变
+- 2026-12-15 16:40:00：按时态定归属消混沌——主题编译期出口只在主题配置页、启动默认在初始化配置页、运行时 API 在运行时底座页；初始化配置页删「主题样式 import」行并把主题/存储两行改「主题启动默认/存储装配」，运行时底座 cap-theme 改「主题模式 API」并补订阅 API
