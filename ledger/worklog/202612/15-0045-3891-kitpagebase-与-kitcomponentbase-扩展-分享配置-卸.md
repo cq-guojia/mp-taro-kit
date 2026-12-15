@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 10:06:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 12:16:11 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -90,7 +90,7 @@
 2. `scope` 默认 `'both'`：定义了默认页面和组件都生效；只给页面用写 `scope: 'page'`，只给组件用写 `scope: 'component'`。
 3. `after*` 三对钩子本版全做。
 4. 方法调用：单套直接 `this.<方法>()`；多套 `this.<分组>.<方法>()`。
-5. 单套用 `behavior`（global），多套用 `behaviors`（named）；两者不混用。
+5. 单套用 `behaviors` 的一套配置形状，多套用 `behaviors` 的分组字典形状；**2026-12-15 追加纠正：原 `behavior` / `behaviors` 双键方案已作废，见 Process「注册选项统一为单键」**。
 
 第 2 项·分享设置：用户 2026-12-15 确认 `triggers` 命名与流程，按下面契约落码（不再重问已拍板项）。
 
@@ -177,6 +177,12 @@
 - 门禁：`pnpm run build` 584 产物 → `pnpm --filter mp-taro-kit-demo build:weapp`（17.02s）→ `pnpm test` 670/670 → `pnpm run guard` → `pnpm pack --dry-run`（含 `dist/behaviors/*`）→ `docwriter check` 31 篇全过（70 条既存 WARN、无 FAIL）→ `koc-codelint`：本轮改动全过，仅剩 3 条 `.trae/` 规则与 skill 文件的历史问题（markdownlint MD036 ×2、`docwriter.py` 无执行位），不在本次改动范围，未擅改规则文件。
 - 产物核对：`dist/behaviors/{index,registry,runner}.{js,cjs,d.ts}` 齐全；`dist/kit-page/KitComponentBase.js` 有 will → did → show 串行调用；`dist/app/create-kit-app.js` 有 `setBehaviorRegistry`。未做真机验证；演示站未注册行为，demo 编译只验证不回归。
 
+**注册选项统一为单键（2026-12-15，用户否决双名）**：
+- 用户指出 `behavior` / `behaviors` 只差一个 S，太容易混，要求同一个名字、换别的方式判断。改法：`createKitApp` 只留 `behaviors` 一个键，可传 `KitBehaviorConfig`（一套配置）或 `KitBehaviorsConfig`（分组字典），联合类型 `KitBehaviorsOption`。
+- 判别只认键名：对象里出现 `scope` / `methods` / 六个钩子名任一即单套，否则按键为分组名的字典（`{}` 按空字典）。同一对象里既有一套字段又出现别的分组名，`setBehaviorRegistry` 当场抛，不静默忽略一半；多套分组名因此不能与这些保留键重名。
+- 同步：registry 去掉双键互斥分支、加形状判别与保留键报错；`create-kit-app` 只透传 `behaviors`；测试改用单键（10 条，含保留键冲突、空对象、形状判别）；`docs/api/behaviors.md` / `app.md` / `exports.md` / `architecture/overview.md` 同步。临时 tsc 探针验证两种形状在同一个键下都能推断（`params` 上下文类型、`this.can()` / `this.order.mark()`），探针已删。
+- 门禁重跑：build 584 → demo build 21.25s → test 670/670 → guard → pack（含 `dist/behaviors/*`）→ docwriter 31 篇全过（70 条既存 WARN）。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -225,3 +231,4 @@
 - 2026-12-15 09:48:59 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 项讨论结论写入 worklog：放弃 createKitPageBase 工厂，改为 createKitApp 一处注册 + 宿主 extends 原基类 + 只写一个字段；单套全局注入、多套按页选择并传参；on*/after* 顺序与中止语义、组件同机制、方法命名空间、this.state/setState 口径已定；命名待用户在 behaviors/mixins/plugins/middleware/extensions 中选定
 - 2026-12-15 09:53:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 命名定为 behaviors，开始落码；worklog 已更新：scope 默认 both、after* 三对全做、单套 behavior/多套 behaviors、方法单套 this.<方法>()/多套 this.<分组>.<方法>()
 - 2026-12-15 10:06:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第 3 项业务行为 behaviors 已落码并过全链路门禁：新增 mp-taro-kit/behaviors 类型出口与注册表/执行器（单套 behavior、多套 behaviors、on*/after* 顺序与 false 中止、方法在首相位注入且宿主同名优先）、两个基类接入并串联组件三相位；测试 670/670，build 584、demo build 17.02s、guard、pack、docwriter 31 篇全过；codelint 仅剩 3 条 .trae 历史问题；待用户验收
+- 2026-12-15 12:16:11 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求把 behavior / behaviors 双键统一为 behaviors 单键，改由对象形状判别：含 scope/methods/钩子键即单套，否则按分组字典；同一对象既有单套字段又有分组名当场抛；新增 KitBehaviorsOption 联合类型，测试与四篇文档同步，670/670、guard、pack、docwriter 全过
