@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import Taro from '@tarojs/taro'
 import { configure, type CoreConfig, type PlatformFaces } from '../platform/index.js'
-import { getKitConfig } from '../config/kit-config.js'
+import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
 import { setThemeMode, type ThemeMode } from '../theme/theme.js'
 import { configureSafeArea } from '../utils/safe-area.js'
 import { setPageKeyProvider } from '../utils/page-route.js'
@@ -31,6 +31,11 @@ export interface ThemeConfig {
 }
 
 export interface CreateKitAppOptions {
+  /**
+   * 宿主统一配置：由插件生成的 HOST_KIT_CONFIG。
+   * 在其余装配读取配置前注入；不传时沿用调用方此前的 setKitConfig 结果或库默认表。
+   */
+  hostConfig?: KitConfig
   /** 业务覆盖的 faces；未给的走 Taro 默认实现。 */
   faces?: Partial<PlatformFaces>
   /** core 配置（timeout / debug / headers），透传 configure。 */
@@ -129,6 +134,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
   App: ComponentType<P>,
   options: CreateKitAppOptions = {},
 ): ComponentType<P> {
+  if (options.hostConfig !== undefined) setKitConfig(options.hostConfig)
   const themeConfig = options.theme?.themeConfig
   const fingerprint = JSON.stringify(fingerprintValue({
     core: options.core ?? null,

@@ -26,7 +26,7 @@ demo/                                               # 仓库内的 Taro 小程�
 └── src/                                            # 演示站源码根：入口、目录数据、样式与页面
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
-    ├── app.tsx                                     # 宿主入口：createKitApp 一条接入（faces/安全区/主题/命令宿主）、引 theme/runtime
+    ├── app.tsx                                     # 宿主入口：HOST_KIT_CONFIG 作为 createKitApp 的 hostConfig 注入，装配 faces/安全区/主题/命令宿主并引 theme/runtime
     ├── catalog.ts                                  # 单一事实源：29 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
@@ -60,7 +60,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # design + platform 两域合并：换肤、configure 注入
+        ├── foundation/index.tsx                    # design + platform 两域合并：换肤、configure 注入与初始化可配项总览
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
@@ -224,3 +224,5 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-14 17:47:58：演示页改称应用启动并移到运行时底座与网络请求之间
 - 2026-12-14 22:26:36：基础能力组新增页面与子组件基类静态展示页，页数与菜单映射同步
 - 2026-12-15 12:04:04：页面与子组件基类页补分享使用简介，同步目录说明
+- 2026-12-15 14:22:10：初始化配置页新增一行一项的可配面总览，细节留在 API 文档
+- 2026-12-15 15:22:23：演示站入口映射同步 hostConfig 注入与主题皮肤 import

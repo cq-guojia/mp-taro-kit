@@ -134,6 +134,7 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /fingerprint/, '缺配置指纹 guard')
   assert.match(src, /state\.fingerprint !== fingerprint/, 'configure 不在 guard 内')
+  assert.match(src, /if \(options\.hostConfig !== undefined\) setKitConfig\(options\.hostConfig\)\n\s+const themeConfig/, 'hostConfig 必须在指纹计算前注入')
   assert.match(src, /configure\(createTaroFaces/, '没把 Taro faces 注入 core')
   assert.match(src, /configureSafeArea\(/, '没注入安全区真值')
   assert.match(src, /bottomInset/, '没注入底部横条真值')

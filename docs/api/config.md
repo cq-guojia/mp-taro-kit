@@ -78,17 +78,19 @@ export default {
 }
 ```
 
-宿主 app 入口把虚拟模块的值交给 `setKitConfig`；`src/` 里不放任何生成文件，也不需要 `@use` 生成的主题文件：
+宿主 app 入口把虚拟模块的值作为 `createKitApp` 的 `hostConfig` 传入；`src/` 里不放任何生成文件，也不需要 `@use` 生成的主题文件：
 
 ```ts
-// src/app.tsx：必须在任何组件读取配置之前
-import { setKitConfig } from 'mp-taro-kit/config'
+// src/app.tsx
+import { createKitApp } from 'mp-taro-kit/app'
 import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 
-setKitConfig(HOST_KIT_CONFIG)
+export default createKitApp(App, {
+  hostConfig: HOST_KIT_CONFIG,
+})
 ```
 
-少了这一步，`runtime.buttonColor` / `runtime.http.dedupe` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度、按库默认决定要不要去重。
+`createKitApp` 会在其余装配读取配置前调用 `setKitConfig(hostConfig)`；`setKitConfig` 仍作为高级手动 API 保留。少了这一步，`runtime.buttonColor` / `runtime.http.dedupe` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度、按库默认决定要不要去重。
 
 之后日常只改项目根的差异文件，保存即自动重算并重编译。差异文件与库默认表同形状，例如把转圈周期放慢、关掉内置等待 UI：
 
@@ -139,7 +141,7 @@ export default {
 | `dist/app-origin.wxss` 尾部（内存 `themeCss`，无独立文件） | `--host` + 插件 `generateBundle` | 站点覆盖层，按最终生效值写差异：`primitives` 改动连同派生色一起落到明 / 暗档；`platform.page` 的明档值落到 `page {}`、别名解析出的暗档差异写进 `.mptk-dark`，并由 `.mptk-light` 恢复明档；`platform.surface` 转成 `--mptk-surface-base`，不给 `page` 写死 `background-color`；关键帧 internals 不写这里。纯 CSS，不带 Sass 注释，由插件追加到 Taro 生成的 `app-origin.wxss` 末尾；`app.wxss` 仍是纯 `@import` 入口。 |
 | `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段（`bgColor` / `bgTxtStyle` / `navBgColor` / `navTxtStyle`）。**只有宿主 `app.config.ts` 写了 `darkmode: true` 且没有自带 `themeLocation`** 时，插件才把它 emit 到产物根，并给 `app.json` 补 `themeLocation` 与缺失的窗口背景 `@` 变量；宿主显式写过的字段不覆盖，导航栏字段不代写。没写 `darkmode` 时完全不碰 `app.json`。 |
 | `src/<宿主>/kit-config.generated.ts` | `--demo-assets`（可选） | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。普通宿主用不到，不生成。 |
-| 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口传给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
+| 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口作为 `createKitApp` 的 `hostConfig` 传入，内部交给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
 
 当前规模（生成器实测）：作者树 670 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
@@ -168,7 +170,7 @@ export default {
 | 演示资产 → `kit-config.generated.ts` / `kit-swatches.generated.scss` | 只有接演示页时显式跑 `mptk-gen-config --demo-assets`；本仓库 `pnpm run build` 已为 demo 自动执行 | 不接演示页则无需任何动作 |
 | CI 一次性构建 | 同一次 `taro build` 内完成 | 无需额外步骤 |
 
-消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有两处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`，以及宿主 app 入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'` 后 `setKitConfig(HOST_KIT_CONFIG)`（主题覆盖层由插件追加进 `app-origin` 样式层，无需 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
+消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有两处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`，以及宿主 app 入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'` 后把它作为 `createKitApp` 的 `hostConfig` 传入（主题覆盖层由插件追加进 `app-origin` 样式层，无需 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
@@ -206,3 +208,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-10：窗口主题默认不接管——宿主 app.config.ts 写 darkmode 才补 themeLocation 与缺失的窗口背景字段并生成 theme.json；导航栏字段不再代写；配置页窗口键路径改为 platform.weapp.window.*
 - 2026-12-10 11:57:07：主题覆盖层改为追加到 app-origin.wxss 尾部，app.wxss 保持纯 @import 入口
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-15 15:22:22：HOST_KIT_CONFIG 改为作为 createKitApp 的 hostConfig 传入，setKitConfig 保留为高级 API

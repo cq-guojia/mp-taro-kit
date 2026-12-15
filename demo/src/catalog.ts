@@ -954,7 +954,7 @@ export const pages: CatalogPage[] = [
     id: 'foundation',
     title: '基础能力',
     path: 'pages/foundation/index',
-    summary: '两域合并：换肤与平台注入',
+    summary: '两域合并与初始化可配项：换肤、平台注入、入口与运行时配置',
     examples: [
       {
         id: 'tokens',
@@ -971,6 +971,14 @@ export const pages: CatalogPage[] = [
         usage: '',
         imports: ['mp-taro-kit/platform'],
         renderNotes: '',
+      },
+      {
+        id: 'init-options',
+        title: '初始化配置项',
+        hint: '一行一项：这里只说可配什么，细节看文档',
+        usage: '',
+        imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
+        renderNotes: '静态说明：一行一项列初始化可配面，细节不在 demo 展开',
       },
     ],
   },

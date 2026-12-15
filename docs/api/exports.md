@@ -248,7 +248,9 @@ import 'mp-taro-kit/theme/light' // 固定明
 ```tsx
 import 'mp-taro-kit/theme/runtime'
 import { setThemeMode } from 'mp-taro-kit/theme'
-import themeConfig from './theme.json'
+import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
+
+const themeConfig = HOST_KIT_CONFIG.window
 
 setThemeMode('auto', {
   systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
@@ -463,3 +465,4 @@ export default {
 - 2026-12-14 17:47:58：应用启动命名与应用级接入文档锚点同步
 - 2026-12-14 21:20:05：kit-page 出口补登记 KitComponentBase：子组件继承后由基类等待页面相位，出口数仍 41 条
 - 2026-12-15 11:48:06：新增 ./share 出口：useShare 与分享类型（零 Taro），出口计数更新为 42 条 / 39 个 src 入口，补 share 说明与 kit-page 分享桥接
+- 2026-12-15 15:22:22：运行时主题低层示例改从 HOST_KIT_CONFIG.window 取窗口色，不再假设 src/theme.json

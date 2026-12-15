@@ -121,8 +121,8 @@ test('宿主与演示资产分入口：host 走内存、演示资产落盘，差
   assert.match(patch, /export const HOST_KIT_CONFIG/, '缺运行时补丁出口')
   assert.ok(patch.includes(`"bgColor": ${JSON.stringify(theme.light.bgColor)}`), '补丁里不是解析后的窗口底色')
   assert.ok(patch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`), '补丁缺运行时策略')
-  // 演示站必须在组件读配置前注入，否则按钮对比度仍按库默认页面底算。
-  assert.match(read('demo/src/app.tsx'), /setKitConfig\(HOST_KIT_CONFIG\)/, '宿主入口没接运行时补丁')
+  // 演示站必须把运行时补丁交给 createKitApp，否则按钮对比度仍按库默认页面底算。
+  assert.match(read('demo/src/app.tsx'), /hostConfig: HOST_KIT_CONFIG/, '宿主入口没接运行时补丁')
 })
 
 test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals 不写假声明', () => {

@@ -7,45 +7,49 @@
 ```tsx
 // app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
-import themeConfig from './theme.json'
+import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
+import 'mp-taro-kit/theme/runtime'
 
 function App({ children }) { return <>{children}</> }
 
 export default createKitApp(App, {
-  theme: { mode: 'auto', themeConfig },
+  hostConfig: HOST_KIT_CONFIG,
+  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
 })
 ```
 
 `createKitApp` 内部依次做：
 
-1. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
-2. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
-3. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
-4. `setGlobalShareDefaults(options.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
-5. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
-6. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-7. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
-8. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
-9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
+1. `setKitConfig(options.hostConfig)` —— 把插件生成的 `HOST_KIT_CONFIG` 写进运行时配置槽；不传时沿用此前注入结果或库默认表。这一步在后续任何配置读取之前完成，所以消费端不再需要单独写 `setKitConfig(HOST_KIT_CONFIG)`。
+2. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册。
+3. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
+4. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景。
+5. `setGlobalShareDefaults(options.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
+6. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
+7. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
+8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。
+9. 注入导航栏全局策略：`navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+10. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
 
 `KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/kit-page` 引 `KitPage` 即生效，没有单独样式子路径。只引 `createKitApp` 不带这份样式。
 
-仍需留在消费方的：`config/index.js` 的插件行、主题样式 import（`mp-taro-kit/theme/runtime`）、`app.json` / `theme.json`。这些是编译期或业务自己的资产，不属于库。
+仍需留在消费方的：`config/index.js` 的插件行、主题样式 import（`mp-taro-kit/theme/runtime`）、`app.config.ts` 的 `darkmode` 开关与宿主自己的页面 / 窗口配置。`theme.json` 由插件在构建产物阶段 emit，不落消费方 `src/`；这些是编译期或业务自己的资产，不属于库。
 
 ### 参数
 
 | 参数 | 说明 |
 |---|---|
+| `hostConfig` | 插件生成的 `HOST_KIT_CONFIG`；`createKitApp` 在其余装配读取配置前调用 `setKitConfig(hostConfig)`。不传时沿用此前注入结果或库默认表；`setKitConfig` 仍是高级手动 API |
 | `faces` | 覆盖的 Taro 平台方法；未给的实现走默认 |
 | `core` | `timeout` / `debug` / `headers` 等，透传 `configure`；**无 `baseURL`**，URL 在 `createHttp({ baseURL })` 里按实例配置 |
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto` |
-| `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步 |
+| `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步；通常直接传 `HOST_KIT_CONFIG.window` |
 | `theme.onDarkChange` | 自定义暗色副作用，覆盖默认的窗口背景同步 |
 | `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
 | `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
-| `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；**`setKitConfig` 必须早于 `createKitApp`**，之后改前缀不会重修已有存储实例 |
+| `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；由 `hostConfig` 在 `createKitApp` 内注入，之后改前缀不会重修已有存储实例 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
@@ -60,7 +64,7 @@ export default createKitApp(App, {
 import type { ReactNode } from 'react'
 import { createKitApp } from 'mp-taro-kit/app'
 import { ToastHost } from 'mp-taro-kit/toast'
-import themeConfig from './theme.json'
+import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 import { loadConfig, ensureSession, downloadAssets, prefetchHome } from './services'
 import type { Session } from './services'
 
@@ -71,7 +75,8 @@ function App({ children }: { children?: ReactNode }) {
 }
 
 export default createKitApp(App, {
-  theme: { mode: 'auto', themeConfig },
+  hostConfig: HOST_KIT_CONFIG,
+  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
   hosts: [ToastHost],
   startup: {
     async init() {
@@ -328,14 +333,15 @@ createKitApp(App, {
 ```tsx
 // app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
-import themeConfig from './theme.json'
+import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 import 'mp-taro-kit/theme/runtime'
 
 function App({ children }) { return <>{children}</> }
 
 export default createKitApp(App, {
+  hostConfig: HOST_KIT_CONFIG,
   core: { timeout: 10000 },
-  theme: { mode: 'auto', themeConfig },
+  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
 })
 ```
 
@@ -479,3 +485,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-14 23:05:11：启动链正文统一写 APP init，避免被读成页面生命周期
 - 2026-12-15 09:12:31：补页面卸载契约：相位门 settle 与按登记身份回收表项
 - 2026-12-15 11:48:07：createKitApp 补 share 全局默认与分享当前页 URL 读取器，新增分享配置一节
+- 2026-12-15 15:22:09：createKitApp 新增 hostConfig，入口配置注入收敛到根选项并修正 theme.json 旧写法

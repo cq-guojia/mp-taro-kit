@@ -785,7 +785,7 @@ export function renderThemeJson(config) {
 /**
  * 宿主差异里只有 runtime / window 会影响 JS 运行时（按钮对比度、core 默认值等）。
  * CSS / theme.json 是编译期产物，运行时读不到；这里单独出一份可注入的补丁，
- * 由宿主 app 入口 `setKitConfig(HOST_KIT_CONFIG)` 接上，避免配置页显示新值而代码仍用库默认。
+ * 由宿主 app 入口作为 `createKitApp` 的 `hostConfig` 接上，避免配置页显示新值而代码仍用库默认。
  */
 export function renderRuntimePatchGenerated(config) {
   const window = Object.fromEntries(['light', 'dark'].map((mode) => [

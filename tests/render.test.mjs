@@ -144,6 +144,7 @@ const { setThemeMode, themeState } = await import('../dist/theme/index.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
+const { getKitConfig } = await import('../dist/config/kit-config.js')
 const { getFaces } = await import('../dist/platform/configure.js')
 const { configure, configureSafeArea } = await import('../dist/platform/index.js')
 const { KitPage } = await import('../dist/kit-page/index.js')
@@ -1077,6 +1078,13 @@ test('Button 色输入边界：已知变量映射语义色档、未知变量拒�
   assert.match(valid, /--mptk-btn-custom-bg-light:\s*#3b5bdb/, '内部派生值必须写进去')
   assert.doesNotMatch(valid, /--mptk-btn-bg:\s*red/, '宿主不能盖内部底变量，否则主题切换与对比度都失效')
   assert.match(valid, /width:\s*120px/, '布局样式照常生效')
+})
+
+test('createKitApp hostConfig 在指纹计算前注入统一配置', () => {
+  resetKitForTests()
+  createKitApp(() => null, { hostConfig: { runtime: { core: { timeout: 4321 } } } })
+  assert.equal(getKitConfig().runtime.core.timeout, 4321, 'hostConfig 没写进运行时配置槽')
+  resetKitForTests()
 })
 
 test('createKitApp 指纹识别 faces 实现变化：换函数必须整体重配', () => {

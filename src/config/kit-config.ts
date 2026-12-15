@@ -61,7 +61,7 @@ function deepFreeze<T>(value: T): T {
   return value
 }
 
-/** 消费方在 app 入口调一次；宿主差异由插件生成 `HOST_KIT_CONFIG`，导入后直接传入即可。 */
+/** 写运行时配置槽；推荐由 `createKitApp({ hostConfig })` 在入口调用，此处保留给高级手动接入。 */
 export function setKitConfig(overrides: KitConfig = {}): KitConfigDefaults {
   const current = slot().config
   const merged: KitConfigDefaults = {
