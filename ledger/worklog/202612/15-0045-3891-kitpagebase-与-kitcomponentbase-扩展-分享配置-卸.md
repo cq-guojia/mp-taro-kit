@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 00:50:37 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-15 01:10:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -23,16 +23,16 @@
 
 ## To Do
 
-- [ ] 用户拍板「分享默认关闭」的精确定义：菜单里**没有转发项**（则关闭页不能统一挂 handler，必须逐页 config）vs 菜单里有转发项但走**微信默认截图**（可统一桥接 + 关闭返回 `undefined`）。
-- [ ] 用户拍板分享范围：是否只做「发给好友」（`enableShareAppMessage`），是否含朋友圈（`enableShareTimeline`，iOS / 开发者工具不可验证）。
-- [ ] 用户拍板分享配置是否允许函数形式（依赖异步数据、`from==='button'` 的 `target.dataset`、回调期路由参数）。
-- [ ] 用户拍板业务定制方案：全局注册槽 / 页面级静态配置 / `createKitPageBase(behavior)` 工厂（推荐）/ 函数式 hook；并确认是否需要「拒绝即停」语义。
-- [ ] 用户拍板卸载清理范围：至少补 gate 删除 + 相位 settle + 业务卸载钩子；是否一并加管线超时与失败恢复护栏。
-- [ ] 方案定了之后才动代码，落地时同步 `docs/api/exports.md`、`docs/README.md`、`docs/architecture/overview.md`、`scripts/check.mjs`、`tests/tree-shaking.test.mjs`、`src/testing/reset.ts`；阶段完成按 `AGENTS.md` 编译 `demo/`（不改 `demo/src/pages/` 与 `catalog.ts`）。
+用户 2026-12-15 第二轮拍板：三项按依赖排序，**一项一项做，先做相位表回收**；分享先做微信端，其余端能匹配多少算多少（不承诺全端），配置槽位和代码要写清楚，不做「最小改动 + 随手扔文件」。
+
+- [x] 第 1 项·相位表回收（进行中）：按登记 key + 门对象身份双重校验删除，卸载时 settle 未兑现门并置 `stopped`；不按卸载时的栈顶 key 删。补单测、文档与全链路门禁。
+- [ ] 第 2 项·分享设置：库出零 Taro 的配置与拼装、app 层唯一 Taro 桥接；**首版只承诺微信**，`enableShareAppMessage` 逐页声明是硬成本；其余端按 Taro 能匹配的做，不写进承诺；默认值/函数配置形态在实现前再定。
+- [ ] 第 3 项·业务定制槽位：`createKitPageBase(behavior)` 工厂生成定制基类，在相位钩子里读页面实例字段；两套业务 = 两次工厂调用；「拒绝即停」语义按用户后续确认再加。
+- [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
 ## Next
 
-拿着 `src/kit-page/KitPageBase.tsx:42-110` 与 `docs/api/app.md:88-128` 的现有基类契约，先把上面 5 个开放问题交用户拍板；拿到答复后在 `src/kit-page/` 新增细粒度出口与实现（分享配置落 `share` 子路径、定制工厂落 `page-base` 子路径），并补 `KitPageBase.componentWillUnmount()` 与 gate 删除 API（`src/kit-page/page-gates.ts:43-54`）。
+第 1 项落地：改 `src/kit-page/page-gates.ts`（`setPageGates` 返回登记 key、新增 `deletePageGates(key, gates)` 身份校验删除）与 `src/kit-page/KitPageBase.tsx`（构造期记 key、新增 `componentWillUnmount` settle + 删除），在 `tests/startup.test.mjs` 补「两页互不误删 / 卸载后门必兑现 / 严格模式重登记不误删 / 空身份 fallback 回收」四组断言，再按门禁顺序 build → demo build → test → guard → pack 全跑，并过 `koc-codelint`。
 
 ## Process
 
@@ -48,13 +48,13 @@
 
 ## Conclusion
 
-调研与专家讨论完成，需求边界和三个方案已摆清，**未落任何实现代码、未改文档与演示站**。三个问题的当前结论：
+调研与专家讨论完成，用户已拍板方向，当前进入第 1 项实现。三项结论：
 
-1. 分享确实适合由底座做，页面写变量；但「默认关闭」要先定义语义，且 Taro 侧每页 `enableShareAppMessage` 是硬成本，库无法完全代劳。
-2. 老卸载逻辑中「弹窗是否亮」的印象与代码不符；真正必须保留的是防悬挂、注册表注销、页面级状态回收——kit 已有部分等价物，缺 gate 按页删除与卸载钩子。
-3. 业务定制推荐 `createKitPageBase(behavior)` 工厂，权限只是它的一个用例；页面实例字段只能在相位钩子里读，构造期读不到；是否要「拒绝即停」需用户拍板。
+1. 分享：能做，首版微信端做扎实，其他端按 Taro 能匹配的做、不承诺；库出配置与拼装、app 层唯一 Taro 桥接，页面 config 显式开 `enableShareAppMessage`。
+2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
+3. 槽位：`createKitPageBase(behavior)` 工厂生成定制基类，页面仍继承底座、只多写一个工厂调用；权限只是示例，需求不锁死在权限上。
 
-已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表）。等用户对 To Do 中 5 个问题拍板后再进入实现与验证。
+已纠正一条过时 Hindsight 记忆（基类目录 / WeakMap 相位表）。三项按 1 → 2 → 3 顺序交付，每项单独过门禁与 codelint。
 
 ## Execution Log
 
@@ -64,3 +64,4 @@
 - 2026-12-15 00:45:20 · claim · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed → doing
 - 2026-12-15 00:45:35 · claim · @8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed (cleanup after a partial run)
 - 2026-12-15 00:50:37 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 调研完成并落 process 文档：三方只读核对老/迁移/kit 源码，组织 Taro 平台、kit 架构、迁移三位专家评审；结论为分享需逐页 enableShareAppMessage+app 层桥接、卸载缺按页 gate 删除、业务定制推荐 createKitPageBase(behavior) 工厂；5 个开放问题待用户拍板，未改任何源码
+- 2026-12-15 01:10:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板三项顺序：先相位表回收、再微信优先分享、最后业务定制槽位；已写入 worklog 的 To Do/Next/Conclusion，开始第 1 项实现
