@@ -930,8 +930,8 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   for (const group of ['基础配置', '分享', 'Startup', 'NavBar']) {
     assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
   }
-  assert.doesNotMatch(foundationSource, /title="[^"]*" value=/, '初始化配置页每行单列显示，不再用标题+值两列')
   assert.equal([...foundationSource.matchAll(/<Cell /g)].length, 13, '四处配置 4 行 + createKitApp 9 行，共 13 行')
+  assert.equal([...foundationSource.matchAll(/<Cell title="[^"]+" value="[^"]+"/g)].length, 13, '每行一标题对应一说明')
   const themeSource = read('../demo/src/pages/theme-config/index.tsx')
   assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))

@@ -8,10 +8,10 @@ export default function FoundationPage() {
     if (id === 'setup') {
       return (
         <CellGroup>
-          <Cell title="config/index.js  加 plugins:['mp-taro-kit/plugin']" />
-          <Cell title="项目根 kit.config.mjs  写 runtime / window 差异，不写吃默认" />
-          <Cell title="app.config.ts  自开 darkmode:true，插件才 emit theme.json" />
-          <Cell title="app.tsx  引 theme/* 样式 + createKitApp(App, {…})，全局一次" />
+          <Cell title="config/index.js" value="挂 mp-taro-kit/plugin" />
+          <Cell title="kit.config.mjs" value="写 runtime / window 差异" />
+          <Cell title="app.config.ts" value="开 darkmode" />
+          <Cell title="app.tsx" value="引主题样式 + createKitApp" />
         </CellGroup>
       )
     }
@@ -20,24 +20,24 @@ export default function FoundationPage() {
         <>
           <View className="mptk-card__title">基础配置</View>
           <CellGroup>
-            <Cell title="hostConfig  传 HOST_KIT_CONFIG，差异配置才生效" />
-            <Cell title="faces  只覆盖要改的 Taro 实现" />
-            <Cell title="core  timeout / debug / headers" />
-            <Cell title="storage  driver 不传用 Taro 默认" />
-            <Cell title="theme  启动 mode / themeConfig，细节查主题配置页" />
-            <Cell title="hosts  用到 Toast / Dialog 才挂，默认空" />
+            <Cell title="hostConfig" value="传 HOST_KIT_CONFIG" />
+            <Cell title="faces" value="只覆盖要改的 Taro 实现" />
+            <Cell title="core" value="timeout / debug / headers" />
+            <Cell title="storage" value="driver 不传用默认" />
+            <Cell title="theme" value="启动 mode / themeConfig" />
+            <Cell title="hosts" value="用到才挂，默认空" />
           </CellGroup>
           <View className="mptk-card__title">分享</View>
           <CellGroup>
-            <Cell title="share  全局默认值，不自动打开分享" />
+            <Cell title="share" value="全局默认值，不开分享" />
           </CellGroup>
           <View className="mptk-card__title">Startup</View>
           <CellGroup>
-            <Cell title="startup  init 阻塞 / background 并行" />
+            <Cell title="startup" value="init 阻塞 / background 并行" />
           </CellGroup>
           <View className="mptk-card__title">NavBar</View>
           <CellGroup>
-            <Cell title="navBar  回首页策略，不配自动读 app 配置" />
+            <Cell title="navBar" value="回首页策略，不配读 app 配置" />
           </CellGroup>
         </>
       )

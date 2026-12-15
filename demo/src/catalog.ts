@@ -962,7 +962,7 @@ export const pages: CatalogPage[] = [
         hint: '9 项按职责分基础配置 / 分享 / Startup / NavBar 四类',
         usage: '',
         imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
-        renderNotes: '静态说明：每行单列一行文本，分组标题用 mptk-card__title；细节查对应文档',
+        renderNotes: '静态说明：每项一标题一说明（10-20 字），分组标题用 mptk-card__title；细节查对应文档',
       },
     ],
   },
