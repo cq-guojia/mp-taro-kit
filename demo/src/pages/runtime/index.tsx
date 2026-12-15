@@ -5,13 +5,6 @@ import { DemoPage } from '../../components/DemoBlock'
 
 export default function RuntimePage() {
   const render = (id: string) => {
-    if (id === 'platform-base') {
-      return (
-        <CellGroup>
-          <Cell title="开发框架" value="Taro + React" />
-        </CellGroup>
-      )
-    }
     if (id === 'storage') {
       return (
         <>

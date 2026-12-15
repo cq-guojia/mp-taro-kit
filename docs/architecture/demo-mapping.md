@@ -56,11 +56,11 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── overlay/index.tsx                       # src/overlay/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/popup/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
-        ├── runtime/index.tsx                       # 运行时底座说明：平台底座 / 本地存储 / 状态底座（含库内订阅）/ 主题设置
+        ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题热切换
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法与分享使用简介（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # design + platform 两域合并：换肤、configure 注入与初始化可配项总览
+        ├── foundation/index.tsx                    # 初始化配置：三步接入链（插件→差异配置→createKitApp）与初始化可配项总览
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
@@ -72,7 +72,7 @@ demo/                                               # 仓库内的 Taro 小程�
 
 - Taro 4 按 `sourceRoot: 'src'` 定位入口，`demo/src/app.tsx` 与 `demo/src/app.config.ts` 必须在该目录下；根目录 `demo/app.config.ts` 是 pages 真源，由 `demo/src/app.config.ts` 转发。编译器用 esbuild bundle 求值配置，因此 `pages` 可由 `demo/src/catalog.ts` 动态派生。
 - `pnpm-workspace.yaml` 的 `publicHoistPattern` 必须提升 `@tarojs/plugin-platform-weapp`：主库 `dist` 位于工作区根，Taro 把其中的 `@tarojs/components` 重写成该插件的裸包名，不提升则跨目录解析失败。
-- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载 design + platform 两域），路由由 `pages` 派生；命令 API 不再单设页，`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts`；`demo/app.config.ts` 的 `pages` 由 `appPages` 派生，不手改。应用启动与页面/子组件基类各单独成页，静态说明，演示站 app 入口保持原样。
+- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载入口接入装配），路由由 `pages` 派生；命令 API 不再单设页，`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts`；`demo/app.config.ts` 的 `pages` 由 `appPages` 派生，不手改。应用启动与页面/子组件基类各单独成页，静态说明，演示站 app 入口保持原样。
 - 已实现的多个组件各占一页，不混排：Switch、Segmented、Cell / CellGroup、Badge、Divider 各自成页，Loader 并入 Loading 页；`card` 通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
 - 演示内容之间必须留空隙，组件不许一个个贴在一起：横排用 `.demo-row`、纵向多段用 `.demo-stack`，其中的组件一律带 `.demo-item`（只带右侧外边距，取值 `--mptk-space-3`）。不用 `gap` —— 老 WebView 内核不支持，Skyline 与 WebView 会呈现两种结果。
 - **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由块自身（`CardHead` / `CardContent` / `mptk-card__footer`）的四向 `var(--mptk-c-card-spacing)` 给，Card 壳四向 padding 恒为 0，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩块自身的 `padding-bottom`，不叠第二份 —— demo 不覆盖这些块的 `padding-bottom`；演示外壳 `DemoBlock` 也不把 `CellGroup` 等块再包进 `CardContent`。
@@ -226,3 +226,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 12:04:04：页面与子组件基类页补分享使用简介，同步目录说明
 - 2026-12-15 14:22:10：初始化配置页新增一行一项的可配面总览，细节留在 API 文档
 - 2026-12-15 15:22:23：演示站入口映射同步 hostConfig 注入与主题皮肤 import
+- 2026-12-15 16:10:00：初始化配置页删换肤色块、core-configure 改三步接入链；运行时底座页删空泛的平台底座块，两页只重排内容、菜单名与顺序不变

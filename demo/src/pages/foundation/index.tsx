@@ -1,39 +1,25 @@
-import { View, Text } from '@tarojs/components'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
-import { getConfig } from 'mp-taro-kit/platform'
 
 import { DemoPage } from '../../components/DemoBlock'
 
 export default function FoundationPage() {
-  const config = getConfig()
-
   const render = (id: string) => {
-    if (id === 'tokens') {
+    if (id === 'setup') {
       return (
-        <View>
-          <View className="demo-row">
-            <View className="demo-swatch demo-swatch--business" />
-            <View className="demo-swatch demo-swatch--success" />
-            <View className="demo-swatch demo-swatch--danger" />
-          </View>
-          <Text className="demo-note">色块只读 var(--mptk-*)；覆盖 page 上的同名变量即可整体换肤。</Text>
-        </View>
-      )
-    }
-    if (id === 'core-configure') {
-      return (
-        <View>
-          <Text className="demo-note">{`timeout: ${config.timeout}`}</Text>
-          <Text className="demo-note">{`debug: ${config.debug ? 'true' : 'false'}`}</Text>
-          <Text className="demo-note">由 app.tsx 注入 7 个必填 faces（另含可选 invoke）后读取，未注入时这里会抛错。</Text>
-        </View>
+        <CellGroup>
+          <Cell title="1 · 插件" value="config/index.js 挂 mp-taro-kit/plugin，编译期生成配置与主题" />
+          <Cell title="2 · 差异配置" value="项目根 kit.config.mjs 写 runtime / window 差异" />
+          <Cell title="3 · 入口装配" value="createKitApp(App, { hostConfig, faces, theme })" />
+          <Cell title="hostConfig" value="传 HOST_KIT_CONFIG，取代旧版单独 setKitConfig 调用" />
+          <Cell title="主题样式" value="import 'mp-taro-kit/theme/runtime'；darkmode 由 app.config.ts 决定" />
+        </CellGroup>
       )
     }
     if (id === 'init-options') {
       return (
         <CellGroup>
           <Cell title="插件" value="config/index.js 挂 mp-taro-kit/plugin，编译期生成配置与主题" />
-          <Cell title="统一配置" value="setKitConfig(HOST_KIT_CONFIG) 注入 kit.config.mjs 的 runtime / window 差异" />
+          <Cell title="统一配置" value="hostConfig: HOST_KIT_CONFIG 由 createKitApp 注入 kit.config.mjs 的 runtime / window 差异" />
           <Cell title="平台方法" value="faces 可覆盖 Taro 默认实现，差异项按需给" />
           <Cell title="请求默认" value="core 可配 timeout / debug / headers" />
           <Cell title="存储" value="driver 与键前缀可配，前缀来自 kit.config.mjs" />

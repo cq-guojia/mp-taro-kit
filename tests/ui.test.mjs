@@ -898,6 +898,22 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
     catalogPages.find((item) => item.id === 'foundations'), undefined,
     '设计基础与尺寸不许并回同一个展示页',
   )
+  const capability = menu.find((group) => group.id === 'capability')
+  assert.deepEqual(
+    capability.entries.map((entry) => entry.label).slice(0, 2),
+    ['初始化配置', '运行时底座'],
+    '基础能力组前两项菜单名与顺序不变',
+  )
+  const foundation = catalogPages.find((item) => item.id === 'foundation')
+  assert.deepEqual(
+    foundation.examples.map((example) => example.id), ['setup', 'init-options'],
+    '初始化配置页只留接入三步与可配项索引，换肤色块已挪走',
+  )
+  const runtime = catalogPages.find((item) => item.id === 'runtime')
+  assert.deepEqual(
+    runtime.examples.map((example) => example.id), ['storage', 'state-base', 'cap-theme'],
+    '运行时底座页只留存储/状态/主题三块，空泛的平台底座块已删',
+  )
   const pageIds = new Set(catalogPages.map((page) => page.id))
   const ids = new Set()
   let ready = 0

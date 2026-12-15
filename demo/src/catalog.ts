@@ -832,16 +832,8 @@ export const pages: CatalogPage[] = [
     id: 'runtime',
     title: '运行时底座',
     path: 'pages/runtime/index',
-    summary: '运行时底座：平台底座、本地存储、状态底座、主题设置',
+    summary: '运行时底座：本地存储、状态底座与主题热切换',
     examples: [
-      {
-        id: 'platform-base',
-        title: '平台底座',
-        hint: '',
-        usage: '',
-        imports: [],
-        renderNotes: 'CellGroup 键值行：开发框架',
-      },
       {
         id: 'storage',
         title: '本地存储',
@@ -954,23 +946,15 @@ export const pages: CatalogPage[] = [
     id: 'foundation',
     title: '基础能力',
     path: 'pages/foundation/index',
-    summary: '两域合并与初始化可配项：换肤、平台注入、入口与运行时配置',
+    summary: '接入三步与初始化可配项：插件、差异配置、createKitApp 装配',
     examples: [
       {
-        id: 'tokens',
-        title: '样式变量换肤',
-        hint: 'mp-taro-kit/theme/* 三选一：固定明 / 固定暗 / 跟随系统',
+        id: 'setup',
+        title: '接入三步',
+        hint: '先配置再用：挂插件 → 写差异配置 → createKitApp 装配',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto', 'mp-taro-kit/design'],
-        renderNotes: '',
-      },
-      {
-        id: 'core-configure',
-        title: '平台能力注入',
-        hint: 'platform 的 configure(faces)',
-        usage: '',
-        imports: ['mp-taro-kit/platform'],
-        renderNotes: '',
+        imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
+        renderNotes: '静态说明：三步接入链，hostConfig 取代旧版单独 setKitConfig 调用',
       },
       {
         id: 'init-options',
