@@ -32,7 +32,7 @@ docs/                                               # 项目文档库入口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片弹窗尺寸模型
-│   ├── router.md                                   # 路由五跳转 + 参数消费、页面栈治理、守卫钩子与业务方法扩展
+│   ├── router.md                                   # 路由五跳转 + 声明式 navigate、参数消费、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
 │   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
@@ -126,3 +126,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-15 18:02:08：索引补 api/behaviors.md
 - 2026-12-15 21:40:00：`createKitApp` 选项收敛为 `kitPage` 容器（share / navBar / behaviors），app.md / share.md / behaviors.md / nav-bar.md / exports.md / overview.md 同步
 - 2026-12-15 22:10:00：索引补 api/lifecycle-stop.md（生命周期停止与停止回调）
+- 2026-12-16：router.md 补 `navigate` 声明式跳转（`RouteTarget` 指令、非法指令抛错），索引说明与 demo-mapping 同步

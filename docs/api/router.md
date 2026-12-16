@@ -12,6 +12,7 @@ router.replace(path, params?, options?): Promise<boolean>
 router.reLaunch(path, params?, { meta }?): Promise<boolean>
 router.switchTab(path, { meta }?): Promise<boolean>
 router.back(delta?, params?, { meta }?): Promise<boolean>
+router.navigate(target): Promise<boolean>
 router.consumeParams(): RouteParams | null
 router.depth(): number
 router.stack(): readonly string[]
@@ -36,6 +37,29 @@ router.extend(actions): void
 | `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
+### navigate 指令
+
+`router.navigate(target)` 用于「跳转参数来自接口 / 配置数据」的场景：数据里不能放函数，所以用一个可序列化对象描述一次跳转，由库翻译成对应的一等方法调用。它**只做分发**，查重、在途锁、守卫、参数信道全部沿用 `to` / `replace` 等原方法。
+
+| `target` 字段 | 类型 | 适用 action | 说明 |
+|---|---|---|---|
+| `action` | `push \| replace \| reLaunch \| switchTab \| back` | 全部 | 缺省 `push`；取值即等价方法的动作名 |
+| `path` | `string` | 除 `back` 外 | 纯页面路径，**不能带 `?` / `#`**，参数一律放 `params` |
+| `params` | `RouteParams` | 除 `switchTab` 外 | `switchTab` 平台不支持参数，类型与运行时都禁止 |
+| `meta` | `RouteMeta` | 全部 | 传给前后置钩子，不进 URL 与页面参数 |
+| `force` | `boolean` | 仅 `push` / `replace` | 跳过查重；其余 action 传了只告警、不生效 |
+| `delta` | `number` | 仅 `back` | 正整数，默认 `1`；回退层数 |
+
+```ts
+// 接口/配置下发什么就直接喂什么
+await router.navigate({ path: 'pages/order/detail/index', params: { id: 42 } })
+await router.navigate({ action: 'replace', path: 'pages/login/index' })
+await router.navigate({ action: 'switchTab', path: 'pages/home/index' })
+await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
+```
+
+权限、拨号、订阅消息、小程序跳转、事件派发属于业务 / 平台协议，**不在此建模**，由宿主在调用前自行处理后只把「页面动作」交给 `navigate`。
+
 `RouteHookContext` 含 `action`（`push` / `replace` / `reLaunch` / `switchTab` / `back`）、`to`、`from`（归一化纯路径，无前导斜杠与查询串）、`params`、`meta`。`RouteMeta` 默认允许任意字段；宿主可用 `declare module 'mp-taro-kit/router' { interface RouteMeta { ... } }` 补业务字段的类型。`RouteResult` 同样带 `meta`，前后置钩子读到同一份；字段口径见下节「后置钩子」。
 
 `meta` 是**本次跳转载荷**，随调用传入、钩子读完即弃，页面不可读取；这与 vue-router 挂在路由表上、页面可用 `useRoute().meta` 读取的静态 `meta` 不同——本库按定稿不做全局路由表，故无法提供静态元数据。字段名与可扩展类型写法借鉴 vue-router，语义是 per-call 载荷。
@@ -44,7 +68,7 @@ router.extend(actions): void
 
 | 方法 | 返回 | 说明 |
 |---|---|---|
-| 五个跳转方法 | `Promise<boolean>` | `true` 成功；`false` 被锁丢弃、守卫取消、守卫抛错或平台失败 |
+| 六个跳转方法（含 `navigate`） | `Promise<boolean>` | `true` 成功；`false` 被锁丢弃、守卫取消、守卫抛错或平台失败 |
 | `consumeParams` | `RouteParams \| null` | 一次性取出传给当前页的新参，取走即清除 |
 | `depth` | `number` | 当前页面栈层数 |
 | `stack` | `readonly string[]` | 当前页面栈纯路径快照，栈底在前 |
@@ -58,6 +82,7 @@ router.extend(actions): void
 | `reLaunch` | 销毁全部页面后以目标页单页重开 |
 | `switchTab` | 切换 tab 页，不支持参数 |
 | `back` | 回退 `delta` 层，可经参数信道给目标页送参；栈仅剩一页时拒绝并返回 `false`，开发态告警 |
+| `navigate` | 按 `target.action` 转调上表对应方法，语义与该方法完全一致，不另做查重或降级 |
 
 查重键为去前导斜杠与查询串后的页面路径。`to` 命中当前页、`replace` 未命中、`replace` 命中当前页与 `reLaunch` 都会销毁重建对应页面，只有“命中栈内下方既有页”这一路复用实例。
 
@@ -143,6 +168,7 @@ const params = router.consumeParams()
 |---|---|
 | 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error（在取路由锁之前抛，不会被当成 `false` 吞掉） |
 | `extend` 覆盖核心方法名 | 当场抛错 |
+| `navigate` 指令非法（未知 `action`、空 `path`、`path` 带查询串、`switchTab` 带参、`delta` 非正整数） | 抛 `TypeError`，在调用一等方法之前抛，不占在途锁、不发平台调用 |
 | 平台路由调用失败 | 返回 `false`，不抛错 |
 | 已有跳转在途、本次被锁丢弃 | 返回 `false` 并按项目告警通道提示，`after` 钩子不执行 |
 
@@ -169,3 +195,4 @@ const params = router.consumeParams()
 - 2026-12-03 17:28:32：三角色审查后修复：拆分 RouteToOptions/RouteOptions 类型、meta 共享引用、参数适用范围
 - 2026-12-04：`RouteResult.ok` → `success`；未 `configure()` 在取锁前抛（不再被吞成 `false`）；在途丢弃补告警；`back()` 的 `RouteResult.to` 回填目标页
 - 2026-12-03 17:36:14：参数规范命名：guard/afterGuard/skipGuard/skipAfterGuard → before/after/skipBefore/skipAfter；meta 定性为 per-call 载荷
+- 2026-12-16：新增 `router.navigate(target)` 与 `RouteTarget`：数据驱动的跳转分发（`action` / `path` / `params` / `meta` / `force` / `delta`），只转调一等方法；非法指令抛 `TypeError`；`navigate` 进核心方法表，`extend` 不能覆盖

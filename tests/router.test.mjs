@@ -344,3 +344,105 @@ test('低层 navigateTo 无跳过锁开关：额外传 force 仍丢弃并发调�
   assert.equal(await first, true)
   assert.equal(h.calls.length, 0)
 })
+
+test('navigate()：push 与 to 等效，未命中压栈、命中回栈', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index'])
+  assert.equal(await router.navigate({ path: 'pages/c/index', params: { id: 'a b' } }), true)
+  assert.deepEqual(calls[0], ['navigateTo', '/pages/c/index?id=a%20b'])
+  assert.equal(await router.navigate({ path: '/pages/a/index', params: { ok: 1 } }), true)
+  assert.deepEqual(calls[1], ['navigateBack', 2])
+})
+
+test('navigate()：force 在 push 分支真跳过查重', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index'])
+  assert.equal(await router.navigate({ path: 'pages/a/index', force: true }), true)
+  assert.deepEqual(calls[0], ['navigateTo', '/pages/a/index'])
+})
+
+test('navigate()：replace 命中回栈更参、未命中替换栈顶', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index'])
+  assert.equal(await router.navigate({ action: 'replace', path: 'pages/a/index', params: { r: 1 } }), true)
+  assert.deepEqual(calls[0], ['navigateBack', 1])
+  assert.deepEqual(router.consumeParams(), { r: 1 })
+  assert.equal(await router.navigate({ action: 'replace', path: 'pages/z/index' }), true)
+  assert.deepEqual(calls[1], ['redirectTo', '/pages/z/index'])
+})
+
+test('navigate()：reLaunch 带参进 URL，switchTab 不带参', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  assert.equal(await router.navigate({ action: 'reLaunch', path: 'pages/home/index', params: { tab: 1 } }), true)
+  assert.deepEqual(calls[0], ['reLaunch', '/pages/home/index?tab=1'])
+  assert.equal(await router.navigate({ action: 'switchTab', path: 'pages/tab/index' }), true)
+  assert.deepEqual(calls[1], ['switchTab', '/pages/tab/index'])
+})
+
+test('navigate()：back 按 delta 回退并经参数信道送参', async () => {
+  resetKitForTests()
+  const { calls } = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  assert.equal(await router.navigate({ action: 'back', delta: 2, params: { refresh: true } }), true)
+  assert.deepEqual(calls[0], ['navigateBack', 2])
+  assert.deepEqual(router.consumeParams(), { refresh: true })
+})
+
+test('navigate()：配置写错当场抛 TypeError，不发平台调用、不占在途锁', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  const bad = [
+    { action: 'go', path: 'pages/b/index' },
+    { path: '' },
+    { path: '   ' },
+    { path: 'pages/b/index?id=1' },
+    { action: 'switchTab', path: 'pages/tab/index', params: { a: 1 } },
+    { action: 'back', delta: 0 },
+    { action: 'back', delta: 1.5 },
+    { action: 'back', delta: Number.NaN },
+  ]
+  for (const target of bad) {
+    await assert.rejects(() => router.navigate(target), TypeError)
+  }
+  assert.equal(calls.length, 0)
+  assert.equal(await router.to('pages/b/index'), true)
+})
+
+test('navigate()：守卫取消与一等方法同口径', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  router.beforeEach(() => false)
+  assert.equal(await router.navigate({ path: 'pages/b/index' }), false)
+  assert.equal(calls.length, 0)
+})
+
+test('navigate()：改跳由守卫决定，后置钩子按最终目标记账', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  const seen = []
+  router.beforeEach(() => ({ to: 'pages/r/index', mode: 'reLaunch' }))
+  router.afterEach((result) => {
+    seen.push([result.action, result.to, result.success])
+  })
+  assert.equal(await router.navigate({ path: 'pages/b/index' }), true)
+  assert.deepEqual(calls[0], ['reLaunch', '/pages/r/index'])
+  assert.deepEqual(seen[0], ['push', 'pages/r/index', true])
+})
+
+test('navigate()：meta 只进钩子，不进 URL 与页面参数', async () => {
+  resetKitForTests()
+  const { calls } = setup()
+  const seen = []
+  router.afterEach((result) => {
+    seen.push([result.to, result.meta.k])
+  })
+  await router.navigate({ path: 'pages/b/index', params: { p: 1 }, meta: { k: 'm' } })
+  assert.deepEqual(calls[0], ['navigateTo', '/pages/b/index?p=1'])
+  assert.deepEqual(seen[0], ['pages/b/index', 'm'])
+})
+
+test('navigate() 已登记为核心方法，extend 不能覆盖', () => {
+  resetKitForTests()
+  setup()
+  assert.throws(() => router.extend({ navigate: () => false }), /核心方法/)
+})

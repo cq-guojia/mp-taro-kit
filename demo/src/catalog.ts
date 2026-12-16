@@ -1030,15 +1030,15 @@ export const pages: CatalogPage[] = [
     id: 'router',
     title: '路由操作',
     path: 'pages/router/index',
-    summary: '查重回栈、参数信道、守卫与业务方法扩展',
+    summary: '查重回栈、参数信道、守卫、声明式跳转与业务方法扩展',
     examples: [
       {
         id: 'router-core',
         title: '跳转与返回',
-        hint: 'to / replace / reLaunch / switchTab / back，返回 Promise<boolean>',
-        usage: 'await router.to("/pages/order/detail", { id: "42" })',
+        hint: 'to / replace / reLaunch / switchTab / back，navigate 用一份数据选动作',
+        usage: 'await router.navigate({ action: "replace", path: "/pages/login/index" })',
         imports: ['mp-taro-kit/router'],
-        renderNotes: '说明五法语义、force 只跳过查重、skipBefore 只跳过守卫',
+        renderNotes: '说明五法语义、navigate 只转调一等方法、force 只跳过查重、skipBefore 只跳过守卫',
       },
       {
         id: 'router-stack',

@@ -62,3 +62,15 @@ export interface RouteToOptions extends Omit<RouteOptions, 'url' | 'params'> {
 export interface RouteActions {
   readonly __mptkRouteActions?: never
 }
+
+/**
+ * 数据驱动的跳转指令：一份可序列化对象对应一次 router 调用，供接口 / 配置下发的场景使用。
+ * 字段按 action 分化——`force` 只对 push / replace 有效；`switchTab` 平台不支持参数；
+ * `back` 是相对位移，没有目标页，用 `delta` 表达。
+ * 权限、拨号、订阅消息、小程序跳转属业务 / 平台协议，不在此建模。
+ */
+export type RouteTarget =
+  | { action?: 'push' | 'replace'; path: string; params?: RouteParams; meta?: RouteMeta; force?: boolean }
+  | { action: 'reLaunch'; path: string; params?: RouteParams; meta?: RouteMeta }
+  | { action: 'switchTab'; path: string; meta?: RouteMeta }
+  | { action: 'back'; delta?: number; params?: RouteParams; meta?: RouteMeta }

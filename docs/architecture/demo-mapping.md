@@ -63,7 +63,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 四项根选项按三类铺 7 行
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
-        └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
+        └── router/index.tsx                        # 路由操作：五跳转、声明式 navigate、页面栈治理、守卫与业务方法扩展
 ```
 
 演示页只引组件出口，组件样式随出口自动带入；本版没有 `style` 子路径。

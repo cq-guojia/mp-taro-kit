@@ -23,6 +23,15 @@ export default function RouterPage() {
             <Cell title="switchTab" value="切换 tab 页，不支持传参" />
             <Cell title="back" value="回退指定层数，可带参；仅剩一页时拒绝" />
           </CellGroup>
+          <View className="mptk-card__title">声明式跳转</View>
+          <CellGroup>
+            <Cell title="navigate" value="router.navigate({ path, params, action })" />
+            <Cell title="默认 push" value="{ path: 'pages/detail/index', params: { id } }" />
+            <Cell title="replace" value="{ action: 'replace', path: 'pages/login/index' }" />
+            <Cell title="back" value="{ action: 'back', delta: 2, params }" />
+            <Cell title="用途" value="接口 / 配置下发的跳转数据，用一份对象选动作" />
+            <Cell title="写错时" value="未知 action、空 path、path 带 ? 或 # 当场抛错" />
+          </CellGroup>
           <View className="mptk-card__title">选项</View>
           <CellGroup>
             <Cell title="meta" value="元数据，仅传给钩子；不进 URL" />

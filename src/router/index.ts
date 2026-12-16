@@ -17,6 +17,7 @@ import type {
   RouteParams,
   RouteRedirect,
   RouteResult,
+  RouteTarget,
   RouteToOptions,
 } from './types.js'
 import { absolutePath } from './url.js'
@@ -34,6 +35,7 @@ export type {
   RouteParams,
   RouteRedirect,
   RouteResult,
+  RouteTarget,
   RouteToOptions,
   RouteActions,
 } from './types.js'
@@ -62,6 +64,7 @@ export interface RouterCore {
   reLaunch(path: string, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
   switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
   back(delta?: number, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
+  navigate(target: RouteTarget): Promise<boolean>
   consumeParams(): RouteParams | null
   depth(): number
   stack(): readonly string[]
@@ -72,7 +75,7 @@ export interface RouterCore {
 
 const MAX_DEPTH = 10
 const CORE_METHODS = new Set<keyof RouterCore>([
-  'to', 'replace', 'reLaunch', 'switchTab', 'back',
+  'to', 'replace', 'reLaunch', 'switchTab', 'back', 'navigate',
   'consumeParams', 'depth', 'stack', 'beforeEach', 'afterEach', 'extend',
 ])
 
@@ -261,6 +264,81 @@ function back(delta = 1, params?: RouteParams, options?: Pick<RouteToOptions, 'm
   return run('back', '', params, { delta, meta: options?.meta })
 }
 
+/** 跳转指令归一化后的形态，与 run() 的入参一一对应。 */
+interface NavPlan {
+  action: RouteAction
+  path: string
+  params?: RouteParams
+  meta?: RouteMeta
+  force?: boolean
+  delta?: number
+}
+
+const NAV_ACTIONS: readonly RouteAction[] = ['push', 'replace', 'reLaunch', 'switchTab', 'back']
+
+/**
+ * 把数据驱动的指令校验成一次调用的参数。
+ * 配置写错（action 不认识、path 为空或带查询串、switchTab 带参、delta 非正整数）
+ * 当场抛 TypeError：既不能混进 `false`，也不能被 run() 的 catch 吞掉。
+ */
+function planOf(input: RouteTarget): NavPlan {
+  const raw = input as unknown as {
+    action?: unknown
+    path?: unknown
+    params?: unknown
+    meta?: RouteMeta
+    force?: unknown
+    delta?: unknown
+  } | null
+  if (raw === null || typeof raw !== 'object') {
+    throw new TypeError('[mp-taro-kit/router] navigate() 需要 RouteTarget 对象')
+  }
+  const action = (raw.action ?? 'push') as RouteAction
+  if (!NAV_ACTIONS.includes(action)) {
+    throw new TypeError(
+      `[mp-taro-kit/router] navigate() 收到未知 action ${JSON.stringify(raw.action)}；支持 ${NAV_ACTIONS.join(' / ')}`,
+    )
+  }
+  const params = raw.params as RouteParams | undefined
+  if (action === 'back') {
+    const delta = raw.delta ?? 1
+    if (typeof delta !== 'number' || !Number.isInteger(delta) || delta < 1) {
+      throw new TypeError(`[mp-taro-kit/router] back 的 delta 必须是正整数，收到 ${JSON.stringify(raw.delta)}`)
+    }
+    return { action, path: '', params, meta: raw.meta, delta }
+  }
+  const path = raw.path
+  if (typeof path !== 'string' || path.trim() === '') {
+    throw new TypeError(`[mp-taro-kit/router] ${action} 需要非空 path`)
+  }
+  if (/[?#]/.test(path)) {
+    throw new TypeError(`[mp-taro-kit/router] path 不能带查询串或 hash（会被归一化剥掉）：${path}；参数请放 params`)
+  }
+  if (action === 'switchTab') {
+    if (params !== undefined && Object.keys(params).length > 0) {
+      throw new TypeError('[mp-taro-kit/router] switchTab 不支持参数，请去掉 params')
+    }
+    return { action, path, meta: raw.meta }
+  }
+  return { action, path, params, meta: raw.meta, force: raw.force === true }
+}
+
+/**
+ * 数据驱动的跳转入口：一份可序列化指令 → 一次等效的一等方法调用。
+ * 只做分发，不复制查重、锁、守卫与参数信道；失败语义与 `to` / `replace` 同口径。
+ */
+async function navigate(target: RouteTarget): Promise<boolean> {
+  const plan = planOf(target)
+  if (plan.force === true && plan.action !== 'push' && plan.action !== 'replace') {
+    warn(`force 只对 push / replace 生效，${plan.action} 已忽略`)
+  }
+  if (plan.action === 'back') return back(plan.delta, plan.params, { meta: plan.meta })
+  if (plan.action === 'switchTab') return switchTab(plan.path, { meta: plan.meta })
+  if (plan.action === 'reLaunch') return relaunch(plan.path, plan.params, { meta: plan.meta })
+  const options: RouteToOptions = { meta: plan.meta, force: plan.force }
+  return plan.action === 'replace' ? replace(plan.path, plan.params, options) : to(plan.path, plan.params, options)
+}
+
 function consumeParams(): RouteParams | null {
   const stack = currentStack()
   const current = stack[stack.length - 1]
@@ -293,6 +371,7 @@ export const router = {
   reLaunch: relaunch,
   switchTab,
   back,
+  navigate,
   consumeParams,
   depth: stackDepth,
   stack: stackPaths,
