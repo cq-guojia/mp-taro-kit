@@ -4,7 +4,7 @@
 
 ## 出口清单
 
-本版本对外 **43 条 export 键** = 40 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口，也没有 `ui/` / `core/` / `runtime/` 前缀层：组件与能力各占一条按用途命名的子路径。
+本版本对外 **42 条 export 键** = 39 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口，也没有 `ui/` / `core/` / `runtime/` 前缀层：组件与能力各占一条按用途命名的子路径。
 
 ```text
 mp-taro-kit/
@@ -456,3 +456,4 @@ export default {
 - 2026-12-15 18:02:08：新增 ./behaviors 出口，出口计数更新为 43 条 / 40 个 src 入口
 - 2026-12-15 20:15:51：behaviors 出口补 KitBehaviorsOption，注册描述改为单键两形状
 - 2026-12-15 23:30:00：app 出口登记 `LifecycleStopHandler` 与 `kitPage.onLifecycleStop`；kit-page 条目补 `stopLifecycle` / `onLifecycleStop` / `route`（[生命周期停止](lifecycle-stop.md)）
+- 2026-12-16：删除 `./theme/runtime` 出口，运行时层合并进 `./theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light` 覆盖）；出口计数回到 42 条 / 39 个 src 入口，主题样式改由插件按 `kit.config.mjs` 的 `theme` 注入 `app-origin`

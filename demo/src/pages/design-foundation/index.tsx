@@ -9,7 +9,7 @@ import {
   KIT_SWATCH_TIERS,
 } from '../../kit-config.generated'
 
-/** 文字色四档，真源 kit.config.mjs:130-133：用途 + 别名，每档配一句真实场景文案。 */
+/** 文字色四档，真源 kit.config.mjs 的 semantic.light.role：用途 + 别名，每档配一句真实场景文案。 */
 const INK_ROWS = [
   { token: 'fg', name: 'ink-1', use: '正文标题', sample: '这是一段标题文字' },
   { token: 'fg-2', name: 'ink-2', use: '说明与副标题', sample: '这是一段说明文字' },

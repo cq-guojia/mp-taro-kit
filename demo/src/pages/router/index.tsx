@@ -9,6 +9,14 @@ export default function RouterPage() {
       return (
         <>
           <CellGroup>
+            <Cell title="导入" value="import { router } from 'mp-taro-kit/router'" />
+            <Cell title="to" value="router.to(path, params?, options?)" />
+            <Cell title="replace" value="router.replace(path, params?, options?)" />
+            <Cell title="back" value="router.back(delta?, params?)" />
+            <Cell title="取参" value="router.consumeParams()" />
+          </CellGroup>
+          <View className="mptk-card__title">各跳转的差别</View>
+          <CellGroup>
             <Cell title="to" value="查重命中回栈复用，否则压栈；栈满替换栈顶" />
             <Cell title="replace" value="命中回栈更参，否则替换栈顶" />
             <Cell title="reLaunch" value="销毁全部页面后单页重开" />
@@ -23,6 +31,7 @@ export default function RouterPage() {
             <Cell title="skipAfter" value="跳过后置" />
             <Cell title="before" value="追加前置，单个或数组" />
             <Cell title="after" value="追加后置，单个或数组" />
+            <Cell title="runtime.router.warn" value="开发期告警，kit.config.mjs 配置" />
             <Cell title="返回值" value="Promise<boolean>" />
           </CellGroup>
         </>
@@ -32,6 +41,7 @@ export default function RouterPage() {
       return (
         <>
           <CellGroup>
+            <Cell title="基本用法" value="同一路径再 to 一次就回栈复用，不新开实例" />
             <Cell title="查重键" value="去除前导斜杠与查询串后的路径" />
             <Cell title="回栈命中" value="先写入页面实例参数，再 navigateBack" />
             <Cell title="取参" value="consumeParams() 在 onShow 一次性消费并清除" />

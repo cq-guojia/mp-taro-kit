@@ -63,9 +63,9 @@ export type MenuGroup = {
 export const pages: CatalogPage[] = [
   {
     id: 'theme-config',
-    title: '主题配置',
+    title: '主题配置与设计令牌',
     path: 'pages/theme-config/index',
-    summary: '总配置的默认值、站点怎么覆盖，以及控件不传尺寸时的默认档',
+    summary: '统一配置的默认值、站点覆盖写法、控件默认档，以及构建期主题三档',
     bare: true,
     examples: [
       {
@@ -74,7 +74,7 @@ export const pages: CatalogPage[] = [
         hint: '',
         usage: '',
         imports: ['mp-taro-kit/card', 'mp-taro-kit/cell', 'mp-taro-kit/design'],
-        renderNotes: '三张卡片各自用 CardHead 写标题（View 挂 mptk-card__title），列表是不带标题的 CellGroup，标题下的线由标题自己画；色值写在色条上，由自检与 tokens 对齐；双端实机未验证',
+        renderNotes: '四张卡片各自用 CardHead 写标题（View 挂 mptk-card__title），列表是不带标题的 CellGroup，标题下的线由标题自己画；色值写在色条上，由自检与 tokens 对齐；双端实机未验证',
       },
       {
         id: 'config-file',
@@ -89,11 +89,8 @@ export const pages: CatalogPage[] = [
         title: '',
         hint: '',
         usage: '',
-        imports: [
-          'mp-taro-kit/theme/light', 'mp-taro-kit/theme/dark',
-          'mp-taro-kit/theme/auto',
-        ],
-        renderNotes: '构建期三选一由 kit.config.mjs 的 theme 决定打包出口；auto 支持 setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
+        imports: [],
+        renderNotes: '构建期三选一由 kit.config.mjs 的 theme 决定打包出口，样式由插件注入 app-origin、消费方不写 import；auto 支持 setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
       },
     ],
   },
@@ -108,7 +105,7 @@ export const pages: CatalogPage[] = [
         title: '八阶灰',
         hint: 'gray-1 → gray-8，2 行 ×4 个正方形；只标英文阶号，不写中文用途',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: '八阶按 25% 宽 + padding-bottom 25% 排 2×4 正方形，整块下沿圆角与卡片一致；不写中文用途，名单从生成表读',
       },
       {
@@ -116,7 +113,7 @@ export const pages: CatalogPage[] = [
         title: '色相四态',
         hint: '8 支色相 × 4 档：本色 / 悬停 / 按下 / 浅底；四档连成一条，档名只标第一排',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: '一行一支色、四档连成一条用竖线分隔，只在整条两端留圆角；高度 12.5%；档名写第一排并绝对居中；不分组、不标基础色/语义色',
       },
       {
@@ -124,8 +121,8 @@ export const pages: CatalogPage[] = [
         title: '文字色',
         hint: '四档文字色配真实场景文案：正文标题 / 说明副标题 / 辅助信息 / 占位禁用',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
-        renderNotes: '四行真实文案直接展示 fg/fg-2/fg-3/fg-4 四档字色，右侧标用途与 token 来源（kit.config.mjs:130-133）；不再是四个看不出差别的方块',
+        imports: ['mp-taro-kit/cell'],
+        renderNotes: '四行真实文案直接展示 fg/fg-2/fg-3/fg-4 四档字色，右侧标用途与 token 来源（semantic.light.role）；不再是四个看不出差别的方块',
       },
     ],
   },
@@ -140,7 +137,7 @@ export const pages: CatalogPage[] = [
         title: '控件高度',
         hint: `${CONTROL_HEIGHTS} 七档，中三档对齐 WeUI 按钮高度，默认 ${DEFAULT_HEIGHT}`,
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/button', 'mp-taro-kit/cell'],
         renderNotes: '七档真实控件对照；3xs/xxs 用 Tag 表示仅展示类，可点档用 Button，默认档标出；档位从 KIT_SIZE_TIERS 派生',
       },
       {
@@ -148,7 +145,7 @@ export const pages: CatalogPage[] = [
         title: '字号 / 行高',
         hint: '同一句话逐档样张，字号与行高成对取值；一排一个 Cell',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: '档位从 KIT_FONT_TIERS 派生、不写死数值；display（96px 空态标题）不与正文档混排，已排除',
       },
       {
@@ -156,7 +153,7 @@ export const pages: CatalogPage[] = [
         title: '间距',
         hint: 'space-0..4 用可见色块间隔展示 4/8 倍数节奏',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: '档位从 KIT_SPACE_TIERS 派生，色块高度吃 --mptk-space-*',
       },
       {
@@ -164,7 +161,7 @@ export const pages: CatalogPage[] = [
         title: '圆角',
         hint: '同尺寸方块展示 none / xs..xl / pill',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: '档位从 KIT_RADIUS_TIERS 派生，方块自身 borderRadius 吃 --mptk-radius-*',
       },
       {
@@ -172,7 +169,7 @@ export const pages: CatalogPage[] = [
         title: '动效节奏',
         hint: '四条全局时长：dur / dur-fast / dur-run / dur-breathe，一排一个 Cell',
         usage: '',
-        imports: ['mp-taro-kit/theme/auto'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: 'CellGroup + Cell 一排一个；只读四条 base 组时长，不展开 ease 与浮层专属时长；层级/结构常量不在本页',
       },
     ],
@@ -258,7 +255,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'button-color',
         title: '自定义颜色',
-        hint: 'color 传十六进制色值就覆盖语义色，四种填充各自派生；切右上角明暗主题，同一颗按钮自动换配色',
+        hint: 'color 传十六进制色值就覆盖语义色，四种填充各自派生；切右侧浮动列的明暗模式，同一颗按钮自动换配色',
         usage: '<Button color="#7c3aed" variant="soft">按钮</Button>',
         imports: ['mp-taro-kit/button'],
         renderNotes: '两种自定义色各一行四种填充，页内只摆明档，暗档交给主题开关验证；hex / rgb() 能完整派生 soft 浅底，var() 与色名只覆盖边与字',
@@ -458,7 +455,7 @@ export const pages: CatalogPage[] = [
         title: '一行的内容位',
         hint: '从只有标题逐项加到全内容位：icon / title+label / value / extra / 箭头；rightIcon 顶替箭头',
         usage: '<Cell icon={…} title="标题" label="描述" value="值" extra={…} isLink />',
-        imports: ['mp-taro-kit/cell/cell', 'mp-taro-kit/cell', 'mp-taro-kit/cell/icon'],
+        imports: ['mp-taro-kit/cell'],
         renderNotes: 'value 给定时优先于 children；rightIcon 与箭头互斥，给了右图标就不画箭头',
       },
       {
@@ -611,7 +608,7 @@ export const pages: CatalogPage[] = [
         title: '基础用法',
         hint: '两段内容之间一条线，首尾不画线；线的上下间距由相邻内容自己的留白给',
         usage: '',
-        imports: ['mp-taro-kit/tag'],
+        imports: ['mp-taro-kit/divider'],
         renderNotes: '三段真实内容 + 两条线，看的是「内容之间」而不是「线本身」；纯线只有 1px 高、没有外边距；双端实机未验证',
       },
       {
@@ -619,7 +616,7 @@ export const pages: CatalogPage[] = [
         title: '带文字',
         hint: 'contentPosition 控制文字位置：left / center / right',
         usage: '',
-        imports: ['mp-taro-kit/tag'],
+        imports: ['mp-taro-kit/divider'],
         renderNotes: '',
       },
     ],
@@ -832,7 +829,7 @@ export const pages: CatalogPage[] = [
     id: 'runtime',
     title: '运行时底座',
     path: 'pages/runtime/index',
-    summary: '运行时底座：本地存储、状态底座与主题热切换',
+    summary: '运行时底座：本地存储、状态底座与主题模式 API',
     examples: [
       {
         id: 'storage',
@@ -888,7 +885,6 @@ export const pages: CatalogPage[] = [
         imports: [
           'mp-taro-kit/loading',
           'mp-taro-kit/button',
-          'mp-taro-kit/loading',
         ],
         renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；打开内置等待 UI 后，等待期间出现左下角角标 + 全透明点击拦截',
       },
@@ -952,9 +948,9 @@ export const pages: CatalogPage[] = [
   },
   {
     id: 'foundation',
-    title: '基础能力',
+    title: '初始化配置',
     path: 'pages/foundation/index',
-    summary: '接入三步与初始化可配项：插件、差异配置、createKitApp 装配',
+    summary: '接入四处与 createKitApp 可配项：插件、差异配置、app.config.ts、app.tsx 装配',
     examples: [
       {
         id: 'setup',
@@ -967,7 +963,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'init-options',
         title: 'createKitApp 配置',
-        hint: '11 项按职责分基础配置 / 应用启动 / kitPage 三类',
+        hint: '四项根选项按基础配置 / 应用启动 / kitPage 三类铺开，共 7 行',
         usage: '',
         imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
         renderNotes: '静态说明：每项一标题一说明（10-20 字），分组标题用 mptk-card__title；细节查对应文档',

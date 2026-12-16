@@ -24,6 +24,15 @@ function resolveThemeCss(theme) {
   return found
 }
 
+/**
+ * 主题样式在 generateBundle 阶段才拼进产物，已经晚于 Taro 的 pxtransform，
+ * 产物里的 750 稿 px 不会再被换算成 rpx。这里按库的书写约定（1px → 1rpx）自己换一次：
+ * 少了这一步，`--mptk-font-sm: 28px` 会按物理像素渲染，整站字号与间距翻倍。
+ */
+function pxToRpx(css) {
+  return css.replace(/(-?\d*\.?\d+)px\b/g, '$1rpx')
+}
+
 // 窗口背景由 kit 提供；导航栏不在这里，因为底座不知道宿主有没有原生导航栏。
 const WINDOW_THEME_FIELDS = {
   backgroundColor: '@bgColor',
@@ -286,8 +295,8 @@ module.exports = function kitConfigPlugin(ctx, options) {
           const before = typeof appOrigin.source === 'string'
             ? appOrigin.source
             : Buffer.from(appOrigin.source).toString('utf8')
-          const themeBase = fs.readFileSync(resolveThemeCss(theme), 'utf8')
-          appOrigin.source = `${themeBase}\n${before}\n${themeCss}`
+          const themeBase = pxToRpx(fs.readFileSync(resolveThemeCss(theme), 'utf8'))
+          appOrigin.source = `${themeBase}\n${before}\n${pxToRpx(themeCss)}`
         } else if (bundle['app.json']) {
           throw new Error('[mp-taro-kit/plugin] 产物缺少 app-origin 样式层，无法注入主题样式')
         }

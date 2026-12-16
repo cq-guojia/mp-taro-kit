@@ -65,13 +65,17 @@ for (const row of KIT_CONFIG_ROWS) {
 }
 const GROUP_STATS = Object.values(groups)
 
-/** 差异文件示例只写别名，不写生效后的字面量。 */
-const SAMPLE = KIT_CONFIG_ROWS.find((row) => row.group === 'light' && row.alias.startsWith('@')) ?? KIT_CONFIG_ROWS[0]
+/** 差异文件示例只写别名，不写生效后的字面量；路径按作者树 semantic.<mode>.palette 给。 */
+const GRAY1_ALIAS = KIT_CONFIG_BY_KEY['--mptk-gray-1']?.alias ?? '@gray-1'
 const CONFIG_LINES = [
-  '// kit.config.mjs（项目根，只写与库默认不同的键）',
+  '// kit.config.mjs（项目根，覆盖只写要改的键）',
   'export default {',
-  `  ${SAMPLE.group}: {`,
-  `    "${SAMPLE.key}": "${SAMPLE.alias}",`,
+  '  semantic: {',
+  '    light: {',
+  '      palette: {',
+  `        "--mptk-gray-1": "${GRAY1_ALIAS}",`,
+  '      },',
+  '    },',
   '  },',
   '}',
 ]
@@ -107,9 +111,11 @@ function Swatches({ token }: { token: string }) {
 }
 
 const EXPORT_ROWS = [
-  { name: '固定明色', label: 'theme/light', value: '只打明色，不可切换' },
-  { name: '固定暗色', label: 'theme/dark', value: '只打暗色，不可切换' },
-  { name: '跟随系统并可切换', label: 'theme/auto', value: '明暗都打，setThemeMode 三态' },
+  { name: '固定明色', label: 'theme/light', value: '打包明色，不可切换' },
+  { name: '固定暗色', label: 'theme/dark', value: '打包暗色，不可切换' },
+  { name: '跟随系统并可切换', label: 'theme/auto', value: '明暗打包，setThemeMode 三态' },
+  { name: '局部反色', label: 'mptk-dark / mptk-light', value: '套在容器上颜色' },
+  { name: '样式注入', label: 'app-origin', value: '插件按 theme 注入' },
 ]
 
 export default function ThemeConfigPage() {
@@ -149,6 +155,7 @@ export default function ThemeConfigPage() {
             <CardHead>
               <View className="mptk-card__title">可配分组</View>
               <View className="mptk-card__subtitle">全部键与当前生效值见 kit.config.mjs 与生成表</View>
+              <View className="mptk-card__subtitle">作者树顶层八键：schemaVersion / theme / primitives / semantic / foundation / component / runtime / platform</View>
             </CardHead>
             <CellGroup>
               {GROUP_STATS.map((group) => (
@@ -184,7 +191,7 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead>
               <View className="mptk-card__title">主题接入与生效链路</View>
-              <View className="mptk-card__subtitle">编译期三选一：kit.config.mjs 的 theme 决定打包出口；运行时切换 API（setThemeMode）在运行时底座页</View>
+              <View className="mptk-card__subtitle">编译期三选一：kit.config.mjs 的 theme 决定打包出口；固定单色构建会锁住运行时模式，切换 API（setThemeMode）在运行时底座页</View>
             </CardHead>
             <CellGroup>
               {EXPORT_ROWS.map((row) => (

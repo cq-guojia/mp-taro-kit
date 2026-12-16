@@ -1862,7 +1862,7 @@ test('网络请求页沿用 12-08 四示例结构，备注简短且缓存按组�
   for (const title of ['cacheFor', 'force', 'invalidates', 'invalidateCache', 'enableCache']) {
     assert.match(source, new RegExp(`title="${title}"`), `缓存组缺 ${title}`)
   }
-  assert.match(source, /network \/ http \/ auth \/ timeout \/ cancelled \/ hook/, '错误类型补 auth、去 business')
+  assert.match(source, /network \/ http \/ business \/ auth \/ timeout \/ cancelled \/ hook/, '错误类型与 ErrorKind 七档一致，含 business')
   assert.match(source, /value="bearerAuth\(getToken\)"/, 'bearerAuth 签名按当前口径')
   assert.doesNotMatch(
     source,

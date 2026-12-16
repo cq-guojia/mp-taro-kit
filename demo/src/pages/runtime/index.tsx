@@ -20,6 +20,7 @@ export default function RuntimePage() {
             <Cell title="同步读取" value="s.getSync(key)" />
             <Cell title="结果" value="success / missing / expired / error" />
             <Cell title="命名空间" value="key = 前缀 + namespace + key" />
+            <Cell title="前缀配置" value="runtime.storage.prefix（默认 mptk:）" />
           </CellGroup>
         </>
       )
@@ -53,7 +54,7 @@ export default function RuntimePage() {
         <CellGroup>
           <Cell title="切换" value="setThemeMode('light' | 'dark' | 'auto')" />
           <Cell title="订阅" value="useThemeSnapshot() / useThemeDark()" />
-          <Cell title="默认值" value="auto，跟随环境明暗" />
+          <Cell title="默认值" value="auto 构建跟随系统；固定单色构建已锁定" />
         </CellGroup>
       )
     }

@@ -209,7 +209,9 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
   /* 别名从生成表读，不再写死在页面里；改真源时色条标签自动跟随。 */
   assert.match(page, /KIT_CONFIG_BY_KEY/, '色条标签必须从生成表读别名，不许写死')
   assert.doesNotMatch(page, /lightName:|darkName:/, '页面不许再手写明暗别名')
-  assert.match(page, /\$\{SAMPLE\.alias\}/, '配置文件示例必须写真源别名，不许用生效字面量')
+  assert.match(page, /\$\{GRAY1_ALIAS\}/, '配置文件示例必须写真源别名，不许用生效字面量')
+  assert.match(page, /semantic: \{[\s\S]{0,120}palette: \{/, '配置文件示例按作者树路径给，不把 IR 分组名当顶层键')
+  assert.doesNotMatch(page, /\$\{SAMPLE\.group\}/, '不许再把生成表分组名直接当作配置顶层键')
 
   /* 页面只读生成表；生成表里的色值必须与编译产物同值，改配置时这里会先红。 */
   assert.match(page, /from '\.\.\/\.\.\/kit-config\.generated'/, '主题配置页必须读生成表，不许复制色值')

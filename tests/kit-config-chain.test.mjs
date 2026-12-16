@@ -392,6 +392,9 @@ test('构建期 theme 三选一：默认 auto，非法值拒绝；插件按配�
     assert.match(css, /\.orig\{\}/, '原样式层保留')
     assert.match(css, /--mptk-fg/, '必须注入主题基础样式')
     assert.doesNotMatch(css, /#15181c|#e6e8eb/i, 'theme=light 不得把暗色值带进产物')
+    // 注入晚于 Taro 的 pxtransform，长度必须在这里换成 rpx，否则 750 稿 px 会按物理像素渲染、整站放大一倍。
+    assert.doesNotMatch(css, /\dpx\b/, '注入层不许残留 px，必须换 rpx')
+    assert.match(css, /--mptk-font-sm:\s*28rpx/, '750 稿 28px 要输出 28rpx')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

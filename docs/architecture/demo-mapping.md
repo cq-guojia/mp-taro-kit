@@ -31,11 +31,11 @@ demo/                                               # 仓库内的 Taro 小程�
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
-    │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 编译模式 / 当前版本；由 DemoShell 每页挂载
+    │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 菜单显示 / 编译模式 / 当前版本；由 DemoShell 每页挂载
     │   └── DemoShell.tsx                           # 页面外壳：navBar 透传给 KitPage，右侧列常驻设置入口，滚动区仍是 KitPage 直接子节点
     └── pages/                                      # 演示站页面：1 个索引页 + 29 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
-        ├── theme-config/index.tsx                  # 主题配置：三张 Card 用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
+        ├── theme-config/index.tsx                  # 主题配置：四张 Card（基础配置 / 颜色配置 / 默认值 / 可配分组）用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
         ├── sizing/index.tsx                        # 尺寸：高度刻度七档与其余档位，独立成页
         ├── infra/index.tsx                         # src/kit-page/：SafeArea 的顶部与底部避让说明
@@ -60,7 +60,7 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── startup/index.tsx                       # src/app/startup.ts 与 KitPageBase：应用启动时序（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：页面基类与子组件基类的消费方写法、分享使用简介与生命周期停止（静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 11 项按三类分组
+        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 四项根选项按三类铺 7 行
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         └── router/index.tsx                        # 路由操作：五跳转、页面栈治理、守卫与业务方法扩展
@@ -88,8 +88,8 @@ demo/                                               # 仓库内的 Taro 小程�
 - 菜单分组固定为九组：首组「基础规范」（Foundations）收纳颜色、尺寸等设计依据，中间七组是 Vant Weapp 六类（基础 / 表单 / 反馈 / 展示 / 导航 / 业务）加本库独有的「浮层与弹出」，末组是「基础能力」。顺序固定；基础规范组首条固定为「主题配置」——使用者先拿到总配置与覆盖写法，再看具体色板与档位；基础组件组首条固定为「Icon 图标」——按名字取类名、不依赖控件状态，排在按钮等控件之前；其余新条目追加到该组末尾，不插入既有条目之间、不重排。`planned` 只是占位，不是待办清单。
 - Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `configure(faces)`）；内置样式出口（`theme/*` 三档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
 - 基础规范组按「使用者查规范」的场景归类，不按 `src/` 的组件目录归类；「主题配置」「设计基础」与「尺寸」各指向自己的展示页，一页只装一件事，不把几块内容并回同页。三页各有自己的示例块，路由由 `pages` 派生；`tests/foundations.test.mjs` 断言各页独立、内容不串页。取值依据见[设计基础](design-foundation.md)，演示站不复制正文。
-- 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 其他控件配置，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
-- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（构建期 `theme` 三选一与色板档位）归「主题配置」；启动时在入口 / 配置里定一次的（`createKitApp` 的 `theme.mode` / `onThemeChange`、`runtime.request` / `runtime.storage.prefix`）归「初始化配置」；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只写主题 / 存储的**启动默认与注入位**（措辞用「主题启动默认」「存储装配」），运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
+- 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 默认值 / 可配分组，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
+- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（构建期 `theme` 三选一与色板档位）归「主题配置」；入口装配一次的（`createKitApp` 的 `theme` / `commandHosts` / `startup` / `kitPage`，其中 `theme.mode` 是启动默认）归「初始化配置」；静态配置键随所属域页面点名——`runtime.request` / `runtime.http` 在网络请求页、`runtime.storage.prefix` 在运行时底座的存储块；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只列四项根选项，运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
 - 页面外壳归属只看 `page.bare`，判据一张表：
 
 | `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup` |

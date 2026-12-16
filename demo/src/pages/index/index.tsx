@@ -26,6 +26,7 @@ const THEME_ITEMS: { value: ThemeMode; label: string }[] = [
 /** 目录页：品牌信息、主题热切换开关，下面按 menu 的固定分组铺单元格。 */
 export default function IndexPage() {
   const { mode, dark } = useThemeSnapshot()
+  const themeLabel = THEME_ITEMS.find((item) => item.value === mode)?.label ?? mode
   const menuScope = useMenuScope()
   const go = (pageId: string | undefined) => {
     if (pageId === undefined) return
@@ -46,7 +47,7 @@ export default function IndexPage() {
       <Card className="demo-card">
         <CardHead>
           <View className="mptk-card__title">主题模式</View>
-          <View className="mptk-card__subtitle">{`当前 ${mode} · ${dark ? '暗色生效' : '明色生效'}；切换后全站样式、弹层与窗口背景立即生效`}</View>
+          <View className="mptk-card__subtitle">{`当前 ${themeLabel}，${dark ? '暗色' : '明色'}渲染；切换后全站样式、弹层与窗口背景立即生效`}</View>
         </CardHead>
         <CardContent>
           <Segmented

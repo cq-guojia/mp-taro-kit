@@ -10,13 +10,14 @@ export default function RequestPage() {
         <>
           <CellGroup>
             <Cell title="导出接口" value="createHttp / bearerAuth" />
-            <Cell title="平台适配层" value="注入式 faces.request" />
+            <Cell title="平台适配层" value="createKitApp 内部 configure(faces)" />
           </CellGroup>
           <CellGroup>
-            <Cell title="" value="kit.config.mjs runtime.request" />
+            <Cell title="配置来源" value="kit.config.mjs runtime.request" />
             <Cell title="runtime.request.timeout" value="超时（毫秒）" />
             <Cell title="runtime.request.headers" value="默认请求头（整表覆盖）" />
-            <Cell title="runtime.router.warn" value="路由开发期告警" />
+            <Cell title="runtime.http.dedupe" value="并发去重（默认开）" />
+            <Cell title="runtime.http.loading" value="请求自动等待计数" />
           </CellGroup>
         </>
       )
@@ -60,7 +61,7 @@ export default function RequestPage() {
           </CellGroup>
           <View className="mptk-card__title">失败：HttpError</View>
           <CellGroup>
-            <Cell title="" value="network / http / auth / timeout / cancelled / hook" />
+            <Cell title="" value="network / http / business / auth / timeout / cancelled / hook" />
             <Cell title="statusCode" value="状态码" />
             <Cell title="data" value="错误响应体" />
             <Cell title="header" value="响应头" />

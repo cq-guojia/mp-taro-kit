@@ -14,6 +14,8 @@ export default function LifecycleBasePage() {
             <Cell title="实现" value="onWillMount / onDidMount / onDidShow" />
             <Cell title="时序" value="APP init → willMount → didMount → didShow" />
             <Cell title="基类职责" value="按顺序等待并执行钩子" />
+            <Cell title="behaviors" value="注入基类方法" />
+            <Cell title="方法" value="单套 this.方法()；多套 this.分组.方法()" />
           </CellGroup>
           <CardHead>
             <View className="mptk-card__title">分享配置</View>
@@ -24,6 +26,8 @@ export default function LifecycleBasePage() {
             <Cell title="按钮" value="triggers[key] 对应按钮 data-share-key" />
             <Cell title="继承" value="triggers[key] → 页面顶层 → 全局默认 → 平台默认" />
             <Cell title="开关" value="true / false [默认:false]" />
+            <Cell title="字段 false" value="该字段回平台默认，不继承全局" />
+            <Cell title="函数页面" value="useShare(...)，须在 KitPage 内" />
           </CellGroup>
         </>
       )
@@ -35,7 +39,7 @@ export default function LifecycleBasePage() {
             <Cell title="继承" value="extends KitComponentBase" />
             <Cell title="实现" value="onWillMount / onDidMount / onDidShow" />
             <Cell title="触发时机" value="页面对应生命周期结束后" />
-            <Cell value="前提：父页面必须继承 KitPageBase" />
+            <Cell value="父页面未继承基类时门默认已兑现，子组件照常初始化" />
           </CellGroup>
           <CardHead>
             <View className="mptk-card__title">分享</View>
