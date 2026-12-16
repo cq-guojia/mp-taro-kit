@@ -1,8 +1,9 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
-- **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-16 03:19:48 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Tags**: 页面基类, 分享配置, 业务槽位, 配置收敛, 主题打包
+- **Status**: done · 2026-12-16 03:38:24 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-16 03:38:24 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -35,7 +36,7 @@
 
 ## Next
 
-当前下一步：三项（相位表回收、分享设置、业务定制槽位）与初始化配置收敛、演示站打磨均已落码、过全部门禁并已提交，等待用户整体验收。第 3 项已在本会话完成实现（见下方 Process「第 3 项实现与验证」「注册选项统一为单键」「自查与收尾」）；下面的「第 3 项交接说明」与「讨论后的方案」保留为设计与决策依据，不再代表待办。
+当前下一步：本任务已交付并结案（2026-12-16）。三项能力、初始化配置收敛、演示站与文档同步全部落码、过全部门禁并提交；下面的「第 3 项交接说明」与「讨论后的方案」保留为设计与决策依据，不再代表待办。
 
 ### 第 3 项交接说明（给新会话，**工厂方案已作废，以本节后面的「讨论后的方案」为准**）
 
@@ -218,8 +219,6 @@
 - 演示站补「生命周期停止」静态卡（用户确认）：`demo/src/catalog.ts` 在 lifecycle-base 页新增 `lifecycle-stop` 示例，`demo/src/pages/lifecycle-base/index.tsx` 加对应 CellGroup；内容为调用 `stopLifecycle`、停止范围、页面 / 全局两个善后回调与执行顺序，不做交互演示。build → demo build → 产物核对（`pages/lifecycle-base/index.js` 与 `common.js` 均含新卡）→ test 692/692 → codelint 20 文件全过。
 - 初始化配置页 kitPage 组补 `onLifecycleStop` 行（Cell `isLink` 右箭头经 `pagePathOf` 跳 lifecycle-base），createKitApp 配置总览改为 11 项；`tests/ui.test.mjs` 计数与选项清单同步（Cell 15 行、isLink 4 处），`docs/architecture/demo-mapping.md` 目录说明与更新日志同步。全门禁重跑：build 587 → demo build → test 692/692 → guard → pack → docwriter 32 篇无 FAIL → codelint 23 文件全过。
 
-## Process
-
 ### createKitApp 配置分区重构与审查修复（2026-12-16）
 
 用户最终拍板的消费方契约：
@@ -250,9 +249,18 @@
 
 验证：`pnpm gen:config` → `pnpm run build`（582 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp`（产物含 `mptk-dark`、`theme:"auto"`；临时 `theme: 'light'` 构建实测 `#15181c` 计数 0、`theme:"light"` 后恢复）→ `pnpm test` 697/697 → `pnpm run guard` → `pnpm pack --dry-run` → docwriter check 退出 0（72 条历史 WARN / 0 FAIL）→ codelint 重跑。
 
+### 演示站与文档跟随配置重构（2026-12-16 第二轮排查与收尾）
+
+- 三方只读复查（前端 / 架构 / UX）列出的问题按「必修 / 建议 / 需拍板」分档，行号逐条核对后落码：8 个页面、25 处可见改动，另有 5 页只改元数据（`imports`）。
+- 页面改动：初始化配置（副标题「11 项」→ 四项 / 7 行、`kit.config.mjs` 差异键 `window` → `platform`、`theme` 用正式子项名）；主题配置（配置文件示例改作者树 `semantic.light.palette`、链路表补「局部反色」「样式注入」、副标题补固定单色锁定、可配分组补作者树八键）；网络请求（`configure(faces)`、配置来源补标题、补 `runtime.http.dedupe` / `loading`、`runtime.router.warn` 移出、`ErrorKind` 补 `business`）；路由操作（补调用形式与「各跳转的差别」分组、查重块补「基本用法」一行）；页面与子组件基类（`share` 补标题与「字段 false」「useShare」两行、`behaviors` 两形状与方法调用、子组件「前提」改为「未继承时门默认已兑现」）；运行时底座（补 `runtime.storage.prefix`、主题默认值补锁定说明）；Button 按钮（「右上角」→ 右侧浮动列）；首页（主题副标题改中文档名）。用户随后把 `behaviors` 行与 `EXPORT_ROWS` 文案再收紧，保留其改法。
+- 覆盖补齐（按现有卡片加行，不新增卡片、不改菜单结构）：`theme/auto` 的 `.mptk-dark` / `.mptk-light` 局部反色、插件注入说明、`theme.mode` 仅 `auto` 生效、`runtime.http.*`、`behaviors` 单套 / 多套、`share` 字段 `false` 与 `useShare`、作者树八键。
+- 清理与文档：删 `demo/src/pages/` 下 `commands` / `feedback` / `mask` / `storage` 四个空目录；`docs/api/exports.md` 计数改 42 条 / 39 个 `src` 入口并补「删除 `./theme/runtime`」变更记录；`docs/architecture/demo-mapping.md` 同步四张卡、7 行、DemoSettings 四项与时态归页口径。两条写死旧文案的测试断言同步（`${SAMPLE.alias}` → 作者树路径 + `${GRAY1_ALIAS}`、`ErrorKind` 补 `business`）。
+- 用户截图反馈「单屏样式全变了」：定位为主题样式改插件 `generateBundle` 注入后晚于 Taro 的 `pxtransform`，`app-origin.wxss` 里 `--mptk-font-sm: 28px` 按物理像素渲染、整站放大一倍；`scripts/plugin/index.cjs` 增加 `pxToRpx`（750 稿 `1px → 1rpx`），基线层与宿主差异层都换一遍，并加断言锁住「注入层不许残留 `px`、`--mptk-font-sm` 必须是 `28rpx`」。产物复测：`app-origin.wxss` 已无 `px`，token 为 `28rpx` / `80rpx`。
+- 验证：`pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test` 697/697 → `pnpm run guard`（582 产物、42 出口）→ `pnpm pack --dry-run` → docwriter 32 篇（72 条历史 WARN / 0 FAIL）→ codelint 15 文件六层全过。
+
 ## Conclusion
 
-调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
+调研与专家讨论完成，三项能力（相位表回收、分享设置、业务定制槽位）与初始化配置收敛、演示站同步均已落码、过全部门禁并交付；2026-12-16 用户确认收尾后结案。三项结论：
 
 1. 分享：能做，首版微信端做扎实，其他端只透传字段、不承诺；库只出配置与点击时求值，目的地由消费方定，默认不开分享。用户已确认统一 API（`share` / `useShare` + `triggers`）、字段继承、全局默认与流程；`KitPage` 内单一 Taro 桥接负责页面回调，组件配置写在组件内，按 key 归属按钮。已新增 `mp-taro-kit/share` 出口（42 条 = 39 个 `src` 入口 + 3）、插件按页注入与回归测试。
 2. 卸载：业务卸载钩子不做（老项目业务 `onWillUnmount` 全空）；loading 按页归零已由 KitPage 处理；唯一要补的是相位表按登记身份回收 + 卸载时 settle 门，防止表项无界增长与子组件悬挂。
@@ -263,6 +271,8 @@
 另：初始化配置入口收敛（hostConfig）按用户拍板的成熟实践实现并过全链路门禁，与第 2 项一并待用户验收、准备提交；未引入自制 API，未改 demo 显示页受保护文案。
 
 再：初始化配置页 share 行按用户要求补 Cell 内置右箭头跳 lifecycle-base 的分享配置说明（页面/组件基类两节已在），初始化配置页仍只留一行全站默认总览、不另建分享页；全链路门禁重跑全过，产物核对三行右箭头齐全、share 跳 `lifecycle-base` 生效，待用户验收。
+
+结案（2026-12-16）：配置入口与主题打包收敛已提交推送（`c65e762`）；演示站文案、路由用法、主题注入 `pxToRpx` 修复与文档计数随结案一并提交。库侧契约、演示站、文档与测试四处一致，门禁全绿。
 
 ## Execution Log
 
@@ -311,3 +321,4 @@
 - 2026-12-16 02:36:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 在当前未提交工作树上重跑全部门禁全绿：build/demo build/test 697 过/guard（582 产物、42 出口）/pack 含 dist/behaviors；dist/theme 已无 runtime.css、auto.css 含明暗基线；docwriter 32 篇过、codelint 65 文件六层全过
 - 2026-12-16 02:54:04 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · demo 跟随配置重构：7 个菜单页 + 首页共 25 处可见文案/条目修正（主题作者树示例、runtime.router.warn 归路由页、runtime.http 两行、behaviors 两形状、storage.prefix、share false/useShare）；clean 四个空页面目录；exports.md 计数 42/39、demo-mapping 计数同步；build/demo/test 697/guard/pack/docwriter/codelint 全过
 - 2026-12-16 03:19:48 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 修复主题注入丢 pxtransform：scripts/plugin/index.cjs 新增 pxToRpx，注入 app-origin 前把 750 稿 px 换 rpx（1:1），否则字号间距翻倍；demo 产物 app-origin 已无 px、--mptk-font-sm 输出 28rpx；补断言，test 697/guard/codelint 全过
+- 2026-12-16 03:38:24 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: 三项能力（相位表回收、分享设置、behaviors 业务槽位）与 createKitApp 配置分区收敛全部交付；主题改构建期三档由插件注入并补 pxToRpx 修复缩放；演示站 8 页 25 处文案/归属纠正与文档计数同步；build/demo build/test 697/guard/pack/docwriter/codelint 全过
