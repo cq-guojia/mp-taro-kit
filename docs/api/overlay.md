@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/overlay`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`createOverlayLifecycle`、`OverlayLifecycle`、`OverlayScope`、`OverlayEntry`、`OverlayPhase`、`OverlayStack`、`useOverlayEntries`（外部状态源驱动显隐时用，见下）
+`mp-taro-kit/overlay`：`Overlay`、`OverlayProps`、`OverlayTone`、`OverlayOpacity`、`createOverlayStack`、`createOverlayLifecycle`、`OverlayLifecycle`、`OverlayScope`、`OverlayEntry`、`OverlayPhase`、`OverlayStack`、`useOverlayEntries`（外部状态源驱动显隐时用，见下）
 `mp-taro-kit/popup`：`Popup`、`PopupProps`、`PopupPosition`、`PopupCloseShape`、`PopupClosePosition`、`PopupInsetTop`、`PopupRoundSize`、`PopupSurface`、`PopupContentPadding`
 `mp-taro-kit/image-popup`：`ImagePopup`、`ImagePopupProps`、`ImagePopupSlide`、`ImagePopupAction`、`ImagePopupActionsAlign` 与尺寸模型 `ImageSizeInput` / `ImageWidthSpec` / `ImageHeightSpec` / `ImageFitMode` / `ImageSizeToken` / `ImageNaturalSize`
 `mp-taro-kit/drawer` / `mp-taro-kit/dropdown` / `mp-taro-kit/nav-bar`：`Drawer`、`Dropdown`、`NavBar`、`NavBarMenuButton`，遮罩都引同一条 `overlay` 出口
@@ -63,7 +63,7 @@
 凡是“显隐由 store / 命令控制”的浮层（命令弹窗，以及消费端自绘的 Loading 层等），统一走两层，禁止为某个能力单独造一套：
 
 1. **视觉层**：所有动画底座都用 `usePresence`，并在真正承载退场的节点上接 `onExited`。关闭信号只翻 `open=false`，不许直接卸载节点或删数据。
-2. **状态层**：`createOverlayLifecycle(stack)` 把“逻辑关闭 → 等 `onExited` → 物理清理”做成通用状态机，对外方法：
+2. **状态层**：`createOverlayLifecycle(createOverlayStack())` 把“逻辑关闭 → 等 `onExited` → 物理清理”做成通用状态机（栈工厂与生命周期都从 `mp-taro-kit/overlay` 导入），对外方法：
 
 | 方法 | 语义 |
 |---|---|
@@ -174,3 +174,4 @@
 - 2026-12-07：`--mptk-c-close-mask` 退场。关闭叉形状改回组件私有 Sass 变量 `$mptk-close-glyph-mask`（`src/ui/feedback/close/style/index.scss`），不再发公共 CSS 名；`component.close` 空命名空间一并删除。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-16 17:41:48：`createOverlayStack` 补进公开出口：原先只导 `OverlayStack` 类型，`createOverlayLifecycle` 拿不到可用栈

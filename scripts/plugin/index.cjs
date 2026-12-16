@@ -69,38 +69,12 @@ function applyWindowTheme(appJson) {
 }
 
 
-const SHARE_SOURCE_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
-
 function isFile(file) {
   try {
     return fs.statSync(file).isFile()
   } catch {
     return false
   }
-}
-
-function resolveLocalImport(fromFile, specifier) {
-  if (!specifier.startsWith('.') && !path.isAbsolute(specifier)) return null
-  const clean = specifier.split('?')[0].split('#')[0]
-  const base = path.isAbsolute(clean) ? clean : path.resolve(path.dirname(fromFile), clean)
-  const candidates = [base]
-  const ext = path.extname(base)
-  if (ext !== '') candidates.push(base.slice(0, -ext.length))
-  for (const item of [...candidates]) {
-    if (ext === '.js' || ext === '.jsx') {
-      for (const targetExt of SHARE_SOURCE_EXTS) candidates.push(item + targetExt)
-    }
-  }
-  for (const suffix of SHARE_SOURCE_EXTS) {
-    for (const item of [...candidates]) {
-      candidates.push(item.endsWith(suffix) ? item : item + suffix)
-      candidates.push(path.join(item, `index${suffix}`))
-    }
-  }
-  for (const candidate of candidates) {
-    if (isFile(candidate)) return candidate
-  }
-  return null
 }
 
 /** 去掉注释但保留字符串，避免注释里的示例被当成页面声明。 */
@@ -144,64 +118,121 @@ function stripComments(source) {
   return out
 }
 
-function readImports(code) {
-  const regex = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g
-  return [...code.matchAll(regex)].map((match) => match[1])
+/** 判断某个位置是否位于 class 体内：向前找最近的未闭合 `{`，看它前面是不是 class 头。 */
+function isInsideClassBody(code, index) {
+  let depth = 0
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const char = code[i]
+    if (char === '}') depth += 1
+    else if (char === '{') {
+      if (depth === 0) return /\bclass\b[^{};]*$/.test(code.slice(Math.max(0, i - 240), i))
+      depth -= 1
+    }
+  }
+  return false
+}
+
+/** 类字段 / `this.share =` / getter 三种写法都算声明；JSX 属性与解构默认值不算。 */
+function declaresShareField(code) {
+  if (/\bthis\.share\s*=(?!=)/.test(code)) return true
+  if (/\bget\s+share\s*\(\s*\)/.test(code)) return true
+  const field = /(?:(?:public|private|protected|static|readonly|override)\s+)*share\s*[?!]?\s*(?::[^=;\n]+)?=(?!=)/g
+  for (const match of code.matchAll(field)) {
+    if (isInsideClassBody(code, match.index)) return true
+  }
+  return false
 }
 
 function fileDeclaresShare(code) {
   const usesBase = /\b(?:KitPageBase|KitComponentBase)\b/.test(code)
-  const shareField = /(?:^|[{;}\n])\s*(?:(?:public|private|protected|static|readonly|override)\s+)*share\s*[?!]?\s*(?::\s*[^=;\n]+)?=(?!=)/m.test(code)
-  if (usesBase && shareField) return true
-  const hasUseShareCall = /\buseShare\s*\(/.test(code)
-  const hasShareImport = /['"]mp-taro-kit\/share['"]/.test(code)
-  const importsUseShareName =
-    /(?:import|export)\s*\{[^}]*\buseShare\b[^}]*\}/.test(code) ||
-    /(?:import|export)[^;\n]*\buseShare\b[^;\n]*from\s*['"]/.test(code)
-  return hasUseShareCall && (hasShareImport || importsUseShareName)
-}
-
-/** 从页面出发扫局部依赖图：是否声明了分享、是否自己写了 Taro 分享生命周期。 */
-function analyzePageShare(pageFile) {
-  const visited = new Set()
-  const result = { declares: false, customHook: false }
-  function visit(file) {
-    if (visited.has(file) || visited.size >= 500) return
-    visited.add(file)
-    let source
-    try {
-      source = fs.readFileSync(file, 'utf8')
-    } catch {
-      return
-    }
-    const code = stripComments(source)
-    if (/\b(?:onShareAppMessage|useShareAppMessage)\b/.test(code)) result.customHook = true
-    if (fileDeclaresShare(code)) result.declares = true
-    for (const specifier of readImports(code)) {
-      const target = resolveLocalImport(file, specifier)
-      if (target !== null) visit(target)
+  if (usesBase && declaresShareField(code)) return true
+  // useShare 可能是别名导入：先取出从 mp-taro-kit/share 导入的本地名，再按本地名找调用
+  const localNames = new Set()
+  const importRegex = /(?:import|export)\s*\{([^}]*)\}\s*from\s*['"]mp-taro-kit\/share['"]/g
+  for (const match of code.matchAll(importRegex)) {
+    for (const part of match[1].split(',')) {
+      const [imported, alias] = part.trim().split(/\s+as\s+/)
+      if (imported === 'useShare') localNames.add(alias || imported)
     }
   }
-  visit(pageFile)
-  return result
+  for (const name of localNames) {
+    if (new RegExp(`\\b${name}\\s*\\(`).test(code)) return true
+  }
+  return false
 }
 
-/** 给 Taro 生成的页面加载模块注入 enableShareAppMessage，使页面拥有分享回调入口。 */
-function applyEnableShareAppMessage(code) {
-  if (code.includes('component.enableShareAppMessage = true')) return code
+/**
+ * 只看页面自身源码：是否声明了分享、是否自己写了 Taro 分享生命周期。
+ * 不扫本地依赖图——依赖图是代理判定，页面没声明分享、只要某个可复用依赖（页面基类 hook、
+ * 分享按钮组件）里调过 useShare，就会被当成整页声明而误开分享菜单；反过来经中间基类间接
+ * 继承 KitPageBase 的页面又判不出来。依赖里的分享归组件自己，页面级的开关只认页面自己。
+ * 页面若走「本地页面基类统一声明分享」的写法，用插件选项 sharePages 显式列出。
+ */
+function analyzePageShare(pageFile) {
+  let source
+  try {
+    source = fs.readFileSync(pageFile, 'utf8')
+  } catch {
+    return { declares: false, customHook: false }
+  }
+  const code = stripComments(source)
+  return {
+    declares: fileDeclaresShare(code),
+    customHook: /\b(?:onShareAppMessage|useShareAppMessage)\b/.test(code),
+  }
+}
+
+/**
+ * 给 Taro 生成的页面加载模块注入 enableShareAppMessage，使页面拥有分享回调入口。
+ * 注入点必须落在 `inst = Page(...)` / `inst = Component(...)` 之前；找不到调用点就跳过并告警，
+ * 不再把语句硬拼到文件头——模板一变就会出现指向不存在标识符的语句。
+ */
+function applyEnableShareAppMessage(code, pageFile) {
+  // 幂等：任何形式的既有赋值都算已注入（旧版本可能写成 enableShareAppMessage=true）
+  if (/enableShareAppMessage\s*=/.test(code)) return code
   const lines = code.split('\n')
-  const index = lines.findIndex((line) => /(?:^|\s)(?:var\s+)?inst\s*=\s*Page\s*\(/.test(line))
+  // 行首锚定，避免把语句插进带 `var inst = Page(` 字样的字符串 / 模板字面量里
+  const index = lines.findIndex((line) => /^\s*(?:var\s+|let\s+|const\s+)?inst\s*=\s*(?:Page|Component)\s*\(/.test(line))
   if (index >= 0) {
-    lines.splice(index, 0, 'component.enableShareAppMessage = true')
+    const indent = (lines[index].match(/^\s*/) ?? [''])[0]
+    lines.splice(index, 0, `${indent}component.enableShareAppMessage = true`)
     return lines.join('\n')
   }
-  return `component.enableShareAppMessage = true\n${code}`
+  console.warn(
+    `[mp-taro-kit/plugin] ${pageFile || '页面'} 的加载模块里找不到 Page( / Component( 调用点，`
+    + '已跳过分享开关注入；请检查 Taro 版本或改用页面自身声明分享',
+  )
+  return code
+}
+
+function normalizeSharePages(value) {
+  const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value : []
+  return list
+    .filter((item) => typeof item === 'string' && item.trim() !== '')
+    .map((item) => item.trim().replace(/\\/g, '/').replace(/^\.?\//, '').replace(/\.[^./]+$/, '').toLowerCase())
+}
+
+/** 白名单条目按「相对项目根的页面路径」或「路由」两种写法匹配（大小写不敏感）。 */
+function matchesSharePages(pageFile, projectRoot, sharePages) {
+  if (sharePages.length === 0) return false
+  const relative = path.relative(projectRoot, pageFile).replace(/\\/g, '/').replace(/\.[^./]+$/, '').toLowerCase()
+  const candidates = [relative]
+  const sourceIndex = relative.indexOf('/src/')
+  if (sourceIndex >= 0) candidates.push(relative.slice(sourceIndex + 5))
+  if (relative.startsWith('src/')) candidates.push(relative.slice(4))
+  return sharePages.some((entry) => candidates.some(
+    // 带路径段的条目允许按路由后缀命中（src/pages/x 也认 pages/x）；单个名字不按后缀放宽
+    (candidate) => candidate === entry || (entry.includes('/') && candidate.endsWith(`/${entry}`)),
+  ))
 }
 
 module.exports = function kitConfigPlugin(ctx, options) {
   const opts = options && typeof options === 'object' ? options : {}
   const projectRoot = path.resolve(opts.root || process.cwd())
   const configFile = path.resolve(projectRoot, opts.config || 'kit.config.mjs')
+  // 显式分享白名单：页面自己不写 share / useShare（例如统一在本地页面基类里声明）时用它打开。
+  // 支持相对项目根的路径（可省扩展名）与路由（pages/home/index），匹配到页面文件或以其结尾。
+  const sharePages = normalizeSharePages(opts.sharePages)
   const cli = path.resolve(__dirname, '..', 'config', 'cli.mjs')
   const defaults = path.resolve(__dirname, '..', 'config', 'defaults.mjs')
   const args = [
@@ -255,8 +286,8 @@ module.exports = function kitConfigPlugin(ctx, options) {
         return assets().runtimeJs
       },
     })
-    // 分享开关只按页面声明注入：仅微信端，且页面（含本地依赖图）确实写了 share / useShare、
-    // 自己又没有写 Taro 分享生命周期字面量时才补 enableShareAppMessage；其他页面保持原生默认。
+    // 分享开关只按页面自身声明注入：仅微信端，页面自己写了 share / useShare（或列在 sharePages 白名单），
+    // 且没有自己写 Taro 分享生命周期字面量时才补 enableShareAppMessage；其他页面保持原生默认。
     viteConfig.plugins.push({
       name: `${PLUGIN_NAME}:share-config`,
       enforce: 'post',
@@ -267,8 +298,10 @@ module.exports = function kitConfigPlugin(ctx, options) {
         const raw = id.startsWith('\0') ? id.slice(1) : id
         const pageFile = raw.slice(0, -suffix.length)
         const analysis = analyzePageShare(pageFile)
-        if (!analysis.declares || analysis.customHook) return null
-        const next = applyEnableShareAppMessage(code)
+        // 页面自己写了分享生命周期时也要注入开关：否则 Taro 不会注册 config.onShareAppMessage，
+        // 宿主自己的回调永远不会被调用（库不接管该页的返回值）。
+        if (!analysis.declares && !analysis.customHook && !matchesSharePages(pageFile, projectRoot, sharePages)) return null
+        const next = applyEnableShareAppMessage(code, pageFile)
         if (next === code) return null
         return { code: next, map: null }
       },
@@ -341,4 +374,6 @@ module.exports = function kitConfigPlugin(ctx, options) {
 module.exports.applyWindowTheme = applyWindowTheme
 module.exports.analyzePageShare = analyzePageShare
 module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
+module.exports.normalizeSharePages = normalizeSharePages
+module.exports.matchesSharePages = matchesSharePages
 module.exports.assertInjectRpx = assertInjectRpx

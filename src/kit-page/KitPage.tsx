@@ -24,7 +24,7 @@ import { injectFirstScrollView } from './scroll-inject.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { currentPageKey } from '../utils/page-route.js'
-import { dispatchShare } from '../share/registry.js'
+import { dispatchShare, hasBasePageShare, hasPageShare, subscribePageShare } from '../share/registry.js'
 
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
@@ -95,7 +95,29 @@ export interface KitPageProps {
 }
 
 /**
- * 页面壳：每页包一层即得到页面根容器（主题根标记 + 内容区底色）与右侧浮动列（默认回顶 + 业务 actions）。
+ * 页面分享桥接：只在「本页确实登记了页面级分享、且不是 KitPageBase 的实例方法桥接」时挂载。
+ * 条件挂载用子组件实现，hook 调用本身仍然无条件——这样未声明分享的页面不会注册回调，
+ * 与插件「按页面自身声明注入了才可分享」是同一个判定来源；class 页面由实例方法桥接，不再重复注册。
+ */
+function PageShareBridge({
+  shareKey,
+  fallbackKey,
+}: {
+  shareKey: string
+  fallbackKey: { current: string }
+}): null {
+  useShareAppMessage((payload) => {
+    const key = shareKey === '' ? fallbackKey.current : shareKey
+    return (key === '' ? undefined : dispatchShare(key, payload)) as unknown as { title?: string; path?: string; imageUrl?: string }
+  })
+  return null
+}
+
+function shouldBridgePageShare(shareKey: string): boolean {
+  return shareKey !== '' && hasPageShare(shareKey) && !hasBasePageShare(shareKey)
+}
+
+/** 页面壳：每页包一层即得到页面根容器（主题根标记 + 内容区底色）与右侧浮动列（默认回顶 + 业务 actions）。
  * 不继承、不编译注入、不碰滚动容器的受控状态——滚动位置只读喂给 hook。
  */
 export function KitPage({
@@ -188,12 +210,14 @@ export function KitPage({
   const pageScopeRef = useRef('')
   const unloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => { pageScopeRef.current = pageKey ?? '' }, [pageKey])
-  // 页面唯一分享桥接：消费方只写配置，不再自己挂 hook（多个 hook 时 Taro 只取 res[0]）。
+  // 分享桥接按登记状态挂载：页面自己的 useShare 在 effect 里登记，登记后才挂（见 PageShareBridge）。
   const shareKey = pageKey ?? currentPageKey()
-  useShareAppMessage((payload) => {
-    const key = shareKey === '' ? pageScopeRef.current : shareKey
-    return (key === '' ? undefined : dispatchShare(key, payload)) as unknown as { title?: string; path?: string; imageUrl?: string }
-  })
+  const [bridgeShare, setBridgeShare] = useState(() => shouldBridgePageShare(shareKey))
+  useEffect(() => {
+    const sync = (): void => setBridgeShare(shouldBridgePageShare(shareKey))
+    sync()
+    return subscribePageShare(sync)
+  }, [shareKey])
   /*
    * 页面卸载回收本页等待句柄：Loading 已无界面宿主，没有别处替它做这件事。
    * 延后一拍执行：React 严格模式会「挂载 → 模拟卸载 → 再挂载」，同步清理会把首帧发起的等待抹掉；
@@ -231,6 +255,7 @@ export function KitPage({
          * 宿主都是 fixed 覆盖层，绘制顺序由 z-index 决定，不依赖 DOM 次序。
          */}
         <PageKeyContext.Provider value={pageKey}>
+          {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
           {navBarProps === null ? null : <NavBar {...navBarProps} />}

@@ -1,5 +1,4 @@
 import { canonicalUrl } from './url.js'
-import type { PlatformRequestOptions } from '../platform/faces.js'
 
 /**
  * 传输 / 解析口径的默认归一：不写与显式写默认值等价。
@@ -76,24 +75,49 @@ export function stableStringify(value: unknown): string {
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`).join(',')}}`
 }
 
+/** 去重键的组成：只放稳定字段，不放鉴权 / hook 注入的易变头。 */
+export interface DedupeKeyParts {
+  readonly method: string
+  readonly url: string
+  readonly data: unknown
+  /** 调用方显式给的头（默认值 + 实例 + 单次），不含 beforeRequest 注入与鉴权头。 */
+  readonly header: Record<string, string> | undefined
+  /**
+   * 最终生效的 `authorization`（含 hook 注入）：身份维度必须区分会话，
+   * 但只取这一个稳定头——签名 / 时间戳 / trace 这类每请求变化的头仍然不进键。
+   */
+  readonly authorization?: string
+  readonly timeout?: number
+  readonly responseType?: 'text' | 'arraybuffer'
+  readonly dataType?: 'json' | 'text'
+  readonly enableCache?: boolean
+  /** 身份作用域：默认取鉴权头指纹，可由实例 `cacheScope` 覆盖。 */
+  readonly scope: string
+}
+
 /**
  * 出站请求的去重键。
  *
- * 纳入 header：鉴权头 / 业务身份头不同就是不同请求，不能让 A 会话的在飞响应落到 B；
+ * 不纳入最终请求头：鉴权头与 `beforeRequest` 注入的签名 / 时间戳 / trace 每次都变，
+ * 纳进去等于在「每请求签名」的服务端上去重永远不命中。身份改用稳定作用域（鉴权头指纹或
+ * 显式 `cacheScope`）加最终 `authorization`（hook 里改 token 也能分键），与请求缓存同一口径；
+ * 调用方显式给的头仍然分键，租户 / 灰度这类只靠头区分的请求不会被错误合并。
  * 纳入 timeout / responseType / dataType / enableCache：传输与解析口径不同，不能互相顶替；
  * 其中 enableCache 按「默认关」归一：不写与显式 false 等价，显式 true 仍是不同键。
  * 不纳入 signal：带 signal 的请求在入口就被排除在去重之外（见 client），不会走到这里。
  */
-export function dedupeKey(options: PlatformRequestOptions): string {
-  const shape = normalizeTransportShape(options.dataType, options.responseType)
+export function dedupeKey(parts: DedupeKeyParts): string {
+  const shape = normalizeTransportShape(parts.dataType, parts.responseType)
   return stableStringify({
-    method: options.method,
-    url: canonicalUrl(options.url),
-    data: options.data,
-    header: options.header,
-    timeout: options.timeout,
+    method: parts.method,
+    url: canonicalUrl(parts.url),
+    data: parts.data,
+    header: parts.header,
+    authorization: parts.authorization,
+    timeout: parts.timeout,
     responseType: shape.responseType,
     dataType: shape.dataType,
-    enableCache: normalizeEnableCache(options.enableCache),
+    enableCache: normalizeEnableCache(parts.enableCache),
+    scope: parts.scope,
   })
 }

@@ -292,7 +292,7 @@ test('KitComponentBase：晚挂载与卸载后的边界', async () => {
   class Gone extends KitComponentBase {
     onDidMount() { order.push('gone:did') }
   }
-  setPageGates({ willMount: new Promise(() => {}), didMount: new Promise(() => {}), didShow: new Promise(() => {}), stopped: () => false })
+  setPageGates({ willMount: new Promise(() => {}), didMount: new Promise(() => {}), didShow: new Promise(() => {}), stopped: () => false }, {})
   const gone = new Gone({})
   gone.componentDidMount()
   gone.componentWillUnmount()
@@ -418,5 +418,61 @@ test('KitPageBase 卸载：无页面身份的 fallback 表同样回收', async (
   assert.notEqual(getPageGates(), OPEN_PAGE_GATES, '空身份页登记到 fallback')
   page.componentWillUnmount()
   assert.equal(getPageGates(), OPEN_PAGE_GATES, 'fallback 恢复为默认门')
+  resetKitForTests()
+})
+
+test('StrictMode 复挂：门表与分享补回，相位不重跑', async () => {
+  resetKitForTests()
+  startStartup(undefined)
+  setPageKeyProvider(() => 'pages/strict')
+  const order = []
+  class Page extends KitPageBase {
+    share = { title: 'strict' }
+    onWillMount() { order.push('will') }
+    onDidMount() { order.push('did') }
+    onDidShow() { order.push('show') }
+  }
+  const page = new Page({})
+  page.componentWillMount()
+  page.componentDidMount()
+  page.componentDidShow()
+  await tick()
+  page.componentWillUnmount()
+  assert.equal(page.onShareAppMessage({ from: 'menu' }), undefined, '卸载后分享关闭')
+  // React 严格模式的「模拟卸载后复挂」：cWM 不会重跑，只会再来一次 cDM
+  page.componentDidMount()
+  await tick()
+  assert.equal(page.onShareAppMessage({ from: 'menu' })?.title, 'strict', '复挂后分享要补回')
+  assert.notEqual(getPageGates(), OPEN_PAGE_GATES, '复挂后门表要补回')
+  assert.deepEqual(order, ['will', 'did', 'show'], '相位跑过就不该重跑')
+  page.componentWillUnmount()
+  setPageKeyProvider(() => '')
+  resetKitForTests()
+})
+
+test('组件基类：卸载后恢复的相位不再跑宿主钩子', async () => {
+  resetKitForTests()
+  startStartup(undefined)
+  setPageKeyProvider(() => 'pages/unmount')
+  const order = []
+  let releaseHook
+  const hookGate = new Promise((resolve) => { releaseHook = resolve })
+  class Card extends KitComponentBase {
+    async onWillMount() {
+      order.push('will:start')
+      await hookGate
+      order.push('will:end')
+    }
+    onDidMount() { order.push('did') }
+    onDidShow() { order.push('show') }
+  }
+  const card = new Card({})
+  card.componentDidMount()
+  await tick()
+  card.componentWillUnmount()
+  releaseHook()
+  await tick()
+  assert.deepEqual(order, ['will:start', 'will:end'], '卸载后不能再进入 did / show 相位')
+  setPageKeyProvider(() => '')
   resetKitForTests()
 })

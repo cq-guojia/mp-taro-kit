@@ -178,7 +178,7 @@ function ShareButton() {
 }
 ```
 
-Taro 插件已随 `mp-taro-kit/plugin` 接入。它只在 `weapp` 下、且页面（含本地 import 依赖图）确实声明了 `share` / `useShare`、同时页面源码没有自己写 `onShareAppMessage` / `useShareAppMessage` 时，给该页面的 Taro 加载模块补 `component.enableShareAppMessage = true`；未声明分享的页面与其他端保持原生默认。自己写 Taro 分享生命周期时以你自己的回调为准，库不接管该页。
+Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加载模块补 `component.enableShareAppMessage = true`，判定口径是三者之一：页面自身源码在 `KitPageBase` / `KitComponentBase` 类体里写了 `share` 字段（含 `this.share =` / `get share()`）、页面从 `mp-taro-kit/share` 导入并调用了 `useShare`（含别名导入）、页面自己写了 `onShareAppMessage` / `useShareAppMessage`；或页面列在插件选项 `sharePages` 白名单里。其余页面与其他端保持原生默认。判定不扫本地依赖图：页面基类、分享按钮组件里的 `useShare` 只服务它们自己，不能替整页打开分享菜单；统一在本地页面基类里声明分享的写法请在 `sharePages` 里列出页面。自己写 Taro 分享生命周期时以你自己的回调为准（插件仍会注入开关，否则 Taro 不会注册 `config.onShareAppMessage`），`<KitPage>` 的桥接只在页面登记了库分享时挂载，不会顶掉你的回调。
 
 ### 错误 / 抛出
 
@@ -200,3 +200,4 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它只在 `weapp` 下、且页�
 
 - 2026-12-15 11:48:06：新建分享配置与透传 API：useShare / share 字段、triggers、字段继承与 false 回平台默认、组件归属、KitPage 桥接与插件注入
 - 2026-12-15 12:04:04：澄清 KitShareResult 为公开类型，错误表明确非普通对象 / Promise 的配置函数被忽略
+- 2026-12-16 17:41:48：插件判定改为只看页面自身源码（不再扫本地依赖图，避免页面基类里的 useShare 误开整页分享菜单），新增 `sharePages` 白名单承接「统一在基类声明」的写法；注入点找不到时跳过并告警，不再硬拼文件头；页面停止或卸载后分享不再产出内容（`stopLifecycle` 同时注销分享登记），同一分享事件只求值一次

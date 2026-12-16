@@ -172,6 +172,8 @@ export default {
 
 消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
 
+插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `share` / `useShare`（例如统一在本地页面基类里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。
+
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
 组件样式（`src/**/style/*.scss`）与演示站 `app.scss` 的设计取值已全部改走 `var(--mptk-*)`：数值、尺寸、颜色、时长、角度、层级、函数式取值与动画关键字都来自配置；只保留布局枚举关键字、图标字形码与平台函数。`flex` / `margin` 等简写拆成长写，避开简写属性内 `var()` 可能静默失效的情形。演示站主题配置页、尺寸页、设计基础页与 `catalog.ts` 读 `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY` 及三个 `KIT_SWATCH_*` 清单，色块类名由 `kit-swatches.generated.scss` 提供；页面与 `app.scss` 都不复制任何色值、尺寸数字或色板清单。`--demo-assets --check` 会独立重算这份清单：配置增删色相 / 档位 / 灰阶而生成物没刷新，当场报漂移。
@@ -197,6 +199,7 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-08：`runtime.loading.color` 口径改为角标**底衬色**（图标固定反白）；底衬按形态分正圆（ring）与横向圆角条（blocks），值域与默认值不变；底衬按固定 80% 不透明度绘制，仍不拆明暗两套，blocks 圆角用 `xs`（4px）
 - 2026-12-08：`runtime.loading` 增加 `showDelay` / `hideDelay`（出现 / 消失延迟，默认都 120ms，取值 `>= 0`）；子块键名纳入形状白名单，写错会当场报未识别键而不是静默丢配置
 - 2026-12-09：`runtime.http` 增加 `dedupe`（并发去重默认开关，默认 `true`，只对 GET / HEAD 的在飞请求生效）；`runtime.http` 子块键名纳入形状白名单，写错当场报未识别键
+- 2026-12-16 17:41:48：插件新增 `sharePages` 白名单（数组写法 `plugins: [['mp-taro-kit/plugin', { sharePages }]]`），分享判定改为只看页面自身源码，不再扫本地依赖图
 - 2026-12-07：schemaVersion 升 3，配置改七键作者树（primitives / semantic / foundation / component / runtime / platform）；叶子键即公共名，一个叶子只有一个归属；组件命名空间内的键统一 `--mptk-c-<组件名>-`；`structure` 退场（内部常量进 `foundation.internals`，5 个关键帧键只出 Sass）；demo 专用键移出库默认表；新增构建期派生指令 `onSolid` / `soft` / `mix` / `ratio`，色相四档与 Switch 五档宽改为派生；`fg-on-accent` 由恒白改为跟随业务派生，新增逐色相 `fg-on-<tone>` 与 `control-on-<hue>`
 - 2026-12-08：删 `--mptk-fg-on-accent`；新增 primitive `gray-solid` 与语义角色 `--mptk-neutral-solid` / `--mptk-fg-on-neutral-solid`，供 Tag / Button 默认实心档共用；`runtime.ui.toast` 增加退场与排布数值
 - 2026-12-08 11:06:31：写清 host 生成器默认值在发布包与仓库内的区别

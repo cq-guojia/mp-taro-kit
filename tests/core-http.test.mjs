@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
-import { createHttp, bearerAuth, get, HttpError } from '../dist/http/index.js'
+import { createHttp, bearerAuth, platformGet as get, HttpError } from '../dist/http/index.js'
 import { createHttpCache } from '../dist/http/cache.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -1505,6 +1505,55 @@ test('去重三级开关：单次 > 实例 > 配置，false 是有效覆盖', as
   await Promise.all([on.get('/d', { dedupe: false }), on.get('/d', { dedupe: false })])
   assert.equal(calls.length, 6, '单次 false 必须能关掉')
   assert.equal(getKitConfig().runtime.http.dedupe, true)
+})
+
+test('去重键用稳定身份：每请求签名头不拆键，调用方显式头仍分键', async () => {
+  resetKitForTests()
+  const pending = []
+  const { faces, calls } = mkFaces(() => new Promise((resolve) => {
+    pending.push(() => resolve({ statusCode: 200, data: {}, header: {} }))
+  }))
+  configure(faces)
+  let signed = 0
+  const api = createHttp({
+    baseURL: '',
+    hooks: {
+      beforeRequest: [(ctx) => {
+        signed += 1
+        ctx.header['x-sig'] = `s${signed}-${Date.now()}`
+      }],
+    },
+  })
+  const first = api.get('/sig')
+  const second = api.get('/sig')
+  await tick()
+  assert.equal(calls.length, 1, 'hook 注入的签名头不能让去重失效')
+  assert.equal(signed, 2, '被合并的调用方各自跑 hooks')
+  const tenantA = api.get('/sig', { header: { 'x-tenant': 'a' } })
+  const tenantB = api.get('/sig', { header: { 'x-tenant': 'b' } })
+  await tick()
+  assert.equal(calls.length, 3, '调用方显式头不同必须分键')
+  for (const done of pending) done()
+  await Promise.all([first, second, tenantA, tenantB])
+})
+
+test('invalidateCache 同时摘掉在飞去重条目：失效后同键 GET 重新发网络', async () => {
+  resetKitForTests()
+  const pending = []
+  const { faces, calls } = mkFaces(() => new Promise((resolve) => {
+    pending.push(() => resolve({ statusCode: 200, data: {}, header: {} }))
+  }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const stale = api.get('/inflight')
+  await tick()
+  assert.equal(calls.length, 1)
+  api.invalidateCache('/inflight')
+  const fresh = api.get('/inflight')
+  await tick()
+  assert.equal(calls.length, 2, '失效后不能再搭上失效前那个在飞 Promise')
+  for (const done of pending) done()
+  await Promise.all([stale, fresh])
 })
 
 // ---------- JS 级请求缓存（TTL / force / 主动失效） ----------

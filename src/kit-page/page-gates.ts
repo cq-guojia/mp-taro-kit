@@ -5,6 +5,9 @@
  * 继承 KitComponentBase 的子组件在挂载时按同一个 key 取表。
  * 身份来自 utils/page-route 的注入口（createKitApp 已注入 Taro 页面栈读取器），
  * 本模块不 import Taro，Node 单测可直接引。按页分表，多页共存 / 返回上一页都不串相位。
+ *
+ * 每个槽位带登记者的 token：同 key 可能被后构造的实例覆盖（严格模式双构造 / 同 route 重建），
+ * 覆盖本身是允许的（后登记的那张表就是当前活实例的表），但回收、所有权判定与清理都只认自己的 token。
  */
 import { createSingleton } from '../utils/singleton.js'
 import { currentPageKey } from '../utils/page-route.js'
@@ -27,28 +30,39 @@ export const OPEN_PAGE_GATES: PageGates = {
   stopped: () => false,
 }
 
+interface PageGatesEntry {
+  readonly token: object
+  readonly gates: PageGates
+}
+
 interface PageGatesSlot {
-  byPage: Map<string, PageGates>
+  byPage: Map<string, PageGatesEntry>
   /** 空身份共用的门，resetKitForTests 复位。 */
-  fallback: PageGates
+  fallback: PageGatesEntry | null
 }
 
 function slot(): PageGatesSlot {
   return createSingleton<PageGatesSlot>('page-gates', () => ({
-    byPage: new Map<string, PageGates>(),
-    fallback: OPEN_PAGE_GATES,
+    byPage: new Map<string, PageGatesEntry>(),
+    fallback: null,
   }))
 }
 
 /**
- * KitPageBase 构造期调用；key 是注入口给出的当前页身份。
+ * KitPageBase 构造期与 componentWillMount 各调一次；后写者即当前活实例。
+ * 前提是「页面构造时栈顶已是本页」——小程序侧 Taro 先入栈再构造，成立；
+ * 若某个平台先构造后入栈，cWM 会按当时的真实身份再登记一次并把旧槽位按 token 回收。
+ * token 是调用方自己的身份对象：覆盖可以，但回收与所有权判定只认自己的 token，
+ * 旧实例卸载 / 停止时删不掉新实例的表。
  * 返回登记用的 key：页面卸载时栈退到上一页，当下身份已不是本页，
  * 必须用构造期记下的 key 回收，不能用卸载时再读的 currentPageKey()。
  */
-export function setPageGates(gates: PageGates): string {
+export function setPageGates(gates: PageGates, token: object): string {
   const key = currentPageKey()
-  if (key === '') slot().fallback = gates
-  else slot().byPage.set(key, gates)
+  const state = slot()
+  const entry: PageGatesEntry = { token, gates }
+  if (key === '') state.fallback = entry
+  else state.byPage.set(key, entry)
   return key
 }
 
@@ -57,37 +71,37 @@ export function setPageGates(gates: PageGates): string {
  */
 export function getPageGates(): PageGates {
   const key = currentPageKey()
-  return key === '' ? slot().fallback : slot().byPage.get(key) ?? OPEN_PAGE_GATES
+  const state = slot()
+  const entry = key === '' ? state.fallback : state.byPage.get(key)
+  return entry?.gates ?? OPEN_PAGE_GATES
 }
 
 /**
- * KitPageBase 卸载期调用：回收构造期登记的那张表。
- * 必须同时校验门对象身份——同 key 可能被后构造的实例覆盖（严格模式双构造 / 同 route 重建），
- * 旧实例卸载时只能删自己那张，不能把新实例的表连带删掉。
+ * KitPageBase 卸载期调用：只回收自己登记的那张表。
+ * 同 key 可能被后构造的实例覆盖，旧实例卸载时不能把新实例的表连带删掉。
  */
-export function deletePageGates(key: string, gates: PageGates): void {
+export function deletePageGates(key: string, token: object): void {
   const state = slot()
   if (key === '') {
-    if (state.fallback === gates) state.fallback = OPEN_PAGE_GATES
+    if (state.fallback !== null && state.fallback.token === token) state.fallback = null
     return
   }
-  if (state.byPage.get(key) === gates) state.byPage.delete(key)
+  if (state.byPage.get(key)?.token === token) state.byPage.delete(key)
 }
 
 /**
- * 停止路径用：确认登记的仍是自己这张表。
- * 同 key 可能被后构造的实例覆盖（严格模式双构造 / 同 route 重建），
- * 旧实例停止时不能清新实例的 loading，也不能替它触发全局回调。
+ * 停止 / 卸载路径用：确认登记的仍是自己这张表。
+ * 同 key 可能被后构造的实例覆盖，旧实例不能清新实例的 loading，也不能替它触发全局回调。
  */
-export function ownsPageGates(key: string, gates: PageGates): boolean {
+export function ownsPageGates(key: string, token: object): boolean {
   const state = slot()
-  if (key === '') return state.fallback === gates
-  return state.byPage.get(key) === gates
+  if (key === '') return state.fallback !== null && state.fallback.token === token
+  return state.byPage.get(key)?.token === token
 }
 
 /** 仅供 resetKitForTests 使用。 */
 export function resetPageGatesForTests(): void {
   const state = slot()
-  state.byPage = new Map<string, PageGates>()
-  state.fallback = OPEN_PAGE_GATES
+  state.byPage = new Map<string, PageGatesEntry>()
+  state.fallback = null
 }

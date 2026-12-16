@@ -3,7 +3,7 @@ import { mergeHeaders } from './url.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions } from '../platform/faces.js'
 
-export interface RequestOptions {
+export interface PlatformCallOptions {
   url: string
   method?: HttpMethod
   data?: unknown
@@ -13,7 +13,7 @@ export interface RequestOptions {
   enableCache?: boolean
 }
 
-export interface HttpResult<T> {
+export interface PlatformResult<T> {
   /** 与 weapp / storage 统一：布尔结果一律叫 success。 */
   success: boolean
   statusCode: number
@@ -22,10 +22,12 @@ export interface HttpResult<T> {
 }
 
 /**
- * 网络失败属于「用户在场」⇒ 返回结果对象而非抛异常；
- * 未 configure() 属于「开发者在场」⇒ getFaces 直接抛。
+ * 平台直通请求：只做 `runtime.request.headers` / `timeout` 默认值合并后调平台 API。
+ * 不走 `createHttp` 内核——没有 baseURL、鉴权、hook、缓存、并发去重，非 2xx 不抛错，返回 `PlatformResult`。
+ * 需要内核能力（重试、鉴权、去重、缓存、上传）用 `createHttp()`；两组 API 名字不同，不能互相替代。
+ * 网络失败属于「用户在场」⇒ 返回结果对象而非抛异常；未 configure() 属于「开发者在场」⇒ getFaces 直接抛。
  */
-export async function request<T = unknown>(options: RequestOptions): Promise<HttpResult<T>> {
+export async function platformRequest<T = unknown>(options: PlatformCallOptions): Promise<PlatformResult<T>> {
   const faces = getFaces()
   const kit = getKitConfig().runtime.request
   const outgoing: PlatformRequestOptions = {
@@ -51,24 +53,24 @@ export async function request<T = unknown>(options: RequestOptions): Promise<Htt
   }
 }
 
-type WithoutUrlMethod = Omit<RequestOptions, 'url' | 'method'>
+type WithoutUrlMethod = Omit<PlatformCallOptions, 'url' | 'method'>
 
-export function get<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<HttpResult<T>> {
-  return request<T>({ ...options, url, method: 'GET' })
+export function platformGet<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<PlatformResult<T>> {
+  return platformRequest<T>({ ...options, url, method: 'GET' })
 }
 
-export function post<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<HttpResult<T>> {
-  return request<T>({ ...options, url, method: 'POST' })
+export function platformPost<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<PlatformResult<T>> {
+  return platformRequest<T>({ ...options, url, method: 'POST' })
 }
 
-export function put<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<HttpResult<T>> {
-  return request<T>({ ...options, url, method: 'PUT' })
+export function platformPut<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<PlatformResult<T>> {
+  return platformRequest<T>({ ...options, url, method: 'PUT' })
 }
 
-export function patch<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<HttpResult<T>> {
-  return request<T>({ ...options, url, method: 'PATCH' })
+export function platformPatch<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<PlatformResult<T>> {
+  return platformRequest<T>({ ...options, url, method: 'PATCH' })
 }
 
-export function remove<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<HttpResult<T>> {
-  return request<T>({ ...options, url, method: 'DELETE' })
+export function platformDelete<T = unknown>(url: string, options: WithoutUrlMethod = {}): Promise<PlatformResult<T>> {
+  return platformRequest<T>({ ...options, url, method: 'DELETE' })
 }

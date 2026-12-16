@@ -7,8 +7,8 @@ export type { BearerAuthOptions } from './client.js'
 export { HttpError, normalizeError, isCancelled } from './error.js'
 export type { HttpErrorOptions } from './error.js'
 export { RETRYABLE_METHODS } from './types.js'
-export { request, get, post, put, patch, remove } from './request.js'
-export type { RequestOptions, HttpResult } from './request.js'
+export { platformRequest, platformGet, platformPost, platformPut, platformPatch, platformDelete } from './request.js'
+export type { PlatformCallOptions, PlatformResult } from './request.js'
 export { joinUrl } from './url.js'
 export type {
   AuthExhaustedInfo,

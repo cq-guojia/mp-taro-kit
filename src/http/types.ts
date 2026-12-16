@@ -200,8 +200,9 @@ export interface HttpInstanceOptions {
    */
   dedupe?: boolean | undefined
   /**
-   * 请求缓存的实例级身份作用域：不传时用鉴权头指纹（token 变 → 键变，换号不会串数据）；
-   * 传字符串固定值，或传函数每次请求取（例如当前用户 id）。只影响 `cacheFor` 的键，不影响去重。
+   * 请求缓存与并发去重的实例级身份作用域：不传时用鉴权头指纹（token 变 → 键变，换号不会串数据）；
+   * 传字符串固定值，或传函数每次请求取（例如当前用户 id）。两处键共用这个 scope：
+   * 去重键另外还会取最终 `authorization`，所以固定 scope 也不会让不同会话合并。
    * 公共接口（无鉴权头）默认空 scope；若同一实例会切换账号，请传 `cacheScope` 或登出时 `invalidateCache()`。
    */
   cacheScope?: string | (() => string | undefined)

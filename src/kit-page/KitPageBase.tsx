@@ -24,7 +24,7 @@ import { createBehaviorRunner } from '../behaviors/runner.js'
 import type { KitBehaviorGroups, KitBehaviorMethods, KitBehaviorSelection } from '../behaviors/index.js'
 import { setPageGates, deletePageGates, ownsPageGates, type PageGates } from './page-gates.js'
 import { runHostPhase } from './behavior-phase.js'
-import { currentPageRoute } from '../utils/page-route.js'
+import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { getLifecycleStopHandler } from '../app/lifecycle-stop.js'
 import { dispatchShare, registerPageShare, releaseShare, type ShareRegistration } from '../share/registry.js'
@@ -57,8 +57,18 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
    * 一旦拿到就不再变化（不随后续导航漂移）。
    */
   get route(): string {
-    if (this.routeSnapshot === '') this.routeSnapshot = currentPageRoute()
+    if (this.routeSnapshot === '') this.routeSnapshot = this.routeIfCurrent()
     return this.routeSnapshot
+  }
+
+  /**
+   * 只在「栈顶仍是本页」时才读路由。
+   * 停止回调里可能已经跳转，此时栈顶是别的页；不校验身份就会把新页路由记成本页路由。
+   * 身份还没就绪（空 key）时照常读，交给调用方按空串降级。
+   */
+  private routeIfCurrent(): string {
+    if (this.registeredKey !== '' && currentPageKey() !== this.registeredKey) return ''
+    return currentPageRoute()
   }
 
   /**
@@ -71,35 +81,43 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   private readonly didMount = phase()
   private readonly didShow = phase()
   private readonly behaviorRunner = createBehaviorRunner(this, 'page')
+  /** 本实例在门表里的登记身份：同 key 被后构造的实例覆盖时，用它判定「这张表还是我的」。 */
+  private readonly gatesToken: object = {}
+  private readonly gates: PageGates
   private routeSnapshot = currentPageRoute()
   private started = false
+  /** 卸载（含严格模式模拟卸载）：卸载路径专用，可被复挂复位。 */
   private stopped = false
+  /** 启动门失败：不可复位，与卸载分开，避免复挂把启动失败一起清掉。 */
+  private startupFailed = false
   private lifecycleStopped = false
+  private gatesRegistered = false
+  private didMountRan = false
+  /** 本次显示的三相是否在跑：`onDidShow` 每次显示都要跑，不能像 didMount 那样一生一次。 */
+  private didShowRunning = false
   private registeredKey = ''
-  private registeredGates: PageGates | null = null
+  private loadingClearTimer: ReturnType<typeof setTimeout> | null = null
   private shareRegistration: ShareRegistration | null = null
 
   constructor(props: P) {
     super(props)
     // 相位表在构造期登记：子组件挂载晚于页面构造，取到的就是本页这张表。
-    // 记下 key 与表对象：卸载时按这两个身份回收，不能用那时的栈顶身份。
-    const gates: PageGates = {
+    // 记下 key 与 token：卸载时按这两个身份回收，不能用那时的栈顶身份。
+    this.gates = {
       willMount: this.willMount.promise,
       didMount: this.didMount.promise,
       didShow: this.didShow.promise,
-      stopped: () => this.stopped || this.lifecycleStopped,
+      stopped: () => this.startupFailed || this.stopped || this.lifecycleStopped,
     }
-    this.registeredKey = setPageGates(gates)
-    this.registeredGates = gates
-    // 登记点击时读 this.share 的闭包（派生类字段在 super 之后才初始化）；不在原型定义 onShareAppMessage，
-    // 否则 Taro 会把所有 KitPageBase 页面都识别成可分享，破坏默认关闭。
-    this.shareRegistration = registerPageShare(this.registeredKey, () => this.share)
+    // 构造期先登记一次；cWM 会按当时的真实身份再登记一次（后写者胜）。
+    this.claimGates()
     const proto = Object.getPrototypeOf(this) as { onShareAppMessage?: unknown } | null
     if (proto === null || typeof proto.onShareAppMessage !== 'function') {
       ;(this as unknown as { onShareAppMessage: (payload: unknown) => unknown }).onShareAppMessage = (
         payload: unknown,
       ) => {
-        if (this.stopped) return undefined
+        // 停止 / 卸载 / 启动失败三种「不该再产出内容」都要挡住
+        if (this.startupFailed || this.stopped || this.lifecycleStopped) return undefined
         return dispatchShare(this.registeredKey, payload)
       }
     }
@@ -109,21 +127,32 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
 
   componentWillMount(): void {
     // 构造期身份可能还没就绪，StrictMode / 同 route 重建也可能先构造后丢弃：
-    // 真正挂载时按当前身份重新登记，保证注册表里留下的是活实例这张表。
-    // 只覆盖「构造后被丢弃」；实例卸载后不会被 React 复用，重新挂载会走新实例。
-    const gates = this.registeredGates
-    if (gates !== null) {
-      const key = setPageGates(gates)
-      if (key !== this.registeredKey) {
-        const previousKey = this.registeredKey
-        this.registeredKey = key
-        // 空身份也要回收：deletePageGates 会把 fallback 复位，否则空身份门会一直指向本页。
-        deletePageGates(previousKey, gates)
-        if (this.shareRegistration !== null) releaseShare(this.shareRegistration)
-        this.shareRegistration = registerPageShare(key, () => this.share)
-      }
-    }
+    // 真正挂载时按当前身份强制登记，保证注册表里留下的是活实例这张表。
+    this.claimGates()
     this.start()
+  }
+
+  /**
+   * 按当前身份把本页这张门表与分享登记进去（后登记者即当前活实例）。
+   * 身份变了要回收旧 key，空身份也要回收（否则空身份门会一直指向本页）；
+   * 回收只认自己的 token，删不掉别的实例的表。分享登记被停止 / 卸载回收过时在这里补回。
+   * 注：分享闭包点击时才读 this.share，派生类字段在 super 之后初始化也没关系。
+   */
+  private claimGates(): void {
+    const previousKey = this.registeredKey
+    const key = setPageGates(this.gates, this.gatesToken)
+    this.gatesRegistered = true
+    if (key !== previousKey) {
+      this.registeredKey = key
+      deletePageGates(previousKey, this.gatesToken)
+    }
+    if (this.shareRegistration !== null && this.shareRegistration.key === key) return
+    if (this.shareRegistration !== null) releaseShare(this.shareRegistration)
+    this.shareRegistration = registerPageShare(key, () => this.share, 'base')
+  }
+
+  private isActive(): boolean {
+    return !this.startupFailed && !this.stopped && !this.lifecycleStopped && !this.behaviorRunner.halted()
   }
 
   private start(): void {
@@ -134,16 +163,17 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
         await getStartupReady()
       } catch {
         // init 失败：启动层已记日志，这里只负责停下页面相位。
-        this.stopped = true
+        // 单独记 startupFailed：卸载标志会被严格模式复挂复位，启动失败不能跟着被清掉。
+        this.startupFailed = true
         this.willMount.resolve()
         this.didMount.resolve()
         this.didShow.resolve()
         return
       }
       // 卸载发生在 init 等待期间：门已由 componentWillUnmount 兑现，别再调页面钩子。
-      if (this.stopped || this.lifecycleStopped) return
+      if (!this.isActive()) return
       try {
-        await runHostPhase(this.behaviorRunner, 'willMount', this, '[kit-page-base]')
+        await runHostPhase(this.behaviorRunner, 'willMount', this, '[kit-page-base]', () => this.isActive())
       } catch (error) {
         console.error('[kit-page-base] onWillMount', error)
       } finally {
@@ -158,9 +188,14 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     this.willMount.resolve()
     this.didMount.resolve()
     this.didShow.resolve()
-    if (this.registeredGates !== null) {
-      deletePageGates(this.registeredKey, this.registeredGates)
-      this.registeredGates = null
+    if (this.gatesRegistered) {
+      // 本页 loading 没有界面宿主替它收尾：只有确认门表还是自己的才清，避免误清新实例的等待。
+      // 延后一拍：严格模式「模拟卸载 → 复挂」时不能把首帧发起的等待抹掉（复挂会取消这个定时器）。
+      if (this.registeredKey !== '' && ownsPageGates(this.registeredKey, this.gatesToken)) {
+        this.scheduleLoadingClear(this.registeredKey)
+      }
+      deletePageGates(this.registeredKey, this.gatesToken)
+      this.gatesRegistered = false
     }
     if (this.shareRegistration !== null) {
       releaseShare(this.shareRegistration)
@@ -168,15 +203,39 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     }
   }
 
+  private scheduleLoadingClear(key: string): void {
+    if (this.loadingClearTimer !== null) clearTimeout(this.loadingClearTimer)
+    // 抓取当时那个 slot 实例：定时器跨过一次 reset / 页面重建后不能再清别人的表
+    const slot = sharedLoadingSlot()
+    this.loadingClearTimer = setTimeout(() => {
+      this.loadingClearTimer = null
+      slot.clear(key)
+    }, 0)
+  }
+
   componentDidMount(): void {
+    if (this.loadingClearTimer !== null) {
+      // 复挂：撤销模拟卸载时的延迟清理，首帧等待句柄继续有效
+      clearTimeout(this.loadingClearTimer)
+      this.loadingClearTimer = null
+    }
+    // StrictMode 会「挂载 → 模拟卸载 → 再挂载」：cWM 不会重跑，门表与分享已在 cWU 里被回收。
+    // 这里只补回注册表，不重跑相位（相位跑过就算过，重跑会让副作用双发）；启动失败不在此列。
+    // 身份晚到不在这里补登记：定时器无法判断「现在栈顶还是不是本页」，会挂到别的页上。
+    if (!this.startupFailed && !this.lifecycleStopped && this.stopped) {
+      this.stopped = false
+      this.claimGates()
+    }
+    if (this.didMountRan) this.didMount.resolve()
     void (async () => {
       await this.willMount.promise
-      if (this.stopped || this.lifecycleStopped || this.behaviorRunner.halted()) {
+      if (this.didMountRan || !this.isActive()) {
         this.didMount.resolve()
         return
       }
+      this.didMountRan = true
       try {
-        await runHostPhase(this.behaviorRunner, 'didMount', this, '[kit-page-base]')
+        await runHostPhase(this.behaviorRunner, 'didMount', this, '[kit-page-base]', () => this.isActive())
       } catch (error) {
         console.error('[kit-page-base] onDidMount', error)
       } finally {
@@ -186,18 +245,23 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   }
 
   componentDidShow(): void {
+    // 每次显示都要跑 onDidShow（后台切回 / 分享返回 / navigateBack），
+    // 只用「本次是否在跑」防重入，不能用一生一次的布尔。
+    if (this.didShowRunning) return
     void (async () => {
       await this.willMount.promise
       await this.didMount.promise
-      if (this.stopped || this.lifecycleStopped || this.behaviorRunner.halted()) {
+      if (this.didShowRunning || !this.isActive()) {
         this.didShow.resolve()
         return
       }
+      this.didShowRunning = true
       try {
-        await runHostPhase(this.behaviorRunner, 'didShow', this, '[kit-page-base]')
+        await runHostPhase(this.behaviorRunner, 'didShow', this, '[kit-page-base]', () => this.isActive())
       } catch (error) {
         console.error('[kit-page-base] onDidShow', error)
       } finally {
+        this.didShowRunning = false
         this.didShow.resolve()
       }
     })()
@@ -206,7 +270,7 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
   /**
    * 停止后续相位：之后不再进入 onDidMount / onDidShow，当前相位的 after* 也跳过。
    * 幂等；停止不等于卸载——页面不会自动消失，路由由 `onLifecycleStop` 自己处理。
-   * 停止时兑现三个相位门并清本页 loading，等门的子组件不会悬挂。
+   * 停止时兑现三个相位门并清本页 loading，等门的子组件不会悬挂；分享同样注销（停止即不再产出内容）。
    */
   stopLifecycle(payload?: unknown): void {
     if (this.lifecycleStopped || this.stopped) return
@@ -215,9 +279,17 @@ export class KitPageBase<P = Record<string, unknown>, S = Record<string, unknown
     this.didMount.resolve()
     this.didShow.resolve()
     this.behaviorRunner.halt()
+    if (this.loadingClearTimer !== null) {
+      clearTimeout(this.loadingClearTimer)
+      this.loadingClearTimer = null
+    }
+    if (this.shareRegistration !== null) {
+      releaseShare(this.shareRegistration)
+      this.shareRegistration = null
+    }
     // 同 key 可能已被后构造的实例覆盖（严格模式双构造 / 同 route 重建）：
     // 旧实例只停自己，不能清新实例的 loading，也不能替它触发全局回调。
-    if (this.registeredGates === null || !ownsPageGates(this.registeredKey, this.registeredGates)) return
+    if (!this.gatesRegistered || !ownsPageGates(this.registeredKey, this.gatesToken)) return
     // 本页 loading 没有后续相位收尾，停止时一并归零；空身份不清，避免误伤别页。
     if (this.registeredKey !== '') sharedLoadingSlot().clear(this.registeredKey)
     void this.notifyLifecycleStop(payload)

@@ -30,15 +30,30 @@ export function setDefaultPersistStorage(storage: KitStateStorage | undefined): 
   persistSlot.current = storage
 }
 
+/** 普通模式的 set：函数形态返回 Partial，由库合并。 */
+export interface KitStoreSet<T> {
+  (partial: Partial<T> | ((state: T) => Partial<T>), replace?: false): void
+  (state: T, replace: true): void
+}
+
+/** immer 模式的 set：函数形态是 draft recipe，没有返回值。 */
+export interface KitImmerStoreSet<T> extends KitStoreSet<T> {
+  (recipe: (draft: T) => void, replace?: false): void
+}
+
 /** 对外 store 接口：与 zustand vanilla 的 StoreApi 等价，但名字与类型都是本库自有。 */
 export interface KitStore<T> {
   getState(): T
-  setState(partial: Partial<T> | ((state: T) => Partial<T>), replace?: false): void
-  setState(state: T, replace: true): void
+  setState: KitStoreSet<T>
   getInitialState(): T
   subscribe(listener: (state: T, prevState: T) => void): () => void
   /** 持久化控制：仅开了 persist 时可用；skipHydration 后用它手动 rehydrate。 */
   readonly persist?: KitStorePersist
+}
+
+/** 开了 immer 的 store：`set(s => { s.x = 1 })` 这类 draft recipe 才合法。 */
+export interface KitImmerStore<T> extends Omit<KitStore<T>, 'setState'> {
+  setState: KitImmerStoreSet<T>
 }
 
 /**
@@ -48,6 +63,10 @@ export interface KitStore<T> {
 export interface KitStoreWithSelector<T> extends KitStore<T> {
   subscribe(listener: (state: T, prevState: T) => void): () => void
   subscribe<S>(selector: (state: T) => S, listener: (selected: S, previous: S) => void): () => void
+}
+
+export interface KitImmerStoreWithSelector<T> extends KitStoreWithSelector<T> {
+  setState: KitImmerStoreSet<T>
 }
 
 export interface KitStorePersist {
@@ -96,6 +115,13 @@ export type KitInitializer<T> = (
   set: KitStore<T>['setState'],
   get: () => T,
   api: KitStore<T>,
+) => T
+
+/** immer 模式的初始化器：`set` 收 draft recipe。 */
+export type KitImmerInitializer<T> = (
+  set: KitImmerStoreSet<T>,
+  get: () => T,
+  api: KitImmerStore<T>,
 ) => T
 
 function signatureOf(options: KitStoreOptions<unknown>): string {
@@ -169,6 +195,14 @@ function withShallowGuard<T>(creator: KitInitializer<T>, immerMode: boolean): Ki
  * 同值 setState 不通知且 getState 引用稳定，可直接喂给 useSyncExternalStore。
  * persist 的落点默认用 createKitApp 注册的 Taro 存储；只有非 Taro 环境才需要显式传 storage。
  */
+export function createKitStore<T>(
+  initializer: KitImmerInitializer<T>,
+  options: KitStoreOptions<T> & { immer: true; subscribeWithSelector: true },
+): KitImmerStoreWithSelector<T>
+export function createKitStore<T>(
+  initializer: KitImmerInitializer<T>,
+  options: KitStoreOptions<T> & { immer: true; subscribeWithSelector?: false },
+): KitImmerStore<T>
 export function createKitStore<T>(
   initializer: KitInitializer<T>,
   options: KitStoreOptions<T> & { subscribeWithSelector: true },

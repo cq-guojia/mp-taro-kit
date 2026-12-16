@@ -25,7 +25,7 @@ docs/                                               # 项目文档库入口
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本下限
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
-│   ├── http.md                                     # 请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重、retryOnAuth 覆盖语义、上传不重发、返回与抛错
+│   ├── http.md                                     # 请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、retryOnAuth 覆盖语义、上传不重发、返回与抛错、平台直通层 platformRequest
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stopLifecycle 停后续相位、页面/全局停止回调、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
@@ -34,7 +34,7 @@ docs/                                               # 项目文档库入口
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片弹窗尺寸模型
 │   ├── router.md                                   # 路由五跳转 + 声明式 navigate、参数消费、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
-│   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接
+│   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接、插件 sharePages 白名单
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
 │   └── toast.md                                    # Toast 命令式轻提示：可序列化载荷、scope 交接、平铺与折叠堆叠、多按钮逐配外观与事件
@@ -128,3 +128,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-15 22:10:00：索引补 api/lifecycle-stop.md（生命周期停止与停止回调）
 - 2026-12-16：router.md 补 `navigate` 声明式跳转（`RouteTarget` 指令、非法指令抛错），索引说明与 demo-mapping 同步
 - 2026-12-16 15:34:58：索引同步注入层单位规则（px 主产物 + rpx 注入变体）与 H5 边界
+- 2026-12-16 17:41:48：底座缺陷修复同步 share.md（分享判定只看页面自身 + `sharePages` 白名单）、http.md（去重键用稳定身份、失效清在飞去重）、lifecycle-stop.md（停止注销分享、门表 token、严格模式复挂恢复）、overlay.md（补导 `createOverlayStack`）、config.md（插件 `sharePages` 选项）、exports.md（补导与口径修正）

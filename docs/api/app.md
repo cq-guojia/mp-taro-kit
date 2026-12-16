@@ -173,7 +173,7 @@ export default class ProfileCard extends KitComponentBase<Record<string, never>,
 
 - class 页面继承 `KitPageBase`、class 组件继承 `KitComponentBase`：写 `share = ...` 字段；Base 在点击时读取字段，并负责卸载回收。
 - 函数式页面 / 组件：用 `mp-taro-kit/share` 的 `useShare(...)`；页面内组件须在 `<KitPage>` 子树中才按组件登记。
-- `KitPage` 内挂唯一的 `useShareAppMessage` 桥接，函数式页面须用 `<KitPage>` 包一层才会把回调接进页面；声明了分享的页面由 `mp-taro-kit/plugin` 在 `weapp` 构建时自动补 `enableShareAppMessage`，无需手写 Taro 分享生命周期。
+- `<KitPage>` 的分享桥接按登记条件挂载：函数式页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面；class 页面（继承 `KitPageBase`）由基类实例方法桥接，`<KitPage>` 不再重复注册。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
 ## 用哪个挂哪个（按能力）
 

@@ -11,7 +11,7 @@ mp-taro-kit/
 ├── app/                          createKitApp 装配入口（Taro faces / 存储驱动）
 ├── config/                       配置契约：defineKitConfig / setKitConfig / getKitConfig
 │   └── generated/                HOST_KIT_CONFIG 虚拟模块，构建期内联
-├── http/                         请求能力：createHttp / bearerAuth / HttpError / request 等
+├── http/                         请求能力：createHttp / bearerAuth / HttpError / platformRequest 等
 ├── router/                       页面跳转、页面栈与守卫
 ├── share/                        分享配置与透传：useShare 与分享配置类型（零 Taro）
 ├── behaviors/                    业务行为：注册与宿主选择所用的类型（零 Taro / React）
@@ -104,10 +104,10 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
-- **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
+- **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与平台直通 `platformRequest` / `platformGet` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`platformRequest` 返回 `PlatformResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
 - **share**：`useShare(source)` 与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；统一 class 的 `share` 字段与函数式 `useShare` 的配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
 - **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典），宿主字段与生命周期由 `mp-taro-kit/kit-page` 的两个基类消费；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（只提供分享全局默认值，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors`（页面 / 组件基类行为）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`KitPageBase` / `KitComponentBase` 提供 `stopLifecycle` / `onLifecycleStop` / `route`，见[生命周期停止](lifecycle-stop.md)；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管；`KitPageBase` / `KitComponentBase` 另用 `share` 字段登记页面或组件分享配置（点击时读取），`KitPage` 内单一 `useShareAppMessage` 桥接负责页面回调并随卸载回收。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
+- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（只提供分享全局默认值，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors`（页面 / 组件基类行为）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`KitPageBase` / `KitComponentBase` 提供 `stopLifecycle` / `onLifecycleStop` / `route`，见[生命周期停止](lifecycle-stop.md)；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管；`KitPageBase` / `KitComponentBase` 另用 `share` 字段登记页面或组件分享配置（点击时读取）；`<KitPage>` 只在「本页确实登记了函数式分享、且不是 class 基类桥接」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉），class 页面则由基类装实例方法桥接，两者同页不会重复注册。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
@@ -130,7 +130,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 
 **屏蔽与转圈是两回事**：闸门只决定「能不能点」，置灰是它的可见反馈；转圈只属于真的在跑异步的那个动作。命令式 Dialog 用 `activeRef` 按「弹窗 → key」记在飞行动作数，例外允许并发（含同 key 重入），只有最后一个动作 settle 才解锁整框；正在跑的按钮转圈并降透明度（与禁用同一档，按压无反应），其余被锁的按钮置灰不转圈，例外按钮保持常态。`onFailed` 在 reject / 显式 false 时回调且弹窗保持打开可重试；动作返回 `false` 即「闸门拒绝、保持打开」，不自动关闭。
 
-`mp-taro-kit/overlay` 另导出通用浮层生命周期 `createOverlayLifecycle` 及 `OverlayLifecycle` / `OverlayScope` 等类型、`OverlayPhase` 类型与 React 订阅桥 `useOverlayEntries()`（直接喂 `useSyncExternalStore`，不复制状态）；`useLoadingState(pageKey?)` 在 `mp-taro-kit/loading`。外部状态源驱动的浮层（命令弹窗等）统一走 `open → close（逻辑关闭，标 exiting 并结算一次）→ onExited → finish（物理清理）`；`dismiss` 做宿主卸载时的强制单项兜底，`clear` 做全局 reset 兜底，`isCurrent(id, seq)` 让异步回调在关闭或重开后作废。细则见[遮罩与浮层底座](overlay.md)。
+`mp-taro-kit/overlay` 另导出通用浮层生命周期 `createOverlayLifecycle` 及 `OverlayLifecycle` / `OverlayScope` 等类型、栈工厂 `createOverlayStack`（生命周期要一个栈实例，工厂必须一起公开，否则宿主只能手写一份）、`OverlayPhase` 类型与 React 订阅桥 `useOverlayEntries()`（直接喂 `useSyncExternalStore`，不复制状态）；`useLoadingState(pageKey?)` 在 `mp-taro-kit/loading`。外部状态源驱动的浮层（命令弹窗等）统一走 `open → close（逻辑关闭，标 exiting 并结算一次）→ onExited → finish（物理清理）`；`dismiss` 做宿主卸载时的强制单项兜底，`clear` 做全局 reset 兜底，`isCurrent(id, seq)` 让异步回调在关闭或重开后作废。细则见[遮罩与浮层底座](overlay.md)。
 
 对话框命令的载荷是判别联合：`title` / 说明默认都进 `ContentPopup` 的 body，不碰 header 框；给了 `icon` 时，`title` / `note` / `icon` 改走 `ContentPopup` 的文字头，与 Popup 页共用同一套图标与字号渲染，body 只留说明。`actions` 的按钮文案、颜色与尺寸复用 Button 轴，尺寸默认 `md`（与 Popup 底栏按钮同型号），确定蓝 / 取消灰，`layout` 三档为 `spaced`（横排按内容宽 + `actionsAlign` 对齐，给 `ratios` 才按比例）/ `stack`（竖排）/ `joined`（竖线等分）。`position` / `width` / `closeable`（默认 `false`）/ `maskClosable`（默认 `false`，开启时映射为取消）/ `badge` / `headerImage` / `offsets` 都是数据化配置，不接 ReactNode。`onConfirm` / `onAction` 是可选的异步闸门：只有动作**返回 Promise（thenable）**才算在飞行动作并整框锁住、只有该动作按钮自己转圈，其余非例外按钮置灰可见（不是一起转圈），例外按钮保持常态；同步返回（`undefined` / `true` / `false` / 同步抛错）不登记活跃动作、不锁框、不转圈，按成功与否直接结算。例外允许并发，只有最后一个活跃动作结束才解锁。reject 或返回 `false` 保持打开可重试，其中 `false` 即「完成但留在原地」，不自动关闭；成功才走“逻辑关闭 → 退场完成 → 物理出栈”，Promise 在逻辑关闭时即结算，不延迟一个动画周期，退场期间保持 busy/lock 且忽略 `lockExceptions`，按钮转圈与文案不在动画里回退。`lockExceptions` 默认放行 `cancel`。动作分派：默认按钮集合的 `confirm` 走 `onConfirm`，自定义集合（含键为 `confirm` 的自定义按钮，`alert` 同样适用）走 `onAction`，不会被静默丢掉；任何成功动作都 `resolve(true)`，只有 `cancel` / 关闭叉 / 遮罩 `resolve(false)`。`resetKitForTests()`（测试专用出口 `mp-taro-kit/testing`）清栈时会把挂起的 Promise settle 掉。产物级断言在 `tests/tree-shaking.test.mjs`，只引对话框能力不会带进 Loading / FloatingAction。
 
@@ -160,7 +160,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | 开发者契约违例 | 每次抛带修复动作的 Error，不静默降级 |
 | 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `StorageResult<T>`），不抛给页面 |
 | 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `NativeResult`，不抛；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`，`error` 原样透传。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
-| 平台调用（`http` 的 `request`） | 返回 `HttpResult`，不抛；非 2xx 时 `success: false` 且 `error` 为 `HTTP <statusCode>`，失败原因也可看 `statusCode` |
+| 平台调用（`http` 的 `platformRequest` / `platformGet` 等） | 返回 `PlatformResult`，不抛；非 2xx 时 `success: false` 且 `error` 为 `HTTP <statusCode>`，失败原因也可看 `statusCode`。这一组是平台直通（无 baseURL / 鉴权 / hook / 缓存 / 去重），与 `createHttp` 内核不同名不同契约。未 `configure()` 注入平台能力属开发者契约违例，照抛 |
 | 平台异常、网络失败（HTTP 内核 `createHttp`） | 抛 `HttpError`，带 `kind` / `statusCode` / `data` / `header` / `request`，由调用方 catch；成功则直接返回响应数据，对齐 ofetch / ky。`kind` 取值：`network` / `timeout` / `cancelled` / `http` / `business` / `hook` / `auth`——`auth` 表示登录态问题：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效；重取 token 本身失败时，原始错误挂在 `cause` 上 |
 
 ### resolve 但业务失败
@@ -172,7 +172,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | `showModal` 点取消 | resolve，`confirm: false` / `cancel: true` | 看 `data.confirm` |
 | `requestSubscribeMessage` 用户拒绝 | resolve，对应模板值为 `'reject'` | 看 `data[模板 id]` |
 | `getSetting` 未授权 | 恒 resolve，`authSetting[key] === false` | 看 `data.authSetting` |
-| HTTP 4xx / 5xx | Taro request resolve，`statusCode >= 400`，`error` 为 `HTTP <statusCode>` | 不走 `weapp`，用 `request` 的 `success` / `statusCode` |
+| HTTP 4xx / 5xx | Taro request resolve，`statusCode >= 400`，`error` 为 `HTTP <statusCode>` | 不走 `weapp`，用 `platformRequest` 的 `success` / `statusCode` |
 
 ### 微信能力的类型映射
 
@@ -196,7 +196,7 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 
 ### 布尔结果统一 `success`
 
-所有对外结果对象的布尔判别字段都叫 `success`：`HttpResult.success`、`RouteResult.success`、`NativeResult.success`，`createHttp` 不返回结果对象（失败直接抛 `HttpError`）。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
+所有对外结果对象的布尔判别字段都叫 `success`：`PlatformResult.success`、`RouteResult.success`、`NativeResult.success`，`createHttp` 不返回结果对象（失败直接抛 `HttpError`）。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
 
 ### 样式基线（必需）
 
@@ -383,7 +383,6 @@ export default {
 - 2026-11-14 23:43:34：补 config / plugin 出口，样式真源翻改为 kit.config.mjs
 - 2026-11-15 00:20:59：出口契约表改写真源
 - 2026-11-15 15:46:45：Card 出口补 CardVariant
-- 2026-11-21：补 ui/content-popup 组件级单元与 layout 转发出口
 - 2026-11-15：控件高度出口由三档改五档，size 取值同步为 xs|sm|md|lg|xl
 - 2026-11-15：刻度补 xxs（16）成六档；Tag 出口补 TagSize / TagRadius / TagVariant，Tag 取 xxs|xs|sm|md 子集
 - 2026-11-15：16 档改名 3xs、空出的 xxs 给新增的 20px 档，刻度成七档；Tag 的 size 变为 3xs|xxs|xs|sm|md
@@ -391,6 +390,7 @@ export default {
 - 2026-11-25 11:12:26：补命令式 API 三个按能力子入口与 app/kit-page 精确出口
 - 2026-11-25 11:56:19：对话框子入口同出口提供 DialogHost 与载荷类型，补 Promise 闸门与产物级按需引入契约
 - 2026-11-25：对话框按钮尺寸轴复用 Button，默认 md 与 Popup 底栏同型号
+- 2026-11-21：补 ui/content-popup 组件级单元与 layout 转发出口
 - 2026-11-25：`ui/card` 出口补 `CardHead` / `CardHeadProps`，与 Card 同单元；段头声明 `CARD_SECTION_HEAD` 进 `ui/infra`
 - 2026-11-25 22:25:18：`ui/card` 的 `CardProps` 删除 `title` / `subtitle` / `extra` / `headerDivider`，标题统一走同单元的 `CardHead`，不再兼容老写法
 - 2026-11-25 23:12:08：`ui/card` 结构类新增 `mptk-card__content`：body 恒满宽，普通内容的左右留白下沉到这一层，标题横线与 CellGroup 组级线都通到卡片边
@@ -456,6 +456,8 @@ export default {
 - 2026-12-15 18:02:08：新增 ./behaviors 出口，出口计数更新为 43 条 / 40 个 src 入口
 - 2026-12-15 20:15:51：behaviors 出口补 KitBehaviorsOption，注册描述改为单键两形状
 - 2026-12-15 23:30:00：app 出口登记 `LifecycleStopHandler` 与 `kitPage.onLifecycleStop`；kit-page 条目补 `stopLifecycle` / `onLifecycleStop` / `route`（[生命周期停止](lifecycle-stop.md)）
-- 2026-12-16：删除 `./theme/runtime` 出口，运行时层合并进 `./theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light` 覆盖）；出口计数回到 42 条 / 39 个 src 入口，主题样式改由插件按 `kit.config.mjs` 的 `theme` 注入 `app-origin`
+- 2026-12-16 17:41:48：删除 `./theme/runtime` 出口，运行时层合并进 `./theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light` 覆盖）；出口计数回到 42 条 / 39 个 src 入口，主题样式改由插件按 `kit.config.mjs` 的 `theme` 注入 `app-origin`
+- 2026-12-16 17:41:48：共享底座缺陷修复：`./overlay` 补导 `createOverlayStack`（原只导类型，公开的 `createOverlayLifecycle` 无栈可用）；`./http` 去重键改为「调用方显式头 + 鉴权指纹 / `cacheScope`」，修正 12-09 那条「去重键不含易变头」实为缓存键口径的表述；`./store` 补 immer 的 recipe 重载（`KitImmerStore` / `KitImmerStoreSet` / `KitImmerStoreWithSelector` / `KitImmerInitializer`）
+- 2026-12-16 17:41:48：消除同名不同契约：`./http` 的平台直通层改名 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`，类型改 `PlatformCallOptions` / `PlatformResult`（原 `request` / `get` 等与 `createHttp().request` 同名但语义相反）；`<KitPage>` 的页面分享桥接保留单条（构建期未注入开关时平台不会调用，故与插件判定同源、不会自行打开分享）；修正 `http` 平台直通层的同名歧义
 - 2026-12-16 15:34:58：theme 出口说明补注入变体 dist/theme/*.rpx.css（插件专用，不是出口）
 - 2026-12-16 16:11:32：主题出口说明补 H5 边界：插件只注入 app-origin，H5 需手动 import

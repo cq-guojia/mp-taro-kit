@@ -4,7 +4,7 @@
 
 `mp-taro-kit/http`
 
-`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；导出面与子路径见[导出总览](exports.md)。
+`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；同出口另有**平台直通层** `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（类型 `PlatformCallOptions` / `PlatformResult`，以及 `joinUrl`）：只合并 `runtime.request` 默认值后调平台 API，没有 baseURL / 鉴权 / hook / 缓存 / 去重，非 2xx 不抛。导出面与子路径见[导出总览](exports.md)。
 
 一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
 
@@ -66,6 +66,7 @@
 - `cacheFor` 是**写入时寿命**：TTL 从成功写回那一刻起算，网络耗时不计入；读取只看条目自己的过期时间，本次传的时长不会改变已有条目的寿命。一个接口只应有一个 TTL；要不同新鲜度用不同 URL / 参数或 `force`。
 - 缓存键只含方法、最终 URL（含 `params`，键内按参数键排序归一，不改实际发送 URL）、请求体、显式请求头、身份 scope，以及 `responseType` / `dataType`（按归一口径入键：显式写 `dataType:'json'` / `responseType:'text'` 与不写等价）；`beforeRequest` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。归一后 `dataType:'json'` 与 `'text'`、`responseType:'text'` 与 `'arraybuffer'` 仍是不同的键。
 - 身份 scope 默认取鉴权头指纹，换 token 即换键，不会串号；实例 `cacheScope` 可传固定值或函数覆盖。
+- 并发去重键与缓存键同源：方法、URL（含 `params`）、请求体、**调用方显式写的头**、身份 scope、最终 `authorization`（hook 里换 token 也能分键）与 `timeout` / `responseType` / `dataType` / `enableCache`；`beforeRequest` 注入的签名 / 时间戳 / trace id 不进键，否则每请求签名就等于把去重关掉。显式头仍分键；只在 hook 里按租户 / 灰度改其它头的请求不会自动分键，需要按身份区分时用实例 `cacheScope`（它同时决定缓存键与去重键的 scope）。失效（`invalidateCache`、写请求的 `invalidates`）同时摘掉同前缀的在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应。
 - 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。命中值与缓存条目共享同一个引用，按只读对待；要改先复制，直接改会污染后续命中。
 - 回写按发送序裁决，后发出的强刷不会被更早发出的旧响应覆盖；失效按实际发送 URL 的原序前缀逐字判定，不相干前缀不压制在飞回写。键里的 query 会排序归一，但失效前缀**不**归一：含 `params` 时要写实际发送顺序，或直接传不带 query 的路径前缀（如 `/list`）。
 - 存储在实例内存（默认 100 条，LRU，满了淘汰最久未用），不跨冷启动；实例 `maxCacheEntries` 可调。
@@ -154,3 +155,4 @@ const api = createHttp({
 - 2026-12-09 21:25:49：补写 TTL 起算点、失效前缀原序匹配、不可序列化请求体与复位边界
 - 2026-12-11：请求级 `auth` 从 `'none'` 字符串收敛为 `false`：不传 = 继承实例鉴权，显式 `false` 跳过 token 注入与失效重发；取 token 端点传 `false` 防递归
 - 2026-12-12：钩子抛错语义对齐 ky / ofetch / axios：`onResponse` / `beforeRequest` / `isExpired` 抛出的 `HttpError` 原样成为失败原因，普通 Error 保留 message 并挂 `cause`；补信封拆壳示例
+- 2026-12-16 17:41:48：去重键改用稳定身份（只取调用方显式头 + 鉴权指纹 / `cacheScope`，不再纳入 `beforeRequest` 注入的签名头），失效同时摘掉在飞去重条目；`requestId` 序列改为跨副本共享

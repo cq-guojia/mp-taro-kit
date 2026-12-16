@@ -1,4 +1,4 @@
-import { createSingleton } from '../utils/singleton.js'
+import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { getFaces } from '../platform/configure.js'
@@ -25,10 +25,9 @@ import {
   type UploadOverrides,
 } from './types.js'
 
-let requestSeq = 0
+/** 请求序号：跨副本共享，主包 / 分包各打一份库也不会各自从 1 重号。 */
 function nextRequestId(): number {
-  requestSeq += 1
-  return requestSeq
+  return nextGlobalSeq('http-request')
 }
 
 /** upload 不支持的请求字段：与 UploadOverrides 的 Omit 清单同源，运行时同样拒绝显式传入。 */
@@ -38,6 +37,15 @@ const UPLOAD_FORBIDDEN_KEYS: readonly string[] = [
 
 interface Slot {
   defaults: HttpDefaults
+}
+
+/** 取最终生效的 authorization（头名大小写不敏感）：去重键用它区分会话，签名头仍不进键。 */
+function pickAuthorization(header: Record<string, string> | undefined): string | undefined {
+  if (header === undefined) return undefined
+  for (const [name, value] of Object.entries(header)) {
+    if (name.toLowerCase() === 'authorization') return value
+  }
+  return undefined
 }
 
 function slot(): Slot {
@@ -243,7 +251,14 @@ interface Dispatch {
     effective: RequestOverrides,
     timeout: number | undefined,
     dedupe: boolean,
+    identity: SendIdentity,
   ) => Promise<PlatformResponse<unknown>>
+}
+
+/** 发送身份：稳定头 + 稳定作用域，两者都不随请求时间变化。 */
+interface SendIdentity {
+  readonly header: Record<string, string>
+  readonly scope: string
 }
 
 export function createHttp(options: HttpInstanceOptions): HttpInstance {
@@ -300,8 +315,23 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     }
   }
 
-  /** 实例级在飞去重表：只装尚未 settle 的发送，settle 即删；跨实例不共享。 */
-  const inFlight = new Map<string, Promise<PlatformResponse<unknown>>>()
+  /**
+   * 实例级在飞去重表：只装尚未 settle 的发送，settle 即删；跨实例不共享。
+   * 值里带发送 URL：失效按 URL 前缀清缓存时，同一条在飞请求也要一起摘掉，
+   * 否则失效后新发的同键 GET 会搭上失效前那个旧 Promise。
+   */
+  const inFlight = new Map<string, { readonly url: string; readonly promise: Promise<PlatformResponse<unknown>> }>()
+
+  function dropInFlight(prefixes: readonly string[] | null): void {
+    if (prefixes === null) {
+      inFlight.clear()
+      return
+    }
+    if (prefixes.length === 0) return
+    for (const [key, item] of inFlight) {
+      if (prefixes.some((prefix) => item.url.startsWith(prefix))) inFlight.delete(key)
+    }
+  }
 
   async function sendOnce(
     url: string,
@@ -309,6 +339,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     overrides: RequestOverrides,
     timeout: number | undefined,
     dedupe: boolean,
+    identity: SendIdentity,
   ): Promise<PlatformResponse<unknown>> {
     const faces = getFaces()
     const outgoing: PlatformRequestOptions = {
@@ -326,19 +357,31 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     if (!dedupe) return faces.request<unknown>(outgoing)
     let key: string
     try {
-      key = dedupeKey(outgoing)
+      key = dedupeKey({
+        method,
+        url: outgoing.url,
+        data: outgoing.data,
+        header: identity.header,
+        authorization: pickAuthorization(outgoing.header),
+        timeout: outgoing.timeout,
+        responseType: outgoing.responseType,
+        dataType: outgoing.dataType,
+        enableCache: outgoing.enableCache,
+        scope: identity.scope,
+      })
     } catch {
       // 循环引用等无法稳定序列化的请求体：宁可不合并，也不能让去重把请求拦下来
       return faces.request<unknown>(outgoing)
     }
     const existing = inFlight.get(key)
-    if (existing !== undefined) return existing
-    const promise = Promise.resolve()
-      .then(() => faces.request<unknown>(outgoing))
-      .finally(() => {
-        if (inFlight.get(key) === promise) inFlight.delete(key)
-      })
-    inFlight.set(key, promise)
+    if (existing !== undefined) return existing.promise
+    // finally 里要按对象身份判断「是不是自己这条」，否则失效摘表后重发的新条目会被旧请求误删
+    let entry: { url: string; promise: Promise<PlatformResponse<unknown>> } | null = null
+    const promise = Promise.resolve().then(() => faces.request<unknown>(outgoing)).finally(() => {
+      if (entry !== null && inFlight.get(key) === entry) inFlight.delete(key)
+    })
+    entry = { url: outgoing.url, promise }
+    inFlight.set(key, entry)
     return promise
   }
 
@@ -486,11 +529,15 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       effective.header = mergeHeaders(sharedCtx.header, authHeader)
 
       // 缓存键只认稳定字段：hook 注入的 TS / 签名 / trace 不进键，否则每请求都会 miss。
-      // 身份默认取鉴权头指纹（换 token 即换键）；显式 cacheScope 优先。
+      // 身份默认取鉴权头指纹（换 token 即换键）；显式 cacheScope 优先。去重键用同一份身份。
       let cacheUrl = ''
       let cacheKey: string | null = null
       let sendSeq = 0
+      const stableHeader = mergeHeaders(baseHeader, config.header)
+      // identity 只由 refreshCacheKey 赋值一次（函数式 cacheScope 每请求只应被调用一次）
+      let identity!: SendIdentity
       const refreshCacheKey = (headers: Record<string, string>): void => {
+        identity = { header: stableHeader, scope: cacheScopeOf(options.cacheScope, headers) }
         if (cacheFor === null) return
         cacheUrl = withQuery(joinUrl(options.baseURL, config.url), effective.params)
         // 实际发送 URL 保持调用方的参数顺序；键用排序后的等价 URL，避免语义相同却重复缓存
@@ -499,10 +546,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           method,
           url: keyUrl,
           data: effective.data,
-          header: mergeHeaders(baseHeader, config.header),
+          header: stableHeader,
           dataType: effective.dataType,
           responseType: effective.responseType,
-          scope: cacheScopeOf(options.cacheScope, headers),
+          scope: identity.scope,
         })
       }
       refreshCacheKey(authHeader)
@@ -526,7 +573,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
 
       let response: PlatformResponse<unknown>
       try {
-        response = await run.send(effective, timeout, dedupe)
+        response = await run.send(effective, timeout, dedupe, identity)
       } catch (err) {
         return failWith(normalizeError(err, run.target))
       }
@@ -579,7 +626,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
           activeSeqs.add(sendSeq)
           ownedSeqs.push(sendSeq)
           try {
-            response = await run.send(effective, timeout, dedupe)
+            response = await run.send(effective, timeout, dedupe, identity)
           } catch (err) {
             return failWith(normalizeError(err, run.target))
           }
@@ -638,7 +685,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         })
       }
       if (invalidates.length > 0) {
-        cache.invalidate(invalidates.map((item) => joinUrl(options.baseURL, item)), minActiveSeq())
+        const prefixes = invalidates.map((item) => joinUrl(options.baseURL, item))
+        cache.invalidate(prefixes, minActiveSeq())
+        // 失效同时摘掉在飞的同前缀请求：新发的同键 GET 不能搭上失效前那个旧 Promise
+        dropInFlight(prefixes)
       }
       return ctxData as T
     } finally {
@@ -655,7 +705,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       retryOnAuth: overridesRetryable(method, config),
       target: { url: config.url, method },
       expiredOf: auth === undefined ? undefined : (ctx) => auth.isExpired(ctx),
-      send: (effective, timeout, dedupe) => sendOnce(config.url, method, effective, timeout, dedupe),
+      send: (effective, timeout, dedupe, identity) => sendOnce(config.url, method, effective, timeout, dedupe, identity),
     })
   }
 
@@ -694,6 +744,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         ? undefined
         : (ctx) => ctx.statusCode === 401 || auth.isExpired(ctx),
       send: async (effective, timeout) => {
+        // 上传不参与去重（POST 一次调用就是一次意图），identity 用不到，不必声明
         const handle = uploadFace({
           url: withQuery(joinUrl(options.baseURL, url), effective.params),
           filePath,
@@ -734,6 +785,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     invalidateCache: (urls) => {
       if (urls === undefined) {
         cache.invalidate(null, minActiveSeq())
+        dropInFlight(null)
         return
       }
       const list = typeof urls === 'string' ? [urls] : urls
@@ -745,6 +797,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         prefixes.push(joinUrl(options.baseURL, item))
       }
       cache.invalidate(prefixes, minActiveSeq())
+      // 主动失效也要摘掉在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应
+      dropInFlight(prefixes)
     },
     upload,
   }

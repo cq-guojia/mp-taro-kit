@@ -87,6 +87,46 @@ test('总配置只是默认值：不写 share 的页面不启用分享', () => {
   assert.equal(page.onShareAppMessage(button('invite')), undefined)
 })
 
+test('停止或卸载后分享不再产出内容', () => {
+  reset()
+  class Page extends KitPageBase {
+    share = { title: 'stop' }
+  }
+  const stopped = new Page({})
+  assert.deepEqual(stopped.onShareAppMessage({ from: 'menu' }), { title: 'stop', path: CURRENT_URL })
+  stopped.stopLifecycle()
+  assert.equal(stopped.onShareAppMessage({ from: 'menu' }), undefined, '停止后不能再分享')
+
+  const unmounted = new Page({})
+  unmounted.componentWillUnmount()
+  assert.equal(unmounted.onShareAppMessage({ from: 'menu' }), undefined, '卸载后不能再分享')
+})
+
+test('同一分享事件只求值一次；同一对象跨页复用会重算', () => {
+  reset()
+  let calls = 0
+  registerPageShare(PAGE_KEY, () => {
+    calls += 1
+    return { title: `t${calls}` }
+  })
+  const event = { from: 'menu' }
+  const first = dispatchShare(PAGE_KEY, event)
+  const second = dispatchShare(PAGE_KEY, event)
+  assert.equal(calls, 1, '同一事件对象 + 同一页路径只求值一次')
+  assert.deepEqual(first, second)
+
+  // 宿主复用同一个事件对象但页面已经变了：不能把上一页的标题 / path 串过去
+  let otherCalls = 0
+  registerPageShare('pages/other', () => {
+    otherCalls += 1
+    return { title: 'other' }
+  })
+  setShareCurrentPagePathProvider(() => '/pages/other/index')
+  const third = dispatchShare('pages/other', event)
+  assert.equal(otherCalls, 1, '跨页复用同一事件对象不能被上一页的缓存命中')
+  assert.equal(third?.title, 'other')
+})
+
 test('平台默认：标题/图片不传走微信兜底，path 用当前页完整 URL，params 不追加', () => {
   reset()
   class Page extends KitPageBase {
@@ -444,6 +484,26 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
       import Card from '../components/card'
       export default function UsesDep() { return <Card /> }
     `)
+    writeFileSync(join(dir, 'pages/jsx-attr.tsx'), `
+      import { KitPageBase } from 'mp-taro-kit/kit-page'
+      export default class JsxAttr extends KitPageBase {
+        render() { return <Card\n          share={this.props.share}\n        /> }
+      }
+    `)
+    writeFileSync(join(dir, 'pages/destructure.tsx'), `
+      import { KitPageBase } from 'mp-taro-kit/kit-page'
+      export default class Destructure extends KitPageBase {
+        build(props) { const { share = {} } = props; return share }
+      }
+    `)
+    writeFileSync(join(dir, 'pages/alias-hook.tsx'), `
+      import { useShare as useKitShare } from 'mp-taro-kit/share'
+      export default function Alias() { useKitShare({ title: 'alias' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/local-hook.tsx'), `
+      import { useShare } from './my-own-hook'
+      export default function Local() { useShare({ title: 'local' }); return null }
+    `)
     const plugin = createRequire(import.meta.url)(join(root, 'dist/plugin/index.cjs'))
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/declared.tsx')).declares, true)
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/plain.tsx')).declares, false)
@@ -451,7 +511,25 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/modifier.tsx')).declares, true)
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/comment.tsx')).declares, false)
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/custom-hook.tsx')).customHook, true)
-    assert.equal(plugin.analyzePageShare(join(dir, 'pages/uses-dep.tsx')).declares, true)
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/uses-dep.tsx')).declares, false,
+      '页面没自己声明分享时不能被依赖图带成「已声明」')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/jsx-attr.tsx')).declares, false, 'JSX 属性 share= 不算页面声明')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/destructure.tsx')).declares, false, '解构默认值 share = {} 不算页面声明')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/alias-hook.tsx')).declares, true, 'useShare 别名导入要认')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/local-hook.tsx')).declares, false, '别的模块的同名 useShare 不认')
+    // 白名单：页面自身没写 share / useShare 时，用它显式打开
+    const normalized = plugin.normalizeSharePages(['pages/uses-dep', 'pages/plain.tsx'])
+    assert.equal(plugin.matchesSharePages(join(dir, 'pages/uses-dep.tsx'), dir, normalized), true)
+    assert.equal(plugin.matchesSharePages(join(dir, 'pages/plain.tsx'), dir, normalized), true)
+    assert.equal(plugin.matchesSharePages(join(dir, 'pages/declared.tsx'), dir, normalized), false)
+    // 两种写法都要认：相对项目根的路径（可省扩展名）与 sourceRoot 之后的路由
+    for (const entry of ['src/pages/home/index.tsx', 'pages/home/index']) {
+      assert.equal(
+        plugin.matchesSharePages('/proj/src/pages/home/index.tsx', '/proj', plugin.normalizeSharePages([entry])),
+        true,
+        entry,
+      )
+    }
     const loader = [
       'import { createPageConfig } from "@tarojs/runtime"',
       'import component from "/abs/page.tsx"',
@@ -461,6 +539,9 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     const injected = plugin.applyEnableShareAppMessage(loader)
     assert.match(injected, /component\.enableShareAppMessage = true\nvar inst = Page\(createPageConfig/)
     assert.equal(plugin.applyEnableShareAppMessage(injected), injected, '重复注入必须幂等')
+    // 找不到注入点时不许硬拼到文件头（模板一变就是指向不存在标识符的语句）
+    const unknownShape = 'const app = createApp()\n'
+    assert.equal(plugin.applyEnableShareAppMessage(unknownShape, '/abs/page.tsx'), unknownShape)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
