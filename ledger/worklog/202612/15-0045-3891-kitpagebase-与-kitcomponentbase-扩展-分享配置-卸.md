@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-16 01:55:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-16 02:36:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -308,3 +308,4 @@
 - 2026-12-15 15:44:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 演示站 lifecycle-base 补「生命周期停止」静态卡：调用 stopLifecycle、停止范围、页面/全局善后与顺序；demo build 产物核对通过，test 692/692、codelint 20 文件全过，未提交
 - 2026-12-15 15:51:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 初始化配置页 kitPage 补 onLifecycleStop 行与 isLink 跳转；createKitApp 总览 11 项；ui 测试计数同步、demo-mapping 文档同步；build/demo/test 692/guard/pack/docwriter/codelint 全过，准备提交
 - 2026-12-16 01:55:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · createKitApp 配置分区重构已落码：自动注入 HOST_KIT_CONFIG、theme 构建期打包与锁定、runtime.core 拆分、移除 faces/core/storagePrefix；测试 697 通过，待第二轮专家复查与最终门禁
+- 2026-12-16 02:36:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 在当前未提交工作树上重跑全部门禁全绿：build/demo build/test 697 过/guard（582 产物、42 出口）/pack 含 dist/behaviors；dist/theme 已无 runtime.css、auto.css 含明暗基线；docwriter 32 篇过、codelint 65 文件六层全过
