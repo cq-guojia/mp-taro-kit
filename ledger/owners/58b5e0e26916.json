@@ -2,7 +2,7 @@
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
     "20261216-0827-8739-复核消费方反馈的22条缺陷与需求": {"category": "缺陷修复", "created": "2026-12-16 08:27:07", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-16 08:27:07", "status": "doing", "tags": ["缺陷复核", "需求评估", "kit-page", "http", "share"], "title": "复核消费方反馈的22条缺陷与需求", "updated": "2026-12-16 13:20:21", "worklog": "worklog/202612/16-0827-8739-复核消费方反馈的22条缺陷与需求.md"},
-    "20261216-1319-a7a5-页面底座改函数与-hooks-写法": {"category": "重构", "created": "2026-12-16 13:19:56", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-16 13:31:59", "status": "doing", "tags": ["页面底座", "重构", "hooks", "基类淘汰"], "title": "页面底座改函数与 Hooks 写法", "updated": "2026-12-16 13:49:43", "worklog": "worklog/202612/16-1319-a7a5-页面底座改函数与-hooks-写法.md"}
+    "20261216-1319-a7a5-页面底座改函数与-hooks-写法": {"category": "重构", "created": "2026-12-16 13:19:56", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-16 13:31:59", "status": "doing", "tags": ["页面底座", "重构", "hooks", "基类淘汰"], "title": "页面底座改函数与 Hooks 写法", "updated": "2026-12-16 13:56:19", "worklog": "worklog/202612/16-1319-a7a5-页面底座改函数与-hooks-写法.md"}
   },
   "version": "20261022000000"
 }
