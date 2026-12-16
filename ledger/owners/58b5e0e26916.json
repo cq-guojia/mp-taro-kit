@@ -1,6 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
+    "20261216-0827-8739-复核消费方反馈的22条缺陷与需求": {"category": "缺陷修复", "created": "2026-12-16 08:27:07", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-16 08:27:07", "status": "doing", "tags": ["缺陷复核", "需求评估", "kit-page", "http", "share"], "title": "复核消费方反馈的22条缺陷与需求", "updated": "2026-12-16 08:27:07", "worklog": "worklog/202612/16-0827-8739-复核消费方反馈的22条缺陷与需求.md"}
   },
   "version": "20261022000000"
 }
