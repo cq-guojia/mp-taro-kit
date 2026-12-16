@@ -165,7 +165,7 @@ test('白滑块呼吸靠灰白换色：明暗各给一支灰，都不等于滑�
     assert.notEqual(dim.toLowerCase(), white.toLowerCase(), `${mode} 的灰值不能还是滑块白`)
   }
   assert.notEqual(pick('light', 'control-thumb-dim'), pick('dark', 'control-thumb-dim'), '明暗灰值要各给一支')
-  for (const mode of ['auto', 'runtime']) {
+  for (const mode of ['auto']) {
     assert.match(read(`dist/theme/${mode}.css`), /--mptk-control-thumb-dim:/, `${mode} 缺灰值`)
   }
 })
@@ -213,7 +213,7 @@ test('明暗两套给全转圈主色，取值不相同', () => {
   assert.ok(light, '明色缺转圈主色')
   assert.ok(dark, '暗色缺转圈主色')
   assert.notEqual(light, dark, '明暗主色必须分开给')
-  for (const mode of ['auto', 'runtime']) {
+  for (const mode of ['auto']) {
     assert.match(read(`dist/theme/${mode}.css`), /--mptk-c-spinner-active:/, `${mode} 缺主色键`)
   }
 })

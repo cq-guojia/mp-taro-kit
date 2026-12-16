@@ -35,7 +35,7 @@ export const SENTINEL = {
   dark: ['// @mptk-generated:dark:start', '// @mptk-generated:dark:end'],
 }
 
-/** 允许覆盖的路径：每个顶层组都可整体给子键，runtime.core 也允许逐项。 */
+/** 允许覆盖的路径：每个顶层组都可整体给子键，runtime 各子组也允许逐项。 */
 export const MERGEABLE_GROUPS = [
   'primitives', 'base', 'page', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window',
 ]
@@ -47,6 +47,7 @@ export function isPlainObject(value) {
 /** 深合并，只认默认表里已有的键；未知键是拼写错误，当场拦下而不是静默忽略。 */
 export function mergeConfig(defaults, overrides) {
   const errors = []
+  const WHOLE_TABLE_PATHS = new Set(['kit.config.runtime.request.headers'])
   const walk = (base, patch, trail) => {
     if (!isPlainObject(patch)) {
       errors.push(`${trail} 必须是对象`)
@@ -60,12 +61,14 @@ export function mergeConfig(defaults, overrides) {
         continue
       }
       const current = base[key]
+      const path = `${trail}.${key}`
       if (isPlainObject(current) && isPlainObject(value)) {
-        out[key] = walk(current, value, `${trail}.${key}`)
+        // headers 是整表覆盖：默认表是空对象，不能按默认键逐项校验，否则任意请求头都会被拒。
+        out[key] = WHOLE_TABLE_PATHS.has(path) ? { ...value } : walk(current, value, path)
       } else if (typeof current === typeof value || current === null) {
         out[key] = value
       } else {
-        errors.push(`${trail}.${key} 类型不符：默认 ${typeof current}，给了 ${typeof value}`)
+        errors.push(`${path} 类型不符：默认 ${typeof current}，给了 ${typeof value}`)
       }
     }
     return out
@@ -175,6 +178,7 @@ export function validateConfig(config) {
     if (!isPlainObject(config[group])) errors.push(`缺分组 ${group}`)
   }
   if (config.schemaVersion !== 3) errors.push(`schemaVersion 只支持 3，收到 ${config.schemaVersion}`)
+  if (!['auto', 'light', 'dark'].includes(config.theme)) errors.push(`theme 只能是 'auto' / 'light' / 'dark'，收到 ${String(config.theme)}`)
 
   const keys = (group) => Object.keys(config[group] ?? {}).sort()
   const lightKeys = keys('light')
@@ -228,7 +232,16 @@ export function validateConfig(config) {
       }
     }
   }
-  if (!(Number(config.runtime?.core?.timeout) > 0)) errors.push('runtime.core.timeout 必须 > 0')
+  if (!(Number(config.runtime?.request?.timeout) > 0)) errors.push('runtime.request.timeout 必须 > 0')
+  if (typeof config.runtime?.request?.headers !== 'object' || config.runtime.request.headers === null || Array.isArray(config.runtime.request.headers)) {
+    errors.push('runtime.request.headers 必须是对象')
+  } else {
+    for (const [key, value] of Object.entries(config.runtime.request.headers)) {
+      if (typeof value !== 'string') errors.push(`runtime.request.headers.${key} 必须是字符串`)
+    }
+  }
+  if (typeof config.runtime?.router?.warn !== 'boolean') errors.push('runtime.router.warn 必须是 boolean')
+  if (typeof config.runtime?.storage?.prefix !== 'string') errors.push('runtime.storage.prefix 必须是 string')
   if (typeof config.runtime?.http?.loading !== 'boolean') errors.push('runtime.http.loading 必须是 boolean')
   if (typeof config.runtime?.http?.dedupe !== 'boolean') errors.push('runtime.http.dedupe 必须是 boolean')
   if (typeof config.runtime?.loading?.defaultUi !== 'boolean') errors.push('runtime.loading.defaultUi 必须是 boolean')
@@ -441,11 +454,15 @@ export function renderRuntimeGenerated(config) {
     `      confirm: { type: ${BUTTON_TYPES.map((t) => `'${t}'`).join(' | ')}; variant: ${BUTTON_VARIANTS.map((v) => `'${v}'`).join(' | ')} }\n` +
     `      cancel: { type: ${BUTTON_TYPES.map((t) => `'${t}'`).join(' | ')}; variant: ${BUTTON_VARIANTS.map((v) => `'${v}'`).join(' | ')} }\n` +
     `    }\n` +
-    `    core: {\n` +
+    `    request: {\n` +
     `      timeout: number\n` +
-    `      storagePrefix: string\n` +
-    `      debug: boolean\n` +
     `      headers: Record<string, string>\n` +
+    `    }\n` +
+    `    router: {\n` +
+    `      warn: boolean\n` +
+    `    }\n` +
+    `    storage: {\n` +
+    `      prefix: string\n` +
     `    }\n` +
     `    http: {\n` +
     `      loading: boolean\n` +
@@ -785,7 +802,7 @@ export function renderThemeJson(config) {
 /**
  * 宿主差异里只有 runtime / window 会影响 JS 运行时（按钮对比度、core 默认值等）。
  * CSS / theme.json 是编译期产物，运行时读不到；这里单独出一份可注入的补丁，
- * 由宿主 app 入口作为 `createKitApp` 的 `hostConfig` 接上，避免配置页显示新值而代码仍用库默认。
+ * 由 `createKitApp` 自动读取并注入，避免配置页显示新值而代码仍用库默认。
  */
 export function renderRuntimePatchGenerated(config) {
   const window = Object.fromEntries(['light', 'dark'].map((mode) => [
@@ -794,7 +811,7 @@ export function renderRuntimePatchGenerated(config) {
   ]))
   return GENERATED_HEADER('宿主运行时配置补丁') +
     // as const 保留档位字面量，否则 controlSizeDefault 会被放宽成 string，宿主入口类型检查不过。
-    `\nexport const HOST_KIT_CONFIG = ${tsLiteral({ runtime: config.runtime, window }, '')} as const\n`
+    `\nexport const HOST_KIT_CONFIG = ${tsLiteral({ theme: config.theme, runtime: config.runtime, window }, '')} as const\n`
 }
 
 /**

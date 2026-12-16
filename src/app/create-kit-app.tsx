@@ -1,8 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
 import Taro from '@tarojs/taro'
-import { configure, type CoreConfig, type PlatformFaces } from '../platform/index.js'
+import * as generatedConfig from 'mp-taro-kit/config/generated'
+import { configure } from '../platform/index.js'
 import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
-import { setThemeMode, type ThemeMode } from '../theme/theme.js'
+import { setThemeLock, setThemeMode, type ThemeMode } from '../theme/theme.js'
 import { configureSafeArea } from '../utils/safe-area.js'
 import { setPageKeyProvider, setPageRouteProvider } from '../utils/page-route.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
@@ -28,15 +29,9 @@ import { setLifecycleStopHandler, type LifecycleStopHandler } from './lifecycle-
 export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
 
-export interface ThemeConfig {
-  readonly light: { readonly bgColor: string }
-  readonly dark: { readonly bgColor: string }
-}
-
 /**
  * kit-page 域的 app 级配置：分享默认值、导航栏策略、页面 / 组件基类行为。
- * 这三项的消费方都在 mp-taro-kit/kit-page（KitPage 与两个基类），页面级可覆盖，
- * 收在一个容器里，避免和 App 装配（faces / 存储 / 主题）混在顶层。
+ * 消费方都在 mp-taro-kit/kit-page（KitPage 与两个基类），页面级可覆盖。
  */
 export interface KitPageDefaults {
   /**
@@ -68,30 +63,19 @@ export interface KitPageDefaults {
 
 export interface CreateKitAppOptions {
   /**
-   * 宿主统一配置：由插件生成的 HOST_KIT_CONFIG。
-   * 在其余装配读取配置前注入；不传时沿用调用方此前的 setKitConfig 结果或库默认表。
-   */
-  hostConfig?: KitConfig
-  /** 业务覆盖的 faces；未给的走 Taro 默认实现。 */
-  faces?: Partial<PlatformFaces>
-  /** core 配置（timeout / debug / headers），透传 configure。 */
-  core?: Partial<CoreConfig>
-  /** storage driver；不传用 Taro 默认实现。只注册默认 driver，不进指纹。 */
-  storage?: { driver?: import('../storage/driver.js').StorageDriver }
-  /**
-   * 主题：mode + 宿主 theme.json + 暗色副作用。
-   * onDarkChange 默认用 themeConfig 同步窗口背景，给了就覆盖。
+   * 主题：运行时初始模式与明暗切换回调。
+   * 主题样式打包模式由 kit.config.mjs 的 theme 决定，不在这里。
    */
   theme?: {
     mode?: ThemeMode
-    themeConfig?: ThemeConfig
-    onDarkChange?: (dark: boolean) => void
+    /** 明暗结果变化时触发；参数 dark = 当前是否暗色。 */
+    onThemeChange?: (dark: boolean) => void
   }
   /**
    * 要挂载的命令宿主，默认空（不挂任何命令宿主）。
    * 用哪个命令就从 mp-taro-kit/app 显式 import 对应 Host 传进来；不传即不挂，调命令会抛错。
    */
-  hosts?: readonly CommandHost[]
+  commandHosts?: readonly CommandHost[]
   /**
    * 应用启动。init 完成后页面生命周期继续；background 在 init 成功后启动，
    * 与页面流程并行，失败记录日志。跨阶段传值用业务闭包变量。
@@ -112,13 +96,13 @@ interface KitAppSlot {
 
 /**
  * 函数按引用分配稳定 id。JSON.stringify 会直接丢掉函数值，曾经只记 `hasFaces` 布尔，
- * 于是 HMR 换了 faces / onDarkChange 实现也认不出，仍沿用第一次注入的旧函数。
+ * 于是 HMR 换了 onThemeChange 实现也认不出，仍沿用第一次注入的旧函数。
  */
 type AnyFunction = (...args: never[]) => unknown
 
 /*
  * 函数 id 必须跨副本共享分配：指纹存在共享单例里，而 WeakMap / 计数器是模块级的，
- * 两个副本会各自从 1 编号，两份不同的 faces 可能都算出 `fn:1`，第二份配置被当成「没变」直接跳过。
+ * 两个副本会各自从 1 编号，两份不同的回调可能都算出 `fn:1`，第二份配置被当成「没变」直接跳过。
  */
 const functionIdSlot = createSingleton('kit-app-fnids', () => ({
   ids: new WeakMap<AnyFunction, number>(),
@@ -145,9 +129,22 @@ function slot(): KitAppSlot {
   return createSingleton<KitAppSlot>('kit-app', () => ({ fingerprint: null }))
 }
 
-function applyWindowBackground(dark: boolean, themeConfig?: ThemeConfig): void {
-  if (themeConfig === undefined) return
-  const bgColor = dark ? themeConfig.dark.bgColor : themeConfig.light.bgColor
+type BuildTheme = 'auto' | 'light' | 'dark'
+
+/** 读取插件生成的配置与构建期主题模式；无插件环境（Node 测试）保留已有配置或默认表。 */
+function injectGeneratedConfig(): { buildTheme: BuildTheme } {
+  const generated = (generatedConfig as { HOST_KIT_CONFIG?: unknown }).HOST_KIT_CONFIG
+  if (generated === undefined) return { buildTheme: 'auto' }
+  setKitConfig(generated as KitConfig)
+  const rawTheme = (generated as { theme?: unknown }).theme
+  const buildTheme: BuildTheme = rawTheme === 'light' || rawTheme === 'dark' ? rawTheme : 'auto'
+  return { buildTheme }
+}
+
+/** 按当前配置的窗口底色同步微信原生窗口；主题切换与每次页面显示都会调用。 */
+function applyWindowBackground(dark: boolean): void {
+  const window = getKitConfig().window
+  const bgColor = dark ? window.dark.bgColor : window.light.bgColor
   void Taro.setBackgroundColor({
     backgroundColor: bgColor,
     backgroundColorTop: bgColor,
@@ -156,35 +153,36 @@ function applyWindowBackground(dark: boolean, themeConfig?: ThemeConfig): void {
 }
 
 /**
- * 消费方 app 入口一行接入：configure(faces) + storage driver + 安全区 + 主题 + 命令宿主 + 行为注册。
- * 初始化按配置指纹去重：configure 是整体覆盖，同样配置只做一次，
- * 配置变了（改 faces / 主题，或 HMR 重载）则整体重放，不静默吞掉新配置。
+ * 消费方 app 入口一行接入：自动注入统一配置，再装配平台能力 / 存储 / 安全区 / 主题 / 命令宿主 / 行为注册。
+ * 初始化按配置指纹去重：同样配置只做一次，配置变了（HMR 重载或主题回调变化）则整体重放。
  */
 export function createKitApp<P extends { children?: ReactNode }>(
   App: ComponentType<P>,
   options: CreateKitAppOptions = {},
 ): ComponentType<P> {
-  if (options.hostConfig !== undefined) setKitConfig(options.hostConfig)
-  const themeConfig = options.theme?.themeConfig
+  const { buildTheme } = injectGeneratedConfig()
+  const config = getKitConfig()
+  // 构建期固定单色时，运行时强制锁定该模式：CSS 只打包了一套，不能按系统或手动切到另一套。
+  const effectiveMode: ThemeMode = buildTheme === 'auto' ? (options.theme?.mode ?? 'auto') : buildTheme
   const fingerprint = JSON.stringify(fingerprintValue({
-    core: options.core ?? null,
-    mode: options.theme?.mode ?? 'auto',
-    colors: themeConfig === undefined ? null : [themeConfig.light.bgColor, themeConfig.dark.bgColor],
-    faces: options.faces ?? null,
-    onDarkChange: options.theme?.onDarkChange ?? null,
+    buildTheme,
+    mode: effectiveMode,
+    onThemeChange: options.theme?.onThemeChange ?? null,
     share: options.kitPage?.share ?? null,
     // 前缀决定 persist 落在哪个域：它变了必须重建存储实例，否则业务按新配置读不到旧数据。
-    storagePrefix: getKitConfig().runtime.core.storagePrefix,
+    storagePrefix: config.runtime.storage.prefix,
+    request: config.runtime.request,
+    router: config.runtime.router,
+    window: config.window,
   }))
 
   const state = slot()
   if (state.fingerprint !== fingerprint) {
-    configure(createTaroFaces(options.faces), options.core)
-    if (options.storage?.driver !== undefined) setDefaultStorageDriver(options.storage.driver)
-    else if (!hasDefaultStorageDriver()) setDefaultStorageDriver(createTaroStorageDriver())
+    configure(createTaroFaces())
+    if (!hasDefaultStorageDriver()) setDefaultStorageDriver(createTaroStorageDriver())
     // store.persist 不传 storage 时落到这里：Taro 存储、persist 命名空间，业务只写 persist.name。
     // 前缀在这里注入：storage 层不认识 kit.config，装配点是唯一知道宿主配置的地方。
-    const storagePrefix = getKitConfig().runtime.core.storagePrefix
+    const storagePrefix = config.runtime.storage.prefix
     setDefaultPersistStorage(toStateStorage(createStorage({ namespace: 'persist', prefix: storagePrefix })))
 
     const windowInfo = Taro.getWindowInfo()
@@ -202,19 +200,22 @@ export function createKitApp<P extends { children?: ReactNode }>(
       bottomInset,
     })
 
-    const onDarkChange =
-      options.theme?.onDarkChange ?? ((dark: boolean) => applyWindowBackground(dark, themeConfig))
+    // 窗口色始终按主题同步：颜色来自 kit.config.mjs 的 platform.weapp.window，消费方无开关。
     // 页面切换会把窗口色重置回官方 DarkMode 配置；注册给 KitPage 在每次 onShow 重刷。
-    // 业务自定义 onDarkChange 时同样要同步：它只覆盖「主题变化」的副作用，不含页面切换。
-    setWindowBackgroundSync(themeConfig === undefined ? null : (dark) => applyWindowBackground(dark, themeConfig))
-    setThemeMode(options.theme?.mode ?? 'auto', {
+    setWindowBackgroundSync((dark) => applyWindowBackground(dark))
+    const userOnThemeChange = options.theme?.onThemeChange
+    setThemeLock(buildTheme === 'auto' ? null : buildTheme)
+    setThemeMode(effectiveMode, {
       systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
       onSystemDarkChange: (notify) => {
         const onChange = (res: { theme: 'light' | 'dark' }) => notify(res.theme === 'dark')
         Taro.onThemeChange(onChange)
         return () => Taro.offThemeChange(onChange)
       },
-      onDarkChange,
+      onThemeChange: (dark) => {
+        applyWindowBackground(dark)
+        userOnThemeChange?.(dark)
+      },
     })
     setGlobalShareDefaults(options.kitPage?.share)
     state.fingerprint = fingerprint
@@ -225,7 +226,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
   startStartup(options.startup)
 
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
-  setKitHosts(options.hosts ?? [])
+  setKitHosts(options.commandHosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
   setPageRouteProvider(currentPageRouteFromTaro)
   setShareCurrentPagePathProvider(currentPageUrlFromTaro)

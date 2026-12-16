@@ -2,6 +2,7 @@
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
 export const HOST_KIT_CONFIG = {
+  "theme": "auto",
   "runtime": {
     "controlSizeDefault": "sm",
     "toast": {
@@ -41,13 +42,17 @@ export const HOST_KIT_CONFIG = {
         "variant": "soft",
       },
     },
-    "core": {
+    "request": {
       "timeout": 10000,
-      "storagePrefix": "mptk:",
-      "debug": false,
       "headers": {
 
       },
+    },
+    "router": {
+      "warn": false,
+    },
+    "storage": {
+      "prefix": "mptk:",
     },
     "http": {
       "loading": false,

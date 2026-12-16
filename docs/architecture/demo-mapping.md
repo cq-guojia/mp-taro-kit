@@ -26,7 +26,7 @@ demo/                                               # 仓库内的 Taro 小程�
 └── src/                                            # 演示站源码根：入口、目录数据、样式与页面
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
-    ├── app.tsx                                     # 宿主入口：HOST_KIT_CONFIG 作为 createKitApp 的 hostConfig 注入，装配 faces/安全区/主题/命令宿主并引 theme/runtime
+    ├── app.tsx                                     # 宿主入口：createKitApp 自动注入配置，装配平台 faces/安全区/主题/命令宿主；主题样式按 kit.config.mjs 的 theme 自动打包
     ├── catalog.ts                                  # 单一事实源：29 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
@@ -86,10 +86,10 @@ demo/                                               # 仓库内的 Taro 小程�
 - 有尺寸轴的组件，页面第一块固定是「尺寸」示例：逐档铺开并标出档位，其余示例不再兼差当尺寸表；「尺寸」页给的是 token 级标尺与像素，两者分工不冲突。除这一块之外，演示一律走默认档（不传 `size`，即 `sm`），不写死 `md` / `lg`：同一形态有多个实例、或一页有多个形态时口径一致，尺寸混用会被读成形态差异，形态之间也就没法横向比较；宿主看到的就是不配参数时的样子。`tests/ui.test.mjs` 按示例块断言后两条。Card 的 `size` 只换分区间距，属配置项而非尺寸轴，页内不单设尺寸示例。
 - 打开后的页面标题只认首页菜单文字，不在页面里自造：`demo/src/catalog.ts` 的 `pageTitleOf(pageId)` 要求每个展示页恰好有一个 `ready` 入口并取该入口的 `label`，`DemoBlock` 统一用它传给 `DemoShell`；多入口或缺入口视为契约错误直接抛错，不再用 `X` 占位。菜单原文一律保留，不降级、不丢条目。`menu` 的 `ready` 条目必须带 `pageId` 且指向真实展示页，`planned` 条目不带 `pageId`、不绑跳转；`tests/ui.test.mjs` 断言这几条。
 - 菜单分组固定为九组：首组「基础规范」（Foundations）收纳颜色、尺寸等设计依据，中间七组是 Vant Weapp 六类（基础 / 表单 / 反馈 / 展示 / 导航 / 业务）加本库独有的「浮层与弹出」，末组是「基础能力」。顺序固定；基础规范组首条固定为「主题配置」——使用者先拿到总配置与覆盖写法，再看具体色板与档位；基础组件组首条固定为「Icon 图标」——按名字取类名、不依赖控件状态，排在按钮等控件之前；其余新条目追加到该组末尾，不插入既有条目之间、不重排。`planned` 只是占位，不是待办清单。
-- Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `configure(faces)`）；内置样式出口（`theme/*` 四档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
+- Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `configure(faces)`）；内置样式出口（`theme/*` 三档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
 - 基础规范组按「使用者查规范」的场景归类，不按 `src/` 的组件目录归类；「主题配置」「设计基础」与「尺寸」各指向自己的展示页，一页只装一件事，不把几块内容并回同页。三页各有自己的示例块，路由由 `pages` 派生；`tests/foundations.test.mjs` 断言各页独立、内容不串页。取值依据见[设计基础](design-foundation.md)，演示站不复制正文。
 - 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 其他控件配置，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
-- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（主题四出口 `theme/{light,dark,auto,runtime}`、色板档位）归「主题配置」；启动时在入口 / 配置里定一次的（`createKitApp` 的 `theme.mode`/`themeConfig`、`storage.driver`/前缀）归「初始化配置」；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只写主题 / 存储的**启动默认与注入位**（措辞用「主题启动默认」「存储装配」），运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
+- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（构建期 `theme` 三选一与色板档位）归「主题配置」；启动时在入口 / 配置里定一次的（`createKitApp` 的 `theme.mode` / `onThemeChange`、`runtime.request` / `runtime.storage.prefix`）归「初始化配置」；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只写主题 / 存储的**启动默认与注入位**（措辞用「主题启动默认」「存储装配」），运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
 - 页面外壳归属只看 `page.bare`，判据一张表：
 
 | `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup` |
@@ -227,6 +227,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 12:04:04：页面与子组件基类页补分享使用简介，同步目录说明
 - 2026-12-15 14:22:10：初始化配置页新增一行一项的可配面总览，细节留在 API 文档
 - 2026-12-15 15:22:23：演示站入口映射同步 hostConfig 注入与主题皮肤 import
+- 2026-12-16：配置重构：演示站入口不再手动 import 配置 / 主题；初始化配置页选项收敛为 theme / commandHosts / startup / kitPage
 - 2026-12-15 16:10:00：初始化配置页删换肤色块、core-configure 改三步接入链；运行时底座页删空泛的平台底座块，两页只重排内容、菜单名与顺序不变
 - 2026-12-15 16:40:00：按时态定归属消混沌——主题编译期出口只在主题配置页、启动默认在初始化配置页、运行时 API 在运行时底座页；初始化配置页删「主题样式 import」行并把主题/存储两行改「主题启动默认/存储装配」，运行时底座 cap-theme 改「主题模式 API」并补订阅 API
 - 2026-12-15 17:10:00：初始化配置页砍重复与口水话——setup 三步去掉单列 hostConfig 行并入入口装配，可选项从 11 行砍到 faces/core/主题/存储 4 行（删插件/统一配置等重复项与不属于 createKitApp 的 runtime.*），每行改成单列一行文本无标题值两列

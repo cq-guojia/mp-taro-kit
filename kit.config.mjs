@@ -1,5 +1,5 @@
-// 配置真源（v3 作者面）。七个顶层键按「源 → 颜色决策 → 其它刻度 → 组件 → 运行 / 平台」组织：
-//   primitives  原始色板；semantic 随主题的全局颜色（palette 是色相 API，role 是语义角色）；
+// 配置真源（v3 作者面）。七个顶层键按「打包 → 源 → 颜色决策 → 其它刻度 → 组件 → 运行 / 平台」组织：
+//   theme       构建期主题样式打包模式；primitives 原始色板；semantic 随主题的全局颜色；
 //   foundation  不随主题的刻度与内部常量；component 每个组件一个命名空间；
 //   runtime     JS 运行时默认；platform    微信窗口与页面壳。
 // 叶子键就是最终公共名，分组只做导航、不参与改名；新增键必须落在已注册的组件命名空间里。
@@ -8,6 +8,9 @@
 // 长度值按 Taro 默认 designWidth: 750 书写（1px→1rpx，旧 375 稿 1pt 对应这里 2px）；0px 零基线不翻倍。
 export default {
   schemaVersion: 3,
+
+  // 构建期主题样式打包模式：'auto' 明暗两套都打并支持切换（默认）；'light' / 'dark' 只打对应一套，不可切换。
+  theme: 'auto',
 
   "primitives": {  // 基础色板：明暗各一套，语义色用 @name 引用，值只写一次
     "light": {  // 明色色板：浅底深字场景使用的 20 个基色
@@ -723,11 +726,15 @@ export default {
         "variant": "soft",
       },
     },
-    "core": {  // core 请求与存储默认值：由 configure() 读取
-      "timeout": 10000,         // core 请求超时毫秒数
-      "storagePrefix": "mptk:", // core 本地存储键前缀：避免多项目串键
-      "debug": false,           // core 调试日志开关
-      "headers": {},            // core 默认请求头：整表覆盖，不是逐键合并
+    "request": {  // 请求默认值：HTTP 请求超时与默认请求头
+      "timeout": 10000, // 请求超时毫秒数
+      "headers": {},    // 默认请求头：整表覆盖，不是逐键合并
+    },
+    "router": {  // 路由行为默认值
+      "warn": false, // 路由开发期告警开关
+    },
+    "storage": {  // 存储默认值
+      "prefix": "mptk:", // 本地存储键前缀：避免多项目串键
     },
     "http": {  // 网络请求层：createHttp() 的默认行为
       "loading": false, // 请求自动计入全局等待计数；只计数、不画界面（默认关）

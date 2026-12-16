@@ -15,14 +15,13 @@ mp-taro-kit/
 ├── router/                       页面跳转、页面栈与守卫
 ├── share/                        分享配置与透传：useShare 与分享配置类型（零 Taro）
 ├── behaviors/                    业务行为：注册与宿主选择所用的类型（零 Taro / React）
-├── platform/                     平台能力注入与读取：configure / getFaces / getConfig / configureSafeArea
+├── platform/                     平台能力注入与读取：configure / getFaces / configureSafeArea
 ├── native                        （平铺文件）平台原生能力直通：call / callSync / callOn / callOnSync
 ├── design/                       设计常量：CONTROL_SIZE_DEFAULT / ControlSizeTier
 ├── theme/                        主题运行时：setThemeMode / getThemeSnapshot / useThemeDark
 │   ├── light/                    固定明（CSS 出口）
 │   ├── dark/                     固定暗（CSS 出口）
-│   ├── auto/                     跟随系统（CSS 出口）
-│   └── runtime/                  运行时热切换（CSS 出口）
+│   └── auto/                     跟随系统并支持运行时切换（CSS 出口）
 ├── storage/                      本地存储：createStorage 与全局读写
 ├── store/                        状态底座 createKitStore，零 React 依赖
 │   └── react/                    React 绑定：useKitStore / defineKitStore
@@ -100,32 +99,32 @@ import { Spinner } from 'mp-taro-kit/loading'
 ### 各出口装了什么
 
 - **design**：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier`，控件默认尺寸的唯一来源。
-- **theme**：主题状态机与 React 订阅桥（`setThemeMode` / `setSystemDark` / `getThemeSnapshot` / `useThemeSnapshot` / `useThemeDark`），另带四条 CSS 出口 `theme/{light,dark,auto,runtime}`。
+- **theme**：主题状态机与 React 订阅桥（`setThemeMode` / `setSystemDark` / `getThemeSnapshot` / `useThemeSnapshot` / `useThemeDark`），另带三条 CSS 出口 `theme/{light,dark,auto}`。
 - **store**：`createKitStore(initializer, { id, persist?, ... })` 工厂与配套类型。同 id 跨副本唯一，但签名不一致直接抛错；`id` 必填；不导出 zustand 的 `StoreApi` / `StateCreator`。`persist` 默认落在 `createKitApp` 注册的 Taro 存储上；升 `version` 必须配 `migrate` 或 `allowVersionReset: true`。
 - **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
-- **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象与低层导航方法；`platform` 给 `configure` / `getFaces` / `getConfig` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
+- **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与底层 `request` 等；`router` 给 `router` 对象与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`request` 返回 `HttpResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
 - **share**：`useShare(source)` 与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；统一 class 的 `share` 字段与函数式 `useShare` 的配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
 - **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典），宿主字段与生命周期由 `mp-taro-kit/kit-page` 的两个基类消费；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
 - **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（只提供分享全局默认值，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors`（页面 / 组件基类行为）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`KitPageBase` / `KitComponentBase` 提供 `stopLifecycle` / `onLifecycleStop` / `route`，见[生命周期停止](lifecycle-stop.md)；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管；`KitPageBase` / `KitComponentBase` 另用 `share` 字段登记页面或组件分享配置（点击时读取），`KitPage` 内单一 `useShareAppMessage` 桥接负责页面回调并随卸载回收。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
-- **theme/**：主题四选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
+- **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
 
-四条 CSS 出口的产物都是 `dist/theme/*.css`，与 `src/theme/*.scss` 一一对应；构建按文件名自动发现，不维护模式数组。
+三条 CSS 出口的产物都是 `dist/theme/*.css`，与 `src/theme/*.scss` 一一对应；构建按文件名自动发现，不维护模式数组。`createKitApp` 的静态主题引用由插件按 `kit.config.mjs` 的 `theme` 自动解析，消费方不需要手写 import。
 
 ## 运行时约定
 
 ### 平台能力注入
 
-宿主用 `createKitApp` 在 app 入口一次装配，内部调 `configure(faces, options?)`；直接调 `configure` 是低层路径，仅用于不用 `createKitApp` 的场景。平台方法清单与分层边界见[平台能力注入](platform.md)。缺字段或非对象当场抛；未配置时 `getFaces()` 与 `getConfig()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
+宿主用 `createKitApp` 在 app 入口一次装配，内部调 `configure(faces)`；直接调 `configure` 是低层路径，仅用于不用 `createKitApp` 的场景。平台方法清单与分层边界见[平台能力注入](platform.md)。缺字段或非对象当场抛；未配置时 `getFaces()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
 
 ### 挂载点
 
 推荐用 `app` 出口的 `createKitApp(App, options)` 在应用入口一条接入（configure + 安全区 + 主题 + 命令宿主）；细节见 [应用级接入](app.md)。
 
-命令式宿主按能力拆成两件独立组件，各自只挂需要的那份，并与自己的命令同口：`mp-taro-kit/toast` 的 `ToastHost`（轻提示，独立 lifecycle）、`mp-taro-kit/dialog` 的 `DialogHost`（唯一带遮罩）；没有兼容组合出口。`showToast` / `alert` / `confirm` **按能力**同步检查对应宿主是否已挂载；没挂就调对应 API 每次抛带修复指引的 Error（错误点名 `ToastHost` / `DialogHost`）。`hideToast` 不检查。Loading 计数：`beginLoading` 写计数状态，`useLoadingState()` 订阅（同口 `mp-taro-kit/loading`）；命令式全屏 Loading 没有界面组件（声明式 `Loading` 仍在 `mp-taro-kit/loading`），库默认不参与渲染——只有 `runtime.loading.defaultUi` 打开时 `KitPage` 才挂一份内置提示（`src/kit-page/LoadingFollowCount.tsx`，无独立出口），它不进 `hosts`。`confirm` 以 Promise 解析出布尔值，`alert` 解析即关闭；`showToast` 返回 number id，用 `closeToast` / `hideToast` 收口。宿主与命令同一个出口，不必再从 `mp-taro-kit/app` 翻宿主。
+命令式宿主按能力拆成两件独立组件，各自只挂需要的那份，并与自己的命令同口：`mp-taro-kit/toast` 的 `ToastHost`（轻提示，独立 lifecycle）、`mp-taro-kit/dialog` 的 `DialogHost`（唯一带遮罩）；没有兼容组合出口。`showToast` / `alert` / `confirm` **按能力**同步检查对应宿主是否已挂载；没挂就调对应 API 每次抛带修复指引的 Error（错误点名 `ToastHost` / `DialogHost`）。`hideToast` 不检查。Loading 计数：`beginLoading` 写计数状态，`useLoadingState()` 订阅（同口 `mp-taro-kit/loading`）；命令式全屏 Loading 没有界面组件（声明式 `Loading` 仍在 `mp-taro-kit/loading`），库默认不参与渲染——只有 `runtime.loading.defaultUi` 打开时 `KitPage` 才挂一份内置提示（`src/kit-page/LoadingFollowCount.tsx`，无独立出口），它不进 `commandHosts`。`confirm` 以 Promise 解析出布尔值，`alert` 解析即关闭；`showToast` 返回 number id，用 `closeToast` / `hideToast` 收口。宿主与命令同一个出口，不必再从 `mp-taro-kit/app` 翻宿主。
 
 浮层闸门是库内唯一判定（`src/utils/gate-decide.ts`）：`decideGate(state, key)` 对「blocked 且未被 `lockExceptions` 放行」给出 `locked`，Popup 广播的状态与命令式 Dialog 投影出的状态形状一致；嵌套浮层用 `mergeNestedLock` 合并：任意一层锁住即整体锁住，**只有锁住的层才施加例外约束**，两层都锁时例外取交集；内层没锁时不吃掉外层的例外，内层锁住但没声明例外时也不继承外层的放行。可交互控件统一用 `useGate(key?)`（`src/hooks/use-layer-lock.ts`）接入，把自己的 `disabled` 与裁决取或、例外时保留命中；`Button` / `Switch` / `Segmented` / `Cell` 已接入，新增控件须走同一协议，不得自建第二套 `blocked && !exceptions.includes(key)`。闸门与 hook 都不对外开口，宿主只通过控件行为感知。WebView 的 CSS 命中层为这四类控件的例外子树恢复 `pointer-events: auto`，Skyline 另由面板 `catchMove` 与控件逻辑门兜底，双端同口径。
 
@@ -211,48 +210,39 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 | `--mptk-*` 变量 | 组件样式取值来源，取值由 `kit.config.mjs` 在构建期写入 |
 | `surface` mixin | `page { background-color: var(--mptk-surface-base) }`，是否由 WXSS 画页面底色的出口策略 |
 
-**页面底色是出口策略，不是基线**：编译期三选一都 include `surface`，变量值与声明落在同一个 `page` 选择器上（或由媒体查询覆盖），底色自然跟着明暗走。运行时热切换出口**不** include `surface`——它的暗色值挂在后代 `.mptk-dark` 上，若把底色写死在 `page`，祖先就恒取明色值，后代无从覆盖，转场首帧露白。此时页面底色交给微信官方窗口主题配置（`app.json` 的 `darkmode` + `themeLocation` + `window.backgroundColor` 的 `@变量`），由框架在页面创建前解析。
+**页面底色是出口策略，不是基线**：固定单色 `light` / `dark` 都 include `surface`，变量值与声明落在同一个 `page` 选择器上，底色就是选定的那一套。`auto` 出口**不** include `surface`——它的暗色值挂在后代 `.mptk-dark` 上，若把底色写死在 `page`，祖先就恒取明色值，后代无从覆盖，转场首帧露白。此时页面底色交给微信官方窗口主题配置（`app.json` 的 `darkmode` + `themeLocation` + `window.backgroundColor` 的 `@变量`），由框架在页面创建前解析；`createKitApp` 运行时会按主题固定同步窗口底色。
 
 底部安全区**不在 `page` 上让位**：Skyline 下 `page` 的 padding 区域不绘制背景，会露出窗口底色。改由页面根容器自己 `padding-bottom: env(safe-area-inset-bottom)` 并铺 `--mptk-surface-base`（或挂 `<SafeArea bottom />`），安全区背景才会跟随主题；这是内容区底色，不是首帧解法。Android 的系统手势条区域只认窗口背景色，宿主在 app 入口用 `Taro.setBackgroundColor` 按当前 mode 同步。
 
-宿主在 app 入口**从下面几种模式里引一个**即全站所有页面生效，页面不需要逐个引：
+主题样式由插件按 `kit.config.mjs` 的顶层 `theme` 自动打包进产物，**消费方不需要手写主题 import**：
 
-```js
-import 'mp-taro-kit/theme/light' // 固定明
-// import 'mp-taro-kit/theme/dark'     // 固定暗
-// import 'mp-taro-kit/theme/auto'     // 跟随系统（纯 CSS）
-// import 'mp-taro-kit/theme/runtime'  // 运行时热切换（需一次配置，见下）
-```
+| `kit.config.mjs` 的 `theme` | 打包内容 | 能力 |
+|---|---|---|
+| `'auto'`（默认） | `theme/auto.css`（明暗两套） | 跟随系统 + 支持 `setThemeMode` 运行时切换 |
+| `'light'` | `theme/light.css`（仅明色） | 固定明色，不可切，省约 10 KB |
+| `'dark'` | `theme/dark.css`（仅暗色） | 固定暗色，不可切，省约 10 KB |
 
-**必须引一个，不是可选**：组件样式只写 `var(--mptk-*)`、不自带兜底值，不引则配色、字号、间距、圆角全部取不到值（属性回退继承 / 初始值），页面结构还在但完全没样式。每份都自带页面基线与明色值，差别只在暗色值怎么处理；编译期三选一切换模式只改这一行 import，不需要覆盖任何变量。
+`theme/{light,dark,auto}` 仍作为低层 CSS 出口保留给不使用 `createKitApp` 的宿主；使用 `createKitApp` 时无需再引。组件样式只写 `var(--mptk-*)`、不自带兜底值，主题样式缺位则配色、字号、间距、圆角全部取不到值；因此 `kit.config.mjs` 的 `theme` 必有一个有效值（默认 `auto`）。
 
 不需要这条基线的页面（自定义高度、贴底的全屏页），在宿主样式里覆盖同名属性即可，不要改本库文件。变量名、前缀与兜底值构成对外契约，改名需同步迁移步骤。
 
-#### 明暗开关：编译期三选一 与 运行时热切换并存
+#### 明暗开关：构建期三选一
 
-明暗有两条互不影响的路，按项目是否要在运行期切换来选：
-
-| 路径 | 引哪个 | 行为 | 要不要 JS |
+| 路径 | `kit.config.mjs` 的 `theme` | 行为 | 要不要 JS |
 |---|---|---|---|
-| 固定明 | `mp-taro-kit/theme/light` | 只有明色值，宿主定制配色全是明色 | 不要 |
-| 固定暗 | `mp-taro-kit/theme/dark` | 只写基线与暗色值，不铺明色、不做覆盖，与系统设置无关 | 不要 |
-| 跟随系统 | `mp-taro-kit/theme/auto` | 暗色值包在 `@media (prefers-color-scheme: dark)` 里 | 不要 |
-| 运行时热切换 | `mp-taro-kit/theme/runtime` | 明色为默认，`.mptk-dark` / `.mptk-light` 只覆盖颜色键，由 `setThemeMode` 随时切，也可套在容器上局部反色 | 要，见下 |
+| 固定明 | `'light'` | 只有明色值，宿主定制配色全是明色 | 不要 |
+| 固定暗 | `'dark'` | 只写基线与暗色值，不铺明色、不做覆盖，与系统设置无关 | 不要 |
+| 跟随系统并可切换 | `'auto'`（默认） | 明色为基线，`.mptk-dark` / `.mptk-light` 只覆盖颜色键，由 `setThemeMode` 随时切，也可套在容器上局部反色 | 要，`createKitApp` 已装配 |
 
-前三条是**编译期三选一**，一行 import 定死，不需要 JS、`faces` 注入或根容器标记。第四条是并存的另一种模式，**不改动前三条**：已接入宿主的一行 import 一个字不用改。四份都由同一份配置生成的 `_tokens.scss` mixin 编译，颜色值只在配置里写一次，组件仍只写 `var(--mptk-*)`。
-
-编译期三选一的落点是全局 `page`，页面内容与 App 层命令宿主（`ToastHost` / `DialogHost`）在同一棵变量树里，暗色一起生效；不想要明暗就引 `theme/light`，要定制配色再在自己样式里覆盖 `--mptk-*`（后引入者胜）。
+三份都由同一份配置生成的 `_tokens.scss` mixin 编译，颜色值只在配置里写一次，组件仍只写 `var(--mptk-*)`。选择固定单色时运行时会锁定在该模式，`setThemeMode` 不能切走；`auto` 同时支持 `light` / `dark` / `auto` 三态，窗口底色由 `createKitApp` 固定同步。`theme.mode` 只决定 `auto` 打包时的运行时初始模式，与 `theme` 的打包选择是两件事。
 
 ##### 运行时热切换的接入
 
 标准接入走 `createKitApp` 的 `theme` 选项，主题回调与安全区真值由装配层生成，宿主不直接调下面两个 API。以下为低层形式，仅供不用 `createKitApp` 的消费端：平台能力全部由宿主注入，库侧主题层保持零平台依赖。
 
 ```tsx
-import 'mp-taro-kit/theme/runtime'
+import 'mp-taro-kit/theme/auto'
 import { setThemeMode } from 'mp-taro-kit/theme'
-import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
-
-const themeConfig = HOST_KIT_CONFIG.window
 
 setThemeMode('auto', {
   systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
@@ -261,18 +251,13 @@ setThemeMode('auto', {
     Taro.onThemeChange(onChange)
     return () => Taro.offThemeChange(onChange)
   },
-  onDarkChange: (dark) => {
-    const backgroundColor = dark ? themeConfig.dark.bgColor : themeConfig.light.bgColor
-    void Taro.setBackgroundColor({
-      backgroundColor,
-      backgroundColorTop: backgroundColor,
-      backgroundColorBottom: backgroundColor,
-    })
+  onThemeChange: (dark) => {
+    // 业务副作用；窗口底色由消费方自行同步
   },
 })
 ```
 
-`themeConfig` 与 `app.json` 的 `@bgColor` 同源，色值不写第二份。开关里再调同一个 API 即全站热切换，不用刷新、不用通知任何页面：`setThemeMode('dark')`，取值 `'light' | 'dark' | 'auto'`。
+`theme.auto` 的明暗颜色来自统一配置的窗口字段与设计令牌，与 `app.json` 的 `@bgColor` 同源，色值不写第二份。开关里再调同一个 API 即全站热切换，不用刷新、不用通知任何页面：`setThemeMode('dark')`，取值 `'light' | 'dark' | 'auto'`。
 
 **顶部安全区真值**在 app 入口注入一次（`configureSafeArea`）。页面 `navigationStyle: 'custom'` 时 `fixed` 从屏幕顶起，而 `env()` 只给得出状态栏高度、给不出胶囊下沿，贴顶浮层必须用平台真值让位：
 
@@ -290,7 +275,7 @@ configureSafeArea({
 
 平台层的 safe-area 单例（`src/utils/safe-area.ts`）零平台依赖，只存注入快照；Popup / Drawer 读快照，把目标位置内联成内容区 `padding-top`，面板保持贴边定位。未注入时不猜，走 CSS `env(safe-area-inset-top)` 兜底。详见[遮罩与浮层 API](overlay.md)。
 
-**运行时出口不画页面底色，需要深色首帧时在 `app.config.ts` 写 `darkmode: true`**——这是窗口主题的唯一开关。不写，插件完全不碰 `app.json`，窗口保持宿主自己的设置（单明主题项目就属于这种，什么都不用配）；写了，插件在 `generateBundle` 补 `themeLocation` 与缺失的窗口背景字段，并从 `kit.config.mjs` 生成 `theme.json`：
+**`auto` 出口不画页面底色，需要深色首帧时在 `app.config.ts` 写 `darkmode: true`**——这是窗口主题的唯一开关。不写，插件完全不碰 `app.json`，窗口保持宿主自己的设置（单明主题项目就属于这种，什么都不用配）；写了，插件在 `generateBundle` 补 `themeLocation` 与缺失的窗口背景字段，并从 `kit.config.mjs` 生成 `theme.json`：
 
 ```ts
 // app.config.ts
@@ -317,13 +302,13 @@ export default {
 
 页面**不用写主题代码**，但根容器要用库的 `<KitPage>` 替换原来的根 `<View />`（层级不增加，`KitPage` 不设 `height`，高度链仍由宿主自己的外壳类控制）：`<KitPage className="order-page">{children}</KitPage>`。命令宿主由 `KitPage` 挂在页面树里，它们自己读同一份主题状态挂标记，Dialog 一起换色。
 
-`.mptk-dark` 只覆盖 `dark` mixin 的颜色键，`.mptk-light` 只覆盖 `light` mixin 的颜色键（套在容器上就是局部反色），其余基线变量继续从 `page` 继承。`page` 自身不能被后代 class 反向改色，所以本出口**不在 `page` 上声明底色**：首帧底色由上述官方窗口主题配置在页面创建前决定；`KitPage` 铺 `--mptk-surface-base` 是 Skyline 安全区要求的内容区底色，不承担首帧；回弹区与 Android 手势条由 `onDarkChange` 里的 `setBackgroundColor` 同步。主题状态走 `theme` 层持有、`store` 底座存快照的跨副本单例，不新建 React Context；库自带的主题 / loading / 浮层状态冷启动重建、不做持久化，消费端要用 `mp-taro-kit/store` 的 `createKitStore(..., { persist })` 管自己的业务状态时才由自己决定 storage。
+`.mptk-dark` 只覆盖 `dark` mixin 的颜色键，`.mptk-light` 只覆盖 `light` mixin 的颜色键（套在容器上就是局部反色），其余基线变量继续从 `page` 继承。`page` 自身不能被后代 class 反向改色，所以本出口**不在 `page` 上声明底色**：首帧底色由上述官方窗口主题配置在页面创建前决定；`KitPage` 铺 `--mptk-surface-base` 是 Skyline 安全区要求的内容区底色，不承担首帧；回弹区与 Android 手势条由 `onThemeChange` 触发的 `setBackgroundColor`（或 `createKitApp` 的固定同步）保持一致。主题状态走 `theme` 层持有、`store` 底座存快照的跨副本单例，不新建 React Context；库自带的主题 / loading / 浮层状态冷启动重建、不做持久化，消费端要用 `mp-taro-kit/store` 的 `createKitStore(..., { persist })` 管自己的业务状态时才由自己决定 storage。
 
 ##### 边界与验证状态
 
-已在演示站编译产物里核实：`app.json` 的 `@变量` 与 `themeLocation` 落盘、`theme.json` 自动进产物根、运行时出口的 `page` 规则不含 `background-color`、三条编译期出口仍自带底色、明色与暗色值各一份。但产物里有值不等于渲染生效：
+已在演示站编译产物里核实：`app.json` 的 `@变量` 与 `themeLocation` 落盘、`theme.json` 自动进产物根、`auto` 出口的 `page` 规则不含 `background-color`、`light` / `dark` 出口仍自带底色、明色与暗色值各一份。但产物里有值不等于渲染生效：
 
-- `theme/auto` 的 `prefers-color-scheme` 在 Skyline 下实时重算**未实机验证**；引擎不支持时表现为固定明，可改用 `theme/runtime`。运行时模式不依赖媒体查询。
+- `theme/auto` 的运行时切换依赖 JS 监听系统主题，`createKitApp` 已装配；不使用 `createKitApp` 的低层宿主需要自行注入 `setThemeMode` 的平台能力。
 - 官方窗口主题配置只跟随**系统**主题，微信没有「页面创建前覆盖系统主题」的开关。因此「跟随系统」模式首帧由 `theme.json` 定色；用户强制明 / 暗（覆盖系统）时，首帧色仍由系统给，只能由 `setBackgroundColor` 在 JS 执行后同步，这是平台边界。
 - `.mptk-dark` 挂在后代节点后 CSS 变量继承是否生效、暗色字形切换、转场首帧是否还有残留白闪，均待 Skyline 与 WebView 双端实机验证。
 - 多色图标的颜色固化在字体调色板里，不跟随明暗，需要变体字形，见[图标字体](icons.md)。

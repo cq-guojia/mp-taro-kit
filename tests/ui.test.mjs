@@ -113,8 +113,9 @@ test('明暗三选一：三个主题出口产物齐全且行为分明', () => {
   )
   assert.match(dark, /--mptk-fg:\s*#e6e8eb/, '固定暗必须含暗色值')
   assert.match(auto, /--mptk-surface-base:\s*#f2f3f5/, '跟随系统默认明')
-  assert.match(auto, /@media \(prefers-color-scheme: dark\)/, '跟随系统必须包媒体查询')
-  assert.match(auto, /--mptk-fg:\s*#e6e8eb/, '跟随系统必须含暗色值')
+  assert.match(auto, /\.mptk-dark\s*\{/, 'auto 支持运行时切换必须带 .mptk-dark 覆盖')
+  assert.doesNotMatch(auto, /@media \(prefers-color-scheme: dark\)/, '运行时判定交给 JS，不靠媒体查询双轨')
+  assert.match(auto, /--mptk-fg:\s*#e6e8eb/, 'auto 必须含暗色值')
   for (const stale of ['../src/design/tokens.css', '../src/design/dark-values.css']) {
     assert.ok(!exists(stale), `${stale} 不应存在：值只能在 _tokens.scss 里写一次`)
   }
@@ -924,22 +925,25 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   for (const file of ['config/index.js', 'kit.config.mjs', 'app.config.ts', 'app.tsx']) {
     assert.ok(foundationSource.includes(file), `四处配置缺文件：${file}`)
   }
-  for (const opt of ['hostConfig', 'faces', 'core', 'storage', 'theme', 'hosts', 'startup', 'kitPage', 'share', 'navBar', 'behaviors', 'onLifecycleStop']) {
+  for (const opt of ['theme', 'commandHosts', 'startup', 'kitPage', 'share', 'navBar', 'behaviors', 'onLifecycleStop']) {
     assert.ok(foundationSource.includes(opt), `createKitApp 缺选项：${opt}`)
+  }
+  for (const dead of ['hostConfig', 'faces', 'core', 'storage', 'hosts']) {
+    assert.doesNotMatch(foundationSource, new RegExp(`title="${dead}"`), `旧选项 ${dead} 已移除，不该再展示`)
   }
   for (const group of ['基础配置', '应用启动', 'kitPage']) {
     assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
   }
-  assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 15, '四处配置 4 行 + createKitApp 11 行，共 15 行')
-  assert.equal([...foundationSource.matchAll(/title="/g)].length, 15, '每行一标题')
-  assert.equal([...foundationSource.matchAll(/value="/g)].length, 15, '每行一说明')
+  assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 11, '四处配置 4 行 + createKitApp 7 行，共 11 行')
+  assert.equal([...foundationSource.matchAll(/title="/g)].length, 11, '每行一标题')
+  assert.equal([...foundationSource.matchAll(/value="/g)].length, 11, '每行一说明')
   assert.equal([...foundationSource.matchAll(/isLink onClick=\{\(\) => open\('/g)].length, 4, 'share / navBar / onLifecycleStop / startup 各带向右箭头可跳专门页')
   assert.match(foundationSource, /open\('lifecycle-base'\)/, 'share 与 onLifecycleStop 详细跳到页面与子组件基类页')
   assert.match(foundationSource, /open\('startup'\)/, 'startup 详细跳到专门的应用启动页')
   assert.match(foundationSource, /open\('navigation'\)/, 'navBar 详细跳到专门的导航栏页')
   assert.doesNotMatch(foundationSource, /不开分享|不传用默认|默认空/, '不写过程口水话')
   const themeSource = read('../demo/src/pages/theme-config/index.tsx')
-  assert.match(themeSource, /编译期四选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
+  assert.match(themeSource, /编译期三选一/, '主题配置页明确编译期出口，运行时切换 API 归运行时底座页')
   const pageIds = new Set(catalogPages.map((page) => page.id))
   const ids = new Set()
   let ready = 0

@@ -227,7 +227,7 @@ test('出口登记：KitPageBase 随 kit-page 出口，startup 是内部模块�
   assert.match(read('src/kit-page/index.ts'), /export \{ KitPageBase \}/, 'kit-page 出口没带 KitPageBase')
   const check = read('scripts/check.mjs')
   assert.doesNotMatch(check, /'\.\/page-base'/, 'check.mjs 还留着已删的 page-base 出口')
-  assert.match(check, /43 条出口 = 40 条 src 入口/, '出口计数未同步')
+  assert.match(check, /42 条出口 = 39 条 src 入口/, '出口计数未同步')
   assert.ok(pkg.exports['./behaviors'], '缺 ./behaviors 出口')
   assert.match(read('src/kit-page/index.ts'), /export \{ KitComponentBase \}/, 'kit-page 出口没带 KitComponentBase')
 })

@@ -12,7 +12,7 @@ const listeners = new Set<() => void>()
  * 这里必须和 createKitApp 注入给库内实例的前缀保持一致，否则同一个 key 读不到。
  */
 function storage() {
-  return createStorage({ namespace: 'demo-settings', prefix: getKitConfig().runtime.core.storagePrefix })
+  return createStorage({ namespace: 'demo-settings', prefix: getKitConfig().runtime.storage.prefix })
 }
 
 function current(): DemoSettings {

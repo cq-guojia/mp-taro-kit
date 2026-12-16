@@ -1,4 +1,4 @@
-// @mptk-inputs:23075d9ae6ce
+// @mptk-inputs:6c8c45ceddbb
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -21,11 +21,15 @@ export interface KitConfigDefaults {
       confirm: { type: 'default' | 'primary' | 'success' | 'warning' | 'danger'; variant: 'solid' | 'soft' | 'outline' | 'ghost' }
       cancel: { type: 'default' | 'primary' | 'success' | 'warning' | 'danger'; variant: 'solid' | 'soft' | 'outline' | 'ghost' }
     }
-    core: {
+    request: {
       timeout: number
-      storagePrefix: string
-      debug: boolean
       headers: Record<string, string>
+    }
+    router: {
+      warn: boolean
+    }
+    storage: {
+      prefix: string
     }
     http: {
       loading: boolean
@@ -83,13 +87,17 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "variant": "soft",
         },
       },
-      "core": {
+      "request": {
         "timeout": 10000,
-        "storagePrefix": "mptk:",
-        "debug": false,
         "headers": {
 
         },
+      },
+      "router": {
+        "warn": false,
+      },
+      "storage": {
+        "prefix": "mptk:",
       },
       "http": {
         "loading": false,

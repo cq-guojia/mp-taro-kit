@@ -33,8 +33,8 @@ function exists(relative) {
 const TIERS = [['3xs', 32], ['xxs', 40], ['xs', 48], ['sm', 64], ['md', 80], ['lg', 96], ['xl', 112]]
 const CLICKABLE = TIERS.filter(([tier]) => tier !== '3xs' && tier !== 'xxs')
 
-test('高度刻度只写一处，四份主题产物是 32 / 40 / 48 / 64 / 80 / 96 / 112', () => {
-  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+test('高度刻度只写一处，三份主题产物是 32 / 40 / 48 / 64 / 80 / 96 / 112', () => {
+  for (const mode of ['light', 'dark', 'auto']) {
     const css = read(`../dist/theme/${mode}.css`)
     for (const [tier, px] of TIERS) {
       const hit = new RegExp(`--mptk-control-h-${tier}:\\s*(\\d+)px`).exec(css)
@@ -72,7 +72,7 @@ test('Switch 与 Segmented 五档总高逐档等于 token，根规则不叠加�
 test('控件圆角统一走语义变量，容器统一降一号', () => {
   /* 期望值由真源递归解析成最终像素，改默认档时测试自己跟随，不写死档位名。 */
   const expected = resolveCssVars('--mptk-control-radius: var(--mptk-control-radius)')
-  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+  for (const mode of ['light', 'dark', 'auto']) {
     assert.ok(
       resolveCssVars(read(`../dist/theme/${mode}.css`)).includes(expected),
       `${mode} 的控件圆角没跟随配置真源`,
@@ -185,7 +185,7 @@ test('测量用 id 跨副本唯一：Segmented / ContentPopup 不用模块级计
 })
 
 test('控件主色与业务色解耦：默认蓝、色板齐全；明色滑轨与滑块不是一片白', () => {
-  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+  for (const mode of ['light', 'dark', 'auto']) {
     const css = read(`../dist/theme/${mode}.css`)
     assert.match(css, /--mptk-control-active:/, `${mode} 缺控件主色`)
     assert.match(css, /--mptk-control-track:/, `${mode} 缺滑轨色`)
@@ -481,7 +481,7 @@ test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色',
 })
 
 test('滑块明暗同取白，滑块上的内容明暗同取深色', () => {
-  for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+  for (const mode of ['light', 'dark', 'auto']) {
     const css = read(`../dist/theme/${mode}.css`)
     assert.match(css, /--mptk-control-thumb:\s*#fff/, `${mode} 的滑块必须是白`)
     assert.match(css, /--mptk-control-thumb-fg:\s*#1f2328/, `${mode} 缺滑块前景深色`)

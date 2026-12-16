@@ -26,7 +26,7 @@ test('设置接线：入口读缓存、两处主题开关走同一写入口、�
   const settings = read('demo/src/settings.ts')
   assert.match(settings, /createStorage\(\{\s*namespace: 'demo-settings'/, '读写入口没接新 storage 域')
   // storage 层不再自己读配置：宿主自建实例必须显式注入前缀，否则和库内实例不在同一个域。
-  assert.match(settings, /prefix:\s*getKitConfig\(\)\.runtime\.core\.storagePrefix/, '自建实例没带上统一配置的前缀')
+  assert.match(settings, /prefix:\s*getKitConfig\(\)\.runtime\.storage\.prefix/, '自建实例没带上统一配置的前缀')
   assert.match(settings, /getSync<DemoSettings>\(STORAGE_KEY, isDemoSettings\)/, '读路径没走类型 guard')
   assert.match(settings, /setSync\(STORAGE_KEY, next\)/, '写路径没接新 storage 域')
   assert.doesNotMatch(settings, /from 'mp-taro-kit\/app'/, 'settings 不该依赖 app 装配')

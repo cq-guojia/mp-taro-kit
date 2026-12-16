@@ -43,8 +43,8 @@ test('singleton：同 key 懒建一次，不同 key 互不干扰', () => {
 })
 
 test('runtime 单点出口：配置契约与页面身份 provider 可直接用', () => {
-  const patch = defineKitConfig({ runtime: { core: { confirmText: '确定' } } })
-  assert.deepEqual(patch, { runtime: { core: { confirmText: '确定' } } })
+  const patch = defineKitConfig({ runtime: { dialog: { confirmText: '确定' } } })
+  assert.deepEqual(patch, { runtime: { dialog: { confirmText: '确定' } } })
   assert.ok(getKitConfig().runtime && getKitConfig().window)
   assert.ok(DEFAULT_KIT_CONFIG.runtime && DEFAULT_KIT_CONFIG.window)
   assert.equal(typeof setKitConfig, 'function')
@@ -167,4 +167,13 @@ test('loading-slot：计数变化才通知，快照引用在状态不变时稳�
   assert.equal(slot.hide(idOne), false)
   assert.equal(hits, 3)
   off()
+})
+
+test('setKitConfig 对 request.headers 整表覆盖：旧键不能残留', () => {
+  setKitConfig({ runtime: { request: { headers: { 'x-old': '1' } } } })
+  assert.deepEqual(getKitConfig().runtime.request.headers, { 'x-old': '1' })
+  setKitConfig({ runtime: { request: { headers: { 'x-new': '2' } } } })
+  assert.deepEqual(getKitConfig().runtime.request.headers, { 'x-new': '2' }, 'headers 必须整表替换')
+  setKitConfig({ runtime: { request: { headers: {} } } })
+  assert.deepEqual(getKitConfig().runtime.request.headers, {}, '空表也要真正清掉旧请求头')
 })

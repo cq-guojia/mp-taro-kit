@@ -144,7 +144,7 @@ const { setThemeMode, themeState } = await import('../dist/theme/index.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
 const { createKitApp } = await import('../dist/app/create-kit-app.js')
-const { getKitConfig } = await import('../dist/config/kit-config.js')
+const { getKitConfig, setKitConfig } = await import('../dist/config/kit-config.js')
 const { getFaces } = await import('../dist/platform/configure.js')
 const { configure, configureSafeArea } = await import('../dist/platform/index.js')
 const { KitPage } = await import('../dist/kit-page/index.js')
@@ -1080,34 +1080,34 @@ test('Button 色输入边界：已知变量映射语义色档、未知变量拒�
   assert.match(valid, /width:\s*120px/, '布局样式照常生效')
 })
 
-test('createKitApp hostConfig 在指纹计算前注入统一配置', () => {
+test('createKitApp 自动注入生成配置；无插件环境保留已有手动配置', () => {
   resetKitForTests()
-  createKitApp(() => null, { hostConfig: { runtime: { core: { timeout: 4321 } } } })
-  assert.equal(getKitConfig().runtime.core.timeout, 4321, 'hostConfig 没写进运行时配置槽')
-  resetKitForTests()
-})
-
-test('createKitApp 指纹识别 faces 实现变化：换函数必须整体重配', () => {
-  resetKitForTests()
-  createKitApp(() => null, { faces: { invoke: () => 'first' } })
-  assert.equal(getFaces().invoke?.('x'), 'first')
-
-  const second = () => 'second'
-  createKitApp(() => null, { faces: { invoke: second } })
-  assert.equal(getFaces().invoke?.('x'), 'second', 'faces 实现变了不能沿用第一次注入')
+  setKitConfig({ runtime: { request: { timeout: 4321 } } })
+  createKitApp(() => null)
+  assert.equal(getKitConfig().runtime.request.timeout, 4321, '无插件环境不能把手动注入的配置冲掉')
   resetKitForTests()
 })
 
-test('createKitApp 指纹识别 onDarkChange 实现变化：主题副作用重绑', () => {
+test('createKitApp 指纹识别统一配置变化：request 默认值变更整体重配', () => {
+  resetKitForTests()
+  createKitApp(() => null)
+  const firstFaces = getFaces()
+  setKitConfig({ runtime: { request: { timeout: 4321 } } })
+  createKitApp(() => null)
+  assert.notEqual(getFaces(), firstFaces, '配置变更后必须整体重放配置')
+  resetKitForTests()
+})
+
+test('createKitApp 指纹识别 onThemeChange 实现变化：主题副作用重绑', () => {
   resetKitForTests()
   let firstCalls = 0
-  createKitApp(() => null, { theme: { mode: 'auto', onDarkChange: () => { firstCalls += 1 } } })
+  createKitApp(() => null, { theme: { mode: 'auto', onThemeChange: () => { firstCalls += 1 } } })
   const baseline = firstCalls
   themeState().setSystemDark(true)
   assert.equal(firstCalls, baseline + 1, '首次绑定已按当前明档回调一次，切暗还要再回调一次')
 
   let secondCalls = 0
-  createKitApp(() => null, { theme: { mode: 'auto', onDarkChange: () => { secondCalls += 1 } } })
+  createKitApp(() => null, { theme: { mode: 'auto', onThemeChange: () => { secondCalls += 1 } } })
   themeState().setSystemDark(false)
   themeState().setSystemDark(true)
   assert.ok(secondCalls > 0, '换实现后主题副作用必须重绑')
@@ -1607,7 +1607,8 @@ test('createKitApp 注入注册首页与 tabBar 清单：NavBar 不需要额外�
     getPageStack: () => pages,
   })
   try {
-    createKitApp(() => null, { faces: { getPageStack: () => pages } })
+    createKitApp(() => null)
+    configure({ ...getFaces(), getPageStack: () => pages })
     const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32 } }
 
     assert.equal(

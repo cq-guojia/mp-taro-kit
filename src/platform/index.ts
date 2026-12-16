@@ -2,10 +2,6 @@
 export {
   configure,
   getFaces,
-  getConfig,
-  getConfigureTimeoutOverride,
-  getConfigureHeadersOverride,
-  type CoreConfig,
 } from './configure.js'
 export type {
   HttpMethod,

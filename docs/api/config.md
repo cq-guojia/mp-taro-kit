@@ -10,7 +10,7 @@
 
 原因是微信小程序 WXSS 不能在运行时读 JS 配置：值必须在 Sass / TS 编译前变成 CSS 字面量与 TS 字面量。因此生成挂在**编译链第一步**，由库自己写好，消费方不需要敲任何命令。
 
-**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/runtime/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`），主题覆盖层在 `generateBundle` 追加到 `app-origin` 样式层尾部，`app.wxss` 保持 Taro 原生纯 `@import` 入口（Skyline 只认文件头的 `@import`）。**窗口主题默认不接管**：只有宿主在自己的 `app.config.ts` 写 `darkmode: true`，插件才把 `themeLocation` 与窗口背景 `@` 变量补进 `app.json`、把 `theme.json` emit 到 `dist/`；没写就一个主题字段都不碰。导航栏字段不代写，由宿主按需声明。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
+**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/config/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`，由 `createKitApp` 自动注入）；主题基础样式由插件按 `theme` 字段读取库产物 `dist/theme/{light,dark,auto}.css` 并前插到 `app-origin` 样式层，宿主差异覆盖层后插，消费方不需要手写主题 import，`app.wxss` 保持 Taro 原生纯 `@import` 入口（Skyline 只认文件头的 `@import`）。**窗口主题默认不接管**：只有宿主在自己的 `app.config.ts` 写 `darkmode: true`，插件才把 `themeLocation` 与窗口背景 `@` 变量补进 `app.json`、把 `theme.json` emit 到 `dist/`；没写就一个主题字段都不碰。导航栏字段不代写，由宿主按需声明。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
 
 ## 接口 / 导出
 
@@ -22,20 +22,21 @@
 | `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。发布包默认 `--host`：用默认表 ⊕ 差异算出宿主三件套；`--print` 以 JSON 输出到 stdout 供 Taro 插件同步取用（不写盘），也是插件的常规通道；不带 `--print` 则仍落盘到 `--out`（仓库内迁移 / 排障用）。`--demo-assets` 单独生成演示页需要的 2 份展示数据；`--check` 按当前模式只比对不写盘，host 走内存产物。`--lib` 需要库源码模板，只在 mp-taro-kit 仓库内可用。三个模式互斥。CLI、纯函数依赖 `dist/config/lib/*` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
 | `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import 其他能力域，只读同层生成物。 |
 
-`--mptk-*` 变量名、四条 `theme/*` CSS 出口、exports 子路径、props 名与命令式 API 名是对外契约。
+`--mptk-*` 变量名、三条 `theme/*` CSS 出口（`light` / `dark` / `auto`）、exports 子路径、props 名与命令式 API 名是对外契约。
 
 ## 配置形状
 
-配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有七个键。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在同一 IR 目标（含最终发进 `@mixin base` 的 `foundation` / `component.<ns>.geometry|motion|raw` / `foundation.internals`）会在归一化阶段当场报错，不会静默让后写的覆盖前写的。
+配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有七个键（另加 `schemaVersion`）。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在同一 IR 目标（含最终发进 `@mixin base` 的 `foundation` / `component.<ns>.geometry|motion|raw` / `foundation.internals`）会在归一化阶段当场报错，不会静默让后写的覆盖前写的。
 
 | 顶层键 | 形状 | 职责 |
 |---|---|---|
 | `schemaVersion` | `3` | 形状版本。旧九组形状不兼容（开发期未发布、无接入方），误传会报「未识别的顶层键」。 |
+| `theme` | `'auto'`（默认）/ `'light'` / `'dark'` | 构建期主题样式打包模式。`auto` 明暗两套都打包并支持 `setThemeMode` 切换；`light` / `dark` 只打对应一套、体积更小且不可切。 |
 | `primitives` | `{ light, dark }` 两套色板 | 原始色值，只写一次；语义色用 `@name` 引用它。 |
 | `semantic` | `{ light, dark }`，内分 `palette` / `role` | `palette` 是色相与灰阶 API（组件可直接用），`role` 是语义角色（fg / surface / border / 业务色 / 控件轴）；两档键同名同数。 |
 | `foundation` | `typography` / `spacing` / `radius` / `size` / `motion` / `opacity` / `elevation` / `layer` / `border` / `internals` | 不随明暗变化的刻度与内部常量，生成到 `@mixin base`；`internals` 只减不增。 |
 | `component` | `<命名空间>.{ color.light, color.dark, geometry, motion, raw }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效 / `raw`（无细分的原文令牌）走 `base`。 |
-| `runtime` | `ui` / `buttonColor` / `dialog` / `core` / `http` / `loading` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。 |
+| `runtime` | `ui` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀。 |
 | `platform` | `page` / `surface` / `weapp.window` | 页面壳（页面底色与默认正文，独占 `@mixin page`）、编译期页面底色、微信窗口字段。 |
 
 两条硬边界：
@@ -78,19 +79,16 @@ export default {
 }
 ```
 
-宿主 app 入口把虚拟模块的值作为 `createKitApp` 的 `hostConfig` 传入；`src/` 里不放任何生成文件，也不需要 `@use` 生成的主题文件：
+宿主 app 入口只需一行 `createKitApp(App)`：`createKitApp` 自动读取插件生成的虚拟模块并注入配置，主题样式也由插件按 `theme` 自动打包；`src/` 里不放任何生成文件，也不需要手写 `import 'mp-taro-kit/theme/...'`：
 
 ```ts
 // src/app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
-import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 
-export default createKitApp(App, {
-  hostConfig: HOST_KIT_CONFIG,
-})
+export default createKitApp(App)
 ```
 
-`createKitApp` 会在其余装配读取配置前调用 `setKitConfig(hostConfig)`；`setKitConfig` 仍作为高级手动 API 保留。少了这一步，`runtime.buttonColor` / `runtime.http.dedupe` / `window.bgColor` 的差异只改了 `theme.json` 与配置页显示，JS 仍按库默认算按钮对比度、按库默认决定要不要去重。
+`setKitConfig` 仍作为高级手动 API 保留。配置差异会在 `createKitApp` 其余装配读取前生效；若手动调用 `setKitConfig` 覆盖，则需自行保证在读取前完成。
 
 之后日常只改项目根的差异文件，保存即自动重算并重编译。差异文件与库默认表同形状，例如把转圈周期放慢、关掉内置等待 UI：
 
@@ -137,11 +135,12 @@ export default {
 | `src/design/_tokens.scss` | `--lib` | `page` / `base` / `surface` / `light` / `dark` 五个 mixin 的声明体，由哨兵注释定位替换；主题出口逐字不动。 |
 | `src/design/_keyframes.scss` | `--lib` | 关键帧百分比的 Sass 变量：CSS 选择器不能写 `var()`，组件用 `#{}` 插值，值仍来自配置。 |
 | `src/design/kit-config.generated.ts` | `--lib` | design 层常量字面量。 |
-| `src/runtime/kit-config.generated.ts` | `--lib` | `DEFAULT_KIT_CONFIG` 与显式 `KitConfigDefaults` 接口。 |
+| `src/config/kit-config.generated.ts` | `--lib` | `DEFAULT_KIT_CONFIG` 与显式 `KitConfigDefaults` 接口。 |
 | `dist/app-origin.wxss` 尾部（内存 `themeCss`，无独立文件） | `--host` + 插件 `generateBundle` | 站点覆盖层，按最终生效值写差异：`primitives` 改动连同派生色一起落到明 / 暗档；`platform.page` 的明档值落到 `page {}`、别名解析出的暗档差异写进 `.mptk-dark`，并由 `.mptk-light` 恢复明档；`platform.surface` 转成 `--mptk-surface-base`，不给 `page` 写死 `background-color`；关键帧 internals 不写这里。纯 CSS，不带 Sass 注释，由插件追加到 Taro 生成的 `app-origin.wxss` 末尾；`app.wxss` 仍是纯 `@import` 入口。 |
 | `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段（`bgColor` / `bgTxtStyle` / `navBgColor` / `navTxtStyle`）。**只有宿主 `app.config.ts` 写了 `darkmode: true` 且没有自带 `themeLocation`** 时，插件才把它 emit 到产物根，并给 `app.json` 补 `themeLocation` 与缺失的窗口背景 `@` 变量；宿主显式写过的字段不覆盖，导航栏字段不代写。没写 `darkmode` 时完全不碰 `app.json`。 |
 | `src/<宿主>/kit-config.generated.ts` | `--demo-assets`（可选） | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。普通宿主用不到，不生成。 |
-| 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 app 入口作为 `createKitApp` 的 `hostConfig` 传入，内部交给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
+| 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 `createKitApp` 自动读取并交给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
+| 主题基础样式 `dist/theme/{light,dark,auto}.css` | `--host` + 插件 `generateBundle` | 按 `theme` 字段读取对应主题产物并前插到 `app-origin` 样式层；消费方无需手写主题 import。固定单色（`light`/`dark`）只打一套并在运行时锁定模式，`auto` 明暗都打并支持运行时切换。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
 
 当前规模（生成器实测）：作者树 670 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
@@ -154,6 +153,7 @@ export default {
 |---|---|
 | 同时传多个生成模式（`--lib` / `--host` / `--demo-assets`） | 报「不能同时传」，不静默选一种让门禁失去意义。 |
 | 顶层键不在七个之内（含旧九组形状） | 报「未识别的顶层键」，不静默按别的意思生效。 |
+| `theme` 不是 `'auto'` / `'light'` / `'dark'` | 生成前报错，不写出错误的主题产物。 |
 | 同一个叶子出现在同一 IR 目标（含同一 `@mixin base`） | 报出键名与两个归属，配置写重了必须自己决定放哪。 |
 | 明暗键不同名同数、档位未严格递增、运行时数值非法 | 生成前拦下，不写出半套产物。 |
 | 派生指令不认识、`from` 不在同组、引用另一条派生、参数非法 | 报出「组.键」与具体原因。 |
@@ -170,7 +170,7 @@ export default {
 | 演示资产 → `kit-config.generated.ts` / `kit-swatches.generated.scss` | 只有接演示页时显式跑 `mptk-gen-config --demo-assets`；本仓库 `pnpm run build` 已为 demo 自动执行 | 不接演示页则无需任何动作 |
 | CI 一次性构建 | 同一次 `taro build` 内完成 | 无需额外步骤 |
 
-消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有两处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`，以及宿主 app 入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'` 后把它作为 `createKitApp` 的 `hostConfig` 传入（主题覆盖层由插件追加进 `app-origin` 样式层，无需 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
+消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
@@ -209,3 +209,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-10 11:57:07：主题覆盖层改为追加到 app-origin.wxss 尾部，app.wxss 保持纯 @import 入口
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-15 15:22:22：HOST_KIT_CONFIG 改为作为 createKitApp 的 hostConfig 传入，setKitConfig 保留为高级 API
+- 2026-12-16：配置重构：顶层新增 `theme` 构建期主题打包模式；`runtime.core` 拆为 `runtime.request` / `runtime.router` / `runtime.storage`；`HOST_KIT_CONFIG` 由 createKitApp 自动注入，主题样式按 `theme` 自动打包；`theme/*` 出口合并为 `light` / `dark` / `auto`

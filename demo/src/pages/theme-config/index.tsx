@@ -107,10 +107,9 @@ function Swatches({ token }: { token: string }) {
 }
 
 const EXPORT_ROWS = [
-  { name: '固定明色', label: 'mp-taro-kit/theme/light', value: '引入即锁明色' },
-  { name: '固定暗色', label: 'mp-taro-kit/theme/dark', value: '引入即锁暗色' },
-  { name: '跟随系统', label: 'mp-taro-kit/theme/auto', value: '按系统偏好切换' },
-  { name: '运行时切换', label: 'mp-taro-kit/theme/runtime', value: 'setThemeMode 三态' },
+  { name: '固定明色', label: 'theme/light', value: '只打明色，不可切换' },
+  { name: '固定暗色', label: 'theme/dark', value: '只打暗色，不可切换' },
+  { name: '跟随系统并可切换', label: 'theme/auto', value: '明暗都打，setThemeMode 三态' },
 ]
 
 export default function ThemeConfigPage() {
@@ -185,7 +184,7 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead>
               <View className="mptk-card__title">主题接入与生效链路</View>
-              <View className="mptk-card__subtitle">编译期四选一：引入哪套色值；运行时切换 API（setThemeMode）在运行时底座页</View>
+              <View className="mptk-card__subtitle">编译期三选一：kit.config.mjs 的 theme 决定打包出口；运行时切换 API（setThemeMode）在运行时底座页</View>
             </CardHead>
             <CellGroup>
               {EXPORT_ROWS.map((row) => (

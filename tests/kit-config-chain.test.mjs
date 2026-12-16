@@ -122,7 +122,7 @@ test('宿主与演示资产分入口：host 走内存、演示资产落盘，差
   assert.ok(patch.includes(`"bgColor": ${JSON.stringify(theme.light.bgColor)}`), '补丁里不是解析后的窗口底色')
   assert.ok(patch.includes(`"minTextContrast": ${config.runtime.buttonColor.minTextContrast}`), '补丁缺运行时策略')
   // 演示站必须把运行时补丁交给 createKitApp，否则按钮对比度仍按库默认页面底算。
-  assert.match(read('demo/src/app.tsx'), /hostConfig: HOST_KIT_CONFIG/, '宿主入口没接运行时补丁')
+  assert.match(read('demo/kit.config.mjs'), /loading: \{ defaultUi: true \}/, '宿主差异仍走 kit.config.mjs 统一配置')
 })
 
 test('宿主覆盖 primitives / page / surface 真生效，关键帧 internals 不写假声明', () => {
@@ -201,9 +201,9 @@ test('发布链：CLI / 纯函数 / 默认表与源码逐字一致，两个出�
   assert.equal(typeof require(path.join(root, 'dist/config/kit-config.cjs')).setKitConfig, 'function')
 })
 
-test('运行时契约：默认表、core 默认值与命令式 API 都读同一份配置', async () => {
+test('运行时契约：默认表、request 默认值与命令式 API 都读同一份配置', async () => {
   const config = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
-  assert.equal(config.getKitConfig().runtime.core.timeout, defaults.runtime.core.timeout)
+  assert.equal(config.getKitConfig().runtime.request.timeout, defaults.runtime.request.timeout)
 })
 
 test('runtime.http.loading：生成器校验 boolean，生成表带父层路径与真实值', () => {
@@ -353,6 +353,63 @@ test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子
       assert.deepEqual(after[key], before[key], `runtime.${group}.${key} 被局部覆盖抹掉了`)
     }
   }
+})
+
+test('构建期 theme 三选一：默认 auto，非法值拒绝；插件按配置解析对应主题产物', () => {
+  assert.equal(authorTree.theme, 'auto')
+  const invalid = structuredClone(defaults)
+  invalid.theme = 'dark-only'
+  assert.throws(() => validateConfig(invalid), /theme 只能是/)
+  assert.doesNotThrow(() => validateConfig({ ...defaults, theme: 'light' }))
+  assert.doesNotThrow(() => validateConfig({ ...defaults, theme: 'dark' }))
+
+  const plugin = require('../dist/plugin/index.cjs')
+  const dir = mkdtempSync(path.join(tmpdir(), 'mptk-theme-'))
+  try {
+    writeFileSync(path.join(dir, 'kit.config.mjs'), "export default { theme: 'light' }\n")
+    let onBuildStart
+    let vitePlugins = []
+    plugin({
+      onBuildStart: (fn) => { onBuildStart = fn },
+      modifyViteConfig: (fn) => {
+        const viteConfig = { plugins: [] }
+        fn({ viteConfig })
+        vitePlugins = viteConfig.plugins
+      },
+    }, { root: dir })
+    onBuildStart?.()
+    const virtual = vitePlugins.find((item) => item.name === 'mptk-kit-config:virtual')
+    assert.ok(virtual, '插件未挂虚拟模块钩子')
+    const virtualId = virtual.resolveId('mp-taro-kit/config/generated', '/x/app.js')
+    const runtimeCode = virtual.load(virtualId) ?? ''
+    assert.match(runtimeCode, /"storage":/, '虚拟配置必须包含拆分后的 runtime.storage')
+    assert.match(runtimeCode, /"theme":\s*"light"/, '虚拟配置必须携带构建期主题模式供 createKitApp 锁定')
+    const emit = vitePlugins.find((item) => item.name === 'mptk-kit-config:emit')
+    assert.ok(emit, '插件未挂产物注入钩子')
+    const bundle = { 'app-origin.wxss': { type: 'asset', source: '.orig{}' } }
+    emit.generateBundle.call({ emitFile() {} }, {}, bundle)
+    const css = String(bundle['app-origin.wxss'].source)
+    assert.match(css, /\.orig\{\}/, '原样式层保留')
+    assert.match(css, /--mptk-fg/, '必须注入主题基础样式')
+    assert.doesNotMatch(css, /#15181c|#e6e8eb/i, 'theme=light 不得把暗色值带进产物')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('宿主 request.headers 支持整表覆盖，不被默认空对象挡下', () => {
+  const resolved = resolveConfig(authorTree, { runtime: { request: { headers: { 'x-app': 'demo' } } } })
+  assert.deepEqual(resolved.runtime.request.headers, { 'x-app': 'demo' })
+  assert.throws(
+    () => resolveConfig(authorTree, { runtime: { request: { headers: { 'x-app': 1 } } } }),
+    /runtime\.request\.headers\.x-app 必须是字符串/,
+  )
+})
+
+test('覆盖文件不写 theme 时沿用库默认 theme，不被强制回 auto', () => {
+  const customDefaults = { ...authorTree, theme: 'dark' }
+  assert.equal(resolveConfig(customDefaults, {}).theme, 'dark')
+  assert.equal(resolveConfig(customDefaults, { theme: 'light' }).theme, 'light')
 })
 
 test('--check 抓得住漂移：改值或缺声明都必须非 0 退出（门禁不是空转）', () => {

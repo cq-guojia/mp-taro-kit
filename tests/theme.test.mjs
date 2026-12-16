@@ -26,8 +26,8 @@ function hex(value) {
   return raw
 }
 
-test('运行时主题出口：三选一原样保留，第四份只覆盖颜色键', () => {
-  const css = read('../dist/theme/runtime.css')
+test('auto 主题出口支持运行时切换：明色基线 + 明暗 class 只覆盖颜色键', () => {
+  const css = read('../dist/theme/auto.css')
   assert.match(css, /page\s*\{/, 'page 仍是变量根')
   assert.match(css, /--mptk-radius-md:\s*24px/, '基线仍由 page 提供（750 稿）')
   assert.match(css, /--mptk-surface-base:\s*#f2f3f5/, 'page 默认明色')
@@ -52,16 +52,16 @@ test('运行时主题出口：三选一原样保留，第四份只覆盖颜色�
   )
 
   const pkg = JSON.parse(read('../package.json'))
-  assert.equal(pkg.exports['./theme/runtime'].default, './dist/theme/runtime.css')
-  assert.equal(pkg.exports['./theme/runtime'].types, './dist/theme/runtime.d.ts')
-  assert.ok(exists('../dist/theme/runtime.d.ts'), '运行时样式出口缺类型声明')
-  for (const name of ['light', 'dark', 'auto']) {
+  assert.equal(pkg.exports['./theme/runtime'], undefined, 'runtime 出口已合并进 auto，不应再对外发布')
+  assert.equal(pkg.exports['./theme/auto'].default, './dist/theme/auto.css')
+  assert.ok(exists('../dist/theme/auto.d.ts'), 'auto 样式出口缺类型声明')
+  for (const name of ['light', 'dark']) {
     assert.ok(exists(`../dist/theme/${name}.css`), `${name} 必须仍在生产物里`)
   }
 })
 
 test('跟随主题的颜色 token 必须在明暗两档各自声明，不能在 page 上按明档解析后固定', () => {
-  const css = read('../dist/theme/runtime.css')
+  const css = read('../dist/theme/auto.css')
   const page = css.match(/page\s*\{([^}]*)\}/)?.[1]
   const dark = css.match(/\.mptk-dark\s*\{([^}]*)\}/)?.[1]
   assert.ok(page && dark, '运行时出口缺 page 或 .mptk-dark 规则')
@@ -80,15 +80,15 @@ test('跟随主题的颜色 token 必须在明暗两档各自声明，不能在 
   assert.equal(cssValue(dark, 'fg'), '#e6e8eb', '.mptk-dark 字色必须翻亮，head-ink 随之解析到亮值')
 })
 
-test('页面底色真源分层：编译期出口由 WXSS 画，运行时出口交给官方窗口配置', () => {
-  for (const name of ['light', 'dark', 'auto']) {
+test('页面底色真源分层：固定单色由 WXSS 画，auto 出口交给官方窗口配置', () => {
+  for (const name of ['light', 'dark']) {
     const page = read(`../dist/theme/${name}.css`).match(/page\s*\{([^}]*)\}/)
     assert.ok(page, `${name} 缺 page 规则`)
     assert.match(page[1], /background-color:\s*var\(--mptk-surface-base\)/, `${name} 必须自己画页面底色`)
   }
-  const runtime = read('../dist/theme/runtime.css').match(/page\s*\{([^}]*)\}/)
-  assert.ok(runtime, 'theme-runtime 缺 page 规则')
-  assert.doesNotMatch(runtime[1], /background-color/, '运行时出口不得把页面底色写死在 page 上')
+  const auto = read('../dist/theme/auto.css').match(/page\s*\{([^}]*)\}/)
+  assert.ok(auto, 'theme-auto 缺 page 规则')
+  assert.doesNotMatch(auto[1], /background-color/, 'auto 出口不得把页面底色写死在 page 上')
 
   /* 底色可能由 SCSS 变量插值而来，源文件里取不到具体色值，改读编译产物。 */
   const lightBase = cssValue(read('../dist/theme/light.css'), 'surface-base')
@@ -171,7 +171,7 @@ test('主题状态：三种模式、热切换、跟随系统与窗口副作用',
       listeners.push(notify)
       return () => {}
     },
-    onDarkChange: (dark) => changes.push(dark),
+    onThemeChange: (dark) => changes.push(dark),
   })
   assert.equal(themeApi.getThemeSnapshot().dark, true, 'auto 必须跟随 systemDark')
   assert.equal(listeners.length, 1, '系统主题监听只注册一次')
@@ -195,12 +195,12 @@ test('主题状态：三种模式、热切换、跟随系统与窗口副作用',
   resetKitForTests()
 })
 
-test('重配 faces 后明暗未变也要回调新的 onDarkChange（HMR 换主题配置）', () => {
+test('重配 faces 后明暗未变也要回调新的 onThemeChange（HMR 换主题配置）', () => {
   resetKitForTests()
   const first = []
   const second = []
-  themeApi.setThemeMode('dark', { onDarkChange: (dark) => { first.push(dark) } })
-  themeApi.setThemeMode('dark', { onDarkChange: (dark) => { second.push(dark) } })
+  themeApi.setThemeMode('dark', { onThemeChange: (dark) => { first.push(dark) } })
+  themeApi.setThemeMode('dark', { onThemeChange: (dark) => { second.push(dark) } })
   assert.deepEqual(first, [true])
   assert.deepEqual(second, [true], '新回调没跑，窗口底色会停在旧主题配置')
   resetKitForTests()
@@ -268,4 +268,18 @@ test('插件窗口主题：宿主自带 themeLocation 时退回，不覆盖也�
   const before = structuredClone(appJson)
   assert.equal(applyWindowTheme(appJson), false, '宿主自管主题文件时不应接管')
   assert.deepEqual(appJson, before, '不得覆盖宿主主题配置')
+})
+
+test('构建期固定单色锁定运行时主题：setThemeMode 无法切走', () => {
+  resetKitForTests()
+  themeApi.setThemeLock('light')
+  themeApi.setThemeMode('dark')
+  assert.equal(themeApi.getThemeSnapshot().mode, 'light', '固定 light 构建必须锁在 light')
+  assert.equal(themeApi.getThemeSnapshot().dark, false)
+  themeApi.setThemeMode('auto')
+  assert.equal(themeApi.getThemeSnapshot().mode, 'light', 'auto 也不得越过构建期锁定')
+  themeApi.setThemeLock(null)
+  themeApi.setThemeMode('dark')
+  assert.equal(themeApi.getThemeSnapshot().dark, true, '解除锁定后恢复正常切换')
+  resetKitForTests()
 })

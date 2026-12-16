@@ -68,10 +68,6 @@
       "types": "./dist/theme/auto.d.ts",
       "default": "./dist/theme/auto.css"
     },
-    "./theme/runtime": {
-      "types": "./dist/theme/runtime.d.ts",
-      "default": "./dist/theme/runtime.css"
-    },
     "./storage": {
       "types": "./dist/storage/index.d.ts",
       "import": "./dist/storage/index.js",

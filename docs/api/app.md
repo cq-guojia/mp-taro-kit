@@ -7,24 +7,21 @@
 ```tsx
 // app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
-import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
-import 'mp-taro-kit/theme/runtime'
 
 function App({ children }) { return <>{children}</> }
 
 export default createKitApp(App, {
-  hostConfig: HOST_KIT_CONFIG,
-  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
+  theme: { mode: 'auto', onThemeChange: (dark) => {} },
 })
 ```
 
 `createKitApp` 内部依次做：
 
-1. `setKitConfig(options.hostConfig)` —— 把插件生成的 `HOST_KIT_CONFIG` 写进运行时配置槽；不传时沿用此前注入结果或库默认表。这一步在后续任何配置读取之前完成，所以消费端不再需要单独写 `setKitConfig(HOST_KIT_CONFIG)`。
-2. `configure(createTaroFaces(faces), core)` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现，业务用 `faces` 覆盖差异项；storage driver 由 `createKitApp` 单独注册，并按 `storagePrefix` 装好 `setDefaultPersistStorage`（Taro 存储、persist 命名空间），业务只写 `persist.name`。
+1. 自动读取插件生成的 `HOST_KIT_CONFIG` 并写进运行时配置槽（`setKitConfig`）；无插件环境（测试 / 高级手动接入）保留此前注入或库默认表。这一步在后续任何配置读取之前完成，消费端不再需要 import 或传参。
+2. `configure(createTaroFaces())` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现；storage driver 未注册时由 `createKitApp` 注册 Taro 实现，并按 `runtime.storage.prefix` 装好 `setDefaultPersistStorage`（Taro 存储、persist 命名空间），业务只写 `persist.name`。
 3. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
-4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；按页重刷覆盖这一帧。未配 `themeConfig` 时登记为空，库不越权改窗口色。
-5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onDarkChange` 默认用 `themeConfig` 同步窗口背景；之后才写分享默认值，保证主题先就位。
+4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色，颜色来自 `config.platform.weapp.window`。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；重刷覆盖这一帧。该行为固定开启，无开关。
+5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
 6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
 7. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
 8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供页面基类在构造期快照。
@@ -33,25 +30,20 @@ export default createKitApp(App, {
 11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stopLifecycle` 且未自行接管时执行。契约见[生命周期停止](lifecycle-stop.md)。
 12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
-初始化按配置指纹去重：相同配置只做一次；配置变了（改 faces / 主题，或 HMR 重载）整体重放，不静默吞掉新配置。
+初始化按配置指纹去重：相同配置只做一次；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）整体重放，不静默吞掉新配置。
 
 `KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/kit-page` 引 `KitPage` 即生效，没有单独样式子路径。只引 `createKitApp` 不带这份样式。
 
-仍需留在消费方的：`config/index.js` 的插件行、主题样式 import（`mp-taro-kit/theme/runtime`）、`app.config.ts` 的 `darkmode` 开关与宿主自己的页面 / 窗口配置。`theme.json` 由插件在构建产物阶段 emit，不落消费方 `src/`；这些是编译期或业务自己的资产，不属于库。
+仍需留在消费方的：`config/index.js` 的插件行、`kit.config.mjs` 差异文件（可选）、`app.config.ts` 的 `darkmode` 开关与宿主自己的页面 / 窗口配置。主题样式由插件按 `kit.config.mjs` 的 `theme` 打包并自动注入，消费方无需 import；`theme.json` 由插件在构建产物阶段 emit，不落消费方 `src/`。
 
 ### 参数
 
 | 参数 | 说明 |
 |---|---|
-| `hostConfig` | 插件生成的 `HOST_KIT_CONFIG`；`createKitApp` 在其余装配读取配置前调用 `setKitConfig(hostConfig)`。不传时沿用此前注入结果或库默认表；`setKitConfig` 仍是高级手动 API |
-| `faces` | 覆盖的 Taro 平台方法；未给的实现走默认 |
-| `core` | `timeout` / `debug` / `headers` 等，透传 `configure`；**无 `baseURL`**，URL 在 `createHttp({ baseURL })` 里按实例配置 |
-| `theme.mode` | `light` / `dark` / `auto`，默认 `auto` |
-| `theme.themeConfig` | 明暗两套 `bgColor`，用于窗口背景同步；通常直接传 `HOST_KIT_CONFIG.window` |
-| `theme.onDarkChange` | 自定义暗色副作用，覆盖默认的窗口背景同步 |
-| `hosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
-| `storage.driver` | 覆盖默认存储驱动；不传且当前未注册驱动时才注册 Taro 驱动（已有默认驱动保留），此项不进配置指纹 |
-| `storagePrefix` | 取自 `kit.config.mjs` 的 `runtime.core.storagePrefix`，装配时注入 persist 实例并计入配置指纹；由 `hostConfig` 在 `createKitApp` 内注入，之后改前缀不会重修已有存储实例 |
+| `config` | 不再由消费方传。`createKitApp` 自动读取插件生成的 `HOST_KIT_CONFIG` 并注入；无插件环境保留已有配置或默认表。统一配置的值都在 `kit.config.mjs`（库默认表 + 项目差异），不在 createKitApp 参数里重复 |
+| `theme.mode` | `light` / `dark` / `auto`，默认 `auto`；仅 `kit.config.mjs` 的 `theme` 为 `auto`（明暗都打包）时生效，固定单色构建会锁定到对应模式 |
+| `theme.onThemeChange` | 明暗结果变化回调，参数 `dark` 表示当前是否暗色；窗口背景同步始终执行，不由此回调替代 |
+| `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
 | `kitPage` | kit-page 域的 app 级配置，子项见下表；消费方都在 `mp-taro-kit/kit-page`（`KitPage` 与两个基类），页面级可覆盖 |
@@ -74,7 +66,6 @@ export default createKitApp(App, {
 import type { ReactNode } from 'react'
 import { createKitApp } from 'mp-taro-kit/app'
 import { ToastHost } from 'mp-taro-kit/toast'
-import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
 import { loadConfig, ensureSession, downloadAssets, prefetchHome } from './services'
 import type { Session } from './services'
 
@@ -85,9 +76,8 @@ function App({ children }: { children?: ReactNode }) {
 }
 
 export default createKitApp(App, {
-  hostConfig: HOST_KIT_CONFIG,
-  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
-  hosts: [ToastHost],
+  theme: { mode: 'auto', onThemeChange: (dark) => {} },
+  commandHosts: [ToastHost],
   startup: {
     async init() {
       await loadConfig()
@@ -200,18 +190,18 @@ Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值�
 
 宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
-默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `hosts`：
+默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `commandHosts`：
 
 ```tsx
 import { createKitApp } from 'mp-taro-kit/app'
 import { DialogHost } from 'mp-taro-kit/dialog'
 
 export default createKitApp(App, {
-  hosts: [DialogHost],  // 只挂 Dialog
+  commandHosts: [DialogHost],  // 只挂 Dialog
 })
 ```
 
-`hosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`commandHosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
 Loading 有两种写法，按「谁来保证关掉」选：
 
@@ -226,7 +216,7 @@ Loading 有两种写法，按「谁来保证关掉」选：
 
 三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
 
-**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/kit-page`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `hosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
+**内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/kit-page`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `commandHosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
 
 header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: false`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
@@ -349,19 +339,15 @@ createKitApp(App, {
 ```tsx
 // app.tsx
 import { createKitApp } from 'mp-taro-kit/app'
-import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'
-import 'mp-taro-kit/theme/runtime'
 
 function App({ children }) { return <>{children}</> }
 
 export default createKitApp(App, {
-  hostConfig: HOST_KIT_CONFIG,
-  core: { timeout: 10000 },
-  theme: { mode: 'auto', themeConfig: HOST_KIT_CONFIG.window },
+  theme: { mode: 'auto' },
 })
 ```
 
-这里配的是**全站共用**的东西：平台 faces（不给就用 Taro 默认实现）、core 配置、安全区、主题、命令宿主。以后要加全局能力（比如新命令宿主），改这一处，不用碰任何页面。
+这里配的是**全站共用**的东西：统一配置自动注入、平台 faces 走 Taro 默认实现、安全区、主题、命令宿主。请求超时 / 默认头等默认值改 `kit.config.mjs` 的 `runtime.request`，不在这里重复。以后要加全局能力（比如新命令宿主），改这一处，不用碰任何页面。
 
 ### 例二：index 页直接用（默认回顶，什么都不用配）
 
@@ -475,7 +461,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 
 - 2026-12-06：新增独立开关 `runtime.loading.defaultUi`（跟随计数槽的内置等待 UI：全透明拦截 + 左下角角标 + 点击弹一下，同日下条把动效扩为一次起跳 + 两次回弹，120ms 出现 / 120ms 可取消隐藏）；两开关互不影响
 - 2026-12-08：显隐延迟改由 `runtime.loading.showDelay` / `hideDelay` 决定（默认仍为 120/120，口径见[统一配置](config.md)），内置 UI 不再写死单一常量
-- 2026-12-06：请求自动计数的默认开关落到网络请求层配置 `runtime.http.loading`（默认 false，只计数不画界面）；`createHttp({ loading })` 与单次请求 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；`createHttp` 超时按「app 入口 `core.timeout` > `runtime.core.timeout`」解析，不再无条件取 10000；两条请求 API 的 header 也统一到同一覆盖链
+- 2026-12-06：请求自动计数的默认开关落到网络请求层配置 `runtime.http.loading`（默认 false，只计数不画界面）；`createHttp({ loading })` 与单次请求 `api.get(url, { loading })` 按「单次 > 实例 > 配置」覆盖；`createHttp` 超时按「单次 > 实例 > `runtime.request.timeout`」解析，不再无条件取 10000；两条请求 API 的 header 也统一到同一覆盖链
 - 2026-12-06：内置等待 UI 的角标外观可配：`runtime.loading.variant`（Loader 形态 ring / blocks，默认 ring）、`runtime.loading.color`（底衬色，默认中性灰 `#767d87`，图标固定反白）；两项只改外观，与 `defaultUi` 开关相互独立。角标尺寸随形态走（ring `xs` / blocks `xl`），点击动效为一次起跳 + 两次回弹（820ms，动画期间不重放）；三项都是入口注入值，运行期改需宿主自行触发重渲染
 - 2026-12-08：角标加底衬（`ring` 正圆 36×36 / `blocks` 横向圆角条 36×24），底色取 `runtime.loading.color`、图标反白，避免裸图标压在页面文字图片上；弹跳类挂到底衬节点，底衬与图标一体跳动。旧「color 给主色」口径作废
 - 2026-12-08：用户反馈三块档太大，`blocks` 从 Loader `xl`（36px）缩到 `md`（24px），底衬同步 56×36 → 36×24，两个维度各缩 1/3；`ring` 档不变
@@ -502,6 +488,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-15 09:12:31：补页面卸载契约：相位门 settle 与按登记身份回收表项
 - 2026-12-15 11:48:07：createKitApp 补 share 全局默认与分享当前页 URL 读取器，新增分享配置一节
 - 2026-12-15 15:22:09：createKitApp 新增 hostConfig，入口配置注入收敛到根选项并修正 theme.json 旧写法
+- 2026-12-16：配置重构：createKitApp 自动读取生成配置、移除 hostConfig / faces / core / storage / storagePrefix / themeConfig；`hosts` 改名 `commandHosts`；`theme.onDarkChange` 改名 `onThemeChange`；窗口底色固定同步；主题样式由插件按 kit.config.mjs 的 theme 自动打包
 - 2026-12-15 18:02:08：补行为注册步骤、behavior / behaviors 选项与基类段落里的业务行为入口
 - 2026-12-15 20:15:51：行为选项由 behavior / behaviors 合并为 behaviors 单键，按形状判别
 - 2026-12-15 21:40:00：createKitApp 选项收敛：share / navBar / behaviors 收进 `kitPage` 容器（类型 `KitPageDefaults`），顶层不再分散；示例与步骤同步

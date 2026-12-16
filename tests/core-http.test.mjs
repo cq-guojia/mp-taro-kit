@@ -481,11 +481,11 @@ test('配置在实例创建之后注入也生效（模块顶层建实例的场�
   assert.deepEqual(seen, [1], '实例先于配置注入时，请求时仍要读到最新配置')
 })
 
-test('createHttp 默认超时取 runtime.core.timeout，单次 timeout 仍可覆盖', async () => {
+test('createHttp 默认超时取 runtime.request.timeout，单次 timeout 仍可覆盖', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
   configure(faces)
-  setKitConfig({ runtime: { core: { timeout: 1234 } } })
+  setKitConfig({ runtime: { request: { timeout: 1234 } } })
   const api = createHttp({ baseURL: '' })
   await api.get('/x')
   assert.equal(calls[0].timeout, 1234, '配置里的超时必须真正进 createHttp')
@@ -529,16 +529,19 @@ test('请求飞行中改配置：开关与收口共用同一次判定，不漏�
   assert.equal(sharedLoadingSlot().getSnapshot().active, false, '请求结束仍要归零')
 })
 
-test('configure(faces, { timeout }) 与 createHttp 同源，实例先建也生效', async () => {
+test('统一配置的 request 默认值同时服务 createHttp 与旧 request()', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
-  configure(faces, { timeout: 2345 })
+  configure(faces)
+  setKitConfig({ runtime: { request: { timeout: 2345, headers: { 'x-app': 'app' } } } })
   const api = createHttp({ baseURL: '' })
   await api.get('/x')
-  assert.equal(calls[0].timeout, 2345, 'app 层 timeout 覆盖必须进 createHttp')
-  setKitConfig({ runtime: { core: { timeout: 3456 } } })
-  await api.get('/y')
-  assert.equal(calls[1].timeout, 2345, 'configure 的显式覆盖优先于 kit 配置')
+  assert.equal(calls[0].timeout, 2345, '配置里的超时必须进 createHttp')
+  assert.equal(calls[0].header['x-app'], 'app', '配置里的默认头必须进 createHttp')
+  const result = await get({ url: '/y' })
+  assert.equal(result.success, true)
+  assert.equal(calls[1].timeout, 2345, '旧 request() 也跟随同一份统一配置')
+  assert.equal(calls[1].header['x-app'], 'app', '两条 API 同源')
 })
 
 test('鉴权重发期间只持一个 loading 句柄', async () => {
@@ -577,15 +580,16 @@ test('configure 没显式传 timeout 时，createHttp 跟随 kit 配置的后续
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
   configure(faces)
   const api = createHttp({ baseURL: '' })
-  setKitConfig({ runtime: { core: { timeout: 3456 } } })
+  setKitConfig({ runtime: { request: { timeout: 3456 } } })
   await api.get('/x')
-  assert.equal(calls[0].timeout, 3456, '没有 app 层覆盖时，请求时读 kit 配置')
+  assert.equal(calls[0].timeout, 3456, '请求时读统一配置')
 })
 
 test('两条请求 API 共用 header / timeout 覆盖链', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
-  configure(faces, { headers: { 'x-app': 'app' }, timeout: 4321 })
+  configure(faces)
+  setKitConfig({ runtime: { request: { headers: { 'x-app': 'app' }, timeout: 4321 } } })
   const api = createHttp({ baseURL: '', header: { 'x-instance': 'i' } })
   await api.get('/x', { header: { 'x-once': 'o' } })
   assert.equal(calls[0].header['x-app'], 'app')
@@ -594,17 +598,18 @@ test('两条请求 API 共用 header / timeout 覆盖链', async () => {
   assert.equal(calls[0].timeout, 4321)
   const result = await get({ url: '/y' })
   assert.equal(result.success, true)
-  assert.equal(calls[1].header['x-app'], 'app', '旧 request() 也吃到 app 层 header')
+  assert.equal(calls[1].header['x-app'], 'app', '旧 request() 也吃到配置的 header')
   assert.equal(calls[1].timeout, 4321, '两条 API 同源')
 })
 
-test('configure 重调未带 timeout 时回到 kit 配置默认，不残留上次覆盖', async () => {
+test('configure 只换 faces，不重设统一配置里的请求默认值', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
-  configure(faces, { timeout: 500 })
+  setKitConfig({ runtime: { request: { timeout: 500 } } })
+  configure(faces)
   configure(faces)
   await createHttp({ baseURL: '' }).get('/x')
-  assert.equal(calls[0].timeout, 10000, '重复 configure 是整体覆盖，不继承上次 timeout')
+  assert.equal(calls[0].timeout, 500, 'configure 重调不得重置统一配置')
 })
 
 test('beforeRequest 改 ctx.header 真的写进出站请求', async () => {
@@ -1048,9 +1053,9 @@ test('upload：name / filePath 必填，faces 缺 upload 时报明确错误', as
 
 test('upload 不继承三层请求默认超时，自己的 timeout 照常透传', async () => {
   resetKitForTests()
-  setKitConfig({ runtime: { core: { timeout: 4321 } } })
+  setKitConfig({ runtime: { request: { timeout: 4321 } } })
   const { faces, calls } = mkUploadFaces(async () => ({ statusCode: 200, data: '', header: {} }))
-  configure(faces, { timeout: 5555 })
+  configure(faces)
   const api = createHttp({ baseURL: '', timeout: 6666 })
   await api.upload('/up', { filePath: '/a', name: 'f' })
   assert.equal(calls[0].timeout, undefined, '上传默认不吃实例 / configure / 配置真源的请求超时')

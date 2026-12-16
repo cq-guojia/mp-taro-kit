@@ -1,4 +1,5 @@
-import { getConfig, getFaces } from '../platform/configure.js'
+import { getFaces } from '../platform/configure.js'
+import { getKitConfig } from '../config/kit-config.js'
 import type { PageStackEntry } from '../platform/faces.js'
 import { clearParams, setParams, takeParams } from './channel.js'
 import { acquireRouteLock, releaseRouteLock } from './lock.js'
@@ -76,7 +77,7 @@ const CORE_METHODS = new Set<keyof RouterCore>([
 ])
 
 function warn(message: string): void {
-  if (getConfig().debug) console.warn(`[mp-taro-kit/router] ${message}`)
+  if (getKitConfig().runtime.router.warn) console.warn(`[mp-taro-kit/router] ${message}`)
 }
 
 function asRedirect(decision: BeforeResult): RouteRedirect | null {

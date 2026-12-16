@@ -12,6 +12,18 @@ const PLUGIN_NAME = 'mptk-kit-config'
 const VIRTUAL_ID = 'mp-taro-kit/config/generated'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
 
+/** 按 kit.config.mjs 的 theme 找到对应主题样式产物；优先随包发布目录。 */
+function resolveThemeCss(theme) {
+  const name = theme === 'light' || theme === 'dark' ? theme : 'auto'
+  const candidates = [
+    path.resolve(__dirname, '..', 'theme', `${name}.css`),
+    path.resolve(__dirname, '..', '..', 'dist', 'theme', `${name}.css`),
+  ]
+  const found = candidates.find((file) => isFile(file))
+  if (!found) throw new Error(`[mp-taro-kit/plugin] 找不到主题样式产物 theme/${name}.css；请重新构建库`)
+  return found
+}
+
 // 窗口背景由 kit 提供；导航栏不在这里，因为底座不知道宿主有没有原生导航栏。
 const WINDOW_THEME_FIELDS = {
   backgroundColor: '@bgColor',
@@ -264,21 +276,24 @@ module.exports = function kitConfigPlugin(ctx, options) {
       },
 
       generateBundle(_options, bundle) {
-        // app.json 只在小程序产物里出现；H5 没有 app.json，跳过小程序专属产物。
-        if (!bundle['app.json']) return
-        const { themeCss, themeJson } = assets()
+        const { theme, themeCss, themeJson } = assets()
 
-        // 覆盖层追加到被 import 的实际样式层（app-origin.wxss）尾部：
-        // Taro 把 app.css 改写成纯 @import 入口，前置 CSS 块会把 @import 推离文件头，
-        // Skyline 直接忽略整份全局样式；追加到末尾既保住入口形态，也让宿主差异覆盖库默认值。
+        // 主题基础样式按 kit.config.mjs 的 theme 从库产物注入，消费方无需写主题 import：
+        // 前插让宿主自己 app.scss 的定制可覆盖库默认，后插宿主差异层让 kit.config 差异胜出。
         const appOriginKey = Object.keys(bundle).find((name) => /^app-origin\.[^.]+$/.test(name))
         const appOrigin = appOriginKey ? bundle[appOriginKey] : undefined
         if (appOrigin && appOrigin.type === 'asset') {
           const before = typeof appOrigin.source === 'string'
             ? appOrigin.source
             : Buffer.from(appOrigin.source).toString('utf8')
-          appOrigin.source = `${before}\n${themeCss}`
+          const themeBase = fs.readFileSync(resolveThemeCss(theme), 'utf8')
+          appOrigin.source = `${themeBase}\n${before}\n${themeCss}`
+        } else if (bundle['app.json']) {
+          throw new Error('[mp-taro-kit/plugin] 产物缺少 app-origin 样式层，无法注入主题样式')
         }
+
+        // app.json 只在小程序产物里出现；H5 没有 app.json，跳过小程序专属产物。
+        if (!bundle['app.json']) return
 
         // theme.json 只在宿主开了 darkmode 时才需要：开关归宿主 app.config.ts，
         // themeLocation 不能由宿主写（Taro 内置通道会去 src 读文件），所以留在生成期补。

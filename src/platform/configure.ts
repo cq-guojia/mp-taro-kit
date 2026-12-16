@@ -1,15 +1,8 @@
 import { createSingleton } from '../utils/singleton.js'
-import { getKitConfig } from '../config/kit-config.js'
 import type { PlatformFaces } from './faces.js'
 
-export interface CoreConfig {
-  timeout: number
-  debug: boolean
-  headers: Record<string, string>
-}
-
 interface CoreSlot {
-  state: { faces: PlatformFaces; config: CoreConfig; timeoutOverride: boolean; headersOverride: boolean } | null
+  state: { faces: PlatformFaces } | null
 }
 
 const REQUIRED_FACES: readonly (keyof PlatformFaces)[] = [
@@ -31,11 +24,11 @@ function slot(): CoreSlot {
 }
 
 /**
- * 宿主启动时调用一次，注入平台能力与库配置。
- * 默认值不再散落在 core 里，统一取 kit.config.mjs 的 runtime.core；
- * 单次传值仍可覆盖。缺字段是开发者契约违例 ⇒ 当场抛错，不静默降级。
+ * 低层宿主启动时调用一次，注入平台能力实现。
+ * 只接收 faces：请求超时 / 默认请求头 / 路由告警 / 存储前缀等默认值
+ * 统一来自 kit.config.mjs，不在这里重复配置。缺字段是开发者契约违例 ⇒ 当场抛错。
  */
-export function configure(faces: PlatformFaces, options: Partial<CoreConfig> = {}): void {
+export function configure(faces: PlatformFaces): void {
   if (faces === null || typeof faces !== 'object') {
     throw new Error('[mp-taro-kit/platform] configure() 需要一个 faces 对象；请在 app 入口注入平台能力')
   }
@@ -44,29 +37,7 @@ export function configure(faces: PlatformFaces, options: Partial<CoreConfig> = {
       throw new Error(`[mp-taro-kit/platform] configure() 的 faces 缺少 ${key}()；请注入该方法`)
     }
   }
-  const defaults = getKitConfig().runtime.core
-  slot().state = {
-    faces,
-    config: {
-      timeout: options.timeout ?? defaults.timeout,
-      debug: options.debug ?? defaults.debug,
-      headers: options.headers ?? defaults.headers,
-    },
-    timeoutOverride: options.timeout !== undefined,
-    headersOverride: options.headers !== undefined,
-  }
-}
-
-/** @internal configure() 显式传入的 timeout 覆盖；没传就返回 undefined，回退 kit 配置真源。 */
-export function getConfigureTimeoutOverride(): number | undefined {
-  const state = slot().state
-  return state?.timeoutOverride === true ? state.config.timeout : undefined
-}
-
-/** @internal configure() 显式传入的 headers 覆盖；没传就返回 undefined。 */
-export function getConfigureHeadersOverride(): Record<string, string> | undefined {
-  const state = slot().state
-  return state?.headersOverride === true ? state.config.headers : undefined
+  slot().state = { faces }
 }
 
 /** 未配置时每次调用都抛，消息直接给修复动作。 */
@@ -74,12 +45,6 @@ export function getFaces(): PlatformFaces {
   const state = slot().state
   if (state === null) throw new Error(NOT_CONFIGURED)
   return state.faces
-}
-
-export function getConfig(): CoreConfig {
-  const state = slot().state
-  if (state === null) throw new Error(NOT_CONFIGURED)
-  return state.config
 }
 
 /**

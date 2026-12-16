@@ -13,10 +13,10 @@ export default function RequestPage() {
             <Cell title="平台适配层" value="注入式 faces.request" />
           </CellGroup>
           <CellGroup>
-            <Cell title="" value="configure(faces, { timeout, debug, headers })" />
-            <Cell title="timeout" value="超时（毫秒）" />
-            <Cell title="debug" value="调试开关" />
-            <Cell title="headers" value="全局请求头" />
+            <Cell title="" value="kit.config.mjs runtime.request" />
+            <Cell title="runtime.request.timeout" value="超时（毫秒）" />
+            <Cell title="runtime.request.headers" value="默认请求头（整表覆盖）" />
+            <Cell title="runtime.router.warn" value="路由开发期告警" />
           </CellGroup>
         </>
       )

@@ -5,7 +5,6 @@ export {
   type CreateKitAppOptions,
   type CommandHost,
   type KitPageDefaults,
-  type ThemeConfig,
   type StartupHooks,
 } from './create-kit-app.js'
 export type { LifecycleStopHandler } from './lifecycle-stop.js'

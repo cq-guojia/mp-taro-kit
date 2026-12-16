@@ -21,7 +21,7 @@ export interface ThemeFaces {
   /** 注册系统主题变化监听，返回取消订阅函数；小程序 App 无卸载钩子时可返回 void。 */
   readonly onSystemDarkChange?: (notify: (dark: boolean) => void) => (() => void) | undefined
   /** dark 变化时的原生层副作用：窗口背景、状态栏、导航栏等。 */
-  readonly onDarkChange?: (dark: boolean) => void
+  readonly onThemeChange?: (dark: boolean) => void
 }
 
 export interface ThemeStore {
@@ -31,8 +31,9 @@ export interface ThemeStore {
   readonly setSystemDark: (dark: boolean) => void
 }
 
-/** 内部类型：测试复位口不对外暴露，只由 resetKitForTests 使用。 */
+/** 内部类型：测试复位口与构建期主题锁定不对外暴露，只由 createKitApp / resetKitForTests 使用。 */
 interface ThemeStoreInternal extends ThemeStore {
+  readonly setLocked: (mode: ThemeMode | null) => void
   readonly resetForTests: () => void
 }
 
@@ -46,6 +47,7 @@ function createThemeStore(): ThemeStoreInternal {
   let unsubscribe: (() => void) | undefined
   let lastNotifiedDark: boolean | undefined
   let mode: ThemeMode = 'auto'
+  let lockedMode: ThemeMode | null = null
   let systemDark = false
   const store = createKitStore<ThemeSnapshot>(
     () => ({ mode, systemDark, dark: mode === 'auto' ? systemDark : mode === 'dark' }),
@@ -57,7 +59,7 @@ function createThemeStore(): ThemeStoreInternal {
     store.setState({ mode, systemDark, dark })
     if (dark !== lastNotifiedDark) {
       lastNotifiedDark = dark
-      faces.onDarkChange?.(dark)
+      faces.onThemeChange?.(dark)
     }
   }
 
@@ -65,7 +67,7 @@ function createThemeStore(): ThemeStoreInternal {
     if (typeof unsubscribe === 'function') unsubscribe()
     unsubscribe = undefined
     faces = next
-    // 换 faces 就是换副作用实现（HMR / 重配主题色）：明暗没变也要让新 onDarkChange 跑一次，
+    // 换 faces 就是换副作用实现（HMR / 重配主题色）：明暗未变也要让新 onThemeChange 跑一次，
     // 否则窗口底色会一直停在旧回调画出的颜色。
     lastNotifiedDark = undefined
     if (faces.systemDark) systemDark = faces.systemDark() === true
@@ -83,10 +85,20 @@ function createThemeStore(): ThemeStoreInternal {
 
   function setMode(nextMode: ThemeMode, nextFaces?: ThemeFaces): void {
     assertMode(nextMode)
-    const changed = nextMode !== mode
-    mode = nextMode
+    const target = lockedMode ?? nextMode
+    const changed = target !== mode
+    mode = target
     if (nextFaces !== undefined) bind(nextFaces)
     if (changed || nextFaces !== undefined) recompute()
+  }
+
+  function setLocked(nextLocked: ThemeMode | null): void {
+    if (nextLocked !== null) assertMode(nextLocked)
+    lockedMode = nextLocked
+    if (nextLocked !== null && mode !== nextLocked) {
+      mode = nextLocked
+      recompute()
+    }
   }
 
   function resetForTests(): void {
@@ -94,6 +106,7 @@ function createThemeStore(): ThemeStoreInternal {
     unsubscribe = undefined
     faces = {}
     mode = 'auto'
+    lockedMode = null
     systemDark = false
     lastNotifiedDark = undefined
     store.setState({ mode, systemDark, dark: false })
@@ -106,6 +119,7 @@ function createThemeStore(): ThemeStoreInternal {
     },
     setMode,
     setSystemDark,
+    setLocked,
     resetForTests,
   }
 }
@@ -121,6 +135,15 @@ export function themeState(): ThemeStore {
  */
 export function setThemeMode(mode: ThemeMode, faces?: ThemeFaces): void {
   themeState().setMode(mode, faces)
+}
+
+/**
+ * 构建期固定单色（kit.config.mjs 的 theme 为 light/dark）时锁定运行时模式：
+ * setThemeMode 仍接受调用，但解析结果固定为锁定值，避免与只打包了一套的 CSS 冲突。
+ * 传 null 解除锁定（theme 为 auto）。
+ */
+export function setThemeLock(mode: ThemeMode | null): void {
+  ;(themeState() as ThemeStoreInternal).setLocked(mode)
 }
 
 /** 宿主自行接管系统主题事件时可手动喂值；通常用 faces.onSystemDarkChange 自动接入。 */

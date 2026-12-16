@@ -82,7 +82,7 @@ hideToast(id)
 import { createKitApp } from 'mp-taro-kit/app'
 import { ToastHost } from 'mp-taro-kit/toast'
 
-export default createKitApp(App, { hosts: [ToastHost] })
+export default createKitApp(App, { commandHosts: [ToastHost] })
 ```
 
 `mp-taro-kit/toast` 出口自带 Toast 卡片及其 Button / 基础图标依赖，也带两件命令宿主共用的 `fixed` 层；**调用页不要再引任何 style**，没有 `toast/style` 子路径。演示站见 `demo/src/pages/toast/index.tsx`。

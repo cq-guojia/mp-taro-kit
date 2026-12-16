@@ -138,15 +138,15 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /fingerprint/, '缺配置指纹 guard')
   assert.match(src, /state\.fingerprint !== fingerprint/, 'configure 不在 guard 内')
-  assert.match(src, /if \(options\.hostConfig !== undefined\) setKitConfig\(options\.hostConfig\)\n\s+const themeConfig/, 'hostConfig 必须在指纹计算前注入')
-  assert.match(src, /configure\(createTaroFaces/, '没把 Taro faces 注入 core')
+  assert.match(src, /injectGeneratedConfig\(\)\n\s+const config = getKitConfig\(\)/, '生成配置必须在读取配置 / 指纹计算前注入')
+  assert.match(src, /configure\(createTaroFaces\(\)\)/, '没把 Taro faces 注入平台层')
   assert.match(src, /configureSafeArea\(/, '没注入安全区真值')
   assert.match(src, /bottomInset/, '没注入底部横条真值')
   assert.match(src, /screenHeight - safeArea\.bottom/, '底部横条没按屏幕高减安全区底边算')
   assert.match(src, /safeArea && typeof windowInfo\.screenHeight/, 'safeArea / screenHeight 缺失时没兜底')
   assert.match(src, /setThemeMode\(/, '没注入主题')
-  assert.match(src, /options\.hosts \?\? \[\]/, '默认宿主不是空，违背按需配置')
-  assert.match(src, /setKitHosts\(options\.hosts \?\? \[\]\)/, '宿主没登记到页面壳')
+  assert.match(src, /options\.commandHosts \?\? \[\]/, '默认宿主不是空，违背按需配置')
+  assert.match(src, /setKitHosts\(options\.commandHosts \?\? \[\]\)/, '宿主没登记到页面壳')
   assert.doesNotMatch(src, /hosts\.map\(/, '宿主不该留在 App 根节点，Taro 不投影到页面')
   const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /kitHosts\(\)/, 'KitPage 没读取宿主注册表')
@@ -155,15 +155,16 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   assert.match(page, /scope !== ''/, '空 scope 是共用桶，卸载时不许清')
 })
 
-/** 窗口色：createKitApp 登记，KitPage 每页 onShow 按当前主题重刷，未配 themeConfig 则不越权。 */
+/** 窗口色：createKitApp 始终登记，KitPage 每页 onShow 按当前主题重刷，颜色来自统一配置。 */
 test('窗口背景色按页重刷，覆盖自设主题与系统相反的转场首帧', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /setWindowBackgroundSync\(/, 'createKitApp 没登记窗口色同步')
   assert.match(
     src,
-    /setWindowBackgroundSync\(themeConfig === undefined \? null : \(dark\) => applyWindowBackground\(dark, themeConfig\)\)/,
-    '未配 themeConfig 时必须登记 null，不越权改窗口色',
+    /setWindowBackgroundSync\(\(dark\) => applyWindowBackground\(dark\)\)/,
+    '固定按当前主题同步窗口底色，不再有开关',
   )
+  assert.doesNotMatch(src, /themeConfig|syncWindowBackground/, '旧的主题底色入参与开关必须删干净')
 
   const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /useDidShow\(/, 'KitPage 没挂页面显示生命周期')

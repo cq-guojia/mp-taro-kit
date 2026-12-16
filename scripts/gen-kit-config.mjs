@@ -92,6 +92,7 @@ function stamp(files, fingerprint) {
 function hostAssets(config, canonicalOverrides, defaults) {
   const runtimeTs = renderRuntimePatchGenerated(config)
   return {
+    theme: config.theme,
     themeCss: renderHostThemeWxss(config, canonicalOverrides, resolveConfig(defaults)),
     themeJson: renderThemeJson(config),
     runtimeTs,
@@ -285,7 +286,7 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     assert.match(design, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*${JSON.stringify(config.runtime.controlSizeDefault)}`))
     const runtime = readFileSync(path.join(rootDir, 'src/config/kit-config.generated.ts'), 'utf8')
     assert.match(runtime, /export interface KitConfigDefaults/, 'runtime 生成物必须是显式接口，不能退化成 typeof 常量')
-    assert.match(runtime, new RegExp(`"timeout":\\s*${config.runtime.core.timeout}`))
+    assert.match(runtime, new RegExp(`"timeout":\\s*${config.runtime.request.timeout}`))
     const keyframes = readFileSync(path.join(rootDir, 'src/design/_keyframes.scss'), 'utf8')
     for (const [key, raw] of Object.entries(config.structure)) {
       if (!key.startsWith('--mptk-s-kf-')) continue

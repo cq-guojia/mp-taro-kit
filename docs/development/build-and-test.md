@@ -47,7 +47,7 @@ pnpm pack --dry-run
 | `tests/lifecycle-stop.test.mjs` | 生命周期停止：will / did / show 三处停止、行为 `on*` 内停止、页面回调与全局回调时序及 `false` 覆盖、回调抛错降级、回调内卸载、组件隔离、同 key 旧实例、loading 清理、挂载时按身份重登记 |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
-| `tests/foundations.test.mjs` | 四份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
+| `tests/foundations.test.mjs` | 三份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
 | `tests/gate.test.mjs` | 浮层闸门 `decideGate` 唯一判定、嵌套例外合并 |
 | `tests/icons-aggregate.test.mjs` | 聚合图标入口覆盖全部对外库、不含演示站自有库 |
 | `tests/icons-registry.test.mjs` | 图标注册表记录自洽、public / demo 边界与产物 |

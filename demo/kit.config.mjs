@@ -5,9 +5,10 @@
 // 库默认表：mp-taro-kit/dist/config/defaults.mjs；本项目的接入声明：config/index.js。
 // 保存本文件即自动重算并重编译，不需要敲任何命令，也不需要重启 watch。
 //
-// 形状与库默认表完全一致，顶层只有七个键：
-//   primitives（基础色板）/ semantic（随主题的颜色）/ foundation（不随主题的刻度）/
-//   component（组件命名空间）/ runtime（JS 运行时）/ platform（页面壳与微信窗口）。
+// 形状与库默认表完全一致，顶层只有七个键（另加 schemaVersion）：
+//   theme（构建期主题样式打包模式）/ primitives（基础色板）/ semantic（随主题的颜色）/
+//   foundation（不随主题的刻度）/ component（组件命名空间）/ runtime（JS 运行时）/
+//   platform（页面壳与微信窗口）。
 // 值三种写法：字面量 '12px'；CSS 运行时别名 'var(--mptk-radius-md)'；配置层别名 '@blue' / '@light:gray-2'。
 // light 与 dark 必须同名同数；component 的 geometry 改了会影响控件几何与布局，慎改但允许改。
 export default {

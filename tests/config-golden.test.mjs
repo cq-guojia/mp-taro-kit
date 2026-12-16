@@ -379,8 +379,8 @@ test('色板项必须是字符串：写成对象要在校验期失败，不能�
 
 test('runtime 配置成环时构建失败并指出路径，不能栈溢出', () => {
   const bad = structuredClone(authorTree)
-  bad.runtime.core.headers = {}
-  bad.runtime.core.headers.self = bad.runtime.core.headers
+  bad.runtime.request.headers = {}
+  bad.runtime.request.headers.self = bad.runtime.request.headers
   assert.throws(
     () => generate(bad, {}, { mode: 'host', tokensTemplate: '' }),
     /runtime 配置存在循环引用/,
@@ -425,8 +425,8 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
     '圆角档位乱序没有报错',
   )
   assert.throws(
-    () => resolveConfig(bad((tree) => { tree.runtime.core.timeout = 0 })),
-    /runtime\.core\.timeout 必须 > 0/,
+    () => resolveConfig(bad((tree) => { tree.runtime.request.timeout = 0 })),
+    /runtime\.request\.timeout 必须 > 0/,
     '超时 0 没有报错',
   )
   assert.throws(

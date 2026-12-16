@@ -19,7 +19,7 @@
 const FOUNDATION_GROUPS = ['typography', 'spacing', 'radius', 'size', 'motion', 'opacity', 'elevation', 'layer', 'border']
 
 /** 作者树的合法顶层键；拼错或残留旧组名一律报错，不静默丢配置。 */
-const AUTHOR_KEYS = ['schemaVersion', 'primitives', 'semantic', 'foundation', 'component', 'runtime', 'platform']
+const AUTHOR_KEYS = ['schemaVersion', 'theme', 'primitives', 'semantic', 'foundation', 'component', 'runtime', 'platform']
 
 /** 各层允许的子块。顶层之外再错一层同样静默丢配置，所以每层都要白名单。 */
 const AUTHOR_SHAPE = {
@@ -29,8 +29,11 @@ const AUTHOR_SHAPE = {
   foundation: [...FOUNDATION_GROUPS, 'internals'],
   component: ['color', 'geometry', 'motion', 'raw'],
   componentColor: ['light', 'dark'],
-  runtime: ['ui', 'buttonColor', 'dialog', 'core', 'http', 'loading'],
+  runtime: ['ui', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading'],
   runtimeUi: ['controlSizeDefault', 'toast'],
+  runtimeRequest: ['timeout', 'headers'],
+  runtimeRouter: ['warn'],
+  runtimeStorage: ['prefix'],
   runtimeHttp: ['loading', 'dedupe'],
   runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay'],
   runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
@@ -93,6 +96,9 @@ export function toCanonicalIR(raw) {
       if (namespace.color !== undefined) assertShape(namespace.color, AUTHOR_SHAPE.componentColor, `component.${name}.color`)
     }
   }
+  if (raw.theme !== undefined && !['auto', 'light', 'dark'].includes(raw.theme)) {
+    throw new Error(`配置 theme 只能是 'auto' / 'light' / 'dark'，收到 ${JSON.stringify(raw.theme)}`)
+  }
   if (raw.runtime !== undefined && !isPlainObject(raw.runtime)) throw new TypeError('runtime 必须是对象')
   const runtimeShape = isPlainObject(raw.runtime) ? raw.runtime : {}
   assertShape(runtimeShape, AUTHOR_SHAPE.runtime, 'runtime')
@@ -100,6 +106,9 @@ export function toCanonicalIR(raw) {
     assertShape(runtimeShape.ui, AUTHOR_SHAPE.runtimeUi, 'runtime.ui')
     if (runtimeShape.ui.toast !== undefined) assertShape(runtimeShape.ui.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.ui.toast')
   }
+  if (runtimeShape.request !== undefined) assertShape(runtimeShape.request, AUTHOR_SHAPE.runtimeRequest, 'runtime.request')
+  if (runtimeShape.router !== undefined) assertShape(runtimeShape.router, AUTHOR_SHAPE.runtimeRouter, 'runtime.router')
+  if (runtimeShape.storage !== undefined) assertShape(runtimeShape.storage, AUTHOR_SHAPE.runtimeStorage, 'runtime.storage')
   if (runtimeShape.loading !== undefined) assertShape(runtimeShape.loading, AUTHOR_SHAPE.runtimeLoading, 'runtime.loading')
   if (runtimeShape.http !== undefined) assertShape(runtimeShape.http, AUTHOR_SHAPE.runtimeHttp, 'runtime.http')
   if (raw.platform !== undefined) {
@@ -132,7 +141,7 @@ export function toCanonicalIR(raw) {
     if (runtime.ui.controlSizeDefault !== undefined) canonicalRuntime.controlSizeDefault = runtime.ui.controlSizeDefault
     if (runtime.ui.toast !== undefined) canonicalRuntime.toast = runtime.ui.toast
   }
-  for (const key of ['buttonColor', 'dialog', 'core', 'http', 'loading']) {
+  for (const key of ['buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading']) {
     if (runtime[key] !== undefined) canonicalRuntime[key] = runtime[key]
   }
 
@@ -151,7 +160,7 @@ export function toCanonicalIR(raw) {
     }
   }
 
-  return {
+  const canonical = {
     schemaVersion: raw.schemaVersion,
     primitives: isPlainObject(raw.primitives) ? raw.primitives : {},
     base,
@@ -164,4 +173,6 @@ export function toCanonicalIR(raw) {
     runtime: canonicalRuntime,
     window: isPlainObject(platform.weapp?.window) ? platform.weapp.window : {},
   }
+  if (raw.theme !== undefined) canonical.theme = raw.theme
+  return canonical
 }

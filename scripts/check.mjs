@@ -13,11 +13,11 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const release = process.argv.includes('--release')
 const errors = []
 
-// 43 条出口 = 40 条 src 入口 + config/generated + plugin + package.json。
+// 42 条出口 = 39 条 src 入口 + config/generated + plugin + package.json。
 // 没有域聚合出口：宿主用哪件引哪件，禁止再从 ui / core / runtime 这类大口袋取。
 const requiredExports = [
   './app', './config', './http', './router', './platform', './native', './design',
-  './theme', './theme/light', './theme/dark', './theme/auto', './theme/runtime',
+  './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',
   './button', './card', './cell', './divider', './badge', './tag', './icon',
   './switch', './segmented', './toast', './dialog', './loading', './overlay',
@@ -152,10 +152,10 @@ if (existsSync(path.join(root, 'dist/storage/prefix.js')) && existsSync(path.joi
   const prefixModule = await import(pathToFileURL(path.join(root, 'dist/storage/prefix.js')).href)
   const configModule = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   storageDefaultPrefix = prefixModule.DEFAULT_STORAGE_PREFIX
-  configPrefix = configModule.DEFAULT_KIT_CONFIG?.runtime?.core?.storagePrefix
+  configPrefix = configModule.DEFAULT_KIT_CONFIG?.runtime?.storage?.prefix
 } else {
   const generatedConfig = readFileSync(path.join(root, 'src/config/kit-config.generated.ts'), 'utf8')
-  configPrefix = /"storagePrefix":\s*"([^"]*)"/.exec(generatedConfig)?.[1]
+  configPrefix = /"storage":\s*\{\s*"prefix":\s*"([^"]*)"/.exec(generatedConfig)?.[1]
   const storagePrefixSource = readFileSync(path.join(root, 'src/storage/prefix.ts'), 'utf8')
   storageDefaultPrefix = /DEFAULT_STORAGE_PREFIX\s*=\s*'([^']*)'/.exec(storagePrefixSource)?.[1]
 }
@@ -206,9 +206,9 @@ for (const source of themeSources) {
   }
 }
 
-// 主题产物分层：编译期三选一由 WXSS 自己画页面底色；运行时出口交给微信官方窗口主题配置。
+// 主题产物分层：固定单色由 WXSS 自己画页面底色；auto（支持切换）交给微信官方窗口主题配置。
 // 防止把 background-color 重新塞回 page —— 那会让首帧白闪复发。
-for (const mode of ['light', 'dark', 'auto', 'runtime']) {
+for (const mode of ['light', 'dark', 'auto']) {
   const target = path.join(root, 'dist', 'theme', `${mode}.css`)
   if (!existsSync(target)) continue // 产物缺失已由上一段报错
   const css = readFileSync(target, 'utf8')
@@ -218,10 +218,10 @@ for (const mode of ['light', 'dark', 'auto', 'runtime']) {
     continue
   }
   const paints = /background-color/.test(pageRule[1])
-  if (mode === 'runtime' && paints) {
-    errors.push('theme/runtime.css 的 page 不得声明 background-color：页面底色须交给官方窗口主题配置')
+  if (mode === 'auto' && paints) {
+    errors.push('theme/auto.css 的 page 不得声明 background-color：页面底色须交给官方窗口主题配置')
   }
-  if (mode !== 'runtime' && !paints) {
+  if (mode !== 'auto' && !paints) {
     errors.push(`theme/${mode}.css 的 page 必须自己声明页面底色`)
   }
 }

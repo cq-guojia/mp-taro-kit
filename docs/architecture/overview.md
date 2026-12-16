@@ -19,8 +19,8 @@
 | `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件）；跨副本单例从 `utils/singleton` 取，本层只做转发 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖）、`utils/singleton` | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro；`store` 根出口零 React 依赖，仅 `store/react` 子路径依赖 React peer |
 | `src/storage` | 本地存储底座：命名空间、TTL 信封、Result 四态、driver 抽象、`toStateStorage` 桥 | 自身叶子模块（`prefix` 只放默认字面量）；`store` 只取 `KitStateStorage` 类型（`to-state-storage.ts:6` 的 `import type`，编译后消失） | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro、React；前缀一律由 `createStorage({ prefix })` 传入，不由本层读配置 |
 | `src/config` | 配置契约与生成物：`defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`，以及虚拟模块 `config/generated` | `utils` | React、Taro、其他能力域 |
-| `src/platform` | 平台能力注入与读取：`configure` / `getFaces` / `getConfig` / 安全区真值注入 | `config`、`utils` | React、Taro、`app` |
-| `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto,runtime}.scss` 是四条 CSS 出口的源 | `store`、`utils` | Taro、`app` |
+| `src/platform` | 平台能力注入与读取：`configure` / `getFaces` / 安全区真值注入（默认值来自统一配置） | `config`、`utils` | React、Taro、`app` |
+| `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto}.scss` 是三条 CSS 出口的源；`auto` 支持运行时切换 | `store`、`utils` | Taro、`app` |
 | `src/hooks` | 跨出口共用的 hook：`use-layer-lock`（闸门）/ `use-page-context` / `use-presence` / `use-async-change`；不出公开出口 | `utils`、React peer | 具体组件出口、`app` |
 | `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 只导出 `useShare` 与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
 | `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主（多套）写 `behaviors` 字段选择分组并按页传参；运行器按相位跑 `on*` → 宿主钩子 → `after*`，并在第一个相位把方法注入宿主（单套平铺 / 多套命名空间）；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
@@ -31,7 +31,7 @@
 | `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / kit-page 域配置（`kitPage` 容器：分享全局默认值、导航栏全局策略、行为注册表、停止回调）/ 当前页 URL 读取器，登记命令宿主与窗口背景同步；内部 `src/app/startup.ts` 管应用启动（`init` 阶段 + `background` 并行阶段，跨副本单例；进度与重试由业务在阶段内实现），仅内部引用 | 全部能力域 + `utils`（单例 / thenable 判定） | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / behaviors / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、停止回调、经 `utils/page-route` 注入口取页面身份与路由、取 `share` 与 `behaviors` 注册表与类型、取 `loading` 槽清本页等待，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、向 `behaviors` 重设注册表、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `storagePrefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
+依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / behaviors / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、停止回调、经 `utils/page-route` 注入口取页面身份与路由、取 `share` 与 `behaviors` 注册表与类型、取 `loading` 槽清本页等待，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、向 `behaviors` 重设注册表、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `runtime.storage.prefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
 
 ## 3. 关键链路
 
@@ -39,15 +39,15 @@
 
 1. `pnpm run build` 先跑 `gen:config --lib` 刷新 `_tokens.scss` / `_keyframes.scss` / `*.generated.ts`，再跑 `--host` 刷新宿主三件套、跑 `--demo-assets` 刷新演示站展示数据；之后才清空并重建 `dist/`，保证编译不会读到旧配置。
 2. 第一轮 TypeScript emit 产出 ESM `.js` 与 `.d.ts`；第二轮产出 CJS，并把相对 `require('*.js')` 重写为 `.cjs`。
-3. 复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/theme/{light,dark,auto,runtime}.css`，一份主题真源只留这一处产物。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
+3. 复制源码 `.css`、把每个 `.scss` 编译成同名 `.css`；`src/design/_tokens.scss` 的 mixin 编译出 `dist/theme/{light,dark,auto}.css`，一份主题真源只留这一处产物。同一次构建把生成器 CLI、默认表与 Taro 插件复制进 `dist/config`、`dist/plugin`。
 4. `pnpm --filter mp-taro-kit-demo build:weapp` 消费同一个 `dist/` 编译演示站；随后 `pnpm test` 跑包清单自检与 `tests/*.test.mjs` 全量 Node 断言（含 Card / Cell 组合契约专项自检）；`pnpm run guard` 校验 `dist/` 非空且根入口三件套齐全，否则拒绝发版；`pnpm pack --dry-run` 预览包内容。
 5. 推送 `v*` tag 触发 CI，按安装、构建、测试、guard、预览、发布顺序执行 `pnpm publish`。
 6. 任一轮 TypeScript 报错即中止构建；`dist/` 不入库，只在 CI 现场生成并随包分发。
 
 ### 3.2 平台能力注入
 
-1. 宿主用 `createKitApp` 在 app 入口一次装配（内部调 `configure(faces, options?)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `configure` 是低层路径，storage driver 由 `createKitApp` 注册。
-2. 配置槽走跨副本单例，`platform` / `http` / `router` / `native` 的调用点通过 `getFaces()` 与 `getConfig()` 取用。
+1. 宿主用 `createKitApp` 在 app 入口一次装配（内部自动注入配置并调用 `configure(faces)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `configure` 是低层路径，storage driver 由 `createKitApp` 注册。
+2. 配置槽走跨副本单例，`platform` / `http` / `router` / `native` 的调用点通过 `getFaces()` 取平台实现、通过 `getKitConfig()` 取统一配置。
 3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。对象上的方法（`getUserCryptoManager().getLatestUserKey` 这类）走 `weapp.callOn` / `callOnSync`：不需要宿主注入，调用方把对象交进来即可。可选 `upload(options)` 由 `HttpInstance.upload` 使用，返回 `{ task, response }`，未注入时上传调用抛带修复指引的 Error。
 4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），失败抛 `HttpError`，由调用方 catch。
 
@@ -110,6 +110,7 @@
 - 2026-12-06：新增配置门控的内置等待 UI（`runtime.loading.defaultUi`，由 `KitPage` 挂载，不进 `hosts`）；3.3 节与约束节的「Loading 不渲染」改为「默认不渲染、显式打开才渲染」；`files` 口径补 `plugin`
 - 2026-12-07 22:40:05：tokens 落点补 page mixin（共五个）
 - 2026-12-08 11:54:15：构建链路按 build.mjs 重排，补演示站构建与 theme-runtime.css
+- 2026-12-16：配置重构：`configure` 只收 faces，统一配置自动注入；主题出口合并为 `light` / `dark` / `auto`（`auto` 支持运行时切换），主题样式按 `kit.config.mjs` 的 `theme` 自动打包
 - 2026-12-08 15:07:15：单例真源路径补全为 src/utils/singleton.ts
 - 2026-12-08：补 `weapp.callOn` / `callOnSync` 的对象方法通道（对象由调用方交出，不走 `invoke`）与可选 `faces.upload`；`createHttp` 的 request / upload 共用一条 dispatch（hooks → 鉴权 → 发送 → 失效处理 → hooks），上传不继承请求超时、不自动重发
 - 2026-12-09：请求层增加平台缓存透传 `enableCache` 与发送层并发去重（GET / HEAD 在飞共享 Promise，默认开，可配置关闭）

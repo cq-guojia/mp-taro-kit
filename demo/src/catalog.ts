@@ -73,7 +73,7 @@ export const pages: CatalogPage[] = [
         title: '',
         hint: '',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime', 'mp-taro-kit/card', 'mp-taro-kit/cell', 'mp-taro-kit/design'],
+        imports: ['mp-taro-kit/card', 'mp-taro-kit/cell', 'mp-taro-kit/design'],
         renderNotes: '三张卡片各自用 CardHead 写标题（View 挂 mptk-card__title），列表是不带标题的 CellGroup，标题下的线由标题自己画；色值写在色条上，由自检与 tokens 对齐；双端实机未验证',
       },
       {
@@ -81,8 +81,8 @@ export const pages: CatalogPage[] = [
         title: '',
         hint: '',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
-        renderNotes: '标题与说明都写在卡片自己的 title / subtitle 槽位上，示例块外层不再重复一遍；站点要改就覆盖同名变量：明色落 page、暗色落 .mptk-dark；演示站自带 demo/src/app-theme.scss，默认全部注释、沿用库默认值',
+        imports: [],
+        renderNotes: '标题与说明都写在卡片自己的 title / subtitle 槽位上，示例块外层不再重复一遍；站点要改就写 demo/kit.config.mjs 差异（如 platform.weapp.window 与颜色令牌），插件构建期生成覆盖层，app.scss 不落 app-theme.scss',
       },
       {
         id: 'theme-flow',
@@ -91,9 +91,9 @@ export const pages: CatalogPage[] = [
         usage: '',
         imports: [
           'mp-taro-kit/theme/light', 'mp-taro-kit/theme/dark',
-          'mp-taro-kit/theme/auto', 'mp-taro-kit/theme/runtime',
+          'mp-taro-kit/theme/auto',
         ],
-        renderNotes: '四种样式出口选一个引入；运行时切换走 setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
+        renderNotes: '构建期三选一由 kit.config.mjs 的 theme 决定打包出口；auto 支持 setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
       },
     ],
   },
@@ -108,7 +108,7 @@ export const pages: CatalogPage[] = [
         title: '八阶灰',
         hint: 'gray-1 → gray-8，2 行 ×4 个正方形；只标英文阶号，不写中文用途',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '八阶按 25% 宽 + padding-bottom 25% 排 2×4 正方形，整块下沿圆角与卡片一致；不写中文用途，名单从生成表读',
       },
       {
@@ -116,7 +116,7 @@ export const pages: CatalogPage[] = [
         title: '色相四态',
         hint: '8 支色相 × 4 档：本色 / 悬停 / 按下 / 浅底；四档连成一条，档名只标第一排',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '一行一支色、四档连成一条用竖线分隔，只在整条两端留圆角；高度 12.5%；档名写第一排并绝对居中；不分组、不标基础色/语义色',
       },
       {
@@ -124,7 +124,7 @@ export const pages: CatalogPage[] = [
         title: '文字色',
         hint: '四档文字色配真实场景文案：正文标题 / 说明副标题 / 辅助信息 / 占位禁用',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '四行真实文案直接展示 fg/fg-2/fg-3/fg-4 四档字色，右侧标用途与 token 来源（kit.config.mjs:130-133）；不再是四个看不出差别的方块',
       },
     ],
@@ -140,7 +140,7 @@ export const pages: CatalogPage[] = [
         title: '控件高度',
         hint: `${CONTROL_HEIGHTS} 七档，中三档对齐 WeUI 按钮高度，默认 ${DEFAULT_HEIGHT}`,
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '七档真实控件对照；3xs/xxs 用 Tag 表示仅展示类，可点档用 Button，默认档标出；档位从 KIT_SIZE_TIERS 派生',
       },
       {
@@ -148,7 +148,7 @@ export const pages: CatalogPage[] = [
         title: '字号 / 行高',
         hint: '同一句话逐档样张，字号与行高成对取值；一排一个 Cell',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '档位从 KIT_FONT_TIERS 派生、不写死数值；display（96px 空态标题）不与正文档混排，已排除',
       },
       {
@@ -156,7 +156,7 @@ export const pages: CatalogPage[] = [
         title: '间距',
         hint: 'space-0..4 用可见色块间隔展示 4/8 倍数节奏',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '档位从 KIT_SPACE_TIERS 派生，色块高度吃 --mptk-space-*',
       },
       {
@@ -164,7 +164,7 @@ export const pages: CatalogPage[] = [
         title: '圆角',
         hint: '同尺寸方块展示 none / xs..xl / pill',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: '档位从 KIT_RADIUS_TIERS 派生，方块自身 borderRadius 吃 --mptk-radius-*',
       },
       {
@@ -172,7 +172,7 @@ export const pages: CatalogPage[] = [
         title: '动效节奏',
         hint: '四条全局时长：dur / dur-fast / dur-run / dur-breathe，一排一个 Cell',
         usage: '',
-        imports: ['mp-taro-kit/theme/runtime'],
+        imports: ['mp-taro-kit/theme/auto'],
         renderNotes: 'CellGroup + Cell 一排一个；只读四条 base 组时长，不展开 ease 与浮层专属时长；层级/结构常量不在本页',
       },
     ],
@@ -983,9 +983,9 @@ export const pages: CatalogPage[] = [
       {
         id: 'http-global',
         title: '全局配置',
-        hint: 'configure(faces, { timeout, debug, headers })',
+        hint: 'kit.config.mjs 的 runtime.request 默认值',
         usage: '',
-        imports: ['mp-taro-kit/platform'],
+        imports: [],
         renderNotes: '出口、注入与全局项',
       },
       {

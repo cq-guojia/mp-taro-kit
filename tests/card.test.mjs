@@ -110,7 +110,7 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   const tokens = read('../src/design/_tokens.scss')
   assert.match(tokens, /--mptk-c-card-radius:\s*var\(--mptk-radius-md\)/, '默认圆角与控件同档')
   assert.match(tokens, /--mptk-c-card-spacing:\s*var\(--mptk-space-3\)/, '分区间距只写一次')
-  for (const mode of ['light', 'dark', 'runtime']) {
+  for (const mode of ['light', 'dark', 'auto']) {
     const theme = read(`../dist/theme/${mode}.css`)
     assert.match(theme, /--mptk-c-card-bg:\s*var\(--mptk-surface-1\)/, `${mode} 缺卡片面色键`)
     assert.match(theme, /--mptk-c-card-border:\s*var\(--mptk-border\)/, `${mode} 缺卡片描边键`)

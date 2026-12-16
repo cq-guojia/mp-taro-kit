@@ -1,15 +1,20 @@
-// 跟随系统：明色是默认值，系统切暗时由媒体查询换成暗色值；两套值各来自 mixin 一次。
+// 跟随系统 + 支持运行时热切换：明色是默认值；暗色由 .mptk-dark 覆盖，.mptk-light 供局部反色。
+// 页面底色交给微信官方窗口主题配置（app.json 的 darkmode + themeLocation + window.backgroundColor），
+// 由框架在页面创建前解析，首帧就随主题正确；不依赖 React 挂载，也不靠后代节点遮盖。
 @use '../design/tokens' as t;
 
 page {
   @include t.page;
   @include t.base;
   @include t.light;
-  @include t.surface;
 }
 
-@media (prefers-color-scheme: dark) {
-  page {
-    @include t.dark;
-  }
+// 只覆盖 t.dark 里的颜色键，基线变量继续从 page 继承，不重复写值。
+.mptk-dark {
+  @include t.dark;
+}
+
+// 局部强制明色：与 .mptk-dark 对称，供同一屏并排展示明暗两套取值。
+.mptk-light {
+  @include t.light;
 }

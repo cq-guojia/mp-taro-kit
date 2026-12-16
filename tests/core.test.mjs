@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
-import { configure, getConfig, getFaces } from '../dist/platform/index.js'
+import { configure, getFaces } from '../dist/platform/index.js'
+import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
 import { request, get, post, joinUrl } from '../dist/http/index.js'
 import { navigateTo, navigateBack, buildUrl } from '../dist/router/index.js'
 import { weapp } from '../dist/native.js'
@@ -61,7 +62,6 @@ function makeFaces(overrides = {}) {
 
 test('未 configure() 时每个 core 能力都抛错，消息带修复指引', async () => {
   resetKitForTests()
-  assert.throws(() => getConfig(), /configure/)
   assert.throws(() => getFaces(), /configure/)
   await assert.rejects(request({ url: '/x' }), /configure/)
   await assert.rejects(navigateTo({ url: '/a' }), /configure/)
@@ -77,21 +77,23 @@ test('configure() 缺字段当场抛，消息点名字段；非对象也抛', ()
   assert.throws(() => getFaces(), /configure/)
 })
 
-test('configure() 合并默认值与覆盖值，重复调用整体覆盖', () => {
+test('configure() 只注入 faces；重复调用整体覆盖，默认值只来自统一配置', () => {
   resetKitForTests()
   const { faces } = makeFaces()
-  configure(faces, { timeout: 500 })
-  assert.equal(getConfig().timeout, 500)
-  assert.equal(getConfig().debug, false)
-  assert.deepEqual(getConfig().headers, {})
   configure(faces)
-  assert.equal(getConfig().timeout, 10_000)
+  assert.equal(getKitConfig().runtime.request.timeout, 10_000)
+  assert.equal(getKitConfig().runtime.router.warn, false)
+  assert.deepEqual(getKitConfig().runtime.request.headers, {})
+  const next = makeFaces().faces
+  configure(next)
+  assert.equal(getFaces(), next, '重复 configure 应整体替换 faces')
 })
 
 test('request：合并 header（大小写归一）、方法别名、URL 原样透传', async () => {
   resetKitForTests()
   const { faces, calls } = makeFaces()
-  configure(faces, { headers: { 'X-Base': '1' } })
+  configure(faces)
+  setKitConfig({ runtime: { request: { headers: { 'X-Base': '1' } } } })
   const res = await get('/user', { header: { 'X-One': '2' } })
   assert.equal(res.success, true)
   assert.equal(res.statusCode, 200)
@@ -352,11 +354,11 @@ export async function probe() {
   assert.deepEqual(diagnostics, [], '从 mp-taro-kit/native 引入时增强应同样生效')
 })
 
-test('configure 的 timeout:0 / debug:false 是显式覆盖，不被 ?? 吞掉', () => {
-  const { faces } = makeFaces()
-  configure(faces, { timeout: 0, debug: false })
-  assert.equal(getConfig().timeout, 0)
-  assert.equal(getConfig().debug, false)
+test('统一配置里的 timeout:0 / router.warn:false 是显式值，不被 ?? 吞掉', () => {
+  setKitConfig({ runtime: { request: { timeout: 0 }, router: { warn: false } } })
+  assert.equal(getKitConfig().runtime.request.timeout, 0)
+  assert.equal(getKitConfig().runtime.router.warn, false)
+  setKitConfig({ runtime: { request: { timeout: 10_000 }, router: { warn: false } } })
 })
 
 test('发布产物类型允许请求级 loading 显式 undefined（strict）', () => {

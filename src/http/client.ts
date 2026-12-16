@@ -1,7 +1,7 @@
 import { createSingleton } from '../utils/singleton.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { currentPageKey } from '../utils/page-route.js'
-import { getConfigureHeadersOverride, getConfigureTimeoutOverride, getFaces } from '../platform/configure.js'
+import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions, PlatformResponse } from '../platform/faces.js'
 import { joinUrl, mergeHeaders, withQuery, withQueryCanonical } from './url.js'
@@ -351,7 +351,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const kit = getKitConfig().runtime
     const timeout = run.ownTimeoutOnly
       ? (config.timeout === null ? undefined : config.timeout)
-      : (options.timeout ?? getConfigureTimeoutOverride() ?? kit.core.timeout ?? defaults.timeout ?? 10_000)
+      : (options.timeout ?? kit.request.timeout ?? defaults.timeout ?? 10_000)
     const autoLoading = config.loading ?? options.loading ?? kit.http.loading
     // 与 loading 同一条覆盖链：单次 > 实例 > 配置。一次请求只判定一次。
     // 带 signal 的请求要能单独取消，不参与合流（合并后 A 取消会把 B 一起 abort）。
@@ -375,7 +375,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const dedupe = autoDedupe === true && !force && config.signal === undefined && isDedupeMethod(method)
     // 这条请求是否走鉴权通道：只有它成功才能证明会话恢复，其它 2xx 不能复位失效通知。
     const authActive = auth !== undefined && config.auth !== false && run.expiredOf !== undefined
-    const baseHeader = mergeHeaders(defaults.header, getConfigureHeadersOverride() ?? kit.core.headers, options.header)
+    const baseHeader = mergeHeaders(defaults.header, kit.request.headers, options.header)
     let ctxData: unknown = config.data
     const state: Record<string, unknown> = {}
     let attemptNo = 1

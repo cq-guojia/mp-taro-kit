@@ -15,7 +15,7 @@ function exists(relative) {
 
 const HUES = ['blue', 'green', 'orange', 'red', 'purple', 'cyan', 'pink', 'teal']
 const TIERS = ['', '-hover', '-active', '-soft']
-const MODES = ['light', 'dark', 'auto', 'runtime']
+const MODES = ['light', 'dark', 'auto']
 const config = resolveConfig((await import(new URL('../kit.config.mjs', import.meta.url))).default)
 const demoOverrides = (await import(new URL('../demo/kit.config.mjs', import.meta.url))).default
 
@@ -31,7 +31,7 @@ function hex(value) {
     : raw
 }
 
-test('基础色板：四份主题产物都有 8 级灰阶与 8 支色相的四档', () => {
+test('基础色板：三份主题产物都有 8 级灰阶与 8 支色相的四档', () => {
   for (const mode of MODES) {
     const css = read(`../dist/theme/${mode}.css`)
     for (let level = 1; level <= 8; level += 1) {
@@ -111,7 +111,7 @@ test('演示站色板清单由配置生成，Sass 与页面都不再各写一份
   }
 })
 
-test('页面默认正文字号由框架统一给：四主题 page 都带 14/20，demo 不重复设', () => {
+test('页面默认正文字号由框架统一给：三主题 page 都带 14/20，demo 不重复设', () => {
   for (const mode of MODES) {
     const page = /(?:^|\})\s*page\s*\{([^}]*)\}/.exec(read(`../dist/theme/${mode}.css`))?.[1]
     assert.ok(page, `${mode} 缺 page 规则`)
@@ -221,7 +221,7 @@ test('主题配置页：色值、默认值与标准色相名都和真源一致',
     assert.ok(listed.includes(hex(cssValue(light, key))), `生成表缺 ${key} 的明色值`)
     assert.ok(listed.includes(hex(cssValue(dark, key))), `生成表缺 ${key} 的暗色值`)
   }
-  assert.match(read('../dist/theme/runtime.css'), /\.mptk-light\s*\{/, '局部反色能力由主题产物提供')
+  assert.match(read('../dist/theme/auto.css'), /\.mptk-light\s*\{/, '局部反色能力由主题产物提供')
 })
 
 test('控件默认尺寸只有一处定义，三个控件都引用它', () => {

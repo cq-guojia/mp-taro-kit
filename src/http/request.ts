@@ -1,4 +1,4 @@
-import { getConfigureHeadersOverride, getConfigureTimeoutOverride, getFaces } from '../platform/configure.js'
+import { getFaces } from '../platform/configure.js'
 import { mergeHeaders } from './url.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions } from '../platform/faces.js'
@@ -23,17 +23,17 @@ export interface HttpResult<T> {
 
 /**
  * 网络失败属于「用户在场」⇒ 返回结果对象而非抛异常；
- * 未 configure() 属于「开发者在场」⇒ getConfig / getFaces 直接抛。
+ * 未 configure() 属于「开发者在场」⇒ getFaces 直接抛。
  */
 export async function request<T = unknown>(options: RequestOptions): Promise<HttpResult<T>> {
   const faces = getFaces()
-  const kit = getKitConfig().runtime.core
+  const kit = getKitConfig().runtime.request
   const outgoing: PlatformRequestOptions = {
     url: options.url,
     method: options.method ?? 'GET',
     data: options.data,
-    header: mergeHeaders(getConfigureHeadersOverride() ?? kit.headers, options.header),
-    timeout: options.timeout ?? getConfigureTimeoutOverride() ?? kit.timeout,
+    header: mergeHeaders(kit.headers, options.header),
+    timeout: options.timeout ?? kit.timeout,
     enableCache: options.enableCache,
   }
   try {

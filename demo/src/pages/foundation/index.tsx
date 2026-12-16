@@ -15,9 +15,9 @@ export default function FoundationPage() {
       return (
         <CellGroup>
           <Cell title="config/index.js" value="挂 mp-taro-kit/plugin" />
-          <Cell title="kit.config.mjs" value="写 runtime / window 差异" />
+          <Cell title="kit.config.mjs" value="写 theme / runtime / window 差异" />
           <Cell title="app.config.ts" value="开 darkmode" />
-          <Cell title="app.tsx" value="引主题样式 + createKitApp" />
+          <Cell title="app.tsx" value="createKitApp（自动注入配置）" />
         </CellGroup>
       )
     }
@@ -26,12 +26,8 @@ export default function FoundationPage() {
         <>
           <View className="mptk-card__title">基础配置</View>
           <CellGroup>
-            <Cell title="hostConfig" value="传 HOST_KIT_CONFIG" />
-            <Cell title="faces" value="只覆盖要改的 Taro 实现" />
-            <Cell title="core" value="timeout / debug / headers" />
-            <Cell title="storage" value="存储驱动配置" />
-            <Cell title="theme" value="启动 mode / themeConfig" />
-            <Cell title="hosts" value="命令宿主按需挂载" />
+            <Cell title="theme" value="启动 mode / 切换回调" />
+            <Cell title="commandHosts" value="命令宿主按需挂载" />
           </CellGroup>
           <View className="mptk-card__title">应用启动</View>
           <CellGroup>

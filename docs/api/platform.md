@@ -1,6 +1,6 @@
 # 平台能力注入
 
-`mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/platform` 的 `configure(faces, options?)` 是它的低层实现，不使用 `createKitApp` 时才直接调用。
+`mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/platform` 的 `configure(faces)` 是它的低层实现，只注入平台动作函数，不使用 `createKitApp` 时才直接调用。
 
 peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`react >= 18.0.0`。Taro 是 peer 依赖，不进库的 `dist`，由宿主提供；宿主必须只解析到一份 Taro 实例。
 
@@ -8,11 +8,9 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 
 `createKitApp<P extends { children?: ReactNode }>(App: ComponentType<P>, options?: CreateKitAppOptions): ComponentType<P>`
 
-`configure(faces: PlatformFaces, options?: Partial<CoreConfig>): void`
+`configure(faces: PlatformFaces): void`
 
 `getFaces(): PlatformFaces`
-
-`getConfig(): CoreConfig`
 
 初始化按配置指纹去重：配置相同只执行一次，配置变化或 HMR 重放全部注入。注入结果存在跨副本单例中，主包与分包读取同一份。
 
@@ -21,13 +19,12 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 | 参数 | 类型 | 必填 | 约束 | 说明 |
 |---|---|---|---|---|
 | `App` | `ComponentType<P>` | 是 | React 组件 | 宿主根组件 |
-| `options.faces` | `Partial<PlatformFaces>` | 否 | 只覆盖差异项 | 未给的走 `createTaroFaces()` 的 Taro 默认实现 |
-| `options.core` | `Partial<CoreConfig>` | 否 | timeout / debug / headers | 透传 `configure` |
-| `options.storage.driver` | `StorageDriver` | 否 | 存储驱动 | 不传用 Taro 默认实现 |
-| `options.theme` | `object` | 否 | mode / themeConfig / onDarkChange | 不传为 auto |
-| `options.hosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
+| `options.theme` | `object` | 否 | mode / onThemeChange | 不传 mode 为 auto；窗口底色同步固定开启 |
+| `options.commandHosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
 
-其余应用级选项（`navBar` / `startup` / `share`）见[应用级接入](app.md)。
+其余应用级选项（`theme` / `commandHosts` / `startup` / `kitPage`）见[应用级接入](app.md)。
+
+`createKitApp` 会自动注入插件生成的统一配置；`configure(faces)` 本身只收平台动作实现，请求超时 / 默认头 / 路由告警等默认值来自 `kit.config.mjs` 的 `runtime`。
 
 `PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；还有可选的 `upload(options)`，供 `HttpInstance.upload` 使用，返回 `{ task, response }`——`task` 提供 `abort()` 与 `onProgressUpdate()`（只返回 Promise 就再也拿不到进度和取消入口），`response` 是 `{ statusCode, data, header? }`，`data` 为字符串体，解析由内核按 `dataType` 负责（`createKitApp` 默认提供，未注入时调用 `upload` 抛带修复指引的 Error）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口的返回形状与 `success` 语义见[对外出口](exports.md)。
 
@@ -35,14 +32,14 @@ peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`r
 
 ### 返回 / 输出
 
-`createKitApp` 返回包装后的 App 组件；`configure` 无返回值；`getFaces` 与 `getConfig` 返回注入的引用（不复制）。
+`createKitApp` 返回包装后的 App 组件；`configure` 无返回值；`getFaces` 返回注入的引用（不复制）。
 
 三条内部能力通道都由 `createKitApp` 装配，推荐路径下宿主不分别注入：
 
 | 通道 | 真源 | 内部读取点 |
 |---|---|---|
 | `PlatformFaces` | `configure(faces)` | `getFaces()` |
-| `ThemeFaces` | `setThemeMode(mode, faces)` 每次注入重绑（含 HMR 重配）；未显式 `faces` 时沿用已注入 faces，未配 mode 由 `createKitApp` 传 `'auto'` | 主题单例 |
+| `ThemeFaces` | `setThemeMode(mode, faces)` 每次注入重绑（含 HMR 重配）；未显式 `faces` 时沿用已注入 faces，未配 mode 由 `createKitApp` 传 `'auto'`；`onThemeChange` 只作通知，窗口底色同步固定执行 | 主题单例 |
 | `SafeAreaFaces` | `configureSafeArea(faces)` | 安全区单例 |
 
 ### 分层边界
@@ -62,19 +59,18 @@ import { DialogHost } from 'mp-taro-kit/dialog'
 import { ToastHost } from 'mp-taro-kit/toast'
 
 export default createKitApp(App, {
-  faces: { request: customRequest },
-  core: { timeout: 15000 },
-  hosts: [ToastHost, DialogHost],
+  theme: { mode: 'auto' },
+  commandHosts: [ToastHost, DialogHost],
 })
 ```
 
-宿主没有传 Taro 对象，也没有传这些平台函数；`createKitApp` 在装配层用 Taro 生成默认 faces，`faces` 只覆盖差异项。
+宿主没有传 Taro 对象，也没有传这些平台函数；`createKitApp` 在装配层用 Taro 生成默认 faces 并调用 `configure`。需要换实现（测试 / 非 Taro 宿主）时才直接调用 `mp-taro-kit/platform` 的 `configure(faces)`，且它只接收平台动作函数。
 
 ### 错误 / 抛出
 
 | 场景 | 行为 |
 |---|---|
-| 未调用 `configure` 就访问 core 能力 | 抛带修复指引的 Error |
+| 未调用 `configure` 就访问平台能力 | 抛带修复指引的 Error |
 | `faces` 不是对象或缺少必填函数 | 当场抛，指出缺失的函数名 |
 | 调用 `weapp.call` / `weapp.callSync` 但没注入 `invoke` | 每次调用都抛带修复指引的 Error，不降级成 `success: false` |
 | 调用 `api.upload` 但没注入 `upload` | 抛带修复指引的 Error，不降级成网络错 |
@@ -108,3 +104,4 @@ Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-12 02:38:00：组件出口运行时直连增至 5 处：`NavBar` 用 `useDidShow` 在页面显示时重算左侧按钮
 - 2026-12-15 11:48:07：分层边界补 share（零 Taro、仅 useShare 用 React），组件出口直连仍 5 处并补页面分享回调用途
 - 2026-12-15 12:04:04：createKitApp 参数表补充指向应用级选项（navBar / startup / share）的入口
+- 2026-12-16：configure 只接收 faces（移除 core options / getConfig）；createKitApp 自动注入统一配置，移除 faces / core / storage / hosts 选项；主题回调改名 onThemeChange
