@@ -1,5 +1,6 @@
 {
   "tasks": {
+    "20261216-1319-a7a5-页面底座改函数与-hooks-写法": {"category": "重构", "created": "2026-12-16 13:19:56", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": null, "status": "open", "tags": ["页面底座", "重构", "hooks", "基类淘汰"], "title": "页面底座改函数与 Hooks 写法", "updated": "2026-12-16 13:19:56", "worklog": "worklog/202612/16-1319-a7a5-页面底座改函数与-hooks-写法.md"}
   },
   "version": "20261022000000"
 }
