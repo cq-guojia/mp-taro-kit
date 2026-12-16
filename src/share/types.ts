@@ -32,8 +32,10 @@ export type KitShareResolver = (context: KitShareContext) => KitShareConfig | bo
 /** true = 打开分享并用默认值；对象/同步函数 = 打开并配置；false / 不写 = 不打开。 */
 export type KitShareSource = boolean | KitShareConfig | KitShareResolver
 
-/** app 级总配置只是默认值，不打开任何页面分享。 */
-export type KitShareDefaults = KitShareFields
+/** app 级总配置只是默认值，不打开任何页面分享；可写字段对象，也可写点击时求值的函数。 */
+export type KitShareDefaults =
+  | KitShareFields
+  | ((context: KitShareContext) => KitShareFields | null | false | undefined)
 
 export interface KitShareResult {
   title?: string

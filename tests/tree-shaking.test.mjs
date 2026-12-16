@@ -223,32 +223,33 @@ test('behaviors 出口只有类型，运行器零 Taro / React：只复用跨副
   assert.match(declaration, /interface KitBehaviorMethods/, '公开出口应带扩展目标 KitBehaviorMethods')
 })
 
-test('KitPageBase 单元只带启动门依赖，不串入页面壳 / 命令宿主 / 样式', () => {
+test('生命周期核心只带启动门与行为注册表，不串入页面壳 / 命令宿主 / 样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    // KitPageBase 已并入 kit-page 出口；直引单元文件验证它自己不拖入无关域。
-    const output = bundle(['KitPageBase'], dir, join(root, 'dist/kit-page/KitPageBase.js'))
-    assert.match(output, /getStartupReady|startup/, 'KitPageBase 产物缺启动门依赖')
+    const output = bundle(['createPageLifecycle'], dir, join(root, 'dist/kit-page/lifecycle-core.js'))
+    assert.match(output, /getStartupReady|startup/, '生命周期核心产核缺启动门依赖')
     assert.match(output, /createSingleton/, '启动门应复用跨副本单例')
-    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, 'KitPageBase 不该把 Taro 拖进来')
+    assert.match(output, /publishPagePhases/, '页面相位表应由核心发布')
+    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '生命周期核心不该把 Taro 拖进来')
+    assert.doesNotMatch(output, /jsx-runtime|from\s*["']react["']/, '生命周期核心不该把 React 拖进来')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `KitPageBase 产物混进了 ${gone}`)
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `生命周期核心产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('KitComponentBase 单元只带相位表与当前页身份，不串入页面壳 / 命令宿主 / 样式', () => {
+test('相位表单元只带当前页身份与跨副本单例，不串入页面壳 / 命令宿主 / 样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['KitComponentBase'], dir, join(root, 'dist/kit-page/KitComponentBase.js'))
-    assert.match(output, /currentPageKey/, '子组件基类没按当前页身份取相位')
-    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '子组件基类不该把 Taro 拖进来')
+    const output = bundle(['getPagePhases'], dir, join(root, 'dist/kit-page/page-phase.js'))
+    assert.match(output, /currentPageKey/, '相位表没按当前页身份取表')
+    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '相位表不该把 Taro 拖进来')
     assert.match(output, /createSingleton/, '相位表应复用跨副本单例')
-    assert.doesNotMatch(output, /PageGatesContext|page-gates-context/, '相位不应再走 Context')
+    assert.doesNotMatch(output, /PagePhasesContext|page-phases-context/, '相位不走 Context')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `KitComponentBase 产物混进了 ${gone}`)
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `相位表产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })

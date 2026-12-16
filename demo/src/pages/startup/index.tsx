@@ -8,7 +8,7 @@ export default function StartupPage() {
       return (
         <CellGroup>
           <Cell title="init" value="应用初始化阶段，完成后进入页面生命周期" />
-          <Cell title="页面钩子" value="onWillMount → onDidMount → onDidShow" />
+          <Cell title="页面钩子" value="onLoad → onReady → onShow" />
           <Cell title="background" value="init 成功后启动，与页面后续流程并行" />
         </CellGroup>
       )

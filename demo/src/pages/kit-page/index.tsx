@@ -25,6 +25,7 @@ export default function KitPageDemo() {
           <Cell title="页面根" label="<KitPage>" value="滚动区与浮动列" />
           <Cell title="导航栏" label="navBar" value="标题 / 图标 / 返回键" />
           <Cell title="业务入口" label="actions" value="回顶与自定义按钮" />
+          <Cell title="分享桥接" label="usePageShare()" value="不用页面壳的函数页自接回调" />
         </CellGroup>
       )
     }

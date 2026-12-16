@@ -1,299 +1,239 @@
 /**
- * 业务行为（behaviors）回归：单套 / 多套、钩子顺序与中止、方法注入与宿主优先、
- * params 每相位重读、scope、组件相位串联、注册校验与复位。
+ * 业务行为：注册表形状判别、相位钩子顺序、宿主选择、方法句柄、中止与容错。
  *
- * React 是 peer，root 解析不到；用 registerHooks 给 dist 的基类喂一个最小 Component 桩，
- * 只验证调度时序，不验证渲染——渲染由 render.test.mjs 负责。
+ * 行为不再注入宿主实例：方法随 `behaviors` 返回值交给调用方，钩子不绑定 `this`。
+ * 核心是纯逻辑，不依赖 React / Taro，直接驱动即可。
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (file) => readFileSync(join(root, file), 'utf8')
 
-registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === 'react') return { url: 'mptk-test:react', shortCircuit: true }
-    return next(specifier, context)
-  },
-  load(url, context, next) {
-    if (url === 'mptk-test:react') {
-      return {
-        format: 'module',
-        shortCircuit: true,
-        source: `
-          export class Component {
-            constructor(props, context) { this.props = props; this.context = context }
-          }
-          export function createContext(defaultValue) {
-            return { Provider: null, defaultValue }
-          }
-        `,
-      }
-    }
-    return next(url, context)
-  },
-})
-
-const { resetKitForTests } = await import('../dist/testing/index.js')
-const { startStartup } = await import('../dist/app/startup.js')
-const { KitPageBase } = await import('../dist/kit-page/KitPageBase.js')
-const { KitComponentBase } = await import('../dist/kit-page/KitComponentBase.js')
-const { getPageGates } = await import('../dist/kit-page/page-gates.js')
-const { setBehaviorRegistry, getBehaviorRegistry } = await import('../dist/behaviors/registry.js')
+const { resetKitForTests } = await import(join(root, 'dist/testing/index.js'))
+const { createPageLifecycle, createComponentLifecycle } = await import(
+  join(root, 'dist/kit-page/lifecycle-core.js')
+)
+const { setBehaviorRegistry, getBehaviorRegistry } = await import(join(root, 'dist/behaviors/registry.js'))
+const { setPageKeyProvider, setPageRouteProvider } = await import(join(root, 'dist/utils/page-route.js'))
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-test('单套：行为 on* → 宿主钩子 → after*，方法平铺且 this 为宿主', async () => {
+function setup() {
   resetKitForTests()
-  startStartup(undefined)
-  const record = []
+  setPageKeyProvider(() => 'page-1')
+  setPageRouteProvider(() => 'pages/demo/index')
+}
+
+async function mountAndRun(options) {
+  const page = createPageLifecycle(options)
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
+  await tick()
+  await tick()
+  await tick()
+  return page
+}
+
+test('单套：行为 on* → 宿主回调 → after*，方法平铺在返回值上', async () => {
+  setup()
+  const calls = []
   setBehaviorRegistry({
     behaviors: {
-      onWillMount() {
-        record.push('behavior:will')
-        this.marked = 'ok'
+      onLoad(params) {
+        calls.push(['behavior:load', params])
       },
-      afterWillMount() {
-        record.push(`behavior:after:${this.marked}`)
+      afterLoad() {
+        calls.push('behavior:afterLoad')
       },
-      methods: {
-        can(action) {
-          return this.props.allowed === true && action === 'edit'
-        },
+      afterShow() {
+        calls.push('behavior:afterShow')
       },
+      methods: { ping: () => 'pong' },
     },
   })
-  class Home extends KitPageBase {
-    onWillMount() {
-      record.push('host:will')
-      this.methodResult = this.can('edit')
-    }
-    onDidMount() {
-      record.push('host:did')
-    }
-    onDidShow() {
-      record.push('host:show')
-    }
-  }
-  const page = new Home({ allowed: true })
-  page.componentWillMount()
-  page.componentDidMount()
-  page.componentDidShow()
+  const page = createPageLifecycle({
+    onLoad: (params) => calls.push(['host:load', params]),
+    onShow: () => calls.push('host:show'),
+  })
+  assert.equal(typeof page.behaviors.ping, 'function', '句柄在相位前就可用')
+  assert.equal(page.behaviors.ping(), 'pong')
+  page.publish()
+  page.load({ id: 1 })
+  page.ready()
+  page.show()
   await tick()
-  assert.deepEqual(record, ['behavior:will', 'host:will', 'behavior:after:ok', 'host:did', 'host:show'])
-  assert.equal(page.methodResult, true, '方法在宿主 onWillMount 时已注入且 this 绑定宿主')
-  resetKitForTests()
+  await tick()
+  assert.deepEqual(calls, [
+    ['behavior:load', undefined],
+    ['host:load', { id: 1 }],
+    'behavior:afterLoad',
+    'host:show',
+    'behavior:afterShow',
+  ])
 })
 
 test('多套：按宿主声明序执行，params 每相位重读，方法挂命名空间', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const record = []
+  setup()
+  const calls = []
   setBehaviorRegistry({
     behaviors: {
       order: {
-        onWillMount(params) {
-          record.push(`order:will:${params.step}`)
+        onLoad(params) {
+          calls.push(['order:load', params.n])
         },
-        afterWillMount(params) {
-          record.push(`order:after:${params.step}`)
+        onShow(params) {
+          calls.push(['order:show', params.n])
         },
-        methods: {
-          touch() {
-            return this.props.allowed === true
-          },
-        },
+        methods: { id: () => 'order' },
       },
-      marketing: {
-        onWillMount(params) {
-          record.push(`marketing:will:${params.tag}`)
+      auth: {
+        onLoad(params) {
+          calls.push(['auth:load', params.n])
         },
+        methods: { id: () => 'auth' },
       },
     },
   })
-  class Home extends KitPageBase {
-    behaviors = { marketing: { tag: 'm' }, order: { step: 1 } }
-    onWillMount() {
-      record.push('host:will')
-      this.touched = this.order.touch()
-      this.hasMarketingBag = this.marketing !== undefined
-      this.behaviors.order.step = 2
-    }
-  }
-  const page = new Home({ allowed: true })
-  page.componentWillMount()
-  page.componentDidMount()
-  page.componentDidShow()
+  const page = createPageLifecycle({
+    behaviors: { order: { n: 1 }, auth: { n: 2 } },
+    onLoad: () => calls.push('host:load'),
+  })
+  assert.equal(page.behaviors.order.id(), 'order')
+  assert.equal(page.behaviors.auth.id(), 'auth')
+  page.behaviors.order.id = 'changed'
+  assert.equal(page.behaviors.auth.id(), 'auth', '分组方法互不影响')
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
   await tick()
-  assert.deepEqual(record, [
-    'marketing:will:m',
-    'order:will:1',
-    'host:will',
-    'order:after:2',
+  await tick()
+  assert.deepEqual(calls, [
+    ['order:load', 1],
+    ['auth:load', 2],
+    'host:load',
+    ['order:show', 1],
   ])
-  assert.equal(page.touched, true, '多套方法挂在 this.<分组>.<方法>()')
-  assert.equal(page.hasMarketingBag, false, '没有方法的分组不注入命名空间')
-  resetKitForTests()
 })
 
 test('scope：page / component 各自生效，不写即 both', async () => {
-  resetKitForTests()
-  startStartup(undefined)
+  setup()
   const record = []
   setBehaviorRegistry({
     behaviors: {
-      pageOnly: { scope: 'page', onWillMount() { record.push('page:will') } },
-      componentOnly: { scope: 'component', onWillMount() { record.push('component:will') } },
-      both: { onWillMount() { record.push('both:will') } },
+      pageOnly: { scope: 'page', onLoad() { record.push('page:only') } },
+      componentOnly: { scope: 'component', onLoad() { record.push('component:only') } },
+      both: { onLoad() { record.push('both') } },
     },
   })
-  class Home extends KitPageBase {
-    behaviors = { pageOnly: {}, componentOnly: {}, both: {} }
-  }
-  class Card extends KitComponentBase {
-    behaviors = { pageOnly: {}, componentOnly: {}, both: {} }
-  }
-  const page = new Home({})
-  page.componentWillMount()
-  page.componentDidMount()
-  page.componentDidShow()
-  const child = new Card({})
-  child.componentDidMount()
+  const page = createPageLifecycle({ behaviors: { pageOnly: {}, componentOnly: {}, both: {} } })
+  page.publish()
+  page.load({})
+  const component = createComponentLifecycle({ behaviors: { pageOnly: {}, componentOnly: {}, both: {} } })
+  component.load()
   await tick()
-  assert.deepEqual(record, ['page:will', 'both:will', 'component:will', 'both:will'])
-  resetKitForTests()
+  await tick()
+  assert.deepEqual(
+    [...record].sort(),
+    ['both', 'both', 'component:only', 'page:only'],
+    'scope 各取各的',
+  )
 })
 
-test('中止：on* 返回 false 后宿主钩子与后续相位都不跑，相位门照常兑现', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const record = []
+test('中止：onLoad 返回 false 后宿主回调与后续相位都不跑，相位门照常兑现', async () => {
+  setup()
+  const calls = []
   setBehaviorRegistry({
     behaviors: {
-      onWillMount() {
-        record.push('behavior:will')
-        return false
-      },
-      afterWillMount() {
-        record.push('behavior:afterWill')
+      guard: {
+        onLoad: () => {
+          calls.push('behavior:load')
+          return false
+        },
+        afterLoad: () => calls.push('behavior:afterLoad'),
+        onShow: () => calls.push('behavior:show'),
       },
     },
   })
-  class Home extends KitPageBase {
-    onWillMount() { record.push('host:will') }
-    onDidMount() { record.push('host:did') }
-    onDidShow() { record.push('host:show') }
-  }
-  const page = new Home({})
-  page.componentWillMount()
-  page.componentDidMount()
-  page.componentDidShow()
+  const page = createPageLifecycle({
+    behaviors: { guard: {} },
+    onLoad: () => calls.push('host:load'),
+    onShow: () => calls.push('host:show'),
+  })
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
   await tick()
-  assert.deepEqual(record, ['behavior:will'])
-  const gates = getPageGates()
-  await gates.willMount
-  await gates.didMount
-  await gates.didShow
-  assert.equal(gates.stopped(), false, '行为中止不是启动失败，相位门仍兑现')
-  resetKitForTests()
+  await tick()
+  await page.phases.show
+  assert.deepEqual(calls, ['behavior:load'], '宿主回调与 after* 都跳过')
 })
 
-test('after* 返回 false：宿主钩子照跑，后续相位不再执行', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const record = []
+test('afterLoad 返回 false：宿主回调照跑，后续相位不再执行', async () => {
+  setup()
+  const calls = []
   setBehaviorRegistry({
     behaviors: {
-      afterWillMount() {
-        record.push('behavior:afterWill')
-        return false
+      guard: {
+        afterLoad: () => {
+          calls.push('behavior:afterLoad')
+          return false
+        },
       },
-      onDidMount() { record.push('behavior:did') },
     },
   })
-  class Home extends KitPageBase {
-    onWillMount() { record.push('host:will') }
-    onDidMount() { record.push('host:did') }
-  }
-  const page = new Home({})
-  page.componentWillMount()
-  page.componentDidMount()
+  const page = createPageLifecycle({
+    behaviors: { guard: {} },
+    onLoad: () => calls.push('host:load'),
+    onShow: () => calls.push('host:show'),
+  })
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
   await tick()
-  assert.deepEqual(record, ['host:will', 'behavior:afterWill'])
-  resetKitForTests()
+  await tick()
+  await page.phases.show
+  assert.deepEqual(calls, ['host:load', 'behavior:afterLoad'])
 })
 
-test('行为抛错只记日志，不影响其他行为与宿主钩子', async () => {
-  resetKitForTests()
-  startStartup(undefined)
+test('行为抛错只记日志，不影响其他行为与宿主回调', async () => {
+  setup()
   const record = []
   const errors = []
   const original = console.error
-  console.error = (...args) => { errors.push(args) }
+  console.error = (...args) => errors.push(args)
   try {
     setBehaviorRegistry({
       behaviors: {
-        bad: {
-          onWillMount() { throw new Error('bad-boom') },
-        },
-        good: {
-          onWillMount() { record.push('good:will') },
-        },
+        bad: { onLoad() { throw new Error('bad-boom') } },
+        good: { onLoad() { record.push('good:load') } },
       },
     })
-    class Home extends KitPageBase {
-      behaviors = { bad: {}, good: {} }
-      onWillMount() { record.push('host:will') }
-    }
-    const page = new Home({})
-    page.componentWillMount()
+    const page = createPageLifecycle({
+      behaviors: { bad: {}, good: {} },
+      onLoad: () => record.push('host:load'),
+    })
+    page.publish()
+    page.load({})
     await tick()
-    assert.deepEqual(record, ['good:will', 'host:will'])
-    assert.ok(
-      errors.some((args) => args.some((item) => String(item).includes('bad') || item instanceof Error)),
-      '行为抛错应打带行为名的日志',
-    )
+    await tick()
+    assert.deepEqual(record, ['good:load', 'host:load'])
+    assert.equal(errors.length, 1)
   } finally {
     console.error = original
-    resetKitForTests()
-  }
-})
-
-test('注入冲突：宿主已有同名方法时保留宿主实现，不覆盖', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const warnings = []
-  const original = console.warn
-  console.warn = (...args) => { warnings.push(args) }
-  try {
-    setBehaviorRegistry({
-      behaviors: {
-        methods: {
-          can() { return 'behavior' },
-        },
-      },
-    })
-    class Home extends KitPageBase {
-      can() { return 'host' }
-    }
-    const page = new Home({})
-    page.componentWillMount()
-    await tick()
-    assert.equal(page.can(), 'host')
-    assert.ok(warnings.length > 0, '同名冲突应有告警')
-  } finally {
-    console.warn = original
-    resetKitForTests()
   }
 })
 
 test('注册校验：形状判别与保留键、方法必须是函数、scope 只能是三档', () => {
-  resetKitForTests()
+  setup()
   assert.throws(
     () => setBehaviorRegistry({ behaviors: { methods: {}, order: {} } }),
     /同一个对象里不能既有/,
@@ -307,25 +247,18 @@ test('注册校验：形状判别与保留键、方法必须是函数、scope �
     () => setBehaviorRegistry({ behaviors: { order: { scope: 'unknown' } } }),
     /scope/,
   )
-  assert.throws(
-    () => setBehaviorRegistry({ behaviors: { onWillMount: true } }),
-    /必须是函数/,
-  )
-  assert.throws(
-    () => setBehaviorRegistry({ behaviors: [] }),
-    /必须是对象/,
-  )
+  assert.throws(() => setBehaviorRegistry({ behaviors: { onLoad: true } }), /必须是函数/)
+  assert.throws(() => setBehaviorRegistry({ behaviors: [] }), /必须是对象/)
   assert.doesNotThrow(() => setBehaviorRegistry({ behaviors: {} }), '空对象按空分组字典处理，不抛')
-  resetKitForTests()
 })
 
 test('resetKitForTests 清空行为注册表，形状判别认单套与分组字典', () => {
-  resetKitForTests()
-  setBehaviorRegistry({ behaviors: { onWillMount() {} } })
+  setup()
+  setBehaviorRegistry({ behaviors: { onLoad() {} } })
   assert.notEqual(getBehaviorRegistry().single, undefined, '含钩子键应判成单套')
   assert.equal(getBehaviorRegistry().named.size, 0)
 
-  setBehaviorRegistry({ behaviors: { order: { onWillMount() {} } } })
+  setBehaviorRegistry({ behaviors: { order: { onLoad() {} } } })
   assert.equal(getBehaviorRegistry().single, undefined, '只有分组名应判成多套')
   assert.equal(getBehaviorRegistry().named.size, 1)
 
@@ -354,139 +287,116 @@ test('createKitApp 接线：behaviors 挂在 kitPage 容器下、一个键两种
   assert.match(reset, /deleteSingleton\('behaviors'\)/, '复位入口没丢弃行为单例')
 })
 
-test('多套：宿主没写 behaviors 时整页不跑行为、不注入命名空间、不告警', async () => {
-  resetKitForTests()
-  startStartup(undefined)
+test('多套：宿主没写 behaviors 时整页不跑行为、不返回分组句柄、不告警', async () => {
+  setup()
   const record = []
   const warnings = []
   const original = console.warn
-  console.warn = (...args) => { warnings.push(args) }
+  console.warn = (...args) => {
+    warnings.push(args)
+  }
   try {
     setBehaviorRegistry({
       behaviors: {
         order: {
-          onWillMount() { record.push('order:will') },
-          methods: { can() { return true } },
+          onLoad() {
+            record.push('order:load')
+          },
+          methods: { can: () => true },
         },
       },
     })
-    class Home extends KitPageBase {
-      onWillMount() {
-        record.push('host:will')
-        this.groupBag = this.order
-      }
-    }
-    const page = new Home({})
-    page.componentWillMount()
-    await tick()
-    assert.deepEqual(record, ['host:will'])
-    assert.equal(page.groupBag, undefined, '未选择的分组不注入命名空间')
+    const page = await mountAndRun({ onLoad: () => record.push('host:load') })
+    assert.deepEqual(record, ['host:load'])
+    assert.equal(page.behaviors.order, undefined, '未选择的分组不返回句柄')
     assert.equal(warnings.length, 0, '没写 behaviors 是正常情况，不告警')
   } finally {
     console.warn = original
-    resetKitForTests()
   }
 })
 
-test('多套：宿主 behaviors 不是对象时告警一次并按未选择处理', async () => {
-  resetKitForTests()
-  startStartup(undefined)
+test('多套：behaviors 不是对象时告警一次并按未选择处理', async () => {
+  setup()
   const record = []
   const warnings = []
   const original = console.warn
-  console.warn = (...args) => { warnings.push(args) }
+  console.warn = (...args) => {
+    warnings.push(args)
+  }
   try {
-    setBehaviorRegistry({
-      behaviors: {
-        order: { onWillMount() { record.push('order:will') } },
+    setBehaviorRegistry({ behaviors: { order: { onLoad() { record.push('order:load') } } } })
+    const page = createPageLifecycle({
+      behaviors: 'order',
+      onLoad: () => {
+        record.push('host:load')
+        page.behaviors
       },
+      onShow: () => record.push('host:show'),
     })
-    class Home extends KitPageBase {
-      behaviors = 'order'
-      onWillMount() { record.push('host:will') }
-      onDidMount() { record.push('host:did') }
-    }
-    const page = new Home({})
-    page.componentWillMount()
-    page.componentDidMount()
+    page.publish()
+    page.load({})
+    page.ready()
+    page.show()
     await tick()
-    assert.deepEqual(record, ['host:will', 'host:did'])
-    assert.equal(warnings.length, 1, '写错类型只告警一次，不逐相位刷屏')
+    await tick()
+    assert.deepEqual(record, ['host:load', 'host:show'])
+    assert.equal(warnings.length, 1, '只告警一次')
   } finally {
     console.warn = original
-    resetKitForTests()
   }
 })
 
-test('单套：宿主写了 behaviors 字段也被忽略，方法仍平铺在宿主上', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const record = []
+test('单套：宿主写了 behaviors 也被忽略，方法仍平铺', async () => {
+  setup()
   setBehaviorRegistry({
     behaviors: {
-      onWillMount() { record.push('single:will') },
-      methods: { can() { return 'flat' } },
+      onLoad() {},
+      methods: { single: () => 'single' },
     },
   })
-  class Home extends KitPageBase {
-    behaviors = { order: {} }
-    onWillMount() {
-      record.push(`host:${this.can()}`)
-      this.groupBag = this.order
-    }
-  }
-  const page = new Home({})
-  page.componentWillMount()
-  await tick()
-  assert.deepEqual(record, ['single:will', 'host:flat'])
-  assert.equal(page.groupBag, undefined, '单套不读宿主 behaviors，也不注入分组')
-  resetKitForTests()
+  const page = await mountAndRun({ behaviors: { ignored: {} } })
+  assert.equal(page.behaviors.single(), 'single', '单套不看选择字段')
+  assert.equal(page.behaviors.ignored, undefined)
 })
 
-test('单套：组件同样注入方法，this 绑定组件实例', async () => {
-  resetKitForTests()
-  startStartup(undefined)
+test('单套：组件同样拿到方法句柄', async () => {
+  setup()
+  const calls = []
   setBehaviorRegistry({
     behaviors: {
-      methods: { who() { return this } },
+      onLoad() {
+        calls.push('behavior:load')
+      },
+      methods: { shared: () => 'ok' },
     },
   })
-  class Card extends KitComponentBase {
-    onWillMount() { this.same = this.who() === this }
-  }
-  const card = new Card({})
-  card.componentDidMount()
+  const component = createComponentLifecycle({ onLoad: () => calls.push('component:load') })
+  component.load()
   await tick()
-  assert.equal(card.same, true)
-  resetKitForTests()
+  assert.equal(component.behaviors.shared(), 'ok')
+  assert.deepEqual(calls, ['behavior:load', 'component:load'])
 })
 
-test('重设注册表：新实例用新实现，已挂载实例保留旧方法与旧行为', async () => {
-  resetKitForTests()
-  startStartup(undefined)
-  const record = []
+test('重设注册表：句柄按实例固定，新实例用新实现', async () => {
+  setup()
+  const calls = []
   setBehaviorRegistry({
-    behaviors: {
-      onWillMount() { record.push('v1:will') },
-      methods: { can() { return 'v1' } },
-    },
+    behaviors: { onLoad() { calls.push('v1:load') }, methods: { version: () => 'v1' } },
   })
-  class Home extends KitPageBase {
-    onWillMount() { record.push(`host:${this.can()}`) }
-  }
-  const first = new Home({})
-  first.componentWillMount()
-  await tick()
+  const first = createPageLifecycle({ onLoad: () => calls.push('host1:load') })
+  assert.equal(first.behaviors.version(), 'v1', '句柄在首次读取后固定')
   setBehaviorRegistry({
-    behaviors: {
-      onWillMount() { record.push('v2:will') },
-      methods: { can() { return 'v2' } },
-    },
+    behaviors: { onLoad() { calls.push('v2:load') }, methods: { version: () => 'v2' } },
   })
-  const second = new Home({})
-  second.componentWillMount()
+  const second = createPageLifecycle({ onLoad: () => calls.push('host2:load') })
+  assert.equal(second.behaviors.version(), 'v2')
+  assert.equal(first.behaviors.version(), 'v1', '已挂载实例的句柄不跟着换')
+  first.publish()
+  first.load({})
+  second.publish()
+  second.load({})
   await tick()
-  assert.deepEqual(record, ['v1:will', 'host:v1', 'v2:will', 'host:v2'])
-  assert.equal(first.can(), 'v1', '已挂载实例的方法不跟着注册表换')
-  resetKitForTests()
+  await tick()
+  assert.equal(calls.filter((item) => item === 'v2:load').length, 2, '相位钩子按当前注册表执行')
+  assert.deepEqual(calls.filter((item) => item.startsWith('host')), ['host1:load', 'host2:load'])
 })

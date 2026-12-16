@@ -80,6 +80,26 @@ function evaluateSource(source: unknown, context: KitShareContext): EvaluatedSou
   return readConfig(source)
 }
 
+/**
+ * app 级默认值的求值：静态对象直接当一层用；函数形态在点击时调一次。
+ * 只提供默认字段，不打开分享 —— 调用方在没有页面 / 组件来源时根本不会走到这里。
+ * 抛错按「本次没有默认值」降级：默认值算不出来不能连累转发本身。
+ */
+function evaluateDefaults(
+  defaults: KitShareDefaults | undefined,
+  context: KitShareContext,
+): KitShareFields | null {
+  if (defaults === undefined) return null
+  if (typeof defaults !== 'function') return isPlainObject(defaults) ? defaults : null
+  try {
+    const value = defaults(context)
+    return isPlainObject(value) ? (value as KitShareFields) : null
+  } catch (error) {
+    console.error('[mp-taro-kit/share] 分享默认值函数求值失败', error)
+    return null
+  }
+}
+
 function evaluateTrigger(trigger: KitShareTrigger, context: KitShareContext): KitShareFields | null {
   if (typeof trigger === 'function') {
     try {
@@ -146,18 +166,20 @@ export function resolveShareContent(input: ResolveShareInput): KitShareResult | 
 
   const page = evaluateSource(pageSource, context)
   const component = findComponentConfig(componentSources, trigger, context)
+  // 页面与组件都没有来源时默认值不参与，也不求值：默认值本身不能打开分享。
+  const defaults = page === null && component === null ? null : evaluateDefaults(globalDefaults, context)
 
   let layers: (KitShareFields | null | undefined)[]
   if (component !== null) {
     const triggerSource = component.triggers !== undefined ? component.triggers[trigger] : undefined
     const triggerFields = triggerSource === undefined ? null : evaluateTrigger(triggerSource, context)
-    layers = [triggerFields, component.config, page?.config, globalDefaults]
+    layers = [triggerFields, component.config, page?.config, defaults]
   } else {
     // 只有页面自身没有打开分享时，总配置也不允许单独打开分享（总配置只是默认值）。
     if (page === null) return undefined
     const triggerSource = trigger !== '' && page.triggers !== undefined ? page.triggers[trigger] : undefined
     const triggerFields = triggerSource === undefined ? null : evaluateTrigger(triggerSource, context)
-    layers = [triggerFields, page.config, globalDefaults]
+    layers = [triggerFields, page.config, defaults]
   }
 
   const title = pickField(layers, 'title')

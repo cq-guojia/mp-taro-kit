@@ -68,8 +68,8 @@ export function startStartup(hooks: StartupHooks | undefined): void {
 }
 
 /**
- * 页面 Base 等待的启动门。没配 startup 时立即兑现；init 抛错时原样 reject，
- * 由 KitPageBase 决定「停在启动页」。
+ * 页面生命周期核心等待的启动门。没配 startup 时立即兑现；init 抛错时原样 reject，
+ * 由页面核心决定「停在启动页」。
  */
 export function getStartupReady(): Promise<void> {
   return slot().init ?? Promise.resolve()

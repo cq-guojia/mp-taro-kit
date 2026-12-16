@@ -12,6 +12,7 @@ import type {
   BeforeResult,
   RedirectMode,
   RouteAction,
+  RouteGuardDisposer,
   RouteHookContext,
   RouteMeta,
   RouteParams,
@@ -29,6 +30,7 @@ export type {
   BeforeResult,
   RedirectMode,
   RouteAction,
+  RouteGuardDisposer,
   RouteHookContext,
   RouteMeta,
   RouteOptions,
@@ -68,8 +70,8 @@ export interface RouterCore {
   consumeParams(): RouteParams | null
   depth(): number
   stack(): readonly string[]
-  beforeEach(fn: BeforeHook): void
-  afterEach(fn: AfterHook): void
+  beforeEach(fn: BeforeHook): RouteGuardDisposer
+  afterEach(fn: AfterHook): RouteGuardDisposer
   extend(actions: Record<string, unknown>): void
 }
 
@@ -345,12 +347,25 @@ function consumeParams(): RouteParams | null {
   return current === undefined ? null : takeParams(current)
 }
 
-function beforeEach(fn: BeforeHook): void {
-  routerState().before.push(fn)
+function beforeEach(fn: BeforeHook): RouteGuardDisposer {
+  const hooks = routerState().before
+  hooks.push(fn)
+  return () => removeHook(hooks, fn)
 }
 
-function afterEach(fn: AfterHook): void {
-  routerState().after.push(fn)
+function afterEach(fn: AfterHook): RouteGuardDisposer {
+  const hooks = routerState().after
+  hooks.push(fn)
+  return () => removeHook(hooks, fn)
+}
+
+/**
+ * 摘掉注册时那一份。同一函数注册两次就得到两个注销函数，各摘各的；
+ * 已经摘过再调不会误删后面又注册的同名函数（按引用找，且只在命中的那一格动手）。
+ */
+function removeHook(hooks: unknown[], fn: unknown): void {
+  const index = hooks.indexOf(fn)
+  if (index >= 0) hooks.splice(index, 1)
 }
 
 function extend(actions: Record<string, unknown>): void {

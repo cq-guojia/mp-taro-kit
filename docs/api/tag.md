@@ -14,8 +14,8 @@
 | 上游 | 本库取舍 |
 |---|---|
 | `type` 四色 | 取，映射到既有语义色 `business / success / warning / danger`，默认 `default` 灰 |
-| `plain` 空心 | 取，升级成 `variant: solid / soft / outline` 三态（见下）；`plain` 保留为 `variant="outline"` 的旧写法 |
-| `round` 胶囊 / `mark` 半圆角 | 取：`round` 翻成 `radius="pill"`，`mark` 单独一条布尔（接管四角，左直角右半圆） |
+| `plain` 空心 | 取，表达为 `variant: solid / soft / outline` 三态（见下） |
+| `round` 胶囊 / `mark` 半圆角 | 取：胶囊用 `radius="pill"`，`mark` 单独一条布尔（接管四角，左直角右半圆） |
 | `size` | 取，但**不另起一套数值**：直接吃全库高度刻度 `--mptk-control-h-*`，档名与物理高度一一对应 |
 | `closeable` / `show` / `close` | 不取：可删除标签的状态由宿主管理，基础库不持状态 |
 | `color` / `text-color` 任意值 | 不取：颜色只在配置里换，避免绕过档位 |
@@ -98,8 +98,6 @@
 | `variant` | `TagVariant` | 否 | `'solid'` | `'solid' \| 'soft' \| 'outline'` |
 | `radius` | `TagRadius` | 否 | 取 `--mptk-c-tag-radius` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'pill'` |
 | `mark` | boolean | 否 | `false` | 单侧半圆，接管四角 |
-| `round` | boolean | 否 | `false` | 旧写法，等价 `radius="pill"` |
-| `plain` | boolean | 否 | `false` | 旧写法，等价 `variant="outline"` |
 | `icon` | string | 否 | — | 前置图标，`库名:图标名` |
 | `iconAfter` | string | 否 | — | 后置图标，`库名:图标名` |
 | `children` | ReactNode | 否 | — | 标签文字；不传且带图标即纯图标标签 |
@@ -125,7 +123,7 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 
 ## 更新日志
 
-- 2026-11-15 14:18:54：新增 Tag 标签：展示类圆角语义变量 --mptk-c-tag-radius，type / plain / round 三种形态
+- 2026-11-15 14:18:54：新增 Tag 标签：展示类圆角语义变量 --mptk-c-tag-radius，type / variant / radius 三种形态
 - 2026-11-15：加 `size`（xxs / xs / sm / md，吃全库高度刻度，默认 xs）；高度改由 `min-height` 定，删除 `--mptk-c-tag-py` / `--mptk-c-tag-line`
 - 2026-11-15：`shape` 三态改为 `radius` 档位轴 + `mark` 布尔；新增 `variant`（solid / soft / outline）与语义浅色档 `--mptk-*-soft`；新增 `icon` / `iconAfter`，纯图标标签强制正方形
 - 2026-11-15：16px 档改名 `3xs` 并把字号降到 `--mptk-font-3xs`（10px）；空出的 `xxs` 给新增的 20px 档，标签尺寸变为 3xs / xxs / xs / sm / md

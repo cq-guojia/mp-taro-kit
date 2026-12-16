@@ -118,34 +118,7 @@ function stripComments(source) {
   return out
 }
 
-/** 判断某个位置是否位于 class 体内：向前找最近的未闭合 `{`，看它前面是不是 class 头。 */
-function isInsideClassBody(code, index) {
-  let depth = 0
-  for (let i = index - 1; i >= 0; i -= 1) {
-    const char = code[i]
-    if (char === '}') depth += 1
-    else if (char === '{') {
-      if (depth === 0) return /\bclass\b[^{};]*$/.test(code.slice(Math.max(0, i - 240), i))
-      depth -= 1
-    }
-  }
-  return false
-}
-
-/** 类字段 / `this.share =` / getter 三种写法都算声明；JSX 属性与解构默认值不算。 */
-function declaresShareField(code) {
-  if (/\bthis\.share\s*=(?!=)/.test(code)) return true
-  if (/\bget\s+share\s*\(\s*\)/.test(code)) return true
-  const field = /(?:(?:public|private|protected|static|readonly|override)\s+)*share\s*[?!]?\s*(?::[^=;\n]+)?=(?!=)/g
-  for (const match of code.matchAll(field)) {
-    if (isInsideClassBody(code, match.index)) return true
-  }
-  return false
-}
-
 function fileDeclaresShare(code) {
-  const usesBase = /\b(?:KitPageBase|KitComponentBase)\b/.test(code)
-  if (usesBase && declaresShareField(code)) return true
   // useShare 可能是别名导入：先取出从 mp-taro-kit/share 导入的本地名，再按本地名找调用
   const localNames = new Set()
   const importRegex = /(?:import|export)\s*\{([^}]*)\}\s*from\s*['"]mp-taro-kit\/share['"]/g
@@ -163,10 +136,10 @@ function fileDeclaresShare(code) {
 
 /**
  * 只看页面自身源码：是否声明了分享、是否自己写了 Taro 分享生命周期。
- * 不扫本地依赖图——依赖图是代理判定，页面没声明分享、只要某个可复用依赖（页面基类 hook、
- * 分享按钮组件）里调过 useShare，就会被当成整页声明而误开分享菜单；反过来经中间基类间接
- * 继承 KitPageBase 的页面又判不出来。依赖里的分享归组件自己，页面级的开关只认页面自己。
- * 页面若走「本地页面基类统一声明分享」的写法，用插件选项 sharePages 显式列出。
+ * 不扫本地依赖图——依赖图是代理判定，页面没声明分享、只要某个可复用依赖（分享按钮组件）
+ * 里调过 useShare，就会被当成整页声明而误开分享菜单。依赖里的分享归组件自己，
+ * 页面级的开关只认页面自己。
+ * 页面若走「本地自定义 hook 统一声明分享」的写法，用插件选项 sharePages 显式列出。
  */
 function analyzePageShare(pageFile) {
   let source

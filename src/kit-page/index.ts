@@ -8,6 +8,14 @@ export {
   type KitAction,
 } from './KitPage.js'
 export { SafeArea, type SafeAreaProps } from './SafeArea.js'
-// 页面基类与子组件基类随页面域导出：与 KitPage 同一出口，不另建顶层目录。
-export { KitPageBase } from './KitPageBase.js'
-export { KitComponentBase } from './KitComponentBase.js'
+// 不用 <KitPage> 壳的函数页面，用它补上分享回调（与壳内置桥接同一份实现）。
+export { usePageShare } from './use-page-share.js'
+// 页面生命周期：三相位 + 启动门 + 行为 + 停止，一个 hook 接管。
+export { usePageLifecycle } from './use-page-lifecycle.js'
+export type { PageLifecycleHandle, PageLifecycleOptions } from './use-page-lifecycle.js'
+// 子组件：跑自己的一整套相位与行为，可单独停止。
+// 等页面的单个相位是内部工具（use-wait-page-phase.ts），不对外导出，避免同一件事两套写法。
+export { useComponentLifecycle } from './use-component-lifecycle.js'
+export type { ComponentLifecycleHandle, ComponentLifecycleOptions } from './use-component-lifecycle.js'
+// 本页路由快照。
+export { usePageRoute } from './use-page-route.js'

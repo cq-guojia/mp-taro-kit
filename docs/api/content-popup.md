@@ -4,7 +4,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupBadgeContent` / `ContentPopupImage` / `ContentPopupAction`；Popup 底座样式随出口一并带入，无需手动引，也没有 `style` 子路径。
+`mp-taro-kit/content-popup` 导出 `ContentPopup` 及 `ContentPopupProps` / `ContentPopupVariant` / `ContentPopupPosition` / `ContentPopupBackground` / `ContentPopupBackgroundDirection` / `ContentPopupHeaderIcon` / `ContentPopupHeaderImage` / `ContentPopupActionsLayout` / `ContentPopupActionsAlign` / `ContentPopupFooterLayout` / `ContentPopupFooterSeparation` / `ContentPopupFooterConfig` / `ContentPopupBadgeAlign` / `ContentPopupBadgeRadius` / `ContentPopupBadgeTone` / `ContentPopupBadge` / `ContentPopupImage` / `ContentPopupAction`；Popup 底座样式随出口一并带入，无需手动引，也没有 `style` 子路径。
 
 ```tsx
 import { ContentPopup } from 'mp-taro-kit/content-popup'

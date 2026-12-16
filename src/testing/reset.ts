@@ -15,7 +15,7 @@ import { resetHttpForTests } from '../http/client.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
 import { resetStartupForTests } from '../app/startup.js'
-import { resetPageGatesForTests } from '../kit-page/page-gates.js'
+import { resetPagePhasesForTests } from '../kit-page/page-phase.js'
 import { resetShareForTests } from '../share/registry.js'
 import { resetBehaviorsForTests } from '../behaviors/registry.js'
 import { resetLifecycleStopForTests } from '../app/lifecycle-stop.js'
@@ -39,7 +39,7 @@ export function resetKitForTests(): void {
   resetRouterForTests()
   resetHttpForTests()
   resetStartupForTests()
-  resetPageGatesForTests()
+  resetPagePhasesForTests()
   resetShareForTests()
   resetBehaviorsForTests()
   resetLifecycleStopForTests()

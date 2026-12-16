@@ -30,8 +30,8 @@ export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
 
 /**
- * kit-page 域的 app 级配置：分享默认值、导航栏策略、页面 / 组件基类行为。
- * 消费方都在 mp-taro-kit/kit-page（KitPage 与两个基类），页面级可覆盖。
+ * kit-page 域的 app 级配置：分享默认值、导航栏策略、页面 / 组件生命周期行为。
+ * 消费方都在 mp-taro-kit/kit-page（KitPage 与三个生命周期 hook），页面级可覆盖。
  */
 export interface KitPageDefaults {
   /**
@@ -46,7 +46,7 @@ export interface KitPageDefaults {
    */
   navBar?: NavBarHomePolicy
   /**
-   * 页面 / 组件基类的钩子与方法扩展：一个键、两种形状。
+   * 页面 / 组件生命周期 hook 的钩子与方法扩展：一个键、两种形状。
    * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：全局注入所有页面与组件，
    *   宿主不写选择字段，方法平铺成 `this.<方法>()`。
    * - 分组字典（键为分组名）：宿主写 `behaviors = { <分组>: <参数> }` 选择并按页传参，
@@ -55,7 +55,7 @@ export interface KitPageDefaults {
    */
   behaviors?: KitBehaviorsOption
   /**
-   * 生命周期停止的全局兜底：页面调用 `stopLifecycle` 后、页面自己的 `onLifecycleStop`
+   * 生命周期停止的全局兜底：页面调用 `stop()` 后、页面自己的 `onLifecycleStop`
    * 没返回 `false` 时执行。只对页面生效（组件停止只影响组件自己）。
    */
   onLifecycleStop?: LifecycleStopHandler
@@ -84,7 +84,7 @@ export interface CreateKitAppOptions {
   startup?: StartupHooks
   /**
    * kit-page 域的 app 级配置：`share`（分享默认值）、`navBar`（导航栏策略）、
-   * `behaviors`（页面 / 组件基类行为）。消费方都在 mp-taro-kit/kit-page。
+   * `behaviors`（页面 / 组件生命周期行为）。消费方都在 mp-taro-kit/kit-page。
    */
   kitPage?: KitPageDefaults
 }
@@ -237,7 +237,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
     behaviors: options.kitPage?.behaviors,
   })
 
-  // 停止回调：页面调用 stopLifecycle 且未自行接管（onLifecycleStop 返回 false）时执行。
+  // 停止回调：页面调用 stop() 且未自行接管（onLifecycleStop 返回 false）时执行。
   // 与行为注册表同一口径：每次调用整体重设、不传即清空，不进配置指纹。
   setLifecycleStopHandler(options.kitPage?.onLifecycleStop)
 

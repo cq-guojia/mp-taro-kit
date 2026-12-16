@@ -39,6 +39,9 @@ export interface RouteResult {
 export type AfterResult = boolean | void
 export type AfterHook = (result: RouteResult) => AfterResult | Promise<AfterResult>
 
+/** 注销守卫：只摘注册时那一份，重复调用无副作用。 */
+export type RouteGuardDisposer = () => void
+
 /** 低层导航选项，供 core/navigateTo 等直接调 faces 的出口使用；低层一律抢锁，不提供跳过锁的开关。 */
 export interface RouteOptions extends NavigateOptions {}
 

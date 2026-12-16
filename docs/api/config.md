@@ -172,7 +172,7 @@ export default {
 
 消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
 
-插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `share` / `useShare`（例如统一在本地页面基类里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。
+插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `useShare`（例如统一在本地自定义 hook 里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 

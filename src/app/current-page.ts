@@ -30,7 +30,7 @@ export function currentPageKeyFromTaro(): string {
 }
 
 /**
- * 当前页路由（如 pages/pay/index）：与页面身份同源读栈顶，供基类在构造期快照。
+ * 当前页路由（如 pages/pay/index）：与页面身份同源读栈顶，供页面 hook 在首次渲染时快照。
  * 拿不到时返回空串，调用方按降级处理。
  */
 export function currentPageRouteFromTaro(): string {

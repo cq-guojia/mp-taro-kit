@@ -158,6 +158,50 @@ test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并�
   assert.equal(results[0].to, 'pages/login/index')
 })
 
+test('beforeEach / afterEach 返回注销函数：只摘自己那份，重复调用无副作用', async () => {
+  resetKitForTests()
+  setup()
+  const seen = []
+  const run = async (path) => {
+    seen.length = 0
+    assert.equal(await router.to(path), true)
+    return [...seen]
+  }
+  const offFirst = router.beforeEach(() => {
+    seen.push('first')
+    return true
+  })
+  const offSecond = router.beforeEach(() => {
+    seen.push('second')
+    return true
+  })
+  const offAfter = router.afterEach(() => seen.push('after'))
+
+  assert.deepEqual(await run('pages/b/index'), ['first', 'second', 'after'])
+  assert.equal(typeof offFirst, 'function', 'beforeEach 要返回注销函数')
+  assert.equal(typeof offAfter, 'function', 'afterEach 要返回注销函数')
+  offFirst()
+  offFirst()
+  assert.deepEqual(await run('pages/c/index'), ['second', 'after'], '重复注销不能误删别人')
+  offAfter()
+  assert.deepEqual(await run('pages/d/index'), ['second'])
+  offSecond()
+  assert.deepEqual(await run('pages/e/index'), [])
+
+  // 同一函数注册两次：两个注销函数各摘各的
+  const duplicate = () => {
+    seen.push('dup')
+    return true
+  }
+  const offDuplicateA = router.beforeEach(duplicate)
+  const offDuplicateB = router.beforeEach(duplicate)
+  assert.deepEqual(await run('pages/f/index'), ['dup', 'dup'])
+  offDuplicateA()
+  assert.deepEqual(await run('pages/g/index'), ['dup'])
+  offDuplicateB()
+  assert.deepEqual(await run('pages/h/index'), [])
+})
+
 test('守卫顺序、单次前后守卫（单个/数组）、skipBefore 与 force 的语义互不替代', async () => {
   resetKitForTests()
   const h = setup()

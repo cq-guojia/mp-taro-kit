@@ -16,8 +16,8 @@ router.navigate(target): Promise<boolean>
 router.consumeParams(): RouteParams | null
 router.depth(): number
 router.stack(): readonly string[]
-router.beforeEach(fn): void
-router.afterEach(fn): void
+router.beforeEach(fn): () => void
+router.afterEach(fn): () => void
 router.extend(actions): void
 ```
 
@@ -34,7 +34,7 @@ router.extend(actions): void
 | `options.before` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
 | `options.after` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
 | `delta` | `number` | 否 | 默认 `1` | 超出栈深时收敛为退到栈底并开发态告警 |
-| `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行 |
+| `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行；返回值是注销函数 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
 ### navigate 指令
@@ -72,6 +72,7 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | `consumeParams` | `RouteParams \| null` | 一次性取出传给当前页的新参，取走即清除 |
 | `depth` | `number` | 当前页面栈层数 |
 | `stack` | `readonly string[]` | 当前页面栈纯路径快照，栈底在前 |
+| `beforeEach` / `afterEach` | `() => void` | 注销函数：只摘注册时那一份，重复调用无副作用 |
 
 ### 跳转语义
 
@@ -102,6 +103,8 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
 
 后置钩子收到 `{ success, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标（`back()` 成功退栈时回填实际退到的页，失败时为归一化后的空串）。`error` 在守卫抛错或平台路由抛错时出现；守卫返回 `false` 取消时后置钩子不执行。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
+
+`beforeEach` / `afterEach` 返回**注销函数**：页面或模块卸载时调一次即可摘掉自己那份，避免守卫随路由生命周期累积、重复执行。同一函数注册两次会得到两个注销函数，各摘各的；注销函数重复调用无副作用。
 
 前置钩子执行期间在途锁被持有，钩子内不要调用 `router.*`（会被当连点丢弃）；需要改跳就返回目标。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
@@ -188,6 +191,7 @@ const params = router.consumeParams()
 
 - 2026-12-03 16:14:34：修正复核意见：锁释放、后置语义、改跳模式、边界与示例类型
 - 2026-12-03 16:16:17：修正复核：false 归因补守卫抛错
+- 2026-12-16 19:20:00：`beforeEach` / `afterEach` 改为返回注销函数（只摘自己那份，可重复调用）
 - 2026-12-03 16:52:38：before/after 支持单个或数组，本次钩子排在对应全局钩子之后
 - 2026-12-03 17:00:14：新增 skipAfter 与 skipBefore 成对，demo 守卫文案精简
 - 2026-12-03 17:02:07：新增 skipAfter 与 skipBefore 成对，demo 守卫文案精简

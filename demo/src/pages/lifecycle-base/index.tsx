@@ -1,67 +1,77 @@
+import { useState } from 'react'
 import { View } from '@tarojs/components'
-import { CardHead } from 'mp-taro-kit/card'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
+import { useComponentLifecycle, usePageLifecycle } from 'mp-taro-kit/kit-page'
 
 import { DemoPage } from '../../components/DemoBlock'
 
+/** 子组件：等页面 ready 相位兑现后再做自己的初始化。 */
+function PhaseChild() {
+  const [ready, setReady] = useState(false)
+  useComponentLifecycle({
+    onReady() {
+      setReady(true)
+    },
+  })
+  return (
+    <Cell
+      title="useComponentLifecycle({ onReady })"
+      value={ready ? '页面 ready 后已执行' : '等待页面 ready'}
+    />
+  )
+}
+
 export default function LifecycleBasePage() {
+  const [phases, setPhases] = useState<string[]>([])
+  const mark = (name: string) => {
+    setPhases((list) => (list.includes(name) ? list : [...list, name]))
+  }
+  const { route } = usePageLifecycle({
+    onLoad: () => mark('load'),
+    onReady: () => mark('ready'),
+    onShow: () => mark('show'),
+  })
+
   const render = (id: string) => {
-    if (id === 'page-base-usage') {
+    if (id === 'page-lifecycle') {
       return (
         <>
+          <View className="mptk-card__title">相位顺序</View>
           <CellGroup>
-            <Cell title="继承" value="extends KitPageBase" />
-            <Cell title="实现" value="onWillMount / onDidMount / onDidShow" />
-            <Cell title="时序" value="APP init → willMount → didMount → didShow" />
-            <Cell title="基类职责" value="按顺序等待并执行钩子" />
-            <Cell title="behaviors" value="注入基类方法" />
-            <Cell title="方法" value="单套 this.方法()；多套 this.分组.方法()" />
-          </CellGroup>
-          <CardHead>
-            <View className="mptk-card__title">分享配置</View>
-            <View className="mptk-card__subtitle">标题、图片、路径与按钮触发键；库只做透传。</View>
-          </CardHead>
-          <CellGroup>
-            <Cell value="share = { title / imageUrl / path / params / triggers }" />
-            <Cell title="按钮" value="triggers[key] 对应按钮 data-share-key" />
-            <Cell title="继承" value="triggers[key] → 页面顶层 → 全局默认 → 平台默认" />
-            <Cell title="开关" value="true / false [默认:false]" />
-            <Cell title="字段 false" value="该字段回平台默认，不继承全局" />
-            <Cell title="函数页面" value="useShare(...)，须在 KitPage 内" />
+            <Cell title="onLoad" value="启动门完成后调用，参数是路由 query" />
+            <Cell title="onReady" value="首帧渲染完成" />
+            <Cell title="onShow" value="每次显示；首次会等 onReady 结束" />
+            <Cell title="当前路由" value={route || '拿不到页面身份'} />
+            <Cell
+              title="本次已执行"
+              value={phases.length > 0 ? phases.join(' → ') : '等待相位'}
+            />
           </CellGroup>
         </>
       )
     }
-    if (id === 'component-base-usage') {
+    if (id === 'component-lifecycle') {
       return (
         <>
+          <View className="mptk-card__title">子组件</View>
           <CellGroup>
-            <Cell title="继承" value="extends KitComponentBase" />
-            <Cell title="实现" value="onWillMount / onDidMount / onDidShow" />
-            <Cell title="触发时机" value="页面对应生命周期结束后" />
-            <Cell value="父页面未继承基类时门默认已兑现，子组件照常初始化" />
-          </CellGroup>
-          <CardHead>
-            <View className="mptk-card__title">分享</View>
-          </CardHead>
-          <CellGroup>
-            <Cell title="写法" value="share = { ... } 写在组件类里" />
-            <Cell title="归属" value="triggers[key] 只服务本组件 data-share-key 按钮" />
-            <Cell title="落回" value="组件未匹配时走页面配置，不接管页面菜单" />
-            <Cell title="继承" value="组件 trigger → 组件顶层 → 页面 → 全局 → 平台" />
+            <PhaseChild />
+            <Cell title="useComponentLifecycle" value="子组件跑自己的一整套：相位 + 行为 + 停止" />
+            <Cell title="页面没发布相位时" value="三相按已兑现，子组件照常初始化" />
           </CellGroup>
         </>
       )
     }
     if (id === 'lifecycle-stop') {
       return (
-        <CellGroup>
-          <Cell title="调用" value="this.stopLifecycle(payload)" />
-          <Cell title="停止范围" value="后续相位不执行；卸载流程照常" />
-          <Cell title="善后" value="onLifecycleStop(payload) return false 跳过全局" />
-          <Cell title="全局善后" value="kitPage.onLifecycleStop(payload, { route })" />
-          <Cell title="执行顺序" value="页面回调 → 全局回调" />
-        </CellGroup>
+        <>
+          <View className="mptk-card__title">停止</View>
+          <CellGroup>
+            <Cell title="stop(payload)" value="停后续相位；页面不自动消失，跳转由业务负责" />
+            <Cell title="onLifecycleStop" value="善后回调，返回 false 时跳过全局兜底" />
+            <Cell title="kitPage.onLifecycleStop" value="没被 onLifecycleStop 接管时执行，带本页 route" />
+          </CellGroup>
+        </>
       )
     }
     return null

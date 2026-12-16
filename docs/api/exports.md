@@ -43,7 +43,7 @@ mp-taro-kit/
 ├── floating-action/              悬浮操作与回到顶部
 ├── drawer/  dropdown/            侧滑抽屉 / 下拉面板
 ├── nav-bar/                      导航栏 + 左侧返回 / 回首页策略
-├── kit-page/                     每页外壳：KitPage、SafeArea、KitPageBase 页面基类、KitComponentBase 子组件基类与页面行为
+├── kit-page/                     每页外壳：KitPage、SafeArea、usePageShare 分享回调桥接，以及页面 / 组件生命周期 hook（usePageLifecycle / useComponentLifecycle / usePageRoute）
 ├── plugin/                       Taro 构建插件
 └── package.json                  包清单自身
 ```
@@ -105,9 +105,9 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
 - **http / router / platform / native**：`http` 给 `createHttp`、`bearerAuth`、`HttpError` 与平台直通 `platformRequest` / `platformGet` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`platformRequest` 返回 `PlatformResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)。
-- **share**：`useShare(source)` 与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；统一 class 的 `share` 字段与函数式 `useShare` 的配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
-- **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典），宿主字段与生命周期由 `mp-taro-kit/kit-page` 的两个基类消费；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（只提供分享全局默认值，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors`（页面 / 组件基类行为）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`KitPageBase` / `KitComponentBase` 提供 `stopLifecycle` / `onLifecycleStop` / `route`，见[生命周期停止](lifecycle-stop.md)；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发；页面基类 `KitPageBase` 也从 `mp-taro-kit/kit-page` 导出——页面 `extends` 它后照常写 `onWillMount` / `onDidMount` / `onDidShow`，Base 内部把这条链挂在 `startup.init` 之后，页面只实现生命周期方法，启动时序由基类接管；`KitPageBase` / `KitComponentBase` 另用 `share` 字段登记页面或组件分享配置（点击时读取）；`<KitPage>` 只在「本页确实登记了函数式分享、且不是 class 基类桥接」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉），class 页面则由基类装实例方法桥接，两者同页不会重复注册。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。子组件基类 `KitComponentBase` 也从 `mp-taro-kit/kit-page` 导出——`<KitPage>` 内的子组件 `extends` 它后只写 `onWillMount` / `onDidMount` / `onDidShow`，基类在页面对应相位完成后自动调用，消费方不写 `await` / hook。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
+- **share**：`useShare(source)` 与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；页面与组件共用同一套配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；app 级默认值（`KitShareDefaults`）可写字段对象或点击时求值的函数，函数只补默认字段、不打开分享；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
+- **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典）；选择与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费（hook 选项 `behaviors` 选分组，返回值 `behaviors` 取方法）；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
+- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（只提供分享全局默认值，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors`（页面 / 组件生命周期行为）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。页面生命周期由 `usePageLifecycle` 一个 hook 接管——三相位（`onLoad` / `onReady` / `onShow`）+ 启动门 + 行为 + `stop()`，顺序固定为 `startup.init` → `load` → `ready` → `show`，`init` 失败则三个钩子都不调用；返回值另有 `route` 与 `behaviors`，停止语义见[生命周期停止](lifecycle-stop.md)。子组件用 `useComponentLifecycle(...)`：三个相位自动跟随页面，同时能跑自己的行为、单独停止；本页路由用 `usePageRoute()` 取。分享用 `useShare(...)` 登记：`<KitPage>` 只在「本页确实登记了页面分享」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉）；不用 `<KitPage>` 壳的函数页调一次 `usePageShare()` 补同一条回调（壳内置桥接用的就是它，别与壳同时用）。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
@@ -448,16 +448,18 @@ export default {
 - 2026-12-12 01:15:35：nav-bar 出口补回首页策略与图标字体样式链
 - 2026-12-12 02:10:13：nav-bar 策略函数与 `NavBarHomeTarget` / `NavBarHomePayload` 等类型登记到出口说明
 - 2026-12-12 02:58:00：出口计数按 `package.json#exports` 校正为 41 条 / 38 个 `src` 入口
-- 2026-12-14：新增应用启动（`createKitApp` 的 `startup` 选项）与页面基类 `KitPageBase`；基类并入 `kit-page` 出口，出口仍 41 条
+- 2026-12-14：新增应用启动（`createKitApp` 的 `startup` 选项）与页面生命周期 hook；hook 并入 `kit-page` 出口，出口仍 41 条
 - 2026-12-14 17:47:58：应用启动命名与应用级接入文档锚点同步
-- 2026-12-14 21:20:05：kit-page 出口补登记 KitComponentBase：子组件继承后由基类等待页面相位，出口数仍 41 条
+- 2026-12-14 21:20:05：kit-page 出口补登记子组件生命周期能力：子组件等页面相位后跑自己的回调，出口数仍 41 条
 - 2026-12-15 11:48:06：新增 ./share 出口：useShare 与分享类型（零 Taro），出口计数更新为 42 条 / 39 个 src 入口，补 share 说明与 kit-page 分享桥接
 - 2026-12-15 15:22:22：运行时主题低层示例改从 HOST_KIT_CONFIG.window 取窗口色，不再假设 src/theme.json
 - 2026-12-15 18:02:08：新增 ./behaviors 出口，出口计数更新为 43 条 / 40 个 src 入口
 - 2026-12-15 20:15:51：behaviors 出口补 KitBehaviorsOption，注册描述改为单键两形状
-- 2026-12-15 23:30:00：app 出口登记 `LifecycleStopHandler` 与 `kitPage.onLifecycleStop`；kit-page 条目补 `stopLifecycle` / `onLifecycleStop` / `route`（[生命周期停止](lifecycle-stop.md)）
+- 2026-12-15 23:30:00：app 出口登记 `LifecycleStopHandler` 与 `kitPage.onLifecycleStop`；kit-page 条目补停止能力（`stop()` / 页面 `onLifecycleStop` / `route`，[生命周期停止](lifecycle-stop.md)）
 - 2026-12-16 17:41:48：删除 `./theme/runtime` 出口，运行时层合并进 `./theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light` 覆盖）；出口计数回到 42 条 / 39 个 src 入口，主题样式改由插件按 `kit.config.mjs` 的 `theme` 注入 `app-origin`
 - 2026-12-16 17:41:48：共享底座缺陷修复：`./overlay` 补导 `createOverlayStack`（原只导类型，公开的 `createOverlayLifecycle` 无栈可用）；`./http` 去重键改为「调用方显式头 + 鉴权指纹 / `cacheScope`」，修正 12-09 那条「去重键不含易变头」实为缓存键口径的表述；`./store` 补 immer 的 recipe 重载（`KitImmerStore` / `KitImmerStoreSet` / `KitImmerStoreWithSelector` / `KitImmerInitializer`）
 - 2026-12-16 17:41:48：消除同名不同契约：`./http` 的平台直通层改名 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`，类型改 `PlatformCallOptions` / `PlatformResult`（原 `request` / `get` 等与 `createHttp().request` 同名但语义相反）；`<KitPage>` 的页面分享桥接保留单条（构建期未注入开关时平台不会调用，故与插件判定同源、不会自行打开分享）；修正 `http` 平台直通层的同名歧义
 - 2026-12-16 15:34:58：theme 出口说明补注入变体 dist/theme/*.rpx.css（插件专用，不是出口）
 - 2026-12-16 16:11:32：主题出口说明补 H5 边界：插件只注入 app-origin，H5 需手动 import
+- 2026-12-16 19:20:00：`kit-page` 出口补 `usePageShare`（不用 `<KitPage>` 壳的函数页自接分享回调）；`share` 的 `KitShareDefaults` 支持函数形态；出口计数仍为 42 条 / 39 个 `src` 入口
+- 2026-12-16：`kit-page` 出口的生命周期能力改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为选择与句柄都经 hook

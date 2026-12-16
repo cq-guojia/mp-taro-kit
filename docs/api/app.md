@@ -24,10 +24,10 @@ export default createKitApp(App, {
 5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
 6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
 7. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供页面基类在构造期快照。
+8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
 9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
 10. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
-11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stopLifecycle` 且未自行接管时执行。契约见[生命周期停止](lifecycle-stop.md)。
+11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
 12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）整体重放，不静默吞掉新配置。
@@ -46,20 +46,20 @@ export default createKitApp(App, {
 | `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
-| `kitPage` | kit-page 域的 app 级配置，子项见下表；消费方都在 `mp-taro-kit/kit-page`（`KitPage` 与两个基类），页面级可覆盖 |
+| `kitPage` | kit-page 域的 app 级配置，子项见下表；消费方都在 `mp-taro-kit/kit-page`（`KitPage` 与三个生命周期 hook），页面级可覆盖 |
 
 `kitPage` 子项：
 
 | 子项 | 含义 |
 |---|---|
-| `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
+| `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`，或点击时求值的函数），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
-| `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）全局注入页面与组件、方法平铺 `this.<方法>()`；分组字典（键为分组名）由宿主 `behaviors = { <分组>: <参数> }` 选择、方法挂 `this.<分组>.<方法>()`。形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
-| `onLifecycleStop` | 生命周期停止的全局兜底：页面调用 `stopLifecycle` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
+| `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）对页面与组件全局生效、方法随 hook 返回平铺成 `behaviors.<方法>()`；分组字典（键为分组名）由 hook 的 `behaviors` 选项 `{ <分组>: <参数> }` 选择、方法挂 `behaviors.<分组>.<方法>()`。形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
+| `onLifecycleStop` | 生命周期停止的全局兜底：页面调 `stop()` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
 
 ## 应用启动（startup）
 
-冷启动阶段在 App 入口配置一次，跨副本单例，HMR / 多 App 实例沿用同一轮。下面是第三方小程序的完整接入：app 入口配置两个阶段，页面继承基类后写自己的生命周期，控件按细粒度出口引入。
+冷启动阶段在 App 入口配置一次，跨副本单例，HMR / 多 App 实例沿用同一轮。下面是第三方小程序的完整接入：app 入口配置两个阶段，页面用 `usePageLifecycle` 接生命周期，控件按细粒度出口引入。
 
 ```tsx
 // app.tsx
@@ -93,87 +93,85 @@ export default createKitApp(App, {
 
 `init` / `background` 写在 `createKitApp` 的 `startup` 选项里。`init` 用 `await` 串行完成初始化步骤，完成后页面生命周期才继续；网络请求按使用方的 `createHttp` 实例设置超时。`background` 在 `init` 成功后启动，进度展示、失败重试和资源下载由业务在这个函数里实现；失败会记录日志，页面流程继续。`session` 由 app 入口的闭包持有，`init` 写入后 `background` 与页面按需读取。未配置 `startup` 时页面直接进入自身生命周期。
 
-页面侧实现三个生命周期方法，调用时机由 `KitPageBase` 接管：
+页面侧用 `usePageLifecycle` 接管三个相位，调用时机由它串成一条链：
 
 ```tsx
 // pages/home.tsx
+import { useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
-import { KitPage, KitPageBase } from 'mp-taro-kit/kit-page'
+import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
 import { showToast } from 'mp-taro-kit/toast'
 import { fetchList, refreshBadge } from './services'
 
-type HomeState = { list: string[]; badge: number }
+export default function Home() {
+  const [list, setList] = useState<string[]>([])
+  const [badge, setBadge] = useState(0)
 
-export default class Home extends KitPageBase<Record<string, never>, HomeState> {
-  state: HomeState = { list: [], badge: 0 }
+  usePageLifecycle({
+    async onLoad(params) {
+      // 启动门完成后进入；路由参数在 params 里
+    },
+    async onReady() {
+      setList(await fetchList())
+    },
+    async onShow() {
+      setBadge(await refreshBadge())
+    },
+  })
 
-  async onWillMount() {
-    // APP init 完成后进入；这里放依赖初始化结果的同步准备
-  }
-
-  async onDidMount() {
-    this.setState({ list: await fetchList() })
-  }
-
-  async onDidShow() {
-    this.setState({ badge: await refreshBadge() })
-  }
-
-  render() {
-    return (
-      <KitPage>
-        <View className="home">
-          <Text>{`列表 ${this.state.list.length} 项 · 角标 ${this.state.badge}`}</Text>
-          <Button onClick={() => void showToast('已刷新')}>刷新</Button>
-        </View>
-      </KitPage>
-    )
-  }
+  return (
+    <KitPage>
+      <View className="home">
+        <Text>{`列表 ${list.length} 项 · 角标 ${badge}`}</Text>
+        <Button onClick={() => void showToast('已刷新')}>刷新</Button>
+      </View>
+    </KitPage>
+  )
 }
 ```
 
-`KitPageBase` 把 `APP init → onWillMount → onDidMount → onDidShow` 串成一条 promise 链，等待用 `await`，不阻塞主线程；页面钩子抛错会记录日志并继续后续相位。页面卸载时 `KitPageBase` 会兑现尚未兑现的相位门并置 `stopped`，让仍在 await 的子组件跳过钩子、不留悬挂；同时按构造期登记的身份回收本页相位表（同 route 重建 / 严格模式双构造时只回收自己那张，不误删新实例）。`KitPageBase` 与 `KitPage` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则三个钩子一个都不调用，本页相位表标记为已停止，仍在等相位的子组件直接跳过。卸载由 hook 自己收口：撤销本页相位表并兑现尚未兑现的相位门，等门的子组件不会悬挂。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-页面里的子组件继承 `KitComponentBase` 即可在页面对应相位完成后执行自己的逻辑，消费方不写 `await`、不调 hook：
+返回值三项：`route` 是本页路由（`onLoad` 之后首次读取时取一次，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。
+
+子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
 ```tsx
-// components/profile-card.tsx
+// components/order-panel.tsx
 import { View } from '@tarojs/components'
-import { KitComponentBase } from 'mp-taro-kit/kit-page'
+import { useComponentLifecycle } from 'mp-taro-kit/kit-page'
 
-type CardState = { ready: boolean }
+export default function OrderPanel({ id }: { id: string }) {
+  const { stop } = useComponentLifecycle({
+    onLoad() {},
+    onReady() {},
+    onShow() {},
+    onLifecycleStop(payload) {
+      // 只影响本组件：不通知页面、不执行全局兜底
+    },
+  })
 
-export default class ProfileCard extends KitComponentBase<Record<string, never>, CardState> {
-  state: CardState = { ready: false }
-
-  onDidMount() {
-    // 页面 onDidMount 完成后由基类自动调用
-    this.setState({ ready: true })
-  }
-
-  onDidShow() {
-    // 页面 onDidShow 完成后由基类自动调用
-    this.refresh()
-  }
-
-  render() { return <View>{this.state.ready ? '就绪' : '加载中'}</View> }
+  return <View onClick={() => stop({ reason: 'disabled' })}>{id}</View>
 }
 ```
 
-`KitComponentBase` 从 `mp-taro-kit/kit-page` 引入，按当前页面身份匹配相位，**不要求页面用 `<KitPage>` 把 children 包一层**，也不要求消费方自己写构造函数传递上下文。`onWillMount` / `onDidMount` / `onDidShow` 分别在页面同名相位兑现后调用；组件自己的异步请求是否 `await` 由业务决定，与「等页面」无关。页面未继承 `KitPageBase` 或拿不到页面栈时门默认已兑现，子组件照常初始化；组件卸载后未兑现的相位不再触发方法。三个相位都是一次性门：`onDidShow` 在页面首次显示完成后触发一次；组件侧三个相位串成 will → did → show 一条链，不会因为页面相位早已兑现而乱序。
+`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；停止只停组件自己。
 
-要定制业务方式不必再继承第二层基类：在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），页面 / 组件仍继承上面两个基类，多套时只多写一个 `behaviors` 字段选择分组并按页传参。生命周期、方法注入与形状判别见[业务行为](behaviors.md)。
+要拿本页路由用 `usePageRoute()`：页面 `load` 相位完成后取一次，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。
 
-页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时，调 `this.stopLifecycle(payload)` 停住后续相位；停止后由 `onLifecycleStop` 自己跳转，全局兜底在 `kitPage.onLifecycleStop`。基类不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
+业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套）：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里选择分组并按页传参，方法挂成 `behaviors.<分组>.<方法>()`。钩子不绑定宿主，需要宿主数据用参数传。生命周期、方法获取与形状判别见[业务行为](behaviors.md)。
+
+页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在 `kitPage.onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
 
 ## 分享配置
 
 页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型与 `useShare` 统一承载，字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share } })` 提供全局默认值（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
 
-- class 页面继承 `KitPageBase`、class 组件继承 `KitComponentBase`：写 `share = ...` 字段；Base 在点击时读取字段，并负责卸载回收。
-- 函数式页面 / 组件：用 `mp-taro-kit/share` 的 `useShare(...)`；页面内组件须在 `<KitPage>` 子树中才按组件登记。
-- `<KitPage>` 的分享桥接按登记条件挂载：函数式页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面；class 页面（继承 `KitPageBase`）由基类实例方法桥接，`<KitPage>` 不再重复注册。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
+- 页面与组件都用 `mp-taro-kit/share` 的 `useShare(...)` 登记；页面内组件须在 `<KitPage>` 子树中才按组件登记。
+- 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。
+- 全局默认值可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）。
+- `<KitPage>` 的分享桥接按登记条件挂载：页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
 ## 用哪个挂哪个（按能力）
 
@@ -478,19 +476,21 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-12 02:58:00：`createKitApp` 步骤顺序对齐实现（先登记命令宿主，再注入导航栏策略）
 - 2026-12-12 11:13:19：导航参数清单指向 nav-bar.md，透传内容不重复
 - 2026-12-12 11:21:12：透传参数口径统一收敛到 nav-bar.md，判定表保留应用级说明
-- 2026-12-14：新增应用启动 `startup.init` / `startup.background`；页面侧继承 `mp-taro-kit/kit-page` 的 `KitPageBase`，由基类把生命周期接在 init 之后
+- 2026-12-14：新增应用启动 `startup.init` / `startup.background`；页面侧由 `usePageLifecycle` 把生命周期接在 init 之后
 - 2026-12-14 17:23:38：补 createKitApp 启动门步骤并修正 init 失败日志口径
 - 2026-12-14 17:47:58：将启动准备改称应用启动，补第三方 app/页面/控件完整示例
-- 2026-12-14 21:20:05：补 KitComponentBase 子组件接入示例：继承后只实现生命周期方法，等待由基类接管
-- 2026-12-14 21:33:00：修正 KitComponentBase 说明：按当前页身份取相位，不依赖 Context / KitPage 包裹；补 state 类型示例
-- 2026-12-14 21:34:57：页面身份改走 utils/page-route 注入口，KitComponentBase 不引入 Taro
+- 2026-12-14 21:20:05：补子组件接入示例：只实现生命周期回调，等待页面相位由 hook 接管
+- 2026-12-14 21:33:00：修正子组件相位说明：按当前页身份取相位，不依赖 Context / KitPage 包裹；补类型示例
+- 2026-12-14 21:34:57：页面身份改走 utils/page-route 注入口，子组件相位订阅不引入 Taro
 - 2026-12-14 23:05:11：启动链正文统一写 APP init，避免被读成页面生命周期
 - 2026-12-15 09:12:31：补页面卸载契约：相位门 settle 与按登记身份回收表项
 - 2026-12-15 11:48:07：createKitApp 补 share 全局默认与分享当前页 URL 读取器，新增分享配置一节
 - 2026-12-15 15:22:09：createKitApp 新增 hostConfig，入口配置注入收敛到根选项并修正 theme.json 旧写法
 - 2026-12-16：配置重构：createKitApp 自动读取生成配置、移除 hostConfig / faces / core / storage / storagePrefix / themeConfig；`hosts` 改名 `commandHosts`；`theme.onDarkChange` 改名 `onThemeChange`；窗口底色固定同步；主题样式由插件按 kit.config.mjs 的 theme 自动打包
-- 2026-12-15 18:02:08：补行为注册步骤、behavior / behaviors 选项与基类段落里的业务行为入口
+- 2026-12-15 18:02:08：补行为注册步骤、behavior / behaviors 选项与生命周期段落里的业务行为入口
 - 2026-12-15 20:15:51：行为选项由 behavior / behaviors 合并为 behaviors 单键，按形状判别
 - 2026-12-15 21:40:00：createKitApp 选项收敛：share / navBar / behaviors 收进 `kitPage` 容器（类型 `KitPageDefaults`），顶层不再分散；示例与步骤同步
-- 2026-12-15 22:10:00：`kitPage` 增 `onLifecycleStop` 全局停止回调，补步骤 12 与基类段落入口，新增[生命周期停止](lifecycle-stop.md)
+- 2026-12-15 22:10:00：`kitPage` 增 `onLifecycleStop` 全局停止回调，补步骤 12 与生命周期段落入口，新增[生命周期停止](lifecycle-stop.md)
 - 2026-12-16 16:11:32：主题自动注入限定为小程序；补 H5 需宿主自行 import 主题出口
+- 2026-12-16 19:20:00：补 `usePageShare`（无页面壳的函数页自接分享回调）与全局默认值的函数形态
+- 2026-12-16：页面与组件的生命周期接入改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为方法随 hook 返回值给出

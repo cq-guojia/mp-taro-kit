@@ -107,9 +107,6 @@ export type ContentPopupHeaderIcon =
   | { kind: 'image'; src: string; width?: number | string; height?: number | string; onClick?: () => void }
   | { kind: 'glyph'; node: ReactNode }
 
-/** 旧名保留为别名：徽标内容就是头部图标内容，不再另立一套类型。 */
-export type ContentPopupBadgeContent = ContentPopupHeaderIcon
-
 /** 头部图片背景：正交于纯色/渐变，走 CSS background-image，不裁切外伸图标。 */
 export interface ContentPopupHeaderImage {
   src: string

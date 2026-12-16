@@ -2,14 +2,17 @@
  * 行为注册表：内部模块，不单独作为公开子路径。
  *
  * `createKitApp` 每次执行都整体重设（与 HMR / 多 App 实例对齐），不进配置指纹：
- * 注册表变了不影响已完成的装配，新挂载的宿主直接读新实现。
+ * 注册表变了不影响已完成的装配，后续相位直接读新实现。
  * 状态放跨副本单例，主包 / 分包各打一份时仍只有一套。
+ *
+ * 一台宿主的生命周期 hook 拿到自己的执行器，相位到达时按选择读注册表；
+ * 宿主选择写在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里。
  */
 import { createSingleton } from '../utils/singleton.js'
 import type { KitBehaviorConfig, KitBehaviorScope } from './index.js'
 
 export interface BehaviorRegistry {
-  /** 单套：全局注入页面与组件，宿主不写选择字段。 */
+  /** 单套：全局生效，宿主不写选择字段。 */
   single: KitBehaviorConfig | undefined
   /** 多套：键为分组名，宿主按 behaviors 字段选择。 */
   named: Map<string, KitBehaviorConfig>
@@ -18,12 +21,12 @@ export interface BehaviorRegistry {
 const SCOPES: readonly KitBehaviorScope[] = ['page', 'component', 'both']
 
 const HOOK_NAMES = [
-  'onWillMount',
-  'onDidMount',
-  'onDidShow',
-  'afterWillMount',
-  'afterDidMount',
-  'afterDidShow',
+  'onLoad',
+  'onReady',
+  'onShow',
+  'afterLoad',
+  'afterReady',
+  'afterShow',
 ] as const
 
 function slot(): BehaviorRegistry {

@@ -13,10 +13,10 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：createKitApp、应用启动 startup、按需命令宿主、KitPage 页面壳与 KitPageBase / KitComponentBase 基类（同 kit-page 出口）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：createKitApp、应用启动 startup、按需命令宿主、KitPage 页面壳与页面 / 组件生命周期 hook（同 kit-page 出口）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
-│   ├── behaviors.md                                # 业务行为：createKitApp 一处注册、宿主 behaviors 字段选择、on* / after* 生命周期、方法注入与类型扩展
+│   ├── behaviors.md                                # 业务行为：createKitApp 一处注册、hook behaviors 选项选择、on* / after* 生命周期、方法句柄与类型扩展
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
@@ -27,7 +27,7 @@ docs/                                               # 项目文档库入口
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
 │   ├── http.md                                     # 请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、retryOnAuth 覆盖语义、上传不重发、返回与抛错、平台直通层 platformRequest
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
-│   ├── lifecycle-stop.md                           # 生命周期停止：stopLifecycle 停后续相位、页面/全局停止回调、跳转由业务负责与边界
+│   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
@@ -119,13 +119,16 @@ docs/                                               # 项目文档库入口
 - 2026-12-12 02:58:00：exports.md 出口计数校正、app.md 步骤顺序对齐
 - 2026-12-12 11:13:19：索引补 api/nav-bar.md：NavBar 全量参数与回首页目标契约
 - 2026-12-12 16:05:00：http.md 钩子抛错语义对齐 ky / ofetch / axios：`HttpError` 原样透传、普通 Error 保留 message 与 cause，补信封拆壳示例
-- 2026-12-14：索引同步 app.md 应用启动 startup 与 KitPageBase 页面基类（随 kit-page 出口，不另设顶层目录）
+- 2026-12-14：索引同步 app.md 应用启动 startup 与页面生命周期 hook（随 kit-page 出口，不另设顶层目录）
 - 2026-12-14 17:47:58：索引同步应用启动命名
-- 2026-12-14 23:05:11：索引 app.md 说明补 KitComponentBase 子组件基类
+- 2026-12-14 23:05:11：索引 app.md 说明补子组件相位订阅
 - 2026-12-15 11:48:06：索引补 api/share.md（分享配置与透传）
 - 2026-12-15 18:02:08：索引补 api/behaviors.md
 - 2026-12-15 21:40:00：`createKitApp` 选项收敛为 `kitPage` 容器（share / navBar / behaviors），app.md / share.md / behaviors.md / nav-bar.md / exports.md / overview.md 同步
 - 2026-12-15 22:10:00：索引补 api/lifecycle-stop.md（生命周期停止与停止回调）
 - 2026-12-16：router.md 补 `navigate` 声明式跳转（`RouteTarget` 指令、非法指令抛错），索引说明与 demo-mapping 同步
 - 2026-12-16 15:34:58：索引同步注入层单位规则（px 主产物 + rpx 注入变体）与 H5 边界
-- 2026-12-16 17:41:48：底座缺陷修复同步 share.md（分享判定只看页面自身 + `sharePages` 白名单）、http.md（去重键用稳定身份、失效清在飞去重）、lifecycle-stop.md（停止注销分享、门表 token、严格模式复挂恢复）、overlay.md（补导 `createOverlayStack`）、config.md（插件 `sharePages` 选项）、exports.md（补导与口径修正）
+- 2026-12-16 17:41:48：底座缺陷修复同步 share.md（分享判定只看页面自身 + `sharePages` 白名单）、http.md（去重键用稳定身份、失效清在飞去重）、lifecycle-stop.md（停止与全局兜底口径）、overlay.md（补导 `createOverlayStack`）、config.md（插件 `sharePages` 选项）、exports.md（补导与口径修正）
+- 2026-12-16 19:20:00：B 组第一批同步：router.md（`beforeEach` / `afterEach` 返回注销函数）、share.md（`usePageShare` 桥接与 `KitShareDefaults` 函数形态）、exports.md（kit-page 出口补 usePageShare 与默认 render 告警）
+- 2026-12-16 19:40:00：app.md 补 `usePageShare` 接入与全局默认值函数形态；demo 两页各补一行新能力说明
+- 2026-12-16：索引同步函数生命周期底座：app.md / behaviors.md / lifecycle-stop.md / share.md 改为 `usePageLifecycle` / `useComponentLifecycle` / `usePageRoute` 的现行写法

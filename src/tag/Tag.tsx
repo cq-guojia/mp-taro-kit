@@ -22,10 +22,6 @@ export interface TagProps {
   radius?: TagRadius
   /** 单侧半圆（左直角、右半圆）；给了它就接管四角。 */
   mark?: boolean
-  /** 旧写法，等价 `radius="pill"`。 */
-  round?: boolean
-  /** 旧写法，等价 `variant="outline"`。 */
-  plain?: boolean
   /** 前置图标，`库名:图标名`。 */
   icon?: string
   /** 后置图标，`库名:图标名`。 */
@@ -44,23 +40,19 @@ export function Tag({
   variant = 'solid',
   radius,
   mark = false,
-  round = false,
-  plain = false,
   icon,
   iconAfter,
   className,
   children,
 }: TagProps) {
-  const form = plain ? 'outline' : variant
-  const corner = round ? 'pill' : radius
   const hasText = children !== undefined && children !== null
   const iconOnly = !hasText && Boolean(icon ?? iconAfter)
   const names = [
     'mptk-tag',
     `mptk-tag--${type}`,
     `mptk-tag--${size}`,
-    form === 'solid' ? '' : `mptk-tag--${form}`,
-    corner === undefined ? '' : `mptk-tag--radius-${corner}`,
+    variant === 'solid' ? '' : `mptk-tag--${variant}`,
+    radius === undefined ? '' : `mptk-tag--radius-${radius}`,
     mark ? 'mptk-tag--mark' : '',
     iconOnly ? 'mptk-tag--icon-only' : '',
     className,

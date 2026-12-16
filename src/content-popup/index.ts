@@ -19,7 +19,6 @@ export {
   type ContentPopupHeaderIcon,
   type ContentPopupHeaderImage,
   type ContentPopupBadge,
-  type ContentPopupBadgeContent,
   type ContentPopupImage,
   type ContentPopupAction,
 } from './ContentPopup.js'

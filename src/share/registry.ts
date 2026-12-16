@@ -1,7 +1,7 @@
 /**
  * 按页分享注册表 + 点击求值入口。内部模块，不单独作为公开子路径。
  *
- * 页面/组件注册的是“点击时读”的闭包，因此派生类字段初始化晚于构造期也没关系，
+ * 页面/组件注册的是“点击时读”的闭包，因此注册之后才更新的 state 也能被读到，
  * 用户操作后改 state 再分享也能拿到最新内容。
  * 回收按登记时的 key + token 双重身份校验：同 key 重建 / 严格模式双构造时只删自己那份。
  */
@@ -13,9 +13,6 @@ import type { KitShareDefaults, KitShareResult, KitShareSource } from './types.j
 
 export type ShareScope = 'page' | 'component'
 
-/** 页面级分享的来源：class 基类实例方法桥接（base）还是函数页 `useShare`（hook）。 */
-export type PageShareSource = 'base' | 'hook'
-
 export interface ShareRegistration {
   readonly key: string
   readonly token: object
@@ -25,7 +22,6 @@ export interface ShareRegistration {
 interface PageShareEntry {
   token: object
   read: () => KitShareSource | undefined
-  source: PageShareSource
 }
 
 interface ComponentShareEntry {
@@ -36,8 +32,6 @@ interface ComponentShareEntry {
 interface ShareSlot {
   pages: Map<string, PageShareEntry>
   components: Map<string, ComponentShareEntry[]>
-  /** 由 KitPageBase 登记过的页：这些页的分享已由实例方法桥接，`<KitPage>` 不再挂 hook。 */
-  basePages: Set<string>
   globalDefaults: KitShareDefaults | undefined
   memo: WeakMap<object, { path: string; result: KitShareResult | undefined }>
   pageListeners: Set<() => void>
@@ -47,7 +41,6 @@ function slot(): ShareSlot {
   return createSingleton<ShareSlot>('share', () => ({
     pages: new Map<string, PageShareEntry>(),
     components: new Map<string, ComponentShareEntry[]>(),
-    basePages: new Set<string>(),
     globalDefaults: undefined,
     memo: new WeakMap<object, { path: string; result: KitShareResult | undefined }>(),
     pageListeners: new Set<() => void>(),
@@ -78,12 +71,10 @@ function readSafely(read: (() => KitShareSource | undefined) | undefined): KitSh
 export function registerPageShare(
   key: string,
   read: () => KitShareSource | undefined,
-  source: PageShareSource = 'hook',
 ): ShareRegistration {
   const token: object = {}
   const state = slot()
-  state.pages.set(key, { token, read, source })
-  if (source === 'base') state.basePages.add(key)
+  state.pages.set(key, { token, read })
   notifyPageShare()
   return { key, token, scope: 'page' }
 }
@@ -106,7 +97,6 @@ export function releaseShare(registration: ShareRegistration): void {
     const entry = state.pages.get(registration.key)
     if (entry?.token === registration.token) {
       state.pages.delete(registration.key)
-      state.basePages.delete(registration.key)
       notifyPageShare()
     }
     return
@@ -128,11 +118,6 @@ export function hasPageShare(pageKey: string): boolean {
   return slot().pages.has(pageKey)
 }
 
-/** 该页的分享是否已由 KitPageBase 的实例方法桥接（此时 `<KitPage>` 不再挂 hook，避免重复注册）。 */
-export function hasBasePageShare(pageKey: string): boolean {
-  return slot().basePages.has(pageKey)
-}
-
 /** 订阅页面级分享登记变化；返回取消订阅函数。 */
 export function subscribePageShare(listener: () => void): () => void {
   const state = slot()
@@ -143,10 +128,9 @@ export function subscribePageShare(listener: () => void): () => void {
 }
 
 /**
- * 点击分享时求值。同一分享事件对象可能同时触发类页面实例方法与 KitPage 里的
- * Taro hook 回调（Taro 会执行全部注册回调但只返回 res[0]），用对象身份缓存一次求值。
- * 缓存不比较 pageKey（两条桥接各自算出的 key 可能不同：实例身份 vs 栈顶身份），
- * 但必须比较当前页路径：宿主若复用同一个事件对象（常量 MENU_EVENT / 转发同一 event），
+ * 点击分享时求值。同一个分享事件对象可能被多处回调读到（平台侧会执行全部注册回调、
+ * 只取第一条结果），用对象身份缓存一次求值。
+ * 缓存必须比较当前页路径：宿主若复用同一个事件对象（常量 MENU_EVENT / 转发同一 event），
  * 跨页复用会把上一页的标题与 path 串过去。
  */
 export function dispatchShare(pageKey: string, payload: unknown): KitShareResult | undefined {
@@ -180,7 +164,6 @@ export function resetShareForTests(): void {
   const state = slot()
   state.pages.clear()
   state.components.clear()
-  state.basePages.clear()
   state.globalDefaults = undefined
   state.memo = new WeakMap<object, { path: string; result: KitShareResult | undefined }>()
   state.pageListeners.clear()

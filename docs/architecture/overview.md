@@ -23,11 +23,11 @@
 | `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto}.scss` 是三条 CSS 出口的源；`auto` 支持运行时切换 | `store`、`utils` | Taro、`app` |
 | `src/hooks` | 跨出口共用的 hook：`use-layer-lock`（闸门）/ `use-page-context` / `use-presence` / `use-async-change`；不出公开出口 | `utils`、React peer | 具体组件出口、`app` |
 | `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 只导出 `useShare` 与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
-| `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主（多套）写 `behaviors` 字段选择分组并按页传参；运行器按相位跑 `on*` → 宿主钩子 → `after*`，并在第一个相位把方法注入宿主（单套平铺 / 多套命名空间）；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
+| `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主用 `behaviors` 选项选择分组并按页传参；运行器按相位跑 `on*` → 宿主回调 → `after*`，方法句柄随 hook 返回值给出（单套平铺 / 多套命名空间），不注入宿主；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
 | `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
 | `src/overlay` | 全库唯一遮罩、条目栈与通用生命周期 | `dialog`（载荷类型）、`hooks`、`store`、`utils` | `app`、宿主业务模块 |
 | `src/{button,card,cell,divider,badge,tag,icon,switch,segmented,toast,dialog,loading,popup,close-glyph,image-popup,content-popup,floating-action,drawer,dropdown,nav-bar}` | 每个组件目录一条出口，样式随出口带入；`nav-bar` 另读页面栈与回首页策略，并随页面显示重算 | `design` 的 CSS 变量契约、`utils` / `hooks` / `platform` / `overlay` / `router` 的共享实现 | `app`、宿主业务模块；可把别的组件当整体装配，但只从对方公开出口引入，不拿其内部零件 |
-| `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主；页面基类 `KitPageBase` 把 `onWillMount → onDidMount → onDidShow` 接在启动门之后，子组件基类 `KitComponentBase` 按当前页身份等对应相位后调同名方法，消费方不写 `await` / hook；两个基类登记点击时读取的 `share` 闭包，`KitPage` 内唯一 `useShareAppMessage` 桥接负责页面分享回调；内部 `page-gates.ts` 经 `utils/page-route` 的注入口按页分表、不 import Taro；两个基类另按 `behaviors` 注册表在每个相位跑行为 `on*` → 宿主钩子 → `after*`，并在首个相位把行为方法注入宿主；两个基类提供 `stopLifecycle` 停后续相位（不删相位表），页面基类停止时另清本页 loading；停止回调 `onLifecycleStop` 各作用于自身，全局兜底 `kitPage.onLifecycleStop` 只对页面生效；基类不判断页面是否退出，跳转由业务负责 | 组件出口、`app` 的宿主注册表、`share` 注册表与类型、`behaviors` 注册表与类型、`utils/page-route` 的页面身份注入、`platform`、`theme`，`app` 的启动门（内部 `src/app/startup.ts`），React peer | 宿主业务模块 |
+| `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主；页面 / 组件生命周期走一组 hook——`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条链，选项收 `onLoad` / `onReady` / `onShow` / `onLifecycleStop` 与 `behaviors`，返回值给 `route` / `stop()` / `behaviors`；`useComponentLifecycle` 让子组件跟随页面相位并跑自己的一整套，`usePageRoute` 取本页路由快照；相位表 `page-phase.ts` 经 `utils/page-route` 的注入口按页分表、不 import Taro；每个宿主按 `behaviors` 注册表在每个相位跑行为 `on*` → 宿主回调 → `after*`，行为方法随 hook 返回值给出、不注入宿主；`stop()` 停后续相位（不删相位表），页面停止时另清本页 loading，页面 `onLifecycleStop` 返回 `false` 时不执行全局兜底 `kitPage.onLifecycleStop`；`useShare` 登记分享，`KitPage` 内唯一 `useShareAppMessage` 桥接负责页面分享回调；库不判断页面是否退出，跳转由业务负责 | 组件出口、`app` 的宿主注册表、`share` 注册表与类型、`behaviors` 注册表与类型、`utils/page-route` 的页面身份注入、`platform`、`theme`，`app` 的启动门（内部 `src/app/startup.ts`），React peer | 宿主业务模块 |
 | `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / kit-page 域配置（`kitPage` 容器：分享全局默认值、导航栏全局策略、行为注册表、停止回调）/ 当前页 URL 读取器，登记命令宿主与窗口背景同步；内部 `src/app/startup.ts` 管应用启动（`init` 阶段 + `background` 并行阶段，跨副本单例；进度与重试由业务在阶段内实现），仅内部引用 | 全部能力域 + `utils`（单例 / thenable 判定） | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
@@ -121,10 +121,11 @@
 - 2026-12-12 02:10:13：app 装配层补导航栏全局策略注入与 app 配置懒读
 - 2026-12-12 02:32:01：nav-bar 随页面显示重算左键
 - 2026-12-12 02:38:00：组件出口 Taro 运行时直连数量同步为 5 处（含 `NavBar`）
-- 2026-12-14：新增应用启动（内部 `src/app/startup.ts`）与页面基类 `KitPageBase`（随 `kit-page` 出口）；两者复用既有顶层域，不新建目录；依赖链、模块表与能力域清单同步，`app` 装配末尾调用 `startStartup`
+- 2026-12-14：新增应用启动（内部 `src/app/startup.ts`）与页面生命周期 hook（随 `kit-page` 出口）；两者复用既有顶层域，不新建目录；依赖链、模块表与能力域清单同步，`app` 装配末尾调用 `startStartup`
 - 2026-12-14 17:47:58：应用启动命名与正向职责口径同步
-- 2026-12-14 21:33:00：kit-page 模块表补 KitComponentBase 内部相位表与按页分表依赖；例外说明点名 current-page.ts
+- 2026-12-14 21:33:00：kit-page 模块表补子组件相位订阅与按页分表依赖；例外说明点名 current-page.ts
 - 2026-12-14 21:34:57：相位表按页分表走 page-route 注入口，不 import Taro；模块表与例外说明同步
 - 2026-12-15 11:48:07：模块与依赖表补 src/share（配置透传与注册表），kit-page / app 补分享登记、桥接与注入职责，能力域清单同步
 - 2026-12-15 18:02:08：模块与依赖表补 src/behaviors，kit-page / app 补行为执行与注册职责
 - 2026-12-15 20:15:51：behaviors 模块描述改为单键按形状分单套 / 多套
+- 2026-12-16：kit-page 模块改为函数底座：生命周期由 `usePageLifecycle` / `useComponentLifecycle` / `usePageRoute` 承担，行为方法随 hook 返回值给出

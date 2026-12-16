@@ -51,8 +51,6 @@ registerHooks({
 })
 
 const { resetKitForTests } = await import('../dist/testing/index.js')
-const { KitPageBase } = await import('../dist/kit-page/KitPageBase.js')
-const { KitComponentBase } = await import('../dist/kit-page/KitComponentBase.js')
 const {
   registerPageShare,
   registerComponentShare,
@@ -77,29 +75,68 @@ function button(trigger, dataset = {}) {
   return { from: 'button', target: { dataset: { shareKey: trigger, ...dataset } } }
 }
 
-test('总配置只是默认值：不写 share 的页面不启用分享', () => {
+test('总配置只是默认值：没登记分享的页面不启用分享', () => {
   reset()
   setGlobalShareDefaults({ title: '全局', imageUrl: '/global.png', path: '/pages/global/index' })
   assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined)
-  class Plain extends KitPageBase {}
-  const page = new Plain({})
-  assert.equal(page.onShareAppMessage({ from: 'menu' }), undefined)
-  assert.equal(page.onShareAppMessage(button('invite')), undefined)
+  assert.equal(dispatchShare(PAGE_KEY, button('invite')), undefined, '按钮触发也不能靠总配置打开分享')
+})
+
+test('总配置函数形态：点击时求值一次，只补页面没写的字段，不打开分享', () => {
+  reset()
+  let calls = 0
+  let title = '全局甲'
+  setGlobalShareDefaults(() => {
+    calls += 1
+    return { title, imageUrl: '/global.png' }
+  })
+
+  // 页面没打开分享：默认值函数不该被调用，也不产出结果
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined)
+  assert.equal(calls, 0, '默认值不能替页面打开分享')
+
+  registerPageShare(PAGE_KEY, () => ({ title: '页面标题' }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { title: '页面标题', imageUrl: '/global.png', path: CURRENT_URL })
+  assert.equal(calls, 1, '每次点击只求值一次')
+
+  // 页面只打开了分享、没写标题：默认值函数现算，第二次点击读到最新值
+  registerPageShare(PAGE_KEY, () => ({}))
+  title = '全局乙'
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { title: '全局乙', imageUrl: '/global.png', path: CURRENT_URL })
+  assert.equal(calls, 2, '页面打开时也只在点击那一刻调一次')
+})
+
+test('总配置函数返回 null 或抛错：当没有默认值，页面自身字段照常', () => {
+  reset()
+  const errors = []
+  const originalError = console.error
+  console.error = (...args) => errors.push(args)
+  try {
+    setGlobalShareDefaults(() => null)
+    registerPageShare(PAGE_KEY, () => ({ imageUrl: '/page.png' }))
+    assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { imageUrl: '/page.png', path: CURRENT_URL })
+
+    setGlobalShareDefaults(() => {
+      throw new Error('默认值炸了')
+    })
+    assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { imageUrl: '/page.png', path: CURRENT_URL })
+    assert.equal(errors.length, 1, '默认值函数抛错要落日志')
+  } finally {
+    console.error = originalError
+  }
 })
 
 test('停止或卸载后分享不再产出内容', () => {
   reset()
-  class Page extends KitPageBase {
-    share = { title: 'stop' }
-  }
-  const stopped = new Page({})
-  assert.deepEqual(stopped.onShareAppMessage({ from: 'menu' }), { title: 'stop', path: CURRENT_URL })
-  stopped.stopLifecycle()
-  assert.equal(stopped.onShareAppMessage({ from: 'menu' }), undefined, '停止后不能再分享')
+  const stopped = registerPageShare(PAGE_KEY, () => ({ title: 'stop' }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { title: 'stop', path: CURRENT_URL })
+  releaseShare(stopped)
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined, '停止后不能再分享')
 
-  const unmounted = new Page({})
-  unmounted.componentWillUnmount()
-  assert.equal(unmounted.onShareAppMessage({ from: 'menu' }), undefined, '卸载后不能再分享')
+  const unmounted = registerPageShare(PAGE_KEY, () => ({ title: 'unmount' }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { title: 'unmount', path: CURRENT_URL })
+  releaseShare(unmounted)
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined, '卸载后不能再分享')
 })
 
 test('同一分享事件只求值一次；同一对象跨页复用会重算', () => {
@@ -129,13 +166,11 @@ test('同一分享事件只求值一次；同一对象跨页复用会重算', ()
 
 test('平台默认：标题/图片不传走微信兜底，path 用当前页完整 URL，params 不追加', () => {
   reset()
-  class Page extends KitPageBase {
-    share = true
-  }
-  const page = new Page({})
-  assert.deepEqual(page.onShareAppMessage({ from: 'menu' }), { path: CURRENT_URL })
-  assert.equal('title' in page.onShareAppMessage({ from: 'menu' }), false, '默认标题不显式传，交给微信')
-  assert.equal('imageUrl' in page.onShareAppMessage({ from: 'menu' }), false, '默认图片不显式传，截图兜底')
+  registerPageShare(PAGE_KEY, () => true)
+  const result = dispatchShare(PAGE_KEY, { from: 'menu' })
+  assert.deepEqual(result, { path: CURRENT_URL })
+  assert.equal('title' in result, false, '默认标题不显式传，交给微信')
+  assert.equal('imageUrl' in result, false, '默认图片不显式传，截图兜底')
 })
 
 test('字段逐级继承与 false 回平台默认；path/params 正确拼接编码', () => {
@@ -146,74 +181,62 @@ test('字段逐级继承与 false 回平台默认；path/params 正确拼接编�
     path: '/pages/global/index',
     params: { from: 'global', page: '1' },
   })
-  class Page extends KitPageBase {
-    share = {
-      title: '页面标题',
-      imageUrl: false,
-      path: false,
-      params: false,
-    }
-  }
-  const page = new Page({})
-  assert.deepEqual(page.onShareAppMessage({ from: 'menu' }), {
+  registerPageShare(PAGE_KEY, () => ({
+    title: '页面标题',
+    imageUrl: false,
+    path: false,
+    params: false,
+  }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '页面标题',
     path: CURRENT_URL,
   }, 'imageUrl/path/params 写 false 跳过总配置回平台默认')
 
-  class Params extends KitPageBase {
-    share = { path: 'pages/custom/index', params: { id: 7, name: 'a b' } }
-  }
-  const paramsPage = new Params({})
-  assert.deepEqual(paramsPage.onShareAppMessage({ from: 'menu' }), {
+  registerPageShare(PAGE_KEY, () => ({ path: 'pages/custom/index', params: { id: 7, name: 'a b' } }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '全局标题',
     imageUrl: '/global.png',
     path: '/pages/custom/index?id=7&name=a%20b',
   }, '未配置字段继承总配置，path 补前导斜杠并追加 params')
 
-  class GlobalParams extends KitPageBase {
-    share = true
-  }
-  const globalPage = new GlobalParams({})
-  assert.equal(globalPage.onShareAppMessage({ from: 'menu' })?.path, '/pages/global/index?from=global&page=1')
+  registerPageShare(PAGE_KEY, () => true)
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' })?.path, '/pages/global/index?from=global&page=1')
 })
 
 test('triggers 按钮覆盖、函数点击时求值并收到上下文；菜单走页面顶层', () => {
   reset()
   let poster = 'poster-v1'
   const seen = []
-  class Page extends KitPageBase {
-    share = {
-      title: '默认标题',
-      path: '/pages/goods/index',
-      triggers: {
-        invite: { title: '邀你拼团' },
-        poster: (context) => {
-          seen.push(context)
-          return { title: `海报 ${poster}`, imageUrl: poster }
-        },
+  registerPageShare(PAGE_KEY, () => ({
+    title: '默认标题',
+    path: '/pages/goods/index',
+    triggers: {
+      invite: { title: '邀你拼团' },
+      poster: (context) => {
+        seen.push(context)
+        return { title: `海报 ${poster}`, imageUrl: poster }
       },
-    }
-  }
-  const page = new Page({})
-  assert.deepEqual(page.onShareAppMessage({ from: 'menu' }), {
+    },
+  }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '默认标题',
     path: '/pages/goods/index',
   })
-  assert.deepEqual(page.onShareAppMessage(button('invite', { source: 'card' })), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('invite', { source: 'card' })), {
     title: '邀你拼团',
     path: '/pages/goods/index',
   })
-  assert.deepEqual(page.onShareAppMessage({ from: 'button', target: { dataset: { 'share-key': 'invite' } } }), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'button', target: { dataset: { 'share-key': 'invite' } } }), {
     title: '邀你拼团',
     path: '/pages/goods/index',
   }, 'dataset 兼容 data-share-key 原始键名')
-  assert.deepEqual(page.onShareAppMessage(button('poster')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
     title: '海报 poster-v1',
     imageUrl: 'poster-v1',
     path: '/pages/goods/index',
   })
   poster = 'poster-v2'
-  assert.deepEqual(page.onShareAppMessage(button('poster')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
     title: '海报 poster-v2',
     imageUrl: 'poster-v2',
     path: '/pages/goods/index',
@@ -226,13 +249,10 @@ test('triggers 按钮覆盖、函数点击时求值并收到上下文；菜单�
 
 test('函数形态的页面配置也在点击时求值，不要求异步 resolver', () => {
   reset()
-  class Page extends KitPageBase {
-    state = { count: 1 }
-    share = () => ({ title: `计数 ${this.state.count}` })
-  }
-  const page = new Page({})
-  page.state.count = 2
-  assert.deepEqual(page.onShareAppMessage({ from: 'menu' }), {
+  const state = { count: 1 }
+  registerPageShare(PAGE_KEY, () => ({ title: `计数 ${state.count}` }))
+  state.count = 2
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '计数 2',
     path: CURRENT_URL,
   })
@@ -240,69 +260,56 @@ test('函数形态的页面配置也在点击时求值，不要求异步 resolve
 
 test('Promise / 非普通对象不被当作分享配置，不启用页面分享', () => {
   reset()
-  class AsyncPage extends KitPageBase {
-    share = () => Promise.resolve({ title: '异步' })
-  }
-  const asyncPage = new AsyncPage({})
-  assert.equal(asyncPage.onShareAppMessage({ from: 'menu' }), undefined, '返回 Promise 的 resolver 应被忽略')
-  class OddPage extends KitPageBase {
-    share = new Date()
-  }
-  const oddPage = new OddPage({})
-  assert.equal(oddPage.onShareAppMessage({ from: 'menu' }), undefined, '非普通对象不当作配置')
+  registerPageShare(PAGE_KEY, () => Promise.resolve({ title: '异步' }))
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined, '返回 Promise 的 resolver 应被忽略')
+  registerPageShare(PAGE_KEY, () => new Date())
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined, '非普通对象不当作配置')
 })
 
 test('组件配置只按 trigger key 服务组件按钮：继承 trigger→组件顶层→页面顶层→总配置→平台默认', () => {
   reset()
   setGlobalShareDefaults({ title: '全局', imageUrl: '/global.png', path: '/pages/global/index' })
-  class Page extends KitPageBase {
-    share = {
-      title: '页面',
-      path: '/pages/page/index',
-      triggers: { pageBtn: { title: '页面按钮' } },
-    }
-  }
-  class Card extends KitComponentBase {
-    share = {
-      title: '组件默认',
-      triggers: {
-        invite: { imageUrl: '/card.png' },
-        poster: () => ({ title: '组件动态' }),
-      },
-    }
-  }
-  const page = new Page({})
-  const card = new Card({})
-  card.componentDidMount()
+  registerPageShare(PAGE_KEY, () => ({
+    title: '页面',
+    path: '/pages/page/index',
+    triggers: { pageBtn: { title: '页面按钮' } },
+  }))
+  const card = registerComponentShare(PAGE_KEY, () => ({
+    title: '组件默认',
+    triggers: {
+      invite: { imageUrl: '/card.png' },
+      poster: () => ({ title: '组件动态' }),
+    },
+  }))
 
-  assert.deepEqual(page.onShareAppMessage({ from: 'menu' }), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '页面',
     imageUrl: '/global.png',
     path: '/pages/page/index',
   }, '组件配置不污染页面菜单默认')
-  assert.deepEqual(page.onShareAppMessage(button('pageBtn')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('pageBtn')), {
     title: '页面按钮',
     imageUrl: '/global.png',
     path: '/pages/page/index',
   })
-  assert.deepEqual(page.onShareAppMessage(button('invite')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('invite')), {
     title: '组件默认',
     imageUrl: '/card.png',
     path: '/pages/page/index',
   }, '组件 trigger 覆盖图片、组件顶层补标题，path 继承页面')
-  assert.deepEqual(page.onShareAppMessage(button('poster')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
     title: '组件动态',
     imageUrl: '/global.png',
     path: '/pages/page/index',
   }, '未覆盖的图片继续继承总配置')
-  assert.deepEqual(page.onShareAppMessage(button('unknown')), {
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('unknown')), {
     title: '页面',
     imageUrl: '/global.png',
     path: '/pages/page/index',
   }, '组件没匹配的 key 不把组件默认套到页面按钮上')
 
-  card.componentWillUnmount()
-  assert.deepEqual(page.onShareAppMessage(button('invite')), {
+  releaseShare(card)
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('invite')), {
     title: '页面',
     imageUrl: '/global.png',
     path: '/pages/page/index',
@@ -311,83 +318,53 @@ test('组件配置只按 trigger key 服务组件按钮：继承 trigger→组�
 
 test('组件不要求页面声明 share；组件动态 state 在点击时读取', () => {
   reset()
-  class Page extends KitPageBase {}
-  class PosterButton extends KitComponentBase {
-    state = { poster: 'p1' }
-    share = {
-      title: '组件默认',
-      triggers: {
-        poster: () => ({ imageUrl: this.state.poster }),
-      },
-    }
-  }
-  const page = new Page({})
-  const card = new PosterButton({})
-  card.componentDidMount()
-  assert.equal(page.onShareAppMessage({ from: 'menu' }), undefined, '页面自身仍不分享')
-  assert.deepEqual(page.onShareAppMessage(button('poster')), {
+  const state = { poster: 'p1' }
+  const card = registerComponentShare(PAGE_KEY, () => ({
+    title: '组件默认',
+    triggers: {
+      poster: () => ({ imageUrl: state.poster }),
+    },
+  }))
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined, '页面自身仍不分享')
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
     title: '组件默认',
     imageUrl: 'p1',
     path: CURRENT_URL,
   })
-  card.state.poster = 'p2'
-  assert.deepEqual(page.onShareAppMessage(button('poster')), {
+  state.poster = 'p2'
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
     title: '组件默认',
     imageUrl: 'p2',
     path: CURRENT_URL,
   })
-  card.componentWillUnmount()
+  releaseShare(card)
+  assert.equal(dispatchShare(PAGE_KEY, button('poster')), undefined, '组件卸载后按钮也不再产出内容')
 })
 
-test('页面间隔离；同 key 重建按 token 只删自己那份；卸载回收', () => {
+test('页面间按 key 隔离；各自释放只回收自己那一份', () => {
   reset()
-  setPageKeyProvider(() => 'pages/a')
-  class A extends KitPageBase {
-    share = { title: 'A' }
-  }
-  class B extends KitPageBase {
-    share = { title: 'B' }
-  }
-  const oldA = new A({})
-  const freshA = new A({})
-  oldA.componentWillUnmount()
-  assert.deepEqual(freshA.onShareAppMessage({ from: 'menu' }), { title: 'A', path: CURRENT_URL }, '旧实例卸载不能删新实例的登记')
-  setPageKeyProvider(() => 'pages/b')
-  const b = new B({})
-  assert.deepEqual(b.onShareAppMessage({ from: 'menu' }), { title: 'B', path: CURRENT_URL })
-  assert.deepEqual(freshA.onShareAppMessage({ from: 'menu' }), { title: 'A', path: CURRENT_URL }, '两页各自保留自己的配置')
-  freshA.componentWillUnmount()
+  const a = registerPageShare('pages/a', () => ({ title: 'A' }))
+  const b = registerPageShare('pages/b', () => ({ title: 'B' }))
+  assert.deepEqual(dispatchShare('pages/a', { from: 'menu' }), { title: 'A', path: CURRENT_URL })
+  assert.deepEqual(dispatchShare('pages/b', { from: 'menu' }), { title: 'B', path: CURRENT_URL }, '两页各自保留自己的配置')
+  releaseShare(a)
   assert.equal(dispatchShare('pages/a', { from: 'menu' }), undefined, '页面卸载后回收本页分享')
-  b.componentWillUnmount()
+  assert.deepEqual(dispatchShare('pages/b', { from: 'menu' }), { title: 'B', path: CURRENT_URL }, '回收一页不影响另一页')
+  releaseShare(b)
   assert.equal(dispatchShare('pages/b', { from: 'menu' }), undefined)
 })
 
 test('组件双挂载/卸载按 token 回收，不误删同 key 的新组件', () => {
   reset()
-  class Card extends KitComponentBase {
-    share = { triggers: { invite: { title: '邀请' } } }
-  }
-  const first = new Card({})
-  first.componentDidMount()
-  const second = new Card({})
-  second.componentDidMount()
-  first.componentWillUnmount()
+  const first = registerComponentShare(PAGE_KEY, () => ({ triggers: { invite: { title: '邀请' } } }))
+  const second = registerComponentShare(PAGE_KEY, () => ({ triggers: { invite: { title: '邀请' } } }))
+  releaseShare(first)
   assert.deepEqual(dispatchShare(PAGE_KEY, button('invite')), {
     title: '邀请',
     path: CURRENT_URL,
   }, '旧组件卸载不影响新组件')
-  second.componentWillUnmount()
+  releaseShare(second)
   assert.equal(dispatchShare(PAGE_KEY, button('invite')), undefined)
-})
-
-test('KitPageBase 不在原型定义 onShareAppMessage（默认关闭不被 Taro 误判），实例方法由自己挂载', () => {
-  reset()
-  assert.equal(KitPageBase.prototype.onShareAppMessage, undefined, '原型方法会让所有继承页被识别为可分享')
-  class Plain extends KitPageBase {}
-  const page = new Plain({})
-  assert.equal(typeof page.onShareAppMessage, 'function')
-  assert.equal(page.onShareAppMessage({ from: 'menu' }), undefined)
-  page.componentWillUnmount()
 })
 
 test('内部登记接口按 key + token 回收（释放旧 token 不影响新登记）', () => {
@@ -430,7 +407,10 @@ test('公开出口与唯一 hook owner：share 细出口、useShare、KitPage �
   assert.match(read('src/share/use-share.ts'), /usePageKey\(\)/, 'useShare 没区分页面树内外作用域')
   assert.doesNotMatch(read('src/share/index.ts'), /@tarojs\/taro/, 'share 出口必须零 Taro')
   assert.doesNotMatch(read('src/share/use-share.ts'), /@tarojs\/taro/, 'share 域必须零 Taro')
-  assert.equal((read('src/kit-page/KitPage.tsx').match(/useShareAppMessage\(/g) ?? []).length, 1, 'KitPage 应是唯一 hook owner')
+  assert.equal((read('src/kit-page/use-page-share.ts').match(/useShareAppMessage\(/g) ?? []).length, 1, 'usePageShare 应是唯一 hook owner')
+  assert.doesNotMatch(read('src/kit-page/KitPage.tsx'), /useShareAppMessage\(/, 'KitPage 应复用 usePageShare，不自己注册回调')
+  assert.match(read('src/kit-page/index.ts'), /export \{ usePageShare \}/, 'kit-page 出口没导出 usePageShare')
+  assert.match(read('src/kit-page/use-page-share.ts'), /hasPageShare\(key\)/, '桥接要按本页登记判定')
   for (const gone of ['registerShareSlot', 'useKitShare', 'byKey', 'overrides', 'variants']) {
     assert.doesNotMatch(read('src/share/index.ts'), new RegExp(`\\b${gone}\\b`), `旧 API 残留：${gone}`)
   }
@@ -449,32 +429,31 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     mkdirSync(join(dir, 'pages'), { recursive: true })
     mkdirSync(join(dir, 'components'), { recursive: true })
     writeFileSync(join(dir, 'pages/declared.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class Home extends KitPageBase { share = { title: 'x' } }
+      import { useShare } from 'mp-taro-kit/share'
+      export default function Home() { useShare({ title: 'x' }); return null }
     `)
     writeFileSync(join(dir, 'pages/plain.tsx'), `export default function Plain() { return null }`)
     writeFileSync(join(dir, 'pages/local-var.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      const share = 1
-      export default class Local extends KitPageBase {}
+      const share = { title: 'x' }
+      export default function Local() { return share }
     `)
-    writeFileSync(join(dir, 'pages/modifier.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class Modifier extends KitPageBase {
+    writeFileSync(join(dir, 'pages/import-only.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      export default function ImportOnly(props) { return props.share }
+    `)
+    // 旧写法（页面基类上的 share 字段）已不再被识别：页面改走 useShare
+    writeFileSync(join(dir, 'pages/class-field.tsx'), `
+      export default class ClassField {
         public share: undefined = undefined
       }
     `)
     writeFileSync(join(dir, 'pages/comment.tsx'), `
-      // share = { title: '注释不算' }
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class Comment extends KitPageBase {}
+      // useShare({ title: '注释不算' })
+      export default function Comment() { return null }
     `)
     writeFileSync(join(dir, 'pages/custom-hook.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class Custom extends KitPageBase {
-        share = { title: 'x' }
-        onShareAppMessage() { return { title: 'own' } }
-      }
+      export default function Custom() { return null }
+      Custom.onShareAppMessage = () => ({ title: 'own' })
     `)
     writeFileSync(join(dir, 'components/card.tsx'), `
       import { useShare } from 'mp-taro-kit/share'
@@ -485,16 +464,11 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
       export default function UsesDep() { return <Card /> }
     `)
     writeFileSync(join(dir, 'pages/jsx-attr.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class JsxAttr extends KitPageBase {
-        render() { return <Card\n          share={this.props.share}\n        /> }
-      }
+      import Card from '../components/card'
+      export default function JsxAttr(props) { return <Card\n        share={props.share}\n      /> }
     `)
     writeFileSync(join(dir, 'pages/destructure.tsx'), `
-      import { KitPageBase } from 'mp-taro-kit/kit-page'
-      export default class Destructure extends KitPageBase {
-        build(props) { const { share = {} } = props; return share }
-      }
+      export default function Destructure(props) { const { share = {} } = props; return share }
     `)
     writeFileSync(join(dir, 'pages/alias-hook.tsx'), `
       import { useShare as useKitShare } from 'mp-taro-kit/share'
@@ -507,17 +481,20 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     const plugin = createRequire(import.meta.url)(join(root, 'dist/plugin/index.cjs'))
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/declared.tsx')).declares, true)
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/plain.tsx')).declares, false)
-    assert.equal(plugin.analyzePageShare(join(dir, 'pages/local-var.tsx')).declares, false)
-    assert.equal(plugin.analyzePageShare(join(dir, 'pages/modifier.tsx')).declares, true)
-    assert.equal(plugin.analyzePageShare(join(dir, 'pages/comment.tsx')).declares, false)
-    assert.equal(plugin.analyzePageShare(join(dir, 'pages/custom-hook.tsx')).customHook, true)
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/local-var.tsx')).declares, false, '局部变量叫 share 不算声明')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/import-only.tsx')).declares, false, '只导入 useShare 不调用不算声明')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/class-field.tsx')).declares, false,
+      'class 字段不再识别，页面改走 useShare')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/comment.tsx')).declares, false, '注释里的 useShare 不算声明')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/custom-hook.tsx')).customHook, true,
+      '手写 onShareAppMessage 要认成自定义回调')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/uses-dep.tsx')).declares, false,
       '页面没自己声明分享时不能被依赖图带成「已声明」')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/jsx-attr.tsx')).declares, false, 'JSX 属性 share= 不算页面声明')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/destructure.tsx')).declares, false, '解构默认值 share = {} 不算页面声明')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/alias-hook.tsx')).declares, true, 'useShare 别名导入要认')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/local-hook.tsx')).declares, false, '别的模块的同名 useShare 不认')
-    // 白名单：页面自身没写 share / useShare 时，用它显式打开
+    // 白名单：页面自身没写 useShare 时，用它显式打开
     const normalized = plugin.normalizeSharePages(['pages/uses-dep', 'pages/plain.tsx'])
     assert.equal(plugin.matchesSharePages(join(dir, 'pages/uses-dep.tsx'), dir, normalized), true)
     assert.equal(plugin.matchesSharePages(join(dir, 'pages/plain.tsx'), dir, normalized), true)

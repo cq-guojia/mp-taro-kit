@@ -81,7 +81,10 @@ const taroStub = `
 const noop = () => {}
 export const useDidShow = (fn) => { (globalThis.__mptkShowHooks ??= []).push(fn) }
 export const useDidHide = noop
-export const useShareAppMessage = noop
+export const useLoad = (fn) => { (globalThis.__mptkLoadHooks ??= []).push(fn) }
+export const useReady = (fn) => { (globalThis.__mptkReadyHooks ??= []).push(fn) }
+export const useUnload = (fn) => { (globalThis.__mptkUnloadHooks ??= []).push(fn) }
+export const useShareAppMessage = (cb) => { (globalThis.__mptkShareHooks ??= []).push(cb) }
 export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
   onWindowResize: noop,
@@ -139,7 +142,7 @@ const { LayerLockContext } = await import('../dist/hooks/use-layer-lock.js')
 const { PageKeyContext, usePageKey } = await import('../dist/hooks/use-page-context.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 const { useLoadingState } = await import('../dist/loading/index.js')
-const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
+const { setPageKeyProvider, setPageRouteProvider } = await import('../dist/utils/page-route.js')
 const { setThemeMode, themeState } = await import('../dist/theme/index.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { createSingleton } = await import('../dist/utils/singleton.js')
@@ -147,7 +150,10 @@ const { createKitApp } = await import('../dist/app/create-kit-app.js')
 const { getKitConfig, setKitConfig } = await import('../dist/config/kit-config.js')
 const { getFaces } = await import('../dist/platform/configure.js')
 const { configure, configureSafeArea } = await import('../dist/platform/index.js')
-const { KitPage } = await import('../dist/kit-page/index.js')
+const { KitPage, usePageShare, usePageLifecycle } = await import('../dist/kit-page/index.js')
+const { getPagePhases, OPEN_PAGE_PHASES } = await import('../dist/kit-page/page-phase.js')
+const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
+const { registerPageShare, releaseShare } = await import('../dist/share/registry.js')
 const { NavBar, resolveHomeTarget, resolveNavBarLeft, setNavBarHomePolicy } = await import('../dist/nav-bar/index.js')
 
 /** 渲染成一行 HTML，方便按 class 切片。 */
@@ -1717,4 +1723,73 @@ test('NavBar 默认动作：返回走 router.back，回首页走 router.reLaunch
   findLeft(navBarTree({ ...props, onHome: async () => { throw new Error('home-boom') } })).props.onClick()
   await settleRoute()
   assert.match(warnings.at(-1), /onHome 回调抛错/, 'onHome 异步 reject 只告警')
+})
+
+test('usePageShare：不包 KitPage 壳的函数页也能把本页分享登记接到平台回调', () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'pages/plain/index')
+  globalThis.__mptkShareHooks = []
+  function Plain() {
+    usePageShare()
+    return null
+  }
+  render(h(Plain))
+  const callback = globalThis.__mptkShareHooks.at(-1)
+  assert.equal(typeof callback, 'function', 'usePageShare 要注册平台分享回调')
+  assert.equal(callback({ from: 'menu' }), undefined, '本页没登记分享时不产出内容')
+
+  const registration = registerPageShare('pages/plain/index', () => ({ title: '独立页' }))
+  assert.equal(callback({ from: 'menu' }).title, '独立页')
+
+  const core = createPageLifecycle({})
+  core.publish()
+  assert.equal(callback({ from: 'menu' }).title, '独立页', '未停止时照常产出')
+  core.stop()
+  assert.equal(callback({ from: 'menu' }), undefined, '停止后不再产出分享内容')
+  core.dispose()
+
+  releaseShare(registration)
+  assert.equal(callback({ from: 'menu' }), undefined)
+})
+
+test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销相位表', async () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'pages/live/index')
+  setPageRouteProvider(() => 'pages/live/index')
+  globalThis.__mptkLoadHooks = []
+  globalThis.__mptkReadyHooks = []
+  globalThis.__mptkShowHooks = []
+  globalThis.__mptkUnloadHooks = []
+  const order = []
+  const routes = []
+  let handle
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  function Page() {
+    handle = usePageLifecycle({
+      onLoad: (params) => order.push(['load', params]),
+      onReady: () => order.push('ready'),
+      onShow: () => order.push('show'),
+    })
+    routes.push(handle.route)
+    return null
+  }
+
+  render(h(Page))
+  assert.notEqual(getPagePhases(), OPEN_PAGE_PHASES, '渲染后相位表已登记')
+  assert.equal(routes.at(-1), '', 'onLoad 前不采信路由（首帧栈顶可能是上一页）')
+  assert.equal(typeof globalThis.__mptkLoadHooks.at(-1), 'function', 'load 相位要接到 Taro 页面钩子')
+  assert.equal(typeof globalThis.__mptkReadyHooks.at(-1), 'function', 'ready 相位要接到 Taro 页面钩子')
+
+  globalThis.__mptkLoadHooks.at(-1)({ id: 7 })
+  globalThis.__mptkReadyHooks.at(-1)()
+  globalThis.__mptkShowHooks.at(-1)()
+  await tick()
+  await tick()
+  assert.deepEqual(order, [['load', { id: 7 }], 'ready', 'show'])
+  assert.equal(handle.route, 'pages/live/index', 'onLoad 后返回的 route 是本页路由')
+
+  globalThis.__mptkUnloadHooks.at(-1)()
+  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '卸载后撤销相位表')
+  resetKitForTests()
 })
