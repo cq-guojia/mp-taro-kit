@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { toCanonicalIR } from './kit-config-shape.mjs'
+import { pxToRpx } from './css-units.mjs'
 import { mixColor, onSolidInk, scaleLength, softOver } from './derive-color.mjs'
 
 export const GENERATED_HEADER = (what) =>
@@ -778,7 +779,9 @@ export function renderHostThemeScss(config, overrides, defaultConfig) {
 /**
  * 宿主覆盖层的 WXSS 形态：与 renderHostThemeScss 同源（同一份 hostThemeDeclarations），
  * 但不写 Sass 的双斜线注释——WXSS 只认块注释。
- * 纯 CSS 变量块，不需要 Sass 处理；插件把它追加到 app-origin 样式层尾部，不改值。
+ * 插件把它追加到 app-origin 样式层尾部，这条路径晚于 Taro 的 pxtransform，
+ * 所以长度必须在这里就换成 rpx（pxToRpx）：留在 px 会按物理像素渲染，整站放大一倍。
+ * 只在注入形态换算；renderHostThemeScss 落的是宿主 src、会走 Taro 编译链，仍写 750 稿 px。
  */
 export function renderHostThemeWxss(config, overrides, defaultConfig) {
   const { light, dark, page, pageDark } = hostThemeDeclarations(config, defaultConfig, overrides)
@@ -787,9 +790,9 @@ export function renderHostThemeWxss(config, overrides, defaultConfig) {
   const lightLocal = dark.length > 0 || pageDark.length > 0 ? [...page, ...light] : []
   const block = (selector, lines) =>
     `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}${lines.length ? '\n' : ''}}\n`
-  return block('page', [...page, ...light]) + '\n' +
+  return pxToRpx(block('page', [...page, ...light]) + '\n' +
     block('.mptk-dark', darkLines) + '\n' +
-    block('.mptk-light', lightLocal)
+    block('.mptk-light', lightLocal))
 }
 
 export function renderThemeJson(config) {

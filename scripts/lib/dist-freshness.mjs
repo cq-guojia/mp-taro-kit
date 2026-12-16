@@ -38,6 +38,7 @@ const SOURCE_INPUTS = [
   'scripts/lib/kit-config.mjs',
   'scripts/lib/kit-config-shape.mjs',
   'scripts/lib/derive-color.mjs',
+  'scripts/lib/css-units.mjs',
   'scripts/plugin/index.cjs',
   'scripts/plugin/index.d.ts',
 ]

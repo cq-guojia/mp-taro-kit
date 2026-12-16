@@ -23,7 +23,7 @@ pnpm run guard
 pnpm pack --dry-run
 ```
 
-`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建还会跑 `--demo-assets` 刷新演示站专用的 `kit-config.generated.ts` / `kit-swatches.generated.scss`。演示站的宿主三件套（主题覆盖层 / `theme.json` / 运行时配置）不再落 `demo/src`，由 Taro 插件在 `build:weapp` 时生成。契约见[统一配置](../api/config.md)。
+`pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建还会跑 `--demo-assets` 刷新演示站专用的 `kit-config.generated.ts` / `kit-swatches.generated.scss`。主题另出注入变体 `dist/theme/*.rpx.css`（`scripts/lib/css-units.mjs` 的 `pxToRpx` 1:1 换算，注释 / 引号串 / `url()` 不动），供插件拼 `app-origin`；主产物仍写 px，H5 靠它原样保留才会显示，规则见[设计基础](../architecture/design-foundation.md)。演示站的宿主三件套（主题覆盖层 / `theme.json` / 运行时配置）不再落 `demo/src`，由 Taro 插件在 `build:weapp` 时生成。契约见[统一配置](../api/config.md)。
 
 `pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` / `--demo-assets` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试；并把构建输入集的源码内容指纹与 `dist/.source-manifest.json` 比对，任一输入漂移或清单缺失就直接失败——测试读的是 `dist/`，旧产物只会给出假绿；判定与 mtime 无关），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、根入口三件套与统一配置发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发宿主三件套，不需要额外命令；演示资产 `kit-config.generated.ts` / `kit-swatches.generated.scss` 由 `pnpm run build` 的 `--demo-assets` 生成，所以库构建必须排在演示站构建之前。
 
@@ -39,6 +39,7 @@ pnpm pack --dry-run
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、产物入口分层（宿主恰好 3 份 / 演示资产恰好 2 份）、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
+| `tests/css-units.test.mjs` | 注入层单位链：`pxToRpx` 1:1 且幂等、注释 / 引号串 / `url()` / 属性名 / 大写 `PX` 不动；`dist/theme/*.rpx.css` 等于主产物换算且无残留 px；插件守卫对 px 报错；`app-origin` 最终形态全 rpx |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
@@ -77,6 +78,7 @@ pnpm pack --dry-run
 - 禁止使用 npm、npx、yarn；锁文件只保留 `pnpm-lock.yaml`，CI 安装必须带 `--frozen-lockfile`。
 - 禁止把 `dist/` 提交进仓库；发布包的 `files` 包含 `dist`、`plugin` 与 README——包根 `plugin/index.js` 是 Taro `resolve.sync` 的物理入口，不能删。
 - 新增能力域出口时，必须同步 `package.json#exports`、`scripts/check.mjs` 的必需出口清单与 `dist/` 产物；JS 出口具备 `types` / `import` / `require` 三条件，CSS 副作用出口也要有 `types` 条件指向同目录空模块声明，保证 TypeScript 7 下可直接 import。
+- 单位不许两头各写一份：`dist/` 主产物写 750 稿 px（交给宿主 pxtransform，H5 靠它原样保留），只有绕过 pxtransform 的注入层写 rpx，换算统一走 `scripts/lib/css-units.mjs`。`scripts/check.mjs` 核对注入变体与主产物同源且无残留 px，插件另有一道运行时守卫。
 - 构建遇到任一 TypeScript 错误即中止，不得绕过 `noEmitOnError`。
 - 发版只由 `v*` tag 触发 CI；普通 push 不发版。
 - 文档只建在 `docs/` 下，按固定槽位组织；`docs/` 只维护设计、契约与工程约定，控件的使用方法由 `demo/` 小程序演示站承载，`docs/` 只给出指向。
@@ -117,3 +119,4 @@ pnpm pack --dry-run
 - 2026-12-15 11:48:07：测试表补 tests/share.test.mjs 分享配置回归覆盖
 - 2026-12-15 18:07:23：测试表补 tests/behaviors.test.mjs
 - 2026-12-15 23:30:00：测试表补 tests/lifecycle-stop.test.mjs（停止相位、回调时序、组件隔离、同 key 旧实例）
+- 2026-12-16 15:34:58：构建链补注入 rpx 变体、测试清单补 css-units、约定补单位单一真源

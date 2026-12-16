@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
+import { findPxUnits, pxToRpx } from './lib/css-units.mjs'
 import { collectArtifactHashes, collectSourceHashes, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -206,6 +207,27 @@ for (const source of themeSources) {
   }
 }
 
+// 注入变体必须与主产物同源：插件把 theme/*.rpx.css 拼进 app-origin，那条路径晚于 Taro 的
+// pxtransform，留 px 会让整站按物理像素放大一倍。这里核对「rpx 变体 = 主产物换算」且无残留 px，
+// 既防漏构建，也防两边各改一份。
+for (const source of themeSources) {
+  const name = path.basename(source).replace(/\.scss$/, '')
+  const plain = path.join(root, 'dist', 'theme', `${name}.css`)
+  const injected = path.join(root, 'dist', 'theme', `${name}.rpx.css`)
+  if (!existsSync(injected)) {
+    errors.push(`主题 ${name} 缺注入变体 dist/theme/${name}.rpx.css（插件拼 app-origin 用），请重新构建`)
+    continue
+  }
+  const injectedCss = readFileSync(injected, 'utf8')
+  const leftover = findPxUnits(injectedCss)
+  if (leftover.length > 0) {
+    errors.push(`theme/${name}.rpx.css 仍残留 ${leftover.length} 处 px（如 ${leftover[0]}），注入层必须全部 rpx`)
+  }
+  if (existsSync(plain) && injectedCss !== pxToRpx(readFileSync(plain, 'utf8'))) {
+    errors.push(`theme/${name}.rpx.css 与 theme/${name}.css 不同源：注入变体必须由主产物换算得到`)
+  }
+}
+
 // 主题产物分层：固定单色由 WXSS 自己画页面底色；auto（支持切换）交给微信官方窗口主题配置。
 // 防止把 background-color 重新塞回 page —— 那会让首帧白闪复发。
 for (const mode of ['light', 'dark', 'auto']) {
@@ -304,7 +326,7 @@ if (release) {
   // 生成器与插件必须随包发布，否则消费方侧 require/import 会找不到模块。
   for (const relative of [
     'config/cli.mjs', 'config/lib/kit-config.mjs', 'config/lib/kit-config-shape.mjs',
-    'config/lib/derive-color.mjs', 'config/defaults.mjs',
+    'config/lib/derive-color.mjs', 'config/lib/css-units.mjs', 'config/defaults.mjs',
     'config/generated.d.ts', 'config/generated.js', 'config/generated.cjs',
     'plugin/index.cjs', 'plugin/index.mjs', 'plugin/index.d.ts',
     'config/kit-config.js', 'config/kit-config.cjs', 'config/kit-config.d.ts',

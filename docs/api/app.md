@@ -34,7 +34,7 @@ export default createKitApp(App, {
 
 `KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/kit-page` 引 `KitPage` 即生效，没有单独样式子路径。只引 `createKitApp` 不带这份样式。
 
-仍需留在消费方的：`config/index.js` 的插件行、`kit.config.mjs` 差异文件（可选）、`app.config.ts` 的 `darkmode` 开关与宿主自己的页面 / 窗口配置。主题样式由插件按 `kit.config.mjs` 的 `theme` 打包并自动注入，消费方无需 import；`theme.json` 由插件在构建产物阶段 emit，不落消费方 `src/`。
+仍需留在消费方的：`config/index.js` 的插件行、`kit.config.mjs` 差异文件（可选）、`app.config.ts` 的 `darkmode` 开关与宿主自己的页面 / 窗口配置。主题样式由插件按 `kit.config.mjs` 的 `theme` 打包并自动注入，消费方无需 import（这条只覆盖小程序：插件注入的是 `app-origin` 样式层，H5 产物没有该层，需宿主自己 `import 'mp-taro-kit/theme/light'` 等主题出口）；`theme.json` 由插件在构建产物阶段 emit，不落消费方 `src/`。
 
 ### 参数
 
@@ -493,3 +493,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-15 20:15:51：行为选项由 behavior / behaviors 合并为 behaviors 单键，按形状判别
 - 2026-12-15 21:40:00：createKitApp 选项收敛：share / navBar / behaviors 收进 `kitPage` 容器（类型 `KitPageDefaults`），顶层不再分散；示例与步骤同步
 - 2026-12-15 22:10:00：`kitPage` 增 `onLifecycleStop` 全局停止回调，补步骤 12 与基类段落入口，新增[生命周期停止](lifecycle-stop.md)
+- 2026-12-16 16:11:32：主题自动注入限定为小程序；补 H5 需宿主自行 import 主题出口

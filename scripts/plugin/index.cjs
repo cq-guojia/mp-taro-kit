@@ -15,22 +15,31 @@ const RESOLVED_ID = `\0${VIRTUAL_ID}`
 /** 按 kit.config.mjs 的 theme 找到对应主题样式产物；优先随包发布目录。 */
 function resolveThemeCss(theme) {
   const name = theme === 'light' || theme === 'dark' ? theme : 'auto'
+  // 注入发生在 generateBundle，晚于 Taro 的 pxtransform，750 稿 px 不会被换算。
+  // 所以取构建期就写成 rpx 的变体（dist/theme/*.rpx.css），px 主产物留给会走编译链的场景。
   const candidates = [
-    path.resolve(__dirname, '..', 'theme', `${name}.css`),
-    path.resolve(__dirname, '..', '..', 'dist', 'theme', `${name}.css`),
+    path.resolve(__dirname, '..', 'theme', `${name}.rpx.css`),
+    path.resolve(__dirname, '..', '..', 'dist', 'theme', `${name}.rpx.css`),
   ]
   const found = candidates.find((file) => isFile(file))
-  if (!found) throw new Error(`[mp-taro-kit/plugin] 找不到主题样式产物 theme/${name}.css；请重新构建库`)
+  if (!found) throw new Error(`[mp-taro-kit/plugin] 找不到主题样式产物 theme/${name}.rpx.css；请重新构建库`)
   return found
 }
 
+const PX_UNIT = /-?(?:\d*\.\d+|\d+)px\b/
+
 /**
- * 主题样式在 generateBundle 阶段才拼进产物，已经晚于 Taro 的 pxtransform，
- * 产物里的 750 稿 px 不会再被换算成 rpx。这里按库的书写约定（1px → 1rpx）自己换一次：
- * 少了这一步，`--mptk-font-sm: 28px` 会按物理像素渲染，整站字号与间距翻倍。
+ * 注入层晚于 pxtransform，长度必须已经是 rpx。这里只做守卫：还能扫到 px，
+ * 说明库产物没重建或版本对不上——宁可构建失败，也不要静默上线一个整站放大一倍的站点。
  */
-function pxToRpx(css) {
-  return css.replace(/(-?\d*\.?\d+)px\b/g, '$1rpx')
+function assertInjectRpx(css, what) {
+  const hit = PX_UNIT.exec(css)
+  if (hit !== null) {
+    throw new Error(
+      `[mp-taro-kit/plugin] ${what} 仍含 px 长度（${hit[0]}）：注入层必须写 rpx，请重新构建库或升级 mp-taro-kit`,
+    )
+  }
+  return css
 }
 
 // 窗口背景由 kit 提供；导航栏不在这里，因为底座不知道宿主有没有原生导航栏。
@@ -295,8 +304,11 @@ module.exports = function kitConfigPlugin(ctx, options) {
           const before = typeof appOrigin.source === 'string'
             ? appOrigin.source
             : Buffer.from(appOrigin.source).toString('utf8')
-          const themeBase = pxToRpx(fs.readFileSync(resolveThemeCss(theme), 'utf8'))
-          appOrigin.source = `${themeBase}\n${before}\n${pxToRpx(themeCss)}`
+          const themeBase = assertInjectRpx(
+            fs.readFileSync(resolveThemeCss(theme), 'utf8'),
+            `主题基础样式 ${theme}`,
+          )
+          appOrigin.source = `${themeBase}\n${before}\n${assertInjectRpx(themeCss, '宿主主题覆盖层')}`
         } else if (bundle['app.json']) {
           throw new Error('[mp-taro-kit/plugin] 产物缺少 app-origin 样式层，无法注入主题样式')
         }
@@ -329,3 +341,4 @@ module.exports = function kitConfigPlugin(ctx, options) {
 module.exports.applyWindowTheme = applyWindowTheme
 module.exports.analyzePageShare = analyzePageShare
 module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
+module.exports.assertInjectRpx = assertInjectRpx

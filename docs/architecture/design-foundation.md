@@ -71,6 +71,15 @@
 
 本节数值都是 750 设计宽稿面 px（经 pxtransform 输出 `1px → 1rpx`，视觉 pt 约为数值的一半）；JS 内联 px、native API 返回的 pt 与 `0px` 零基线不走 pxtransform。
 
+单位分两条路，不能混：
+
+| 产物 | 单位 | 谁换算 |
+|---|---|---|
+| `src/**/*.scss`、`dist/**/*.css`、宿主 `app-theme.scss` | 750 稿 px | 宿主 Taro 的 pxtransform（小程序 `1px → 1rpx`） |
+| 插件拼进 `app-origin` 的主题层（`dist/theme/*.rpx.css` 与生成的宿主覆盖层） | rpx | 构建期就换好（`scripts/lib/css-units.mjs` 的 `pxToRpx`，1:1、幂等） |
+
+注入层晚于 pxtransform，留 px 会按物理像素渲染、整站放大一倍，所以它必须自带 rpx；插件只读该变体，扫到残留 px 直接构建失败（[plugin/index.cjs](../../scripts/plugin/index.cjs) 的 `assertInjectRpx`）。反过来，主产物不能改成 rpx：H5 的 pxtransform 把 `node_modules` 整体排除（`@tarojs/vite-runner/dist/postcss/postcss.h5.js` 的 `getPostcssExclude`），`rpx` 进浏览器是无效单位，整条声明会被丢弃——H5 能显示组件样式，靠的正是主产物里的 px 原样保留。`PX` 大写是显式不换算的逃逸写法，两种路径都不动。
+
 ### 4.1 控件高度
 
 七档 `--mptk-control-h-3xs` / `-xxs` / `-xs` / `-sm` / `-md` / `-lg` / `-xl`，取值 32 / 40 / 48 / 64 / 80 / 96 / 112（前两档 8px 步进，其余 16px）；中三档与 WeUI 2.6.x 的按钮高度三档视觉一致，`xl` 给主行动，默认 `sm`（64）。**档名与稿面高度一一对应，全库共用这一张刻度表**：`xs` 在哪儿都是 48，`sm` 在哪儿都是 64。
@@ -156,3 +165,4 @@
 - 2026-12-08 11:54:15：实心底字色候选补纯黑，修中间调对比度回退
 - 2026-12-09 22:37:00：展示清单自检口径改指向 --demo-assets --check
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-16 15:34:58：尺寸单位分两条路：主产物写 750 稿 px 交宿主 pxtransform，绕过 pxtransform 的注入层由构建期换成 rpx；补 H5 排除 node_modules 的证据与边界

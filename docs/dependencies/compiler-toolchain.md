@@ -24,6 +24,7 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - `--mptk-*` 的 `page` 挂载与 px 单位在 Skyline / WebView 双端的表现无实机证据，属未验证假设，须在 `demo/` 宿主里确认。
 - 上游 Taro 类型包对 React 版本的 peer 限制可能比本库 `peerDependencies` 更窄，接入高版本 React 的宿主需自行核对类型层。
 - 宿主 `designWidth` 用 Taro 默认 750 即可：本库 tokens 与组件样式按 750 设计宽写长度，`--mptk-font-md: 30px` 经 pxtransform 输出 `30rpx`，视觉仍是 15pt。改成 375 会让 `30px` 输出 `60rpx`、尺寸翻倍，只适用于仍按 375 语义覆盖的宿主。JS 内联 px、native API 返回的 pt 与 `0px` 零基线不套这条换算。
+- H5 端的 pxtransform 会把 `node_modules` 整体排除（`@tarojs/vite-runner/dist/postcss/postcss.h5.js` 的 `getPostcssExclude` → `isNodeModule`），小程序端没有这层排除（`postcss.mini.js` 只设 `designWidth` / `deviceRatio`）。因此 `dist/` 里的组件样式与主题主产物必须写 px：H5 原样保留才显示得出，改成 rpx 会被浏览器当无效单位丢弃。绕开 pxtransform 的注入层（插件拼进 `app-origin` 的主题层）反向要求 rpx，由构建期另出 `dist/theme/*.rpx.css` 提供；结论与边界见[设计基础](../architecture/design-foundation.md)。
 
 ## 更新日志
 
@@ -40,3 +41,5 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - 2026-12-08 15:07:14：声明生成归属改为 TypeScript 6 API，Sass 只负责 SCSS 编译
 - 2026-12-08 15:39:14：CSS 旁空模块声明归属改为构建脚本直接写出，非 TS6 API 生成
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-16 15:34:58：补已核实行为：H5 pxtransform 排除 node_modules，dist 主产物必须保持 px，注入层另出 rpx 变体
+- 2026-12-16 16:11:32：更正此前日志：designWidth 以 Taro 默认 750 为准，2026-11-08 的「必须为 375」结论作废

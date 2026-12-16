@@ -15,6 +15,7 @@ import {
   renderRuntimePatchGenerated, SENTINEL, isPlainObject,
 } from './lib/kit-config.mjs'
 import { toCanonicalIR } from './lib/kit-config-shape.mjs'
+import { pxToRpx } from './lib/css-units.mjs'
 
 const cliPath = fileURLToPath(import.meta.url)
 const cliDir = path.dirname(cliPath)
@@ -332,17 +333,19 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
   // 覆盖层按「最终生效值 diff」核对：primitives 改动会带动整套 light / dark 派生，
   // 只扫差异文件的键会漏掉假配置；关键帧 internals 没有 var() 消费者，禁止写出。
   const expectedTheme = hostThemeDeclarations(config, defaultConfig, canonicalOverrides)
+  // 注入形态按 rpx 落盘（晚于 pxtransform），期望行同样先换 rpx 再比对，避免假漂移。
+  const expectLine = (line) => pxToRpx(line)
   assert.doesNotMatch(overrideScss, /--mptk-s-kf-/, '关键帧百分比只出 Sass 变量，不写进 app-theme')
   for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
-    assert.ok(overrideScss.includes(line), `app-theme 缺生效覆盖 ${line}`)
+    assert.ok(overrideScss.includes(expectLine(line)), `app-theme 缺生效覆盖 ${line}`)
   }
   for (const line of [...expectedTheme.dark, ...expectedTheme.pageDark]) {
-    assert.ok(overrideScss.includes(line), `app-theme 暗档缺生效覆盖 ${line}`)
+    assert.ok(overrideScss.includes(expectLine(line)), `app-theme 暗档缺生效覆盖 ${line}`)
   }
   if (expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0) {
     const lightBlock = /\.mptk-light\s*\{([\s\S]*?)\}/.exec(overrideScss)?.[1] ?? ''
     for (const line of [...expectedTheme.page, ...expectedTheme.light]) {
-      assert.ok(lightBlock.includes(line), `app-theme 局部明档缺回切 ${line}`)
+      assert.ok(lightBlock.includes(expectLine(line)), `app-theme 局部明档缺回切 ${line}`)
     }
   }
 

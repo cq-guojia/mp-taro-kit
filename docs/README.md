@@ -127,3 +127,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-15 21:40:00：`createKitApp` 选项收敛为 `kitPage` 容器（share / navBar / behaviors），app.md / share.md / behaviors.md / nav-bar.md / exports.md / overview.md 同步
 - 2026-12-15 22:10:00：索引补 api/lifecycle-stop.md（生命周期停止与停止回调）
 - 2026-12-16：router.md 补 `navigate` 声明式跳转（`RouteTarget` 指令、非法指令抛错），索引说明与 demo-mapping 同步
+- 2026-12-16 15:34:58：索引同步注入层单位规则（px 主产物 + rpx 注入变体）与 H5 边界

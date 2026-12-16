@@ -112,7 +112,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
 
-三条 CSS 出口的产物都是 `dist/theme/*.css`，与 `src/theme/*.scss` 一一对应；构建按文件名自动发现，不维护模式数组。`createKitApp` 的静态主题引用由插件按 `kit.config.mjs` 的 `theme` 自动解析，消费方不需要手写 import。
+三条 CSS 出口的产物都是 `dist/theme/*.css`，与 `src/theme/*.scss` 一一对应；构建按文件名自动发现，不维护模式数组。`createKitApp` 的静态主题引用由插件按 `kit.config.mjs` 的 `theme` 自动解析，消费方不需要手写 import——仅限小程序：插件把主题拼进 `app-origin`，H5 产物没有该层，需宿主自己 `import 'mp-taro-kit/theme/light'`（或 `dark` / `auto`）。同目录另有 `dist/theme/*.rpx.css`：那是插件拼 `app-origin` 用的注入变体（晚于 pxtransform，必须自带 rpx），不是出口，消费方不要直接 import。
 
 ## 运行时约定
 
@@ -457,3 +457,5 @@ export default {
 - 2026-12-15 20:15:51：behaviors 出口补 KitBehaviorsOption，注册描述改为单键两形状
 - 2026-12-15 23:30:00：app 出口登记 `LifecycleStopHandler` 与 `kitPage.onLifecycleStop`；kit-page 条目补 `stopLifecycle` / `onLifecycleStop` / `route`（[生命周期停止](lifecycle-stop.md)）
 - 2026-12-16：删除 `./theme/runtime` 出口，运行时层合并进 `./theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light` 覆盖）；出口计数回到 42 条 / 39 个 src 入口，主题样式改由插件按 `kit.config.mjs` 的 `theme` 注入 `app-origin`
+- 2026-12-16 15:34:58：theme 出口说明补注入变体 dist/theme/*.rpx.css（插件专用，不是出口）
+- 2026-12-16 16:11:32：主题出口说明补 H5 边界：插件只注入 app-origin，H5 需手动 import

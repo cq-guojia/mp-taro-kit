@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from '@typescript/typescript6'
 import * as sass from 'sass'
+import { pxToRpx } from './lib/css-units.mjs'
 import { writeDistManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -135,12 +136,19 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   // 下划线开头的是只被 @use 的 partial，不单独出产物。
   if (name.startsWith('_')) continue
   const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir], charset: false })
-  const target = path.join(distDir, path.relative(srcDir, file).replace(/\.scss$/, '.css'))
+  const relative = path.relative(srcDir, file).replace(/\.scss$/, '.css')
+  const target = path.join(distDir, relative)
   write(target, result.css)
   writeCssTypeDeclaration(target)
+  // 主题层是唯一「绕过 pxtransform」的产物：插件在 generateBundle 里把它拼进 app-origin，
+  // 那时 PostCSS 早已跑完，750 稿 px 会按物理像素渲染。所以另出一份 rpx 变体专门给插件注入，
+  // 主产物保持 px——H5 的 pxtransform 排除 node_modules，px 才能原样进浏览器。
+  if (relative.split(path.sep)[0] === 'theme') {
+    write(target.replace(/\.css$/, '.rpx.css'), pxToRpx(result.css))
+  }
 }
 
-// 主题出口走通用 SCSS 映射：src/theme/*.scss 各自编到 dist/theme/*.css，
+// 主题出口走通用 SCSS 映射：src/theme/*.scss 各自编到 dist/theme/*.css（+ .rpx.css 注入变体），
 // 不再从 design/theme-*.scss 复制分类到 styles/——一份主题真源只留一处产物。
 
 // 发布生成器：CLI 与它的纯函数依赖、库默认表都要进包，否则消费方侧 ERR_MODULE_NOT_FOUND。
@@ -151,6 +159,7 @@ await cp(path.join(root, 'scripts/gen-kit-config.mjs'), path.join(configOut, 'cl
 await cp(path.join(root, 'scripts/lib/kit-config.mjs'), path.join(configOut, 'lib/kit-config.mjs'))
 await cp(path.join(root, 'scripts/lib/kit-config-shape.mjs'), path.join(configOut, 'lib/kit-config-shape.mjs'))
 await cp(path.join(root, 'scripts/lib/derive-color.mjs'), path.join(configOut, 'lib/derive-color.mjs'))
+await cp(path.join(root, 'scripts/lib/css-units.mjs'), path.join(configOut, 'lib/css-units.mjs'))
 await cp(path.join(root, 'kit.config.mjs'), path.join(configOut, 'defaults.mjs'))
 // 虚拟模块 mp-taro-kit/config/generated 的静态契约：d.ts 真源 + 两个空实现 stub。
 // 运行时永远走 Taro 插件的 resolveId/load，stub 只为满足 exports 的物理出口规则与类型解析。

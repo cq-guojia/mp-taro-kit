@@ -10,7 +10,7 @@
 
 原因是微信小程序 WXSS 不能在运行时读 JS 配置：值必须在 Sass / TS 编译前变成 CSS 字面量与 TS 字面量。因此生成挂在**编译链第一步**，由库自己写好，消费方不需要敲任何命令。
 
-**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/config/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`，由 `createKitApp` 自动注入）；主题基础样式由插件按 `theme` 字段读取库产物 `dist/theme/{light,dark,auto}.css` 并前插到 `app-origin` 样式层，宿主差异覆盖层后插，消费方不需要手写主题 import，`app.wxss` 保持 Taro 原生纯 `@import` 入口（Skyline 只认文件头的 `@import`）。**窗口主题默认不接管**：只有宿主在自己的 `app.config.ts` 写 `darkmode: true`，插件才把 `themeLocation` 与窗口背景 `@` 变量补进 `app.json`、把 `theme.json` emit 到 `dist/`；没写就一个主题字段都不碰。导航栏字段不代写，由宿主按需声明。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
+**库侧**生成物（`src/design/_tokens.scss`、`_keyframes.scss`、`src/design/kit-config.generated.ts`、`src/config/kit-config.generated.ts`）仍落仓库源码目录，头上有「请勿手改」与输入指纹。**消费方 `src/` 不再落任何生成物**：`HOST_KIT_CONFIG` 走虚拟模块 `mp-taro-kit/config/generated`（`resolveId` + `load`，运行时内联进 `app.js`，由 `createKitApp` 自动注入）；主题基础样式由插件按 `theme` 字段读取库产物 `dist/theme/{light,dark,auto}.rpx.css` 并前插到 `app-origin` 样式层，宿主差异覆盖层后插，消费方不需要手写主题 import（仅小程序：H5 产物没有 `app-origin`，需宿主自己 import `dist/theme/*.css` 对应的主题出口），`app.wxss` 保持 Taro 原生纯 `@import` 入口（Skyline 只认文件头的 `@import`）。**窗口主题默认不接管**：只有宿主在自己的 `app.config.ts` 写 `darkmode: true`，插件才把 `themeLocation` 与窗口背景 `@` 变量补进 `app.json`、把 `theme.json` emit 到 `dist/`；没写就一个主题字段都不碰。导航栏字段不代写，由宿主按需声明。只有演示站配置页 / 色板页的 `kit-config.generated.ts`、`kit-swatches.generated.scss` 仍显式落 `demo/src`（`mptk-gen-config --demo-assets`），普通宿主不生成。
 
 ## 接口 / 导出
 
@@ -53,7 +53,7 @@
 | 配置层别名 | `'@blue'`、`'@light:gray-2'` | 生成时解析到当前 / 指定色板的字面量；别名成环当场报错。 |
 | 派生指令 | `{ derive: 'mix', from: '--mptk-blue', toward: '#000', amount: 0.15 }` | 构建期算出字面量，产物里不留指令。 |
 
-长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。
+长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。生成物按去向分两种单位：落 `src/` 的 `app-theme.scss` 与 `dist/` 主产物保持 px，交给宿主 pxtransform 换算；插件拼进 `app-origin` 的注入形态在构建期就换成 rpx（晚于 pxtransform，留 px 会整站放大一倍），配置里始终只写 px，换算不归作者管。
 
 ### 派生规则
 
@@ -210,3 +210,5 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-15 15:22:22：HOST_KIT_CONFIG 改为作为 createKitApp 的 hostConfig 传入，setKitConfig 保留为高级 API
 - 2026-12-16：配置重构：顶层新增 `theme` 构建期主题打包模式；`runtime.core` 拆为 `runtime.request` / `runtime.router` / `runtime.storage`；`HOST_KIT_CONFIG` 由 createKitApp 自动注入，主题样式按 `theme` 自动打包；`theme/*` 出口合并为 `light` / `dark` / `auto`
+- 2026-12-16 15:34:58：长度字面量仍写 px；说明生成物按去向分 px / rpx 两种单位，换算不归作者管
+- 2026-12-16 16:11:32：主题注入路径改为 rpx 变体，并补 H5 无 app-origin、需自行 import 的边界
