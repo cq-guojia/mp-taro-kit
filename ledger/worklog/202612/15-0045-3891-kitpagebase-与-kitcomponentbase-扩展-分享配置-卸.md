@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-16 02:54:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-16 03:19:48 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -310,3 +310,4 @@
 - 2026-12-16 01:55:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · createKitApp 配置分区重构已落码：自动注入 HOST_KIT_CONFIG、theme 构建期打包与锁定、runtime.core 拆分、移除 faces/core/storagePrefix；测试 697 通过，待第二轮专家复查与最终门禁
 - 2026-12-16 02:36:41 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 在当前未提交工作树上重跑全部门禁全绿：build/demo build/test 697 过/guard（582 产物、42 出口）/pack 含 dist/behaviors；dist/theme 已无 runtime.css、auto.css 含明暗基线；docwriter 32 篇过、codelint 65 文件六层全过
 - 2026-12-16 02:54:04 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · demo 跟随配置重构：7 个菜单页 + 首页共 25 处可见文案/条目修正（主题作者树示例、runtime.router.warn 归路由页、runtime.http 两行、behaviors 两形状、storage.prefix、share false/useShare）；clean 四个空页面目录；exports.md 计数 42/39、demo-mapping 计数同步；build/demo/test 697/guard/pack/docwriter/codelint 全过
+- 2026-12-16 03:19:48 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 修复主题注入丢 pxtransform：scripts/plugin/index.cjs 新增 pxToRpx，注入 app-origin 前把 750 稿 px 换 rpx（1:1），否则字号间距翻倍；demo 产物 app-origin 已无 px、--mptk-font-sm 输出 28rpx；补断言，test 697/guard/codelint 全过
