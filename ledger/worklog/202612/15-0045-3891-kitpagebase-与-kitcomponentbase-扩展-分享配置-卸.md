@@ -1,7 +1,7 @@
 # 20261215-0045-3891-kitpagebase-与-kitcomponentbase-扩展-分享配置-卸: KitPageBase 与 KitComponentBase 扩展：分享配置、卸载逻辑、业务定制槽位
 
 - **Tags**: 调研, 设计, 页面基类, 分享配置, 业务槽位
-- **Status**: doing · 2026-12-15 15:51:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-16 01:55:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-15 00:45:04 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -29,7 +29,7 @@
 - [x] 第 2 项·分享设置（已完成落码与全链路验证，待用户验收）：`mp-taro-kit/share` 细出口 + 注册表 + `KitPageBase` / `KitComponentBase` / `useShare` + `KitPage` 单一桥接 + 插件按页注入 + 文档与回归；库只做配置与透传，“分享到哪儿”由消费方在配置里定；不写 `share` 默认关闭，总配置只是默认值不是开关；class 页面/组件写 `share` 字段、函数页面/组件用 `useShare`，点击时求值，按钮 key 对应 `data-share-key` 并走 `triggers`；组件配置写在组件内，缺字段按 trigger → 组件顶层 → 页面顶层 → 总配置 → 平台默认继承，字段 `false` 回平台默认；首版只承诺微信，其他端字段透传。
 - [x] 初始化配置入口收敛（用户拍板成熟实践写法，已完成落码与全链路验证，待用户验收）：`createKitApp` 新增 `hostConfig` 根选项，把插件生成的 `HOST_KIT_CONFIG` 从入口独立 `setKitConfig(...)` 调用收敛为根选项注入；保留 `config/index.js` 插件注册、`kit.config.mjs` 唯一差异文件、主题 CSS 编译期 import、`app.config.ts` 的 `darkmode`；不加 `defineKitAppConfig` / `platform.skin` / 新出口。演示站 foundation 页加「初始化配置项」一行一项总览。
 - [x] 第 3 项·业务定制槽位（**已完成落码与全链路验证，待用户验收**；命名定为 `behaviors`，工厂方案已作废，见 Next 节「第 3 项·讨论后的方案」）：放弃 `createKitPageBase(behavior)` 工厂（等于让消费方再建一层基类）；改为 `createKitApp` 一处注册 + 页面/组件仍 extends 原基类 + 只写一个字段（`behaviors`）；单套全局注入、多套按页选择并传参；生命周期 `on*` / `after*`，基座机制最前、行为在宿主钩子前后；方法单套直接 `this.<方法>()`、多套 `this.<分组>.<方法>()`。权限只是示例。
-- [ ] 配置分区命名（最后讨论，2026-12-15 用户提出）：`hostConfig` / `faces` / `storage` / `hosts` 四项职责边界现在看着糊——各自到底是什么、该不该留在 `createKitApp` 顶层、要不要重新分组，收尾时统一讨论；本轮不动代码。
+- [x] 配置分区命名与入口收敛（2026-12-16 用户拍板并落码）：`createKitApp` 自动注入插件生成的 `HOST_KIT_CONFIG`（消费方不再 import / 传 `hostConfig`）；移除 `faces` / `core` / `storage` / `storagePrefix` / `themeConfig` / 窗口同步开关，`hosts` 改名 `commandHosts`，`theme.onDarkChange` 改名 `onThemeChange` 且保留 `theme` 对象层级；窗口底色始终按自身配置 `platform.weapp.window` 同步；`kit.config.mjs` 顶层新增构建期 `theme: 'auto' | 'light' | 'dark'`（由插件注入对应主题样式，`auto` 支持运行时切换，固定单色锁定运行时模式），`runtime.core` 拆为 `runtime.request { timeout, headers }` / `runtime.router { warn }` / `runtime.storage { prefix }`；`theme/runtime` 出口合并进 `theme/auto`；`configure(faces)` 只收平台实现，统一配置默认值不在其中重复。
 - [x] 生命周期中途中止（已落码，待验收）：`stopLifecycle` 停后续相位、`onLifecycleStop` 页面善后、`kitPage.onLifecycleStop` 全局兜底；基类不判断页面是否退出、不告警、不自动跳转，路由由业务负责。
 - [x] loading 按页归零：已确认 `KitPage.tsx:194-206` + `loading/state.ts` 处理完毕，不进本任务范围。
 
@@ -218,6 +218,38 @@
 - 演示站补「生命周期停止」静态卡（用户确认）：`demo/src/catalog.ts` 在 lifecycle-base 页新增 `lifecycle-stop` 示例，`demo/src/pages/lifecycle-base/index.tsx` 加对应 CellGroup；内容为调用 `stopLifecycle`、停止范围、页面 / 全局两个善后回调与执行顺序，不做交互演示。build → demo build → 产物核对（`pages/lifecycle-base/index.js` 与 `common.js` 均含新卡）→ test 692/692 → codelint 20 文件全过。
 - 初始化配置页 kitPage 组补 `onLifecycleStop` 行（Cell `isLink` 右箭头经 `pagePathOf` 跳 lifecycle-base），createKitApp 配置总览改为 11 项；`tests/ui.test.mjs` 计数与选项清单同步（Cell 15 行、isLink 4 处），`docs/architecture/demo-mapping.md` 目录说明与更新日志同步。全门禁重跑：build 587 → demo build → test 692/692 → guard → pack → docwriter 32 篇无 FAIL → codelint 23 文件全过。
 
+## Process
+
+### createKitApp 配置分区重构与审查修复（2026-12-16）
+
+用户最终拍板的消费方契约：
+
+- `app.tsx` 只写 `createKitApp(App, options?)`；`HOST_KIT_CONFIG` 由库内部自动读取虚拟模块并注入，消费方不再 import / 传 `hostConfig`。
+- `CreateKitAppOptions` 只剩四项：`theme: { mode, onThemeChange }`、`commandHosts`、`startup`、`kitPage`（`share` / `navBar` / `behaviors` / `onLifecycleStop`）。`theme` 保留对象层级；窗口底色固定按自身配置同步，不再有 `themeConfig` / `syncWindowBackground`。
+- `kit.config.mjs` 顶层新增构建期 `theme: 'auto' | 'light' | 'dark'`（默认 `'auto'`），插件按它把对应 `dist/theme/*.css` 前插到 `app-origin`，`auto` 同时支持运行时三态切换；固定单色时运行时锁定对应模式，不能按系统或 `setThemeMode` 切走。
+- `runtime.core` 拆成 `runtime.request { timeout, headers }`、`runtime.router { warn }`、`runtime.storage { prefix }`；`headers` 在配置合并与 `setKitConfig` 中均为整表覆盖。
+- `configure(faces)` 只注入平台动作；`getConfig` / `CoreConfig` 及 `getConfigure*Override` 移除，`http` / `router` 直接读统一配置；`hosts` → `commandHosts`，`theme.onDarkChange` → `onThemeChange`（含 `ThemeFaces`）。
+- `theme/runtime` 删除并合并进 `theme/auto`（明色基线 + `.mptk-dark` / `.mptk-light`）；exports 收敛为 42 条（39 个 src 入口 + config/generated + plugin + package.json）。
+
+落码与同步：
+
+- 代码：`src/app/create-kit-app.tsx`、`src/config/kit-config.ts`、`src/platform/configure.ts`、`src/platform/index.ts`、`src/http/request.ts`、`src/http/client.ts`、`src/router/index.ts`、`src/theme/theme.ts`、`src/theme/auto.scss`（删 `runtime.scss`）、`scripts/lib/kit-config-shape.mjs`、`scripts/lib/kit-config.mjs`、`scripts/gen-kit-config.mjs`、`scripts/plugin/index.cjs`、`scripts/check.mjs`、`scripts/build.mjs`；删除过时 `src/runtime/kit-config.generated.ts`。
+- 演示站：`demo/src/app.tsx` 去掉配置 / 主题 import 与旧选项；`settings.ts` 前缀路径改 `runtime.storage.prefix`；初始化配置页收敛为 `theme` / `commandHosts` / `startup` / `kitPage` 7 行；主题配置页改三选一（`theme/light` / `dark` / `auto`）；请求页全局配置改 `runtime.request`；`demo/kit.config.mjs` 注释同步。
+- 文档与夹具：`docs/api/app.md`、`config.md`、`platform.md`、`exports.md`、`toast.md`、`docs/architecture/overview.md`、`design-foundation.md`、`demo-mapping.md`、`docs/development/build-and-test.md`、`README.md` 及 config-golden 夹具同步。
+- 新增回归：config 校验 `theme` 取值、覆盖文件不写 `theme` 保留默认、`headers` 整表覆盖（`resolveConfig` + `setKitConfig`）、插件 `generateBundle` 注入 light 主题且不含暗色值、运行时主题锁定。
+
+第一轮专家团排查发现并修复：
+
+1. 固定 `light` / `dark` 构建时运行时仍按系统 auto 走：`HOST_KIT_CONFIG` 增加 `theme`，`createKitApp` 据此强制模式并调用 `setThemeLock`；`theme.ts` 增加构建期锁定，`setThemeMode` 不得越锁。
+2. 默认 `runtime.request.headers` 为空对象导致生成器拒绝任意宿主请求头：`mergeConfig` 对 `kit.config.runtime.request.headers` 整表覆盖并校验值为字符串；`setKitConfig` 同步整表替换，空表可清旧键。
+3. 覆盖文件不写 `theme` 被 `toCanonicalIR` 强制成 `auto`：改为仅在显式提供时写入，保留库默认。
+4. `scripts/check.mjs` 回退正则在读旧 `storagePrefix`：改读 `runtime.storage.prefix`。
+5. `createKitApp` 静态 import CSS 破坏 CJS 与 Node `require`：改为插件 `generateBundle` 读取主题产物并前插 `app-origin`；移除 `bundle.css` 与 CSS `resolveId`；mini 产物缺 `app-origin` 时显式抛错，主题文件缺失也显式抛错。
+6. 主题注入顺序：基础主题前插，宿主差异 `themeCss` 后插；宿主 `app.scss` 可覆盖库默认，`kit.config.mjs` 差异最终胜出。
+7. 清理过时产物与文档旧口径：删除 `src/runtime/kit-config.generated.ts`，修正 `src/config/kit-config.generated.ts` 路径；同步 toast / exports / design-foundation / demo request 与 catalog 的旧 `configure(faces, options)`、`hosts`、四选一、`app-theme.scss` 描述。
+
+验证：`pnpm gen:config` → `pnpm run build`（582 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp`（产物含 `mptk-dark`、`theme:"auto"`；临时 `theme: 'light'` 构建实测 `#15181c` 计数 0、`theme:"light"` 后恢复）→ `pnpm test` 697/697 → `pnpm run guard` → `pnpm pack --dry-run` → docwriter check 退出 0（72 条历史 WARN / 0 FAIL）→ codelint 重跑。
+
 ## Conclusion
 
 调研与专家讨论完成，用户已拍板方向；第 1 项已验收，第 2 项分享设置已完成落码、文档与全链路验证，待用户验收；第 3 项仍排队。三项结论：
@@ -275,3 +307,4 @@
 - 2026-12-15 15:36:45 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第四轮审查修复：空身份迁移回收 fallback（KitPageBase.tsx:117-124）；app.md 步骤 5/6 按代码对调并补 setDefaultPersistStorage；build 587 / demo / test 692 / guard / pack / docwriter / codelint 全过，未提交
 - 2026-12-15 15:44:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 演示站 lifecycle-base 补「生命周期停止」静态卡：调用 stopLifecycle、停止范围、页面/全局善后与顺序；demo build 产物核对通过，test 692/692、codelint 20 文件全过，未提交
 - 2026-12-15 15:51:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 初始化配置页 kitPage 补 onLifecycleStop 行与 isLink 跳转；createKitApp 总览 11 项；ui 测试计数同步、demo-mapping 文档同步；build/demo/test 692/guard/pack/docwriter/codelint 全过，准备提交
+- 2026-12-16 01:55:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · createKitApp 配置分区重构已落码：自动注入 HOST_KIT_CONFIG、theme 构建期打包与锁定、runtime.core 拆分、移除 faces/core/storagePrefix；测试 697 通过，待第二轮专家复查与最终门禁
