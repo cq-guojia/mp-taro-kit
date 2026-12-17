@@ -98,7 +98,39 @@ test('控件色 helper 是内部共享代码：能力经组件 props 暴露，�
   }
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   for (const key of Object.keys(pkg.exports)) {
-    assert.doesNotMatch(key, /^\.\/(?:utils|hooks)(?:\/|$)/, `内部目录不该公开为子路径：${key}`)
+    assert.doesNotMatch(key, /^\.\/hooks(?:\/|$)/, `内部 hooks 不该公开为子路径：${key}`)
+    assert.notStrictEqual(key, './utils', '内部 utils 不该公开')
+    assert.notStrictEqual(key, './js-utils', 'js-utils 裸聚合口不该公开，域内细路径可以')
+  }
+})
+
+function bundleWithDeps(names, dir, from) {
+  const source = join(dir, 'entry.mjs')
+  const out = join(dir, `${names.join('-')}.js`)
+  writeFileSync(source, `import { ${names.join(', ')} } from ${JSON.stringify(from)}\nglobalThis.__mptk = { ${names.join(', ')} }\n`)
+  execFileSync(esbuild, [
+    '--bundle', '--format=esm', '--platform=neutral',
+    '--external:react', '--external:react/jsx-runtime',
+    '--external:@tarojs/components', '--external:@tarojs/taro',
+    '--external:zustand', '--external:zustand/*', '--external:immer',
+    '--external:js-utils-depot', '--external:js-utils-depot/*',
+    '--loader:.css=empty', source, `--outfile=${out}`,
+  ], { stdio: 'pipe' })
+  return readFileSync(out, 'utf8')
+}
+
+test('js-utils 域细分出口可直接引用：delay 与 dayjs 各自独立、不串入组件', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const delayOut = bundleWithDeps(['delay'], dir, join(root, 'dist/js-utils/delay.js'))
+    assert.match(delayOut, /from "js-utils-depot\/delay"/, 'delay 应从 depot 的 delay 子路径转发')
+    assert.doesNotMatch(delayOut, /dayjs/, 'delay 不该串入 dayjs')
+
+    const dayjsOut = bundleWithDeps(['dayjs'], dir, join(root, 'dist/js-utils/dayjs/index.js'))
+    assert.match(dayjsOut, /from "js-utils-depot\/dayjs"/, 'dayjs 应从 depot 的 dayjs 子路径转发')
+    assert.doesNotMatch(dayjsOut, /depot\/delay/, 'dayjs 不该串入 delay 实现')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 

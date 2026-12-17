@@ -11,6 +11,9 @@ importers:
       immer:
         specifier: 11.2.13
         version: 11.2.13
+      js-utils-depot:
+        specifier: 0.1.8
+        version: 0.1.8
       zustand:
         specifier: 5.1.0
         version: 5.1.0(@types/react@18.3.31)(immer@11.2.13)(react@18.3.1)
@@ -2298,6 +2301,9 @@ packages:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
 
+  dayjs@1.11.23:
+    resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
+
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
@@ -2996,6 +3002,9 @@ packages:
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
+
+  js-utils-depot@0.1.8:
+    resolution: {integrity: sha512-0jMSTGRzBSG+xveUllU9eRrJ1SV9kBOHK0XzVOcm/e4t71bmAs/9yopVvdUFWmKG2kTL3kqMOnsjocvDcJGxyA==}
 
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
@@ -6443,6 +6452,8 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
+  dayjs@1.11.23: {}
+
   debug@4.4.3(supports-color@7.2.0):
     dependencies:
       ms: 2.1.3
@@ -7236,6 +7247,10 @@ snapshots:
       '@sideway/pinpoint': 2.0.0
 
   js-tokens@4.0.0: {}
+
+  js-utils-depot@0.1.8:
+    dependencies:
+      dayjs: 1.11.23
 
   js-yaml@4.3.2:
     dependencies:

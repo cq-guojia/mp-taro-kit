@@ -4,11 +4,14 @@
 
 ## 出口清单
 
-本版本对外 **42 条 export 键** = 39 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口，也没有 `ui/` / `core/` / `runtime/` 前缀层：组件与能力各占一条按用途命名的子路径。
+本版本对外 **46 条 export 键** = 43 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
 
 ```text
 mp-taro-kit/
 ├── app/                          createKitApp 装配入口（Taro faces / 存储驱动）
+├── js-utils/                     通用基础工具域（与业务 / 平台无关），域内按用途细路径
+│   ├── delay/                    定时等待 delay(ms)
+│   └── dayjs/                    Day.js 核心，插件 / 语言包按子路径按需引入
 ├── config/                       配置契约：defineKitConfig / setKitConfig / getKitConfig
 │   └── generated/                HOST_KIT_CONFIG 虚拟模块，构建期内联
 ├── http/                         请求能力：createHttp / configureHttp / getHttp / bearerAuth / HttpError / platformRequest 等
@@ -55,6 +58,19 @@ mp-taro-kit/
 - **CSS 出口**（`theme/light` 等）：由 `package.json` 的 `default` 条件指向 `.css`，同目录带一份空模块 `.d.ts`。
 
 所有组件出口的首行都 `import './style/index.css'`，**样式随组件出口自动带入**；本版没有任何组件 `style` 子路径。`icon` 出口带六个字体包的聚合样式，`theme/*` 是唯一的 CSS 全站基线。
+
+### 通用基础工具域 `js-utils/`
+
+与业务、平台无关的工具从 `js-utils/` 域按用途细路径引，底层是 `js-utils-depot`，消费方不需要知道它的存在：
+
+```ts
+import { delay } from 'mp-taro-kit/js-utils/delay'   // await delay(1000)：定时等待，零运行时依赖
+import dayjs from 'mp-taro-kit/js-utils/dayjs'        // 时间核心；具名 dayjs 与 default 同一实例
+import 'mp-taro-kit/js-utils/dayjs/plugin/overlaps'   // 用哪个插件引哪个，44 个子路径各占一条
+import 'mp-taro-kit/js-utils/dayjs/locale/zh-cn'      // 语言包按需引入，默认英文
+```
+
+插件靠 `dayjs.extend()` 注册副作用，必须通过上面的子路径 import 才会生效；不引就不注册、不进 bundle。`js-utils/` 域只有细路径、没有裸聚合口；ESM 与 CJS 都走同一批子路径，各自有 `.js` / `.cjs` / `.d.ts` 三份产物。
 
 ### 怎么引一个组件（一行就够）
 
@@ -464,3 +480,4 @@ export default {
 - 2026-12-16 19:20:00：`kit-page` 出口补 `usePageShare`（不用 `<KitPage>` 壳的函数页自接分享回调）；`share` 的 `KitShareDefaults` 支持函数形态；出口计数仍为 42 条 / 39 个 `src` 入口
 - 2026-12-16：`kit-page` 出口的生命周期能力改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为选择与句柄都经 hook
 - 2026-12-17：`./http` 补 `configureHttp({ instances })` / `getHttp(name)` 应用级命名实例入口（无默认实例 / 门面 / 顶层散函数），出口计数仍为 42 条 / 39 个 `src` 入口；`./app` 的 `CreateKitAppOptions` 补顶层 `http` 选项
+- 2026-12-17 21:52:00：新增 js-utils 通用工具域：delay / dayjs / 44 插件 / 语言包细粒度出口

@@ -28,3 +28,6 @@ allowBuilds:
   'core-js': true
   'core-js-pure': true
   'esbuild': true
+
+minimumReleaseAgeExclude:
+  - js-utils-depot@0.1.8

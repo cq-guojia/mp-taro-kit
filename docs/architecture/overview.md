@@ -15,7 +15,8 @@
 | 模块 | 职责 | 依赖 | 不能依赖 |
 |---|---|---|---|
 | `src/design` | `--mptk-*` 样式变量的编译期落点（`_tokens.scss` 由配置生成）；`index.ts` 导出配置常量 | 取值真源在项目根 `kit.config.mjs` | React、Taro、其他能力域 |
-| `src/utils` | 跨副本单例（`createSingleton` / `nextGlobalSeq`），各层共享的唯一基础设施；不出公开出口 | 无 | 其他能力域、DOM、宿主模块 |
+| `src/utils` | 跨副本单例（`createSingleton` / `nextGlobalSeq`）等共享基础设施；不出公开出口 | 无 | 其他能力域、DOM、宿主模块 |
+| `src/js-utils` | 通用基础工具域：按用途细路径对外转发 `js-utils-depot` 的能力（`delay` / `dayjs` 等，与业务 / 平台无关）；裸目录不出聚合出口，域内细路径各自登记 | `js-utils-depot`（通用工具底座） | 业务、DOM、宿主模块 |
 | `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件）；跨副本单例从 `utils/singleton` 取，本层只做转发 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖）、`utils/singleton` | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro；`store` 根出口零 React 依赖，仅 `store/react` 子路径依赖 React peer |
 | `src/storage` | 本地存储底座：命名空间、TTL 信封、Result 四态、driver 抽象、`toStateStorage` 桥 | 自身叶子模块（`prefix` 只放默认字面量）；`store` 只取 `KitStateStorage` 类型（`to-state-storage.ts:6` 的 `import type`，编译后消失） | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro、React；前缀一律由 `createStorage({ prefix })` 传入，不由本层读配置 |
 | `src/config` | 配置契约与生成物：`defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`，以及虚拟模块 `config/generated` | `utils` | React、Taro、其他能力域 |
@@ -134,3 +135,4 @@
 - 2026-12-17：kit-page 模块描述补子组件按 `PageKeyContext` 绑本页作用域（隐藏页动态挂载也跟本页、无 context 按栈顶兜底）；依赖方向不变
 - 2026-12-17：失效口径补规范化：invalidateCache / invalidates 前缀与缓存记录 / 在飞匹配共用 canonicalUrl，不改实际发送 URL
 - 2026-12-17：补齐 kit-page context 兜底口径：只有非空字符串 key 绑本页作用域，`undefined` / `null` / 空串均按栈顶兜底
+- 2026-12-17 21:52:00：新增 src/js-utils 通用工具域转发 js-utils-depot，src/utils 保留内部基建

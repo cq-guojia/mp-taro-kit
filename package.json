@@ -13,9 +13,33 @@
     "mptk-gen-config": "./dist/config/cli.mjs"
   },
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "./dist/js-utils/dayjs/plugin/*.js",
+    "./dist/js-utils/dayjs/plugin/*.cjs",
+    "./dist/js-utils/dayjs/locale/*.js",
+    "./dist/js-utils/dayjs/locale/*.cjs"
   ],
   "exports": {
+    "./js-utils/delay": {
+      "types": "./dist/js-utils/delay.d.ts",
+      "import": "./dist/js-utils/delay.js",
+      "require": "./dist/js-utils/delay.cjs"
+    },
+    "./js-utils/dayjs": {
+      "types": "./dist/js-utils/dayjs/index.d.ts",
+      "import": "./dist/js-utils/dayjs/index.js",
+      "require": "./dist/js-utils/dayjs/index.cjs"
+    },
+    "./js-utils/dayjs/plugin/*": {
+      "types": "./dist/js-utils/dayjs/plugin/*.d.ts",
+      "import": "./dist/js-utils/dayjs/plugin/*.js",
+      "require": "./dist/js-utils/dayjs/plugin/*.cjs"
+    },
+    "./js-utils/dayjs/locale/*": {
+      "types": "./dist/js-utils/dayjs/locale/*.d.ts",
+      "import": "./dist/js-utils/dayjs/locale/*.js",
+      "require": "./dist/js-utils/dayjs/locale/*.cjs"
+    },
     "./app": {
       "types": "./dist/app/index.d.ts",
       "import": "./dist/app/index.js",
@@ -252,6 +276,7 @@
   },
   "dependencies": {
     "immer": "11.2.13",
+    "js-utils-depot": "0.1.8",
     "zustand": "5.1.0"
   }
 }

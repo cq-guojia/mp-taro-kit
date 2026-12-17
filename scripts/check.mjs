@@ -14,9 +14,10 @@ const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const release = process.argv.includes('--release')
 const errors = []
 
-// 42 条出口 = 39 条 src 入口 + config/generated + plugin + package.json。
-// 没有域聚合出口：宿主用哪件引哪件，禁止再从 ui / core / runtime 这类大口袋取。
+// 出口 = src 入口（顶层按用途 + utils 通用基础工具域下的细路径）+ config/generated + plugin + package.json。
+// 不设包根；js-utils/* 是本库唯一允许的通用工具域，域内仍按用途细路径。
 const requiredExports = [
+  './js-utils/delay', './js-utils/dayjs', './js-utils/dayjs/plugin/*', './js-utils/dayjs/locale/*',
   './app', './config', './http', './router', './platform', './native', './design',
   './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',
@@ -47,12 +48,13 @@ for (const key of Object.keys(exportsMap)) {
 if ('./skyline' in exportsMap) errors.push('不应存在 ./skyline 出口')
 // store/registry.ts 与 testing 的内部模块只能通过相对路径被内部引用，不能成为公开子路径。
 // ./storage/testing 同理：复位只有一个出口（./testing），按业务域拆出的碎片出口会让人拼出半套复位。
-// utils / hooks 是跨出口共享的内部代码、没有 barrel：任何形似的子路径都不能出现在 exports 里。
+// hooks 与裸 utils 是跨出口共享的内部代码、没有 barrel：不能出现在 exports 里。
+// js-utils/* 已作为通用基础工具域开放，域内按用途细路径；裸 ./js-utils 聚合口仍禁止。
 for (const internal of [
   './store/registry', './testing/reset', './storage/testing',
-  './utils', './utils/*', './hooks', './hooks/*',
+  './utils', './js-utils', './hooks', './hooks/*',
 ]) {
-  if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块）`)
+  if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块或聚合口）`)
 }
 
 const sideEffects = pkg.sideEffects
@@ -94,7 +96,7 @@ for (const [key, value] of Object.entries(exportsMap)) {
 }
 
 // 细出口没有通配可以兜底：每个顶层目录出口的 index.ts 与组件样式都要在 dist 里落地。
-// utils / hooks 不是出口，只被内部相对引用，跳过。
+// utils / hooks 是内部共享代码、本身不是出口，跳过；js-utils 域内细路径单独走 exports 白名单。
 const srcRoot = path.join(root, 'src')
 const distRoot = path.join(root, 'dist')
 async function collectFiles(dir, out = []) {
