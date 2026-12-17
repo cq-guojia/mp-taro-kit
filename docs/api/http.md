@@ -55,7 +55,7 @@ await getHttp('file').upload('/up', { filePath, name: 'file' })
 | `dedupe` | `boolean` | 否 | 只作用于 GET / HEAD 在飞请求 | 单次 > 实例 > `runtime.http.dedupe`；settle 即拆，不是缓存 |
 | `cacheFor` | `number \| true` | 否 | 仅 GET / HEAD；不传 = 不缓存；`true` 需实例 `defaultCacheFor`；`0` / 负数 / `false` 抛 `TypeError`；`upload` 不支持 | JS 级 TTL：写入后存活这么久；`Infinity` 表示实例存活期内不过期；只影响写入，不给已有条目续命 |
 | `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor`；`upload` 不支持 | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
-| `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError`；`upload` 不支持 | 写请求 2xx 后按最终 URL 前缀清 GET 缓存；失败不清 |
+| `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError`；`upload` 不支持 | 写请求 2xx 后按规范化后的最终 URL 前缀清 GET 缓存并摘同前缀在飞条目；失败不清 |
 | `auth` | `false` | 否 | 只有 `false` 是有效覆盖，不传 = 继承实例鉴权 | 本次跳过 token 注入；取 token 的端点必须传 `false` 防递归 |
 | `retryOnAuth` | `boolean` | 否 | 只决定「登录态失效」是否重放 | 见下表；`upload` 不暴露该字段，固定不重放 |
 | `loading` | `boolean` | 否 | `false` 是有效覆盖 | 只控制全局等待计数，界面由消费端订阅 |
@@ -98,7 +98,7 @@ await getHttp('file').upload('/up', { filePath, name: 'file' })
 - 身份 scope 默认取鉴权头指纹，换 token 即换键，不会串号；实例 `cacheScope` 可传固定值或函数覆盖。
 - 并发去重键与缓存键同源：方法、URL（含 `params`）、请求体、**调用方显式写的头**、身份 scope、最终 `authorization`（hook 里换 token 也能分键）与 `timeout` / `responseType` / `dataType` / `enableCache`；`beforeRequest` 注入的签名 / 时间戳 / trace id 不进键，否则每请求签名就等于把去重关掉。显式头仍分键；只在 hook 里按租户 / 灰度改其它头的请求不会自动分键，需要按身份区分时用实例 `cacheScope`（它同时决定缓存键与去重键的 scope）。失效（`invalidateCache`、写请求的 `invalidates`）同时摘掉同前缀的在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应。
 - 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。命中值与缓存条目共享同一个引用，按只读对待；要改先复制，直接改会污染后续命中。
-- 回写按发送序裁决，后发出的强刷不会被更早发出的旧响应覆盖；失效按实际发送 URL 的原序前缀逐字判定，不相干前缀不压制在飞回写。键里的 query 会排序归一，但失效前缀**不**归一：含 `params` 时要写实际发送顺序，或直接传不带 query 的路径前缀（如 `/list`）。
+- 回写按发送序裁决，后发出的强刷不会被更早发出的旧响应覆盖；失效按**规范化后的最终 URL 前缀**匹配：`invalidateCache` 与写请求 `invalidates` 的前缀、缓存记录、晚到回写判断、在飞去重条目全部共用同一套 query 按键排序归一（与缓存键同口径），query 顺序不同也命中，不相干前缀不压制在飞回写。归一只用于比对，实际发送 URL 不变；路径前缀语义不变（`/user` 仍匹配 `/user?...`），要清一族就传不带 query 的路径前缀。
 - 存储在实例内存（默认 100 条，LRU，满了淘汰最久未用），不跨冷启动；实例 `maxCacheEntries` 可调。
 - `resetKitForTests()` 只复位全局槽与单例，不触碰已创建 `createHttp()` 实例的缓存；测试要么每例新建实例，要么显式调用该实例的 `invalidateCache()`。
 - 请求体无法稳定序列化（二进制 / 类实例 / 循环引用）时放弃本次缓存：请求照常发送，但不读旧条目也不写新条目，避免不同内容撞成假命中。
@@ -189,3 +189,4 @@ const api = createHttp({
 - 2026-12-12：钩子抛错语义对齐 ky / ofetch / axios：`onResponse` / `beforeRequest` / `isExpired` 抛出的 `HttpError` 原样成为失败原因，普通 Error 保留 message 并挂 `cause`；补信封拆壳示例
 - 2026-12-16 17:41:48：去重键改用稳定身份（只取调用方显式头 + 鉴权指纹 / `cacheScope`，不再纳入 `beforeRequest` 注入的签名头），失效同时摘掉在飞去重条目；`requestId` 序列改为跨副本共享
 - 2026-12-17：应用级命名实例注册表：`configureHttp({ instances })` / `getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）
+- 2026-12-17：失效口径与缓存键统一——`invalidateCache` / 写请求 `invalidates` 的前缀、缓存记录匹配、晚到回写判断与在飞摘除统一按 `canonicalUrl`（query 按键排序）比对，query 顺序不同也命中；路径前缀语义不变，实际发送 URL 不变

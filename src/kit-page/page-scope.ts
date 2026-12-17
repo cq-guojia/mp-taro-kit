@@ -88,6 +88,11 @@ export function getPageScope(key?: string): PageScope {
   return (target === '' ? state.fallback : state.byPage.get(target)) ?? OPEN_PAGE_SCOPE
 }
 
+/** 只有具体非空字符串才算身份；null（KitPage 内无身份）/ undefined（无 KitPage）/ 空串都按栈顶兜底。 */
+export function scopeKeyOf(contextKey: string | null | undefined): string | undefined {
+  return typeof contextKey === 'string' && contextKey !== '' ? contextKey : undefined
+}
+
 /** 该页是否已停止（启动失败 / 主动停止 / 卸载）。没有登记作用域的页按未停止处理。 */
 export function isPageStopped(key: string): boolean {
   return getPageScope(key).stopped()
@@ -108,14 +113,16 @@ const LOG_LABEL: Record<PagePhaseName, string> = {
 /**
  * 等本页一次性相位兑现后跑回调；页面已停止 / 回调期间已失效（组件卸载）则跳过。
  * 用于一次性相位（load / ready）；可重复 show 走 `PageScope.subscribeShow`。
+ * 传 key 时绑该页作用域（子组件在隐藏页内动态挂载时用）；不传按当前栈顶。
  * 宿主回调抛错只记日志，不影响同页其他组件。
  */
 export async function waitPagePhase(
   phase: PagePhaseName,
   isAlive: () => boolean,
   callback: () => void | Promise<void>,
+  key?: string,
 ): Promise<void> {
-  const scope = getPageScope()
+  const scope = getPageScope(key)
   if (scope.stopped()) return
   await (phase === 'load' ? scope.load : scope.ready)
   if (!isAlive() || scope.stopped()) return

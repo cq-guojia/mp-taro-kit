@@ -4,7 +4,7 @@ import { currentPageKey } from '../utils/page-route.js'
 import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { HttpMethod, PlatformRequestOptions, PlatformResponse } from '../platform/faces.js'
-import { joinUrl, mergeHeaders, withQuery, withQueryCanonical } from './url.js'
+import { canonicalUrl, joinUrl, mergeHeaders, withQuery, withQueryCanonical } from './url.js'
 import { dedupeKey, isDedupeMethod } from './dedupe.js'
 import { cacheKeyOf, cacheScopeOf, createHttpCache } from './cache.js'
 import { HttpError, normalizeError } from './error.js'
@@ -331,8 +331,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       return
     }
     if (prefixes.length === 0) return
+    const normalized = prefixes.map(canonicalUrl)
     for (const [key, item] of inFlight) {
-      if (prefixes.some((prefix) => item.url.startsWith(prefix))) inFlight.delete(key)
+      const url = canonicalUrl(item.url)
+      if (normalized.some((prefix) => url.startsWith(prefix))) inFlight.delete(key)
     }
   }
 
@@ -688,7 +690,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         })
       }
       if (invalidates.length > 0) {
-        const prefixes = invalidates.map((item) => joinUrl(options.baseURL, item))
+        // 前缀与缓存键同口径：query 按键排序后比对，实际发送 URL 不变。
+        const prefixes = invalidates.map((item) => canonicalUrl(joinUrl(options.baseURL, item)))
         cache.invalidate(prefixes, minActiveSeq())
         // 失效同时摘掉在飞的同前缀请求：新发的同键 GET 不能搭上失效前那个旧 Promise
         dropInFlight(prefixes)
@@ -797,7 +800,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         if (typeof item !== 'string' || item === '') {
           throw new TypeError('[mp-taro-kit/http] invalidateCache 需要非空 URL')
         }
-        prefixes.push(joinUrl(options.baseURL, item))
+        prefixes.push(canonicalUrl(joinUrl(options.baseURL, item)))
       }
       cache.invalidate(prefixes, minActiveSeq())
       // 主动失效也要摘掉在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应

@@ -22,7 +22,7 @@ export interface HttpCacheRecord {
   readonly data: unknown
   readonly statusCode: number
   readonly header: Record<string, string>
-  /** 实际发送 URL（含 params 的原始顺序），按 URL 前缀失效时与调用方给的前缀同口径比较 */
+  /** 实际发送 URL（含 params 的原始顺序）；失效比对时与前缀同做 query 归一，不改这里的发送值 */
   readonly url: string
   /** 绝对过期时间戳；Infinity 表示实例存活期内不过期 */
   readonly expiresAt: number
@@ -46,7 +46,7 @@ export interface HttpCache {
   get(key: string): HttpCacheRecord | undefined
   /** 写入时按 record.seq 与失效序裁决；不满足条件的响应直接丢弃 */
   set(key: string, record: HttpCacheRecord): void
-  /** prefixes 为 null 时清空全部；否则按最终发送 URL 的前缀匹配。minActiveSeq 省略表示没有在飞请求 */
+  /** prefixes 为 null 时清空全部；否则按规范化（query 按键排序）后的最终 URL 前缀匹配。minActiveSeq 省略表示没有在飞请求 */
   invalidate(prefixes: readonly string[] | null, minActiveSeq?: number): void
   /** 分配一次发送序号；与失效序同域，可直接比较先后 */
   nextSeq(): number
@@ -127,8 +127,9 @@ export function createHttpCache(maxEntries: number): HttpCache {
       if (current !== undefined && record.seq <= current.seq) return
       // 3. 只认命中本 URL 的更晚失效；不相干前缀的失效不能压掉这条回写
       if (clearAllSeq > record.seq) return
+      const url = canonicalUrl(record.url)
       for (const [prefix, seq] of prefixSeq) {
-        if (seq > record.seq && record.url.startsWith(prefix)) return
+        if (seq > record.seq && url.startsWith(prefix)) return
       }
       if (current !== undefined) entries.delete(key)
       else if (entries.size >= maxEntries) makeRoom()
@@ -137,6 +138,8 @@ export function createHttpCache(maxEntries: number): HttpCache {
     invalidate(prefixes, minActiveSeq) {
       // 空数组是「没有要清的」：不推进时钟，避免平白压掉在飞请求的回写
       if (prefixes !== null && prefixes.length === 0) return
+      // 前缀先归一并作为 prefixSeq 的键存下；回写判定直接拿记录 URL 比对，不在循环里重复排序。
+      const normalized = prefixes === null ? [] : prefixes.map(canonicalUrl)
       const seq = ++clock
       if (prefixes === null) {
         clearAllSeq = seq
@@ -145,11 +148,12 @@ export function createHttpCache(maxEntries: number): HttpCache {
         prefixSeq.clear()
         return
       }
-      for (const prefix of prefixes) {
+      for (const prefix of normalized) {
         prefixSeq.set(prefix, Math.max(prefixSeq.get(prefix) ?? 0, seq))
       }
       for (const [key, record] of entries) {
-        if (prefixes.some((prefix) => record.url.startsWith(prefix))) entries.delete(key)
+        const url = canonicalUrl(record.url)
+        if (normalized.some((prefix) => url.startsWith(prefix))) entries.delete(key)
       }
       // 回收已不可能被在飞请求命中的旧失效记录：
       // 有在飞请求时用其最小发送序作水印；没有在飞请求时，本次 ++clock 之后的所有发送都更晚，

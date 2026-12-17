@@ -15,7 +15,7 @@ const { resetKitForTests } = await import(join(root, 'dist/testing/index.js'))
 const { createPageLifecycle, createComponentLifecycle } = await import(
   join(root, 'dist/kit-page/lifecycle-core.js')
 )
-const { getPageScope, OPEN_PAGE_SCOPE } = await import(
+const { getPageScope, scopeKeyOf, waitPagePhase, OPEN_PAGE_SCOPE } = await import(
   join(root, 'dist/kit-page/page-scope.js')
 )
 const { setPageKeyProvider, setPageRouteProvider } = await import(join(root, 'dist/utils/page-route.js'))
@@ -597,6 +597,97 @@ test('空身份先登记，后续渲染补取到真实身份时迁移页面作�
 
   setPageKeyProvider(() => '')
   assert.equal(getPageScope(), OPEN_PAGE_SCOPE, 'fallback 里的旧表已撤销')
+})
+
+test('隐藏页 A 被 B 盖住：动态挂载子组件按 key 绑 A 的相位/show/路由，非 KitPage 仍走栈顶', async () => {
+  resetKitForTests()
+  // A 认领身份、固定路由并跑完 load / ready，然后被 B 盖住。
+  setPageKeyProvider(() => 'page-a')
+  setPageRouteProvider(() => 'pages/a/index')
+  const a = createPageLifecycle({})
+  a.load({})
+  a.ready()
+  await a.scope.ready
+
+  setPageKeyProvider(() => 'page-b')
+  setPageRouteProvider(() => 'pages/b/index')
+  const b = createPageLifecycle({})
+  b.load({})
+  await b.scope.load
+  // B 的 ready 故意留着不兑现，用来证明带 key 的等待不会读栈顶。
+
+  // 栈顶是 B：无 context（非 KitPage）的子组件读到 B 的作用域与路由。
+  assert.equal(getPageScope(), b.scope, '无 context 回退当前栈顶 B')
+  assert.equal(getPageScope().readRoute(), 'pages/b/index', '无 context 的 usePageRoute 读到栈顶 B 路由')
+  // 有 context key（KitPage 子树）：读到 A 自己的作用域与固定路由快照，不回退栈顶。
+  assert.equal(getPageScope('page-a'), a.scope, '按 key 取到隐藏页 A 的作用域')
+  assert.equal(getPageScope('page-a').readRoute(), 'pages/a/index', '按 key 的 usePageRoute 返回 A 路由')
+
+  // 等 A 的一次性相位：A 已兑现、栈顶 B 尚未 ready，传 key 与不传 key 必须分叉。
+  const phases = []
+  const unkeyed = []
+  let unkeyedAlive = true
+  void waitPagePhase('load', () => true, () => phases.push('child:load'), 'page-a')
+  void waitPagePhase('ready', () => true, () => phases.push('child:ready'), 'page-a')
+  void waitPagePhase('ready', () => unkeyedAlive, () => unkeyed.push('stack:ready'))
+  await tick()
+  assert.deepEqual(phases, ['child:load', 'child:ready'], '按 key 跟 A 的 load/ready')
+  assert.deepEqual(unkeyed, [], '不传 key 时仍等栈顶 B 的 ready')
+
+  // 订阅 A 的 show：B 显示不触发，A 显示才触发（动态挂载在隐藏页内的子组件）。
+  const seen = []
+  const unsubscribe = getPageScope('page-a').subscribeShow(() => seen.push('child:show'))
+  unkeyedAlive = false
+  b.ready()
+  await b.scope.ready
+  b.show()
+  await b.scope.firstShow
+  assert.deepEqual(seen, [], 'B 的 show 不触发绑 A 的子组件')
+  a.show()
+  await a.scope.firstShow
+  await tick()
+  assert.deepEqual(seen, ['child:show'], 'A 的 show 触发绑 A 的子组件')
+  unsubscribe()
+  resetKitForTests()
+})
+
+test('scopeKeyOf：空串 / null / undefined 走栈顶兜底，只有非空字符串绑本页', () => {
+  assert.equal(scopeKeyOf(undefined), undefined, '无 KitPage 的 context 归一为无 key')
+  assert.equal(scopeKeyOf(null), undefined, 'KitPage 内身份未认领归一为无 key')
+  assert.equal(scopeKeyOf(''), undefined, '空串不是有效身份')
+  assert.equal(scopeKeyOf('page-a'), 'page-a', '非空字符串按原值绑定')
+
+  resetKitForTests()
+  setPageKeyProvider(() => 'page-b')
+  const b = createPageLifecycle({})
+  b.publish()
+  for (const value of [undefined, null, '']) {
+    assert.equal(getPageScope(scopeKeyOf(value)), b.scope, '无有效 key 都回退当前栈顶 B')
+  }
+  resetKitForTests()
+})
+
+test('接线自检：子组件相位/路由与失效口径按 context key 与规范化 URL 绑定', async () => {
+  const source = await import('node:fs')
+  const after = source.readFileSync(join(root, 'src/kit-page/use-after-page-phase.ts'), 'utf8')
+  assert.match(after, /usePageKey\(\)/, '相位 hook 要先读页面 key')
+  assert.match(after, /scopeKeyOf\(usePageKey\(\)\)/, '相位 key 归一复用统一 helper')
+  assert.match(after, /waitPagePhase\(phase, \(\) => live, \(\) => callbackRef\.current\(\), key\)/, '等相位要把 key 传下去')
+  assert.match(after, /getPageScope\(key\)/, 'onShow 按 key 取本页作用域')
+  assert.match(after, /\}, \[phase, key\]\)/, '相位 effect 依赖含 key，支持身份晚到重绑')
+  assert.match(after, /\}, \[key\]\)/, 'onShow effect 依赖含 key')
+  const route = source.readFileSync(join(root, 'src/kit-page/use-page-route.ts'), 'utf8')
+  assert.match(route, /usePageKey\(\)/, '路由 hook 要先读页面 key')
+  assert.match(route, /scopeKeyOf\(usePageKey\(\)\)/, '路由 key 归一复用统一 helper')
+  assert.match(route, /if \(key === undefined\) return/, '有 key 分支只读本页作用域')
+  assert.match(route, /setRoute\(''\)/, '重绑到新 key 时先清空上一作用域的路由')
+  assert.match(route, /setRoute\(scope\.readRoute\(\)\)/, '有 key 时直接返回本页快照，不回退栈顶')
+  assert.match(route, /const fallback = currentPageRoute\(\)/, '无 context 仍保留栈顶路由兜底')
+
+  const cache = source.readFileSync(join(root, 'src/http/cache.ts'), 'utf8')
+  assert.match(cache, /canonicalUrl\(record\.url\)/, '缓存匹配按规范化 URL')
+  const client = source.readFileSync(join(root, 'src/http/client.ts'), 'utf8')
+  assert.match(client, /canonicalUrl\(joinUrl\(options\.baseURL, item\)\)/, '失效前缀按规范化 URL 生成')
 })
 
 test('接线自检：全局回调挂在 kitPage 下，复位含页面作用域', async () => {

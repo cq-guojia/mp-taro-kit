@@ -1537,6 +1537,64 @@ test('去重键用稳定身份：每请求签名头不拆键，调用方显式�
   await Promise.all([first, second, tenantA, tenantB])
 })
 
+test('invalidateCache 错序 query 前缀也摘在飞条目：规范化后匹配', async () => {
+  resetKitForTests()
+  const pending = []
+  const { faces, calls } = mkFaces(() => new Promise((resolve) => {
+    pending.push(() => resolve({ statusCode: 200, data: {}, header: {} }))
+  }))
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const params = { b: 2, a: 1 }
+  const stale = api.get('/user', { params }) // 实际发送 /user?b=2&a=1
+  await tick()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, '/user?b=2&a=1', '归一只用于比对，实际发送 URL 保持调用方原序')
+  // 前缀写错序，归一后与在飞 URL 同口径，应摘掉条目。
+  api.invalidateCache('/user?a=1&b=2')
+  const fresh = api.get('/user', { params })
+  await tick()
+  assert.equal(calls.length, 2, '错序前缀失效也要摘在飞，不能搭旧 Promise')
+  for (const done of pending) done()
+  await Promise.all([stale, fresh])
+})
+
+test('写请求 invalidates 错序 query：清缓存 + 摘在飞条目', async () => {
+  resetKitForTests()
+  const pending = []
+  let sendCount = 0
+  const { faces, calls } = mkFaces((o) => {
+    if (o.method === 'POST') return { statusCode: 200, data: { ok: true }, header: {} }
+    sendCount += 1
+    if (sendCount === 1) return { statusCode: 200, data: { n: 1 }, header: {} }
+    return new Promise((resolve) => {
+      pending.push(() => resolve({ statusCode: 200, data: { n: 3 }, header: {} }))
+    })
+  })
+  configure(faces)
+  const api = createHttp({ baseURL: '' })
+  const params = { b: 2, a: 1 }
+  await api.get('/user', { params, cacheFor: 60_000 }) // 发送 1：写入 n=1 缓存
+  assert.equal(calls.length, 1)
+
+  // 两条并发 GET（不带 cacheFor，避开缓存命中）合流成一次在飞发送。
+  const stale = api.get('/user', { params })
+  const merged = api.get('/user', { params })
+  await tick()
+  assert.equal(calls.length, 2, '并发同键 GET 合流为一次在飞')
+
+  // 写请求用错序前缀失效：清缓存 + 摘在飞。
+  await api.post('/save', { invalidates: ['/user?a=1&b=2'] })
+  const fresh = api.get('/user', { params, cacheFor: 60_000 })
+  await tick()
+  assert.equal(calls.length, 4, '错序失效清缓存且摘在飞：POST 一次 + 新 GET 一次')
+  for (const done of pending) done()
+  await Promise.all([stale, merged, fresh])
+  const hit = await api.get('/user', { params, cacheFor: 60_000 })
+  assert.equal(hit.n, 3, '下一次读到失效后写回的新值，不是旧缓存的 n=1')
+  assert.equal(calls.length, 4, '新值来自缓存命中')
+})
+
 test('invalidateCache 同时摘掉在飞去重条目：失效后同键 GET 重新发网络', async () => {
   resetKitForTests()
   const pending = []
@@ -1635,26 +1693,27 @@ test('invalidateCache：按 URL 前缀失效；不传清空全部', async () => 
   assert.equal(calls.length, 4, '不传清空全部')
 })
 
-test('invalidateCache 前缀按实际发送 URL 原序匹配：错序参数不清，原序与裸路径才清', async () => {
+test('invalidateCache 前缀按规范化 URL 匹配：query 错序也清，原序与裸路径同样清', async () => {
   resetKitForTests()
   let n = 0
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { n: ++n }, header: {} }))
   configure(faces)
   const api = createHttp({ baseURL: '' })
   const params = { b: 2, a: 1 }
-  await api.get('/list', { params, cacheFor: 60_000 })
+  await api.get('/user', { params, cacheFor: 60_000 })
 
-  api.invalidateCache('/list?a=1&b=2')
-  await api.get('/list', { params, cacheFor: 60_000 })
-  assert.equal(calls.length, 1, '键做归一，但失效前缀不归一：错序参数不清')
+  // 缓存键把 query 排序（发送仍是 ?b=2&a=1）；错序前缀现在同一种归一，命中并清掉。
+  api.invalidateCache('/user?a=1&b=2')
+  await api.get('/user', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 2, '错序 query 前缀也清：与实际发送 URL 共用归一')
 
-  api.invalidateCache('/list?b=2&a=1')
-  await api.get('/list', { params, cacheFor: 60_000 })
-  assert.equal(calls.length, 2, '与实际发送 URL 同序的完整前缀要清')
+  api.invalidateCache('/user?b=2&a=1')
+  await api.get('/user', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 3, '同序完整前缀照常清')
 
-  api.invalidateCache('/list')
-  await api.get('/list', { params, cacheFor: 60_000 })
-  assert.equal(calls.length, 3, '不带 query 的路径前缀也要清')
+  api.invalidateCache('/user')
+  await api.get('/user', { params, cacheFor: 60_000 })
+  assert.equal(calls.length, 4, '不带 query 的路径前缀语义不变，仍清 /user?...')
 })
 
 test('invalidateCache 绝对 URL：有 baseURL 时按绝对前缀清，无 baseURL 时传同形相对路径', async () => {
@@ -2206,6 +2265,18 @@ test('缓存内部：set 拒绝已过期写入，makeRoom 先清过期项再走 
       assert.equal(cache.get('e')?.data, 'e')
     })
   })
+})
+
+test('缓存内部：晚到回写按规范化 URL 命中错序前缀失效', () => {
+  const cache = createHttpCache(10)
+  const staleSeq = cache.nextSeq()
+  // 失效前缀是排序后的 query；旧请求的发送 URL 保留原序。
+  cache.invalidate(['/user?a=1&b=2'], staleSeq)
+  cache.set('late', {
+    data: 'stale', statusCode: 200, header: {}, url: '/user?b=2&a=1',
+    expiresAt: Date.now() + 60_000, seq: staleSeq,
+  })
+  assert.equal(cache.get('late'), undefined, '原序 URL 的晚到回写也要认错序前缀失效')
 })
 
 test('prefixSeq 有界：没有在飞请求时回收旧前缀，有在飞请求时仍压住旧响应', () => {

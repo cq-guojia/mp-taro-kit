@@ -1,16 +1,18 @@
 /**
  * 本页路由：页面 `onLoad` 认领身份时固定快照，`load` 相位兑现后返回，之后不随导航漂移。
- * 优先读本页 `PageScope` 的不可变快照；页面没走 `usePageLifecycle` 时才退回当前路由读取器。
- * 拿不到页面身份（H5 非页面子树 / 未注入读取器）时返回空串。
+ * `<KitPage>` 子树内按 context 的页面 key 只读该页 `PageScope` 快照：隐藏页里动态挂载的子组件
+ * 拿到本页路由，不回退当前栈顶路由，load 前为空串；无 context（未用 `<KitPage>`）才退回当前栈顶读取器。
  */
 import { useEffect, useRef, useState } from 'react'
 import { useLoad, useUnload } from '@tarojs/taro'
+import { usePageKey } from '../hooks/use-page-context.js'
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
-import { getPageScope } from './page-scope.js'
+import { getPageScope, scopeKeyOf } from './page-scope.js'
 
 export function usePageRoute(): string {
   const [route, setRoute] = useState('')
   const aliveRef = useRef(true)
+  const key = scopeKeyOf(usePageKey())
 
   useEffect(() => {
     aliveRef.current = true
@@ -19,8 +21,24 @@ export function usePageRoute(): string {
     }
   }, [])
 
-  // 常规路径：按挂载时所在页的作用域等 load 门，后挂载组件也能直接拿到固定快照。
+  // 有 context key：只读该页作用域的不可变快照，load 前保持空串，不回退当前栈顶路由。
   useEffect(() => {
+    if (key === undefined) return
+    // key 从无到有 / 从 A 换到 B 时先清掉上一作用域的路由，load 未兑现前保持空串。
+    setRoute('')
+    let live = true
+    const scope = getPageScope(key)
+    void scope.load.then(() => {
+      if (live) setRoute(scope.readRoute())
+    })
+    return () => {
+      live = false
+    }
+  }, [key])
+
+  // 无 context：保持原逻辑——按挂载时所在页的栈顶作用域等 load 门，拿不到快照时用当前路由兜底。
+  useEffect(() => {
+    if (key !== undefined) return
     let live = true
     const scope = getPageScope()
     const fallback = currentPageRoute()
@@ -32,21 +50,23 @@ export function usePageRoute(): string {
     return () => {
       live = false
     }
-  }, [])
+  }, [key])
 
   // 页面 onUnload 先于 React effect cleanup：提前关掉存活标记，避免卸载中 setState。
   useUnload(() => {
     aliveRef.current = false
   })
 
-  // 页面自身 onLoad 时栈顶就是本页：抓一份快照，并用本页 key 纠正首帧可能绑到上一页 scope 的情况。
+  // 页面自身 onLoad 时栈顶就是本页：无 context 才抓快照并按本页 key 纠正首帧绑到上一页 scope 的情况。
+  // 有 context key 的子组件只认本页作用域，不读当前栈顶路由。
   useLoad(() => {
-    const key = currentPageKey()
+    if (key !== undefined) return
+    const pageKey = currentPageKey()
     const snapshot = currentPageRoute()
     // 同页 useLoad 回调（usePageLifecycle 认领身份）同步跑完后，再按 key 取本页作用域与快照。
     void Promise.resolve().then(async () => {
       if (!aliveRef.current) return
-      const scope = getPageScope(key)
+      const scope = getPageScope(pageKey)
       await scope.load
       if (!aliveRef.current) return
       const scopedRoute = scope.readRoute()

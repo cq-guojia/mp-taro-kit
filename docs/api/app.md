@@ -160,7 +160,9 @@ export default function OrderPanel({ id }: { id: string }) {
 
 `useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。
 
-要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。
+相位与路由按页面身份归属：在 `<KitPage>` 子树内，组件从 `PageKeyContext` 读到本页 key，绑到本页的页面作用域——页面 A 被 B 盖住期间在 A 里动态挂载的组件仍跟随 A 的 `load` / `ready` / `show`，不会被 B 的显示误触发，拿到的也是 A 的路由；页面 key 晚到时重新绑定。只有拿到非空字符串 key 才绑本页作用域；`undefined`（未用 `<KitPage>`）或 `null` / 空串（`<KitPage>` 内身份未认领或无效）都按当前栈顶页取作用域（原有兜底）。库不强迫页面使用 `<KitPage>`，也不对外提供页面作用域 Provider。
+
+要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。
 
 业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套）：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里选择分组并按页传参，方法挂成 `behaviors.<分组>.<方法>()`。钩子不绑定宿主，需要宿主数据用参数传。生命周期、方法获取与形状判别见[业务行为](behaviors.md)。
 
@@ -532,3 +534,5 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-16：页面与组件的生命周期接入改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为方法随 hook 返回值给出
 - 2026-12-17：页面路由改为 `onLoad` 认领身份时同步固定快照；组件 `onShow` 跟随页面每次显示触发，后挂载组件补一次首次 `onShow`
 - 2026-12-17：createKitApp 新增顶层 `http: { instances }` 应用级命名实例表（`getHttp(name)` 按名取、无默认实例），独立配置指纹，配置在 configure 之后、startStartup 之前生效；新增「应用级 http 实例」一节
+- 2026-12-17：组件相位 / 路由按 `PageKeyContext` 绑定本页作用域：隐藏页内动态挂载的子组件跟随本页相位与 show、路由读本页快照；无 `<KitPage>` context 仍按栈顶兜底，不新增公共 Provider
+- 2026-12-17：补齐 context 兜底口径：只有非空字符串 key 才绑本页作用域，`undefined` / `null` / 空串均按当前栈顶兜底
