@@ -30,6 +30,8 @@ export interface KitBehaviorRunner {
   halted(): boolean
   /** 外部停止：当前相位的 after* 与后续相位都不再跑。 */
   halt(): void
+  /** 解除中止状态（组件卸载后复挂用）：后续相位重新允许执行。 */
+  reset(): void
 }
 
 type OnHookName = 'onLoad' | 'onReady' | 'onShow'
@@ -140,6 +142,9 @@ export function createBehaviorRunner(selection: unknown, kind: KitBehaviorHostKi
     halted: () => halted,
     halt: () => {
       halted = true
+    },
+    reset: () => {
+      halted = false
     },
   }
 }

@@ -4,18 +4,22 @@
 
 ## 接口 / 导出
 
-出口：`mp-taro-kit/share`（配置与类型，零 Taro）、`mp-taro-kit/kit-page`（分享回调桥接）
+出口：`mp-taro-kit/share`（配置、类型与点击求值，零 Taro）、`mp-taro-kit/kit-page`（分享回调桥接）
 
 ```ts
 function useShare(source: KitShareSource): void
 function usePageShare(): void
+function dispatchShare(pageKey: string, payload: unknown): KitShareResult | undefined
+function hasPageShare(pageKey: string): boolean
+function createShareHandler(pageKey?: string): (payload: unknown) => KitShareResult | undefined
 ```
 
 - 页面顶层调用（不在 `<KitPage>` 子树内）：登记**页面分享配置**。
 - 组件内调用（`<KitPage>` 子树内）：登记**组件分享配置**，只服务组件自己的按钮，不影响页面默认。
 - 分享回调默认由 `<KitPage>` 接入；**不用页面壳**的页面调一次 `usePageShare()` 补上回调，判定与壳内置桥接同源（本页有页面分享登记才交给注册表）。
 - `usePageShare` 只注册回调、不登记配置；同一页同时用 `<KitPage>` 与它属于重复接入，不要这样写（Taro 只取第一条回调）。
-- 公开出口零 Taro 依赖，只导出 `useShare` 与下列类型；`usePageShare` 属 `mp-taro-kit/kit-page`，因为它要 Taro 的 `useShareAppMessage`。
+- 公开出口零 Taro 依赖，导出 `useShare`、点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）与下列类型；`usePageShare` 属 `mp-taro-kit/kit-page`，因为它要 Taro 的 `useShareAppMessage`。
+- 自定义分享接入（不接 `<KitPage>` 与 `usePageShare`，或接非微信平台回调）：用 `createShareHandler()` 把求值包成 `(payload) => KitShareResult | undefined`，判定与 `usePageShare` 同源（本页没有页面分享登记时返回 `undefined`）；不传 `pageKey` 时每次调用按当前页身份取，传了固定到该页（`pageKey` 是库内部页面身份，不是路由）。也可以直接调 `dispatchShare(pageKey, payload)`，用 `hasPageShare(pageKey)` 查该页是否登记了页面分享。
 
 ### 参数 / 输入
 
@@ -65,7 +69,7 @@ function usePageShare(): void
 
 ### 返回 / 输出
 
-`useShare` 无返回值。库在点击分享时向微信返回 `KitShareResult`（类型从 `mp-taro-kit/share` 导出，页面侧不直接调用）：
+`useShare` 无返回值。点击分享时求值产出 `KitShareResult`，由内置桥接或自定义接入经 `dispatchShare` / `createShareHandler` 取用：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -116,6 +120,24 @@ import { useShare } from 'mp-taro-kit/share'
 export default function PlainPage() {
   usePageShare()
   useShare({ title: '独立页分享' })
+  return <View>...</View>
+}
+```
+
+自定义分享接入（自己接平台回调，求值仍走库的同一份注册表）：
+
+```tsx
+// pages/custom.tsx
+import { useShareAppMessage } from '@tarojs/taro'
+import { createShareHandler, useShare } from 'mp-taro-kit/share'
+
+const handleShare = createShareHandler()
+
+export default function CustomPage() {
+  useShare({ title: '自定义接入' })
+  useShareAppMessage(
+    (payload) => handleShare(payload) as unknown as { title?: string; path?: string; imageUrl?: string },
+  )
   return <View>...</View>
 }
 ```
@@ -235,3 +257,5 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 - 2026-12-16 19:20:00：新增 `usePageShare()`（`mp-taro-kit/kit-page`）：不用 `<KitPage>` 壳的函数页自己接分享回调，与壳内置桥接同一份实现；总配置 `kitPage.share` 支持函数形态，点击时求值、只补默认字段且不打开分享
 - 2026-12-16：分享登记统一为函数底座的 `useShare`，页面与组件共用同一套配置形状
 - 2026-12-17：页面停止 / 启动失败时同步注销本页与子组件分享登记，回调返回空
+- 2026-12-17 22:40:27：公开出口补 dispatchShare / hasPageShare / createShareHandler，自定义分享接入示例与返回说明同步
+- 2026-12-17 22:52:12：自定义接入示例回调返回类型改用显式字段断言，避免 as never

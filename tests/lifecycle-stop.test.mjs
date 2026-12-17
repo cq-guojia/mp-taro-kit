@@ -206,6 +206,60 @@ test('组件卸载作废：等待中的相位恢复后不跑后续回调与 afte
   assert.deepEqual(calls, ['load:start', 'load:end'], '卸载后不再跑 after* 与后续相位，stop 也不通知')
 })
 
+test('组件卸载停掉行为执行器：在飞钩子链不再跑剩余条目与 after*', async () => {
+  setupPage()
+  const calls = []
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  setBehaviorRegistry({
+    behaviors: {
+      first: {
+        onLoad: async () => {
+          calls.push('first:start')
+          await gate
+          calls.push('first:end')
+        },
+        afterLoad: () => calls.push('first:afterLoad'),
+      },
+      second: {
+        onLoad: () => calls.push('second:load'),
+      },
+    },
+  })
+  const component = createComponentLifecycle({
+    behaviors: { first: {}, second: {} },
+    onLoad: () => calls.push('host:load'),
+    onReady: () => calls.push('host:ready'),
+  })
+  component.load()
+  await tick()
+  assert.deepEqual(calls, ['first:start'])
+  component.dispose()
+  component.ready()
+  release()
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['first:start', 'first:end'], '卸载后剩余行为条目、宿主回调与 after* 都不再执行')
+})
+
+test('组件带行为卸载后复挂（StrictMode）：执行器恢复，后续相位重新执行', async () => {
+  setupPage()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      probe: {
+        onReady: () => calls.push('behavior:ready'),
+      },
+    },
+  })
+  const component = createComponentLifecycle({ behaviors: { probe: {} } })
+  component.dispose()
+  component.activate()
+  component.ready()
+  await tick()
+  assert.deepEqual(calls, ['behavior:ready'])
+})
+
 test('组件模拟卸载后复挂（StrictMode）：重新激活后相位恢复正常', async () => {
   setupPage()
   const calls = []

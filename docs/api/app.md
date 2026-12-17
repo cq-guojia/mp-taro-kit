@@ -204,10 +204,10 @@ export default createKitApp(App, {
 
 ## 分享配置
 
-页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型与 `useShare` 统一承载，字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share } })` 提供全局默认值（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
+页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型、`useShare` 与点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）统一承载，字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share } })` 提供全局默认值（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
 
 - 页面与组件都用 `mp-taro-kit/share` 的 `useShare(...)` 登记；页面内组件须在 `<KitPage>` 子树中才按组件登记。
-- 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。
+- 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。自定义接入（自己接平台回调）用 `createShareHandler()` 取求值结果，见[分享配置与透传](share.md)。
 - 全局默认值可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）。
 - `<KitPage>` 的分享桥接按登记条件挂载：页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
@@ -536,3 +536,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-17：createKitApp 新增顶层 `http: { instances }` 应用级命名实例表（`getHttp(name)` 按名取、无默认实例），独立配置指纹，配置在 configure 之后、startStartup 之前生效；新增「应用级 http 实例」一节
 - 2026-12-17：组件相位 / 路由按 `PageKeyContext` 绑定本页作用域：隐藏页内动态挂载的子组件跟随本页相位与 show、路由读本页快照；无 `<KitPage>` context 仍按栈顶兜底，不新增公共 Provider
 - 2026-12-17：补齐 context 兜底口径：只有非空字符串 key 才绑本页作用域，`undefined` / `null` / 空串均按当前栈顶兜底
+- 2026-12-17 22:52:12：分享配置段同步点击求值入口与自定义接入说明

@@ -1,11 +1,13 @@
 /**
- * 按页分享注册表 + 点击求值入口。内部模块，不单独作为公开子路径。
+ * 按页分享注册表 + 点击求值入口。内部实现，不单独作为公开子路径；
+ * 公开求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）经 `./share` 出口导出。
  *
  * 页面/组件注册的是“点击时读”的闭包，因此注册之后才更新的 state 也能被读到，
  * 用户操作后改 state 再分享也能拿到最新内容。
  * 回收按登记时的 key + token 双重身份校验：同 key 重建 / 严格模式双构造时只删自己那份。
  */
 import { createSingleton } from '../utils/singleton.js'
+import { currentPageKey } from '../utils/page-route.js'
 import { shareContextFromPayload } from './context.js'
 import { currentSharePagePath } from './platform.js'
 import { resolveShareContent } from './resolve.js'
@@ -166,6 +168,21 @@ export function dispatchShare(pageKey: string, payload: unknown): KitShareResult
 
   if (memoKey !== null) state.memo.set(memoKey, { path, result })
   return result
+}
+
+/**
+ * 自定义分享接入：把注册表求值包成平台分享回调的形状。
+ * 传 `pageKey` 固定到指定页；不传按当前页身份取（每次调用时读取）。
+ * 判定与 `usePageShare` 同源：本页没有页面分享登记时不产出内容。
+ */
+export function createShareHandler(
+  pageKey?: string,
+): (payload: unknown) => KitShareResult | undefined {
+  return (payload) => {
+    const key = pageKey !== undefined && pageKey !== '' ? pageKey : currentPageKey()
+    if (key === '' || !hasPageShare(key)) return undefined
+    return dispatchShare(key, payload)
+  }
 }
 
 export function resetShareForTests(): void {

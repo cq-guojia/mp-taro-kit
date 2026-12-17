@@ -31,6 +31,9 @@ registerHooks({
           export function createContext(defaultValue) {
             return { Provider: null, defaultValue }
           }
+          export function useContext(context) { return context.defaultValue }
+          export function useEffect() {}
+          export function useRef(value) { return { current: value } }
         `,
       }
     }
@@ -399,10 +402,35 @@ test('当前页 URL 平台默认值读 router/页面栈，只剔除 $taro* 系�
   }
 })
 
+test('公开出口 ./share 导出求值与自定义接入 API', async () => {
+  reset()
+  const { dispatchShare: publicDispatch, hasPageShare: publicHas, createShareHandler } =
+    await import('../dist/share/index.js')
+  const registration = registerPageShare(PAGE_KEY, () => ({
+    title: '公开',
+    triggers: { invite: { title: '邀请' } },
+  }))
+  assert.equal(publicHas(PAGE_KEY), true)
+  assert.equal(publicHas('pages/other'), false)
+  assert.deepEqual(publicDispatch(PAGE_KEY, { from: 'menu' }), { title: '公开', path: CURRENT_URL })
+
+  const fixed = createShareHandler(PAGE_KEY)
+  assert.deepEqual(fixed({ from: 'menu' }), { title: '公开', path: CURRENT_URL })
+  assert.deepEqual(fixed(button('invite')), { title: '邀请', path: CURRENT_URL })
+
+  const current = createShareHandler()
+  assert.deepEqual(current({ from: 'menu' }), { title: '公开', path: CURRENT_URL }, '不传 pageKey 按当前页身份取')
+
+  releaseShare(registration)
+  assert.equal(fixed({ from: 'menu' }), undefined, '未登记页面分享时返回空')
+  assert.equal(current({ from: 'menu' }), undefined)
+})
+
 test('公开出口与唯一 hook owner：share 细出口、useShare、KitPage 单桥接、createKitApp 总配置', () => {
   const pkg = JSON.parse(read('package.json'))
   assert.ok(pkg.exports['./share'], '缺 ./share 细出口')
   assert.match(read('src/share/index.ts'), /export \{ useShare \}/, 'share 出口没导出 useShare')
+  assert.match(read('src/share/index.ts'), /dispatchShare.*hasPageShare.*createShareHandler/, 'share 出口没导出点击求值入口')
   assert.match(read('src/share/use-share.ts'), /registerPageShare|registerComponentShare/, 'useShare 没接到注册表')
   assert.match(read('src/share/use-share.ts'), /usePageKey\(\)/, 'useShare 没区分页面树内外作用域')
   assert.doesNotMatch(read('src/share/index.ts'), /@tarojs\/taro/, 'share 出口必须零 Taro')

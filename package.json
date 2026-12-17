@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -231,6 +231,11 @@
       "types": "./dist/share/index.d.ts",
       "import": "./dist/share/index.js",
       "require": "./dist/share/index.cjs"
+    },
+    "./countdown": {
+      "types": "./dist/countdown/index.d.ts",
+      "import": "./dist/countdown/index.js",
+      "require": "./dist/countdown/index.cjs"
     },
     "./config/generated": {
       "types": "./dist/config/generated.d.ts",

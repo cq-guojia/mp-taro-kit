@@ -22,6 +22,7 @@ docs/                                               # 项目文档库入口
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
 │   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项
 │   ├── content-popup.md                            # ContentPopup 内容弹窗：三档头部、背景三作用域、按钮两轴与外伸徽标
+│   ├── countdown.md                                # 倒计时：useCountdown 按结束时刻 / 时长每秒 tick，onTick / onEnd 与 start / pause / reset
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本下限
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
@@ -133,3 +134,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-16 19:40:00：app.md 补 `usePageShare` 接入与全局默认值函数形态；demo 两页各补一行新能力说明
 - 2026-12-16：索引同步函数生命周期底座：app.md / behaviors.md / lifecycle-stop.md / share.md 改为 `usePageLifecycle` / `useComponentLifecycle` / `usePageRoute` 的现行写法
 - 2026-12-17：索引 http.md 补应用级命名实例（configureHttp / getHttp）；app.md / exports.md / config.md 同步顶层 http 选项与配置作用域
+- 2026-12-17 23:15:50：索引补 api/countdown.md（倒计时：结束时刻 / 时长两种输入，每秒 tick 与 onEnd）

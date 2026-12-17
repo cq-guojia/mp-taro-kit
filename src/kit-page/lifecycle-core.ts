@@ -76,9 +76,9 @@ export interface ComponentLifecycleCore extends ComponentLifecycleHandle {
   load(): void
   ready(): void
   show(): void
-  /** 卸载作废：让等待中的相位恢复后不再执行后续钩子，不触发 onLifecycleStop。 */
+  /** 卸载作废：停掉行为执行器，让等待中的相位恢复后不再执行后续钩子，不触发 onLifecycleStop。 */
   dispose(): void
-  /** 重新激活（React StrictMode 会模拟卸载后复挂）。 */
+  /** 重新激活（React StrictMode 会模拟卸载后复挂）：解除卸载中止，恢复行为执行器。 */
   activate(): void
 }
 
@@ -379,9 +379,12 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
     },
     dispose() {
       disposed = true
+      runner.halt()
     },
     activate() {
-      if (!stopped) disposed = false
+      if (stopped || !disposed) return
+      disposed = false
+      runner.reset()
     },
   }
 

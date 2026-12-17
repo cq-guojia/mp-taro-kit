@@ -8,14 +8,14 @@
 
 ## 2. 目录树
 
-小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 29 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。应用启动归基础能力组，独立成页且只做静态说明，演示站 app 入口保持原样；页面生命周期同组独立成页，页面侧为实时演示、子组件与停止为静态说明。Toast 独立成页；Loader 并入 Loading 页。
+小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 31 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。应用启动归基础能力组，独立成页且只做静态说明，演示站 app 入口保持原样；页面生命周期同组独立成页，页面侧为实时演示、子组件与停止为静态说明。常用函数（`js-utils/`）与倒计时（`countdown` hook）同归基础能力组，各占一页；Toast 独立成页；Loader 并入 Loading 页。
 
 以下是约定的目录结构，每个节点后的备注说明该路径的职责与对应的库侧能力域；骨架屏只在 `catalog.ts` 预留 id，树中不生成节点。
 
 ```text
 demo/                                               # 仓库内的 Taro 小程序宿主
 ├── package.json                                    # 演示站清单：mp-taro-kit 用 workspace:*，并装宿主 peer 与 Taro Vite 编译链
-├── app.config.ts                                   # 页面路由真源：pages 共 30 项，由 src/app.config.ts 转发给 Taro
+├── app.config.ts                                   # 页面路由真源：pages 共 32 项，由 src/app.config.ts 转发给 Taro
 ├── project.config.json                             # 微信开发者工具工程配置：工程名 / appid / 编译设置；不含 renderer
 ├── tsconfig.json                                   # 演示站 TS 配置：jsx 用 react-jsx、target 用 es2020
 ├── babel.config.js                                 # Taro React + Vite 的 babel 预设，编译期使用
@@ -27,13 +27,13 @@ demo/                                               # 仓库内的 Taro 小程�
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
     ├── app.tsx                                     # 宿主入口：createKitApp 自动注入配置，装配平台 faces/安全区/主题/命令宿主；主题样式按 kit.config.mjs 的 theme 自动打包
-    ├── catalog.ts                                  # 单一事实源：29 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
+    ├── catalog.ts                                  # 单一事实源：31 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 菜单显示 / 编译模式 / 当前版本；由 DemoShell 每页挂载
     │   └── DemoShell.tsx                           # 页面外壳：navBar 透传给 KitPage，右侧列常驻设置入口，滚动区仍是 KitPage 直接子节点
-    └── pages/                                      # 演示站页面：1 个索引页 + 29 个展示页
+    └── pages/                                      # 演示站页面：1 个索引页 + 31 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：四张 Card（基础配置 / 颜色配置 / 默认值 / 可配分组）用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
@@ -63,7 +63,9 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 四项根选项按三类铺 7 行
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
-        └── router/index.tsx                        # 路由操作：五跳转、声明式 navigate、页面栈治理、守卫与业务方法扩展
+        ├── router/index.tsx                        # 路由操作：五跳转、声明式 navigate、页面栈治理、守卫与业务方法扩展
+        ├── utils/index.tsx                         # js-utils/：delay 与 dayjs 的出口、写法与按需引入说明
+        └── countdown/index.tsx                     # src/countdown/：useCountdown 10 秒一轮循环，每秒刷新剩余秒数
 ```
 
 演示页只引组件出口，组件样式随出口自动带入；本版没有 `style` 子路径。
@@ -109,7 +111,7 @@ demo/                                               # 仓库内的 Taro 小程�
 - 组件出口自动带自己的样式，演示页引组件即可；没有 `style` 子路径，也没有子域聚合口。icon 出口没有独立组件样式，样式即字体声明与类名。出口清单以 `docs/api/exports.md` 为准，文档不写死数量。
 - 骨架屏尚未实现、归属 `feedback` / `display` 未定：目录数据预留 `skeleton` id，不生成页面。
 - Skyline 是主路径、WebView 必须可用；页面不为双端分叉，每页只用两端共有子集，差异由目录数据的 `renderNotes` 逐页记录。
-- `design` / `theme` / `platform` / 各组件出口必须有展示位置，演示站不得只覆盖组件；`utils` / `hooks` 是内部共享实现，不做展示。
+- `design` / `theme` / `platform` / 各组件出口必须有展示位置，演示站不得只覆盖组件；公开的 `js-utils/` 通用工具域与 `countdown` 等无 UI 的能力域同样要有展示位，归「基础能力」组（「常用函数」页与「倒计时」页）；「展示组件」组的 `CountDown 倒计时` 是 Vant UI 组件占位，本库只提供 hook、不提供 UI 组件，占位保持 `planned`；`src/utils` / `src/hooks` 是内部共享实现，不做展示。
 
 ## 4. 真源分层
 
@@ -239,3 +241,6 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-15 23:50:24：页面生命周期页补「生命周期停止」静态卡（调用 / 停止范围 / 页面与全局善后 / 执行顺序）；初始化配置页 kitPage 组补 onLifecycleStop 行与 isLink 右箭头，跳 lifecycle-base 页；createKitApp 配置总览 11 项
 - 2026-12-16：lifecycle-base 改为函数底座演示：页面侧用 usePageLifecycle 实时记录 load / ready / show 与当前路由，子组件用 useComponentLifecycle 等 ready；菜单与索引统一叫「页面生命周期」
 - 2026-12-16：应用启动页的映射说明改为启动门与页面相位（生命周期已改为函数底座）
+- 2026-12-17 23:22:36：展示位约束区分内部 utils / hooks 与公开 js-utils / countdown 能力域：常用函数页归基础能力组、倒计时页归展示组件组
+- 2026-12-17 23:23:40：修正倒计时归属：useCountdown 是 hook 无 UI，归基础能力组倒计时页；展示组件组 CountDown 占位保持 planned
+- 2026-12-17 23:27:07：新增常用函数与倒计时两个展示页：页数 29→31、路由 30→32，目录树补 utils / countdown 节点

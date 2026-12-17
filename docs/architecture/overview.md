@@ -23,7 +23,8 @@
 | `src/platform` | 平台能力注入与读取：`configure` / `getFaces` / 安全区真值注入（默认值来自统一配置） | `config`、`utils` | React、Taro、`app` |
 | `src/theme` | 主题状态机与 React 订阅桥（`setThemeMode` / `getThemeSnapshot` / `useThemeDark`）；`theme/{light,dark,auto}.scss` 是三条 CSS 出口的源；`auto` 支持运行时切换 | `store`、`utils` | Taro、`app` |
 | `src/hooks` | 跨出口共用的 hook：`use-layer-lock`（闸门）/ `use-page-context` / `use-presence` / `use-async-change`；不出公开出口 | `utils`、React peer | 具体组件出口、`app` |
-| `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 只导出 `useShare` 与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
+| `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 导出 `useShare`、点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
+| `src/countdown` | 倒计时：`useCountdown` 按 `targetAt`（结束时刻 ms 时间戳）/ `duration`（时长 ms）每秒 tick 一次，给出天 / 时 / 分 / 秒与总秒数，支持 `onTick` / `onEnd` / `start` / `pause` / `reset`；纯函数 `splitCountdown` / `resolveCountdownTarget` 与 hook 同出口 `mp-taro-kit/countdown` | React peer（仅 `useCountdown`） | Taro、其他能力域、`app`、宿主业务模块 |
 | `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主用 `behaviors` 选项选择分组并按页传参；运行器按相位跑 `on*` → 宿主回调 → `after*`，方法句柄随 hook 返回值给出（单套平铺 / 多套命名空间），不注入宿主；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
 | `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
 | `src/overlay` | 全库唯一遮罩、条目栈与通用生命周期 | `dialog`（载荷类型）、`hooks`、`store`、`utils` | `app`、宿主业务模块 |
@@ -32,7 +33,7 @@
 | `src/app` | 装配层：`createKitApp` 注入 faces / 存储 driver / 前缀 / 应用级命名 http 实例表（`http.instances`，独立指纹）/ kit-page 域配置（`kitPage` 容器：分享全局默认值、导航栏全局策略、行为注册表、停止回调）/ 当前页 URL 读取器，登记命令宿主与窗口背景同步；内部 `src/app/startup.ts` 管应用启动（`init` 阶段 + `background` 并行阶段，跨副本单例；进度与重试由业务在阶段内实现），仅内部引用 | 全部能力域 + `utils`（单例 / thenable 判定） | 宿主业务模块 |
 | `demo/` | 仓库内的 Taro 小程序宿主目录，使用方法与效果展示的真源 | 本库全部能力域 | 无 |
 
-依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / behaviors / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、停止回调、经 `utils/page-route` 注入口取页面身份与路由、取 `share` 与 `behaviors` 注册表与类型、取 `loading` 槽清本页等待，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、向 `behaviors` 重设注册表、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `runtime.storage.prefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
+依赖方向固定为 `utils → config / store / storage → platform / theme / hooks → share / countdown / behaviors / http / router / overlay → 组件出口 → kit-page → app → 宿主`，禁止反向；既定例外写在表里：`overlay` 只从 `dialog` 取载荷类型，`kit-page` 从 `app` 取宿主注册表、停止回调、经 `utils/page-route` 注入口取页面身份与路由、取 `share` 与 `behaviors` 注册表与类型、取 `loading` 槽清本页等待，并取内部启动门（`src/app/startup.ts`，零 Taro），`app` 装配层向 `share` 注入总配置与当前页 URL 读取器、向 `behaviors` 重设注册表、内部启动门只依赖 `utils`。`store` 是底层有状态底座，`theme` / `overlay` / `toast` / `dialog` 的快照存在 store，faces 与回调留闭包单例；`src/store/singleton.ts` 只是 `src/utils/singleton.ts` 的转发。`storage` 与 `store` 平级：它只认自己叶子模块里的默认前缀字面量，宿主的 `runtime.storage.prefix` 由 `createKitApp` 装配时作为 `createStorage({ prefix })` 参数注入，本层不读配置；对 `store` 只有一处 `import type`（`toStateStorage` 的返回值形状），编译后不产生运行时依赖。`app` 是唯一生成 Taro 默认 faces / 存储驱动的装配入口（组件出口另有 5 处运行时直连，见[平台能力](../api/platform.md)），负责装配与 React 接线，不含业务逻辑。`utils` / `store` / `storage` / `config` / `platform` 零平台依赖（不 import Taro / React / DOM；`hooks`、`share`（仅 `useShare`）、`countdown`（仅 `useCountdown`）与组件出口依赖 React peer），zustand 是纯 JS 状态库、不算平台依赖。没有包根出口，也没有 `src/index.ts` 汇总口；组件与能力一律走 `package.json#exports` 的按用途子路径。
 
 ## 3. 关键链路
 
@@ -86,7 +87,7 @@
 |---|---|---|
 | kit | UI 容器能力 + 通用操作功能封装，能力域开放 | 基础库；不写成 UI 基础库 |
 | 宿主 | import 本库的 Taro 小程序 | 接入方、消费端 |
-| 能力域 | `src/` 下的顶层目录（design / utils / hooks / config / platform / theme / share / behaviors / http / router / overlay / store / storage / 各组件目录 / kit-page / app；另有 testing 复位入口） | 层 |
+| 能力域 | `src/` 下的顶层目录（design / utils / hooks / config / platform / theme / share / countdown / behaviors / http / router / overlay / store / storage / 各组件目录 / kit-page / app；另有 testing 复位入口） | 层 |
 | token | `--mptk-*` 样式变量 | 样式变量 |
 | 命令式 API | `alert` / `confirm` 等无需 JSX 的调用 | 无 |
 
@@ -136,3 +137,5 @@
 - 2026-12-17：失效口径补规范化：invalidateCache / invalidates 前缀与缓存记录 / 在飞匹配共用 canonicalUrl，不改实际发送 URL
 - 2026-12-17：补齐 kit-page context 兜底口径：只有非空字符串 key 绑本页作用域，`undefined` / `null` / 空串均按栈顶兜底
 - 2026-12-17 21:52:00：新增 src/js-utils 通用工具域转发 js-utils-depot，src/utils 保留内部基建
+- 2026-12-17 22:40:27：src/share 公开出口描述同步点击求值入口
+- 2026-12-17 23:10:00：新增 src/countdown 倒计时能力域（useCountdown + 纯函数），模块表、依赖方向与能力域清单同步

@@ -1112,6 +1112,46 @@ export const pages: CatalogPage[] = [
       },
     ],
   },
+  {
+    id: 'utils',
+    title: '常用函数',
+    path: 'pages/utils/index',
+    summary: '通用基础工具：定时等待 delay 与时间处理 dayjs，按需细路径引入',
+    examples: [
+      {
+        id: 'delay',
+        title: 'delay 定时等待',
+        hint: 'await delay(ms)：等待指定毫秒后继续，零运行时依赖',
+        usage: "import { delay } from 'mp-taro-kit/js-utils/delay'",
+        imports: ['mp-taro-kit/js-utils/delay'],
+        renderNotes: '静态说明：出口、写法与返回值；不做交互演示',
+      },
+      {
+        id: 'dayjs',
+        title: 'dayjs 时间处理',
+        hint: 'Day.js 核心，插件与语言包按需细路径引入',
+        usage: "import dayjs from 'mp-taro-kit/js-utils/dayjs'",
+        imports: ['mp-taro-kit/js-utils/dayjs'],
+        renderNotes: '静态说明：核心出口、插件与语言包子路径按需引入',
+      },
+    ],
+  },
+  {
+    id: 'countdown',
+    title: '倒计时',
+    path: 'pages/countdown/index',
+    summary: '倒计时 hook：结束时刻 / 时长两种输入，每秒更新剩余时间',
+    examples: [
+      {
+        id: 'countdown-loop',
+        title: '每秒刷新',
+        hint: '给结束时刻或时长，每秒刷新剩余时间；10 秒一轮，到 0 弹 Toast 并重新开始',
+        usage: '',
+        imports: ['mp-taro-kit/countdown'],
+        renderNotes: 'hook 无界面：CellGroup 展示当前剩余秒数，10 秒一轮循环、结束弹 Toast；下方两行展示调用写法；双端实机未验证',
+      },
+    ],
+  },
 ]
 
 // 菜单真源：首组是基础规范（Foundations），中间七组对齐 Vant Weapp 的公共分类 + 本库的浮层与弹出，
@@ -1269,7 +1309,8 @@ export const menu: MenuGroup[] = [
       { id: 'router', label: '路由操作', status: 'ready', pageId: 'router' },
       { id: 'wechat', label: '微信能力', status: 'ready', pageId: 'weapp' },
       { id: 'global-loading', label: '全局 Loading', status: 'ready', pageId: 'global-loading' },
-      { id: 'utils', label: '常用函数', status: 'planned' },
+      { id: 'utils', label: '常用函数', status: 'ready', pageId: 'utils' },
+      { id: 'countdown', label: '倒计时', status: 'ready', pageId: 'countdown' },
     ],
   },
 ]

@@ -234,6 +234,30 @@ test('share 细出口零 Taro：只带分享配置 hook 与注册表，不串入
     for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage', 'ToastHost', 'DialogHost']) {
       assert.doesNotMatch(output, new RegExp(gone), `share 产物混进了 ${gone}`)
     }
+    const evaluation = bundle(['dispatchShare', 'hasPageShare', 'createShareHandler'], dir, join(root, 'dist/share/index.js'))
+    assert.match(evaluation, /\bcreateShareHandler\b/, 'share 求值入口产物缺 createShareHandler')
+    for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage', 'ToastHost', 'DialogHost', 'useEffect', 'react']) {
+      assert.doesNotMatch(evaluation, new RegExp(gone), `share 求值入口产物混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('countdown 出口零 Taro：纯函数零 React，hook 只依赖 React', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const from = join(root, 'dist/countdown/index.js')
+    const pure = bundle(['splitCountdown', 'resolveCountdownTarget'], dir, from)
+    assert.match(pure, /\bsplitCountdown\b/, 'countdown 纯函数产物缺拆解实现')
+    for (const gone of ['useCountdown', 'useEffect', '@tarojs', 'react']) {
+      assert.doesNotMatch(pure, new RegExp(gone), `countdown 纯函数产物混进了 ${gone}`)
+    }
+    const hook = bundle(['useCountdown'], dir, from)
+    assert.match(hook, /\buseCountdown\b/, 'countdown 产物缺 useCountdown 实现')
+    for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage']) {
+      assert.doesNotMatch(hook, new RegExp(gone), `countdown 产物混进了 ${gone}`)
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
