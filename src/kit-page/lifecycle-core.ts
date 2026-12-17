@@ -13,6 +13,7 @@ import { getStartupReady } from '../app/startup.js'
 import { createBehaviorRunner } from '../behaviors/runner.js'
 import type { KitBehaviorHandles, KitBehaviorSelection } from '../behaviors/index.js'
 import { sharedLoadingSlot } from '../loading/state.js'
+import { releasePageShares } from '../share/registry.js'
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { runHostPhase } from './behavior-phase.js'
 import { publishPagePhases, withdrawPagePhases, type PagePhases } from './page-phase.js'
@@ -74,6 +75,10 @@ export interface ComponentLifecycleCore extends ComponentLifecycleHandle {
   load(): void
   ready(): void
   show(): void
+  /** 卸载作废：让等待中的相位恢复后不再执行后续钩子，不触发 onLifecycleStop。 */
+  dispose(): void
+  /** 重新激活（React StrictMode 会模拟卸载后复挂）。 */
+  activate(): void
 }
 
 interface Gate {
@@ -126,6 +131,11 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     sharedLoadingSlot().clear(pageKey)
   }
 
+  function clearShares(): void {
+    if (pageKey === '') return
+    releasePageShares(pageKey)
+  }
+
   /**
    * 发布相位表。渲染期走非强制模式：认领过真实身份后就不再跟着当前栈顶走
    * （被保留在栈里的页也会因全局状态重渲染），空身份页允许补取一次真实身份。
@@ -175,6 +185,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
           // init 失败：启动层已记日志，这里只负责停下页面相位。
           startupFailed = true
           settle()
+          clearShares()
           return
         }
         if (!isActive()) {
@@ -229,6 +240,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       settle()
       runner.halt()
       clearLoading()
+      clearShares()
       void (async () => {
         let result: unknown
         const hook = current.onLifecycleStop
@@ -261,6 +273,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       settle()
       runner.halt()
       clearLoading()
+      clearShares()
     },
   }
 
@@ -271,9 +284,12 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
   let current = options
   const runner = createBehaviorRunner(current.behaviors, 'component')
   let stopped = false
+  let disposed = false
+  let loadStarted = false
+  let readyStarted = false
   let showRunning = false
 
-  const isActive = (): boolean => !stopped && !runner.halted()
+  const isActive = (): boolean => !stopped && !disposed && !runner.halted()
 
   const core: ComponentLifecycleCore = {
     get behaviors() {
@@ -283,15 +299,17 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
       current = next
     },
     load() {
-      if (!isActive()) return
+      if (!isActive() || loadStarted) return
+      loadStarted = true
       void runHostPhase(runner, 'load', () => current.onLoad?.(), PAGE_LOG, isActive)
     },
     ready() {
-      if (!isActive()) return
+      if (!isActive() || readyStarted) return
+      readyStarted = true
       void runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
     },
     show() {
-      if (showRunning) return
+      if (!isActive() || showRunning) return
       showRunning = true
       void (async () => {
         try {
@@ -302,7 +320,7 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
       })()
     },
     stop(payload) {
-      if (stopped) return
+      if (stopped || disposed) return
       stopped = true
       runner.halt()
       void (async () => {
@@ -314,6 +332,12 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
           console.error(`${PAGE_LOG} onLifecycleStop`, error)
         }
       })()
+    },
+    dispose() {
+      disposed = true
+    },
+    activate() {
+      if (!stopped) disposed = false
     },
   }
 

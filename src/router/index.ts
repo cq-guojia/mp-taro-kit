@@ -348,24 +348,27 @@ function consumeParams(): RouteParams | null {
 }
 
 function beforeEach(fn: BeforeHook): RouteGuardDisposer {
-  const hooks = routerState().before
-  hooks.push(fn)
-  return () => removeHook(hooks, fn)
+  return registerHook(routerState().before, fn)
 }
 
 function afterEach(fn: AfterHook): RouteGuardDisposer {
-  const hooks = routerState().after
-  hooks.push(fn)
-  return () => removeHook(hooks, fn)
+  return registerHook(routerState().after, fn)
 }
 
 /**
- * 摘掉注册时那一份。同一函数注册两次就得到两个注销函数，各摘各的；
- * 已经摘过再调不会误删后面又注册的同名函数（按引用找，且只在命中的那一格动手）。
+ * 注册一条守卫并返回只生效一次的注销函数。
+ * 同一函数注册两次就得到两个注销函数，各自摘掉一份；
+ * 重复调用同一个注销函数不再动手，避免把另一份同名注册误删。
  */
-function removeHook(hooks: unknown[], fn: unknown): void {
-  const index = hooks.indexOf(fn)
-  if (index >= 0) hooks.splice(index, 1)
+function registerHook<T>(hooks: T[], fn: T): RouteGuardDisposer {
+  hooks.push(fn)
+  let disposed = false
+  return () => {
+    if (disposed) return
+    disposed = true
+    const index = hooks.indexOf(fn)
+    if (index >= 0) hooks.splice(index, 1)
+  }
 }
 
 function extend(actions: Record<string, unknown>): void {

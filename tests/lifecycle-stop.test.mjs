@@ -22,6 +22,8 @@ const { setPageKeyProvider, setPageRouteProvider } = await import(join(root, 'di
 const { setLifecycleStopHandler } = await import(join(root, 'dist/app/lifecycle-stop.js'))
 const { setBehaviorRegistry } = await import(join(root, 'dist/behaviors/registry.js'))
 const { sharedLoadingSlot } = await import(join(root, 'dist/loading/state.js'))
+const { registerPageShare, registerComponentShare, releaseShare, dispatchShare, hasPageShare } =
+  await import(join(root, 'dist/share/registry.js'))
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -167,6 +169,84 @@ test('组件停止只停自己：页面相位与页面回调不受影响', async
   await tick()
   await tick()
   assert.deepEqual(calls, ['component:load', 'page:show'])
+})
+
+test('组件卸载作废：等待中的相位恢复后不跑后续回调与 after*', async () => {
+  setupPage()
+  const calls = []
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  setBehaviorRegistry({
+    behaviors: {
+      probe: {
+        afterLoad: () => calls.push('behavior:afterLoad'),
+      },
+    },
+  })
+  const component = createComponentLifecycle({
+    behaviors: { probe: {} },
+    onLoad: async () => {
+      calls.push('load:start')
+      await gate
+      calls.push('load:end')
+    },
+    onReady: () => calls.push('ready'),
+    onLifecycleStop: () => calls.push('stop'),
+  })
+  component.load()
+  component.load()
+  await tick()
+  assert.deepEqual(calls, ['load:start'], '同一相位重复触发只跑一次')
+  component.dispose()
+  component.ready()
+  component.stop()
+  release()
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['load:start', 'load:end'], '卸载后不再跑 after* 与后续相位，stop 也不通知')
+})
+
+test('组件模拟卸载后复挂（StrictMode）：重新激活后相位恢复正常', async () => {
+  setupPage()
+  const calls = []
+  const component = createComponentLifecycle({
+    onReady: () => calls.push('ready'),
+  })
+  component.dispose()
+  component.activate()
+  component.ready()
+  await tick()
+  assert.deepEqual(calls, ['ready'])
+})
+
+test('页面停止同步注销本页与子组件分享登记，旧清理不误删后续登记', async () => {
+  setupPage()
+  const pageRegistration = registerPageShare('page-1', () => ({ title: '停止前' }))
+  const componentRegistration = registerComponentShare('page-1', () => ({
+    triggers: { invite: { title: '组件邀请' } },
+  }))
+  const page = mountPage({})
+  page.load({})
+  page.stop('x')
+  assert.equal(hasPageShare('page-1'), false, '停止后页面分享登记应同步注销')
+  assert.equal(dispatchShare('page-1', { from: 'menu' }), undefined)
+  assert.equal(dispatchShare('page-1', { from: 'button', target: { dataset: { shareKey: 'invite' } } }), undefined)
+
+  const fresh = registerPageShare('page-1', () => ({ title: '新登记' }))
+  releaseShare(pageRegistration)
+  releaseShare(componentRegistration)
+  assert.equal(dispatchShare('page-1', { from: 'menu' })?.title, '新登记', '旧登记清理不能误删新登记')
+  releaseShare(fresh)
+})
+
+test('页面卸载同步注销分享登记', () => {
+  setupPage()
+  registerPageShare('page-1', () => ({ title: '卸载前' }))
+  registerComponentShare('page-1', () => ({ triggers: { invite: { title: '组件' } } }))
+  const page = mountPage({})
+  page.dispose()
+  assert.equal(hasPageShare('page-1'), false)
+  assert.equal(dispatchShare('page-1', { from: 'menu' }), undefined)
 })
 
 test('onReady 里停止：onShow 不再执行', async () => {

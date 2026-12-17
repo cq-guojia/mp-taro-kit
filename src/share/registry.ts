@@ -108,6 +108,14 @@ export function releaseShare(registration: ShareRegistration): void {
   else state.components.set(registration.key, next)
 }
 
+/** 生命周期停止/卸载时按页面身份一次性注销该页及其子组件的分享登记。 */
+export function releasePageShares(key: string): void {
+  const state = slot()
+  const hadPage = state.pages.delete(key)
+  const hadComponents = state.components.delete(key)
+  if (hadPage || hadComponents) notifyPageShare()
+}
+
 /** app 级总配置：只是默认值，不注册页面/组件，不会单独打开任何分享。 */
 export function setGlobalShareDefaults(defaults: KitShareDefaults | undefined): void {
   slot().globalDefaults = defaults

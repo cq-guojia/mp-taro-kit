@@ -5,7 +5,7 @@
  * 页面没发布相位时三相都已兑现，组件照常初始化。
  * 停止只影响本组件：后续相位不再进入，当前相位的 `after*` 也跳过。
  */
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   createComponentLifecycle,
   type ComponentLifecycleCore,
@@ -20,6 +20,12 @@ export function useComponentLifecycle(options: ComponentLifecycleOptions = {}): 
   const core = coreRef.current
   core.update(options)
 
+  useEffect(() => {
+    core.activate()
+    return () => {
+      core.dispose()
+    }
+  }, [core])
   useAfterPagePhase('load', () => core.load())
   useAfterPagePhase('ready', () => core.ready())
   useAfterPagePhase('show', () => core.show())
