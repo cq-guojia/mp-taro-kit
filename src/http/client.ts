@@ -262,6 +262,9 @@ interface SendIdentity {
 }
 
 export function createHttp(options: HttpInstanceOptions): HttpInstance {
+  if (options === null || typeof options !== 'object' || typeof options.baseURL !== 'string') {
+    throw new TypeError('[mp-taro-kit/http] baseURL 必须是字符串（空串允许）')
+  }
   const s = slot()
   const authFlight: AuthFlight = { 'before-send': null, expired: null }
   const defaults = s.defaults

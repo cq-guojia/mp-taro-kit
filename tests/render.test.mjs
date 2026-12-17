@@ -1664,7 +1664,7 @@ function findLeft(node) {
   return null
 }
 
-/** router 的跳转是异步的且带在途锁：等一轮宏任务，避免下一次点击被锁丢弃。 */
+/** router 的跳转是异步的且共用导航状态机：等一轮宏任务，避免下一次点击在 dispatching 阶段被丢弃。 */
 function settleRoute() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }

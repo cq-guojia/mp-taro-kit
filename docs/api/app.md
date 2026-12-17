@@ -23,12 +23,13 @@ export default createKitApp(App, {
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色，颜色来自 `config.platform.weapp.window`。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；重刷覆盖这一帧。该行为固定开启，无开关。
 5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
 6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
-7. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
-9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
-10. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
-11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
-12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+7. 装配应用级命名 http 实例表：`configureHttp(options.http)`，仅传了 `http` 时执行，独立指纹去重，让启动阶段就能按名取实例，见[应用级 http 实例](#应用级-http-实例)。
+8. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
+9. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
+10. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
+11. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
+12. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
+13. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -44,6 +45,7 @@ export default createKitApp(App, {
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto`；仅 `kit.config.mjs` 的 `theme` 为 `auto`（明暗都打包）时生效，固定单色构建会锁定到对应模式 |
 | `theme.onThemeChange` | 明暗结果变化回调，参数 `dark` 表示当前是否暗色；窗口背景同步始终执行，不由此回调替代 |
 | `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
+| `http` | 应用级命名 http 实例表 `{ instances: Record<string, HttpInstanceOptions> }`，**无默认实例**；任意模块 `getHttp(name)` 按名取完整实例。独立指纹：配置没变不重建，变化整体替换，不传不碰已有注册表。见[应用级 http 实例](#应用级-http-实例) |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
 | `kitPage` | kit-page 域的 app 级配置，子项见下表；消费方都在 `mp-taro-kit/kit-page`（`KitPage` 与三个生命周期 hook），页面级可覆盖 |
@@ -163,6 +165,40 @@ export default function OrderPanel({ id }: { id: string }) {
 业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套）：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里选择分组并按页传参，方法挂成 `behaviors.<分组>.<方法>()`。钩子不绑定宿主，需要宿主数据用参数传。生命周期、方法获取与形状判别见[业务行为](behaviors.md)。
 
 页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在 `kitPage.onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
+
+## 应用级 http 实例
+
+`createKitApp` 的顶层 `http` 选项在应用入口配一次命名实例表，任意模块 `getHttp(name)` 取同一个完整实例，不必自己造实例再层层传递：
+
+```tsx
+// app.tsx
+import { createKitApp } from 'mp-taro-kit/app'
+import { getHttp, bearerAuth } from 'mp-taro-kit/http'
+
+export default createKitApp(App, {
+  http: {
+    instances: {
+      api: {
+        baseURL: 'https://api.example.com',
+        auth: bearerAuth(() => getToken()),
+        defaultCacheFor: 5 * 60_000,
+      },
+      file: { baseURL: 'https://file.example.com' },
+    },
+  },
+  startup: {
+    async init() {
+      // http 已在 configure 之后、startStartup 之前装配好，init 里即可按名取
+      await getHttp('api').get('/config')
+    },
+  },
+})
+```
+
+- 形状是 `{ instances: Record<string, HttpInstanceOptions> }`，**没有 `default`**：按名字选即可，名字未配置 `getHttp` 抛错并列出可用名。也没有 `http` 门面或顶层 `get` / `post` / `upload` 散函数；动态 baseURL / 多租户仍用 `createHttp()`，它不进全局表。
+- 各命名实例独立持有 baseURL、auth、hooks、缓存、在飞去重与鉴权在飞；`getHttp('api').invalidateCache()` 只清 api 实例。实例参数与请求级字段见[请求能力](http.md)。
+- 独立指纹：选项没变不重建（缓存 / 去重 / 鉴权状态保留），变化才整体替换；不传 `http` 不碰已有注册表。低层宿主不走 `createKitApp` 时用 `configureHttp({ instances })`，每次调用整体替换（先建好并校验全部实例，非法则旧表不变）。
+- `runtime.request` / `runtime.http` 同样作用于命名实例，见[统一配置](config.md)。
 
 ## 分享配置
 
@@ -495,3 +531,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-16 19:20:00：补 `usePageShare`（无页面壳的函数页自接分享回调）与全局默认值的函数形态
 - 2026-12-16：页面与组件的生命周期接入改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为方法随 hook 返回值给出
 - 2026-12-17：页面路由改为 `onLoad` 认领身份时同步固定快照；组件 `onShow` 跟随页面每次显示触发，后挂载组件补一次首次 `onShow`
+- 2026-12-17：createKitApp 新增顶层 `http: { instances }` 应用级命名实例表（`getHttp(name)` 按名取、无默认实例），独立配置指纹，配置在 configure 之后、startStartup 之前生效；新增「应用级 http 实例」一节

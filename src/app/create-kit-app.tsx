@@ -25,6 +25,8 @@ import type { KitShareDefaults } from '../share/types.js'
 import { setBehaviorRegistry } from '../behaviors/registry.js'
 import type { KitBehaviorsOption } from '../behaviors/index.js'
 import { setLifecycleStopHandler, type LifecycleStopHandler } from './lifecycle-stop.js'
+import { configureHttp } from '../http/registry.js'
+import type { HttpInstanceOptions } from '../http/types.js'
 
 export type { CommandHost } from './kit-hosts.js'
 export type { StartupHooks } from './startup.js'
@@ -87,11 +89,19 @@ export interface CreateKitAppOptions {
    * `behaviors`（页面 / 组件生命周期行为）。消费方都在 mp-taro-kit/kit-page。
    */
   kitPage?: KitPageDefaults
+  /**
+   * 应用级命名 http 实例：任意模块 `getHttp(name)` 按名取，无默认实例。
+   * 独立指纹——配置没变不重建（保留各实例的缓存 / 去重 / 鉴权状态），变化才整体替换；
+   * 不传不触碰已有注册表。配置在 `configure` 之后、`startStartup` 之前生效，init 里即可发请求。
+   */
+  http?: { instances: Record<string, HttpInstanceOptions> }
 }
 
 interface KitAppSlot {
   /** 上次初始化的配置指纹；相同则不重放，不同则整体重配（兼顾 HMR / 多 App 实例）。 */
   fingerprint: string | null
+  /** http 独立指纹：与其余配置解耦，主题等无关配置变化不重建 http 实例。 */
+  httpFingerprint: string | null
 }
 
 /**
@@ -126,7 +136,7 @@ function fingerprintValue(value: unknown): unknown {
 }
 
 function slot(): KitAppSlot {
-  return createSingleton<KitAppSlot>('kit-app', () => ({ fingerprint: null }))
+  return createSingleton<KitAppSlot>('kit-app', () => ({ fingerprint: null, httpFingerprint: null }))
 }
 
 type BuildTheme = 'auto' | 'light' | 'dark'
@@ -175,6 +185,11 @@ export function createKitApp<P extends { children?: ReactNode }>(
     router: config.runtime.router,
     window: config.window,
   }))
+  // http 单独算指纹：不进上面的总指纹，主题 / 统一配置变化时不动命名实例，
+  // 避免无谓重建丢掉缓存 / 去重 / 鉴权状态。函数值同样经 fingerprintValue 分配稳定 id。
+  const httpFingerprint = options.http === undefined
+    ? null
+    : JSON.stringify(fingerprintValue(options.http))
 
   const state = slot()
   if (state.fingerprint !== fingerprint) {
@@ -219,6 +234,13 @@ export function createKitApp<P extends { children?: ReactNode }>(
     })
     setGlobalShareDefaults(options.kitPage?.share)
     state.fingerprint = fingerprint
+  }
+
+  // http 注册表独立指纹：配置在 configure 之后、startStartup 之前生效，
+  // 让 startup.init 里就能 getHttp(name) 发请求。不传 http 不碰已有注册表。
+  if (options.http !== undefined && state.httpFingerprint !== httpFingerprint) {
+    configureHttp(options.http)
+    state.httpFingerprint = httpFingerprint
   }
 
   // 应用启动在 configure 之后起跑：init 里常要发请求 / 读存储，依赖上面的平台装配。

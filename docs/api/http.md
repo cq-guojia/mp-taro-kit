@@ -8,6 +8,36 @@
 
 一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
 
+### 应用级命名实例
+
+不用 `createKitApp` 的宿主也能在应用入口配一次命名实例表，任意模块按名取同一个 `HttpInstance`：
+
+```ts
+import { configureHttp, getHttp, bearerAuth } from 'mp-taro-kit/http'
+
+// 应用入口（或在 createKitApp 的 http 选项里配，见[应用级接入](app.md)）
+configureHttp({
+  instances: {
+    api: { baseURL: 'https://api.example.com', auth: bearerAuth(() => getToken()) },
+    file: { baseURL: 'https://file.example.com' },
+  },
+})
+
+// 任意业务模块：拿到的是完整实例，request / get / post / upload / invalidateCache 全在
+await getHttp('api').get('/profile')
+await getHttp('file').upload('/up', { filePath, name: 'file' })
+```
+
+口径：
+
+- **无默认实例**：只有 `instances` 这张命名表，按名字取；没有 `default`，也没有 `http` 门面或顶层 `get` / `post` / `upload` 散函数。`createHttp()` 保留作运行时动态实例（多租户 / 运行时才知道 baseURL）的逃生口，不进全局表。
+- **实例隔离**：每个命名实例独立持有 baseURL、auth、hooks、缓存、在飞去重表与鉴权在飞；`getHttp('api').invalidateCache()` 只清 api 的缓存，登出要多实例分别按名清。
+- **原子替换**：`configureHttp` 先建好并校验全部实例再整体换表；任一实例 options 非法（如 `baseURL` 非字符串）当场抛错，旧表原样保留。旧实例上在飞的请求仍按旧实例完成，旧缓存随旧实例丢弃。
+- **未配置名字**：`getHttp(name)` 抛错并在消息里列出当前可用名字（空表显示「无」）。
+- **配置生效时机**：走 `createKitApp` 的 `http` 选项时，在 `configure(createTaroFaces())` 之后、`startStartup` 之前生效，`startup.init` 里即可 `getHttp(name)` 发请求；用独立指纹去重，配置没变不重建（保留缓存 / 去重 / 鉴权状态），变化才整体替换，不传 `http` 不碰已有注册表。低层宿主自己调 `configureHttp` 不受指纹约束，每次调用都整体替换。
+- `runtime.request` / `runtime.http` 同样作用于命名实例：超时、默认头与 `loading` / `dedupe` 默认值按「单次 > 实例 > 配置」解析，见[统一配置](config.md)。
+- `resetKitForTests()` 清空命名实例表；`createHttp()` 单独建的实例不受复位影响（同下）。
+
 ### 参数 / 输入
 
 实例参数见[导出总览](exports.md)。下表是 request-level 覆盖项（`RequestOverrides`），`upload` 除表末说明外同义。
@@ -120,6 +150,8 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 | `HttpError`（`kind` 由宿主决定，如 `'business'`） | `beforeRequest` / `onResponse` / `isExpired` 中主动抛出 | **原样透传**：kind / message / data / cause 一律不改写 |
 | `HttpError('hook')` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
 | `HttpError`（`kind`: network / timeout / cancelled） | 平台层失败 | 通用网络重试不在本库范围内 |
+| `TypeError` | `createHttp` / `configureHttp` 的 `baseURL` 非字符串，或 `configureHttp` 的 `instances` 非普通对象 | 空串合法；配置非法时旧实例表不变 |
+| `Error` | `getHttp(name)` 名字未配置 | 消息列出当前可用名字 |
 
 钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封因此可以在 `onResponse` 里一次拆完，业务失败直接抛 `HttpError('business', msg, { data })`，调用方拿到的就是这条错误，不需要在每个请求外面再包一层拆壳函数：
 
@@ -156,3 +188,4 @@ const api = createHttp({
 - 2026-12-11：请求级 `auth` 从 `'none'` 字符串收敛为 `false`：不传 = 继承实例鉴权，显式 `false` 跳过 token 注入与失效重发；取 token 端点传 `false` 防递归
 - 2026-12-12：钩子抛错语义对齐 ky / ofetch / axios：`onResponse` / `beforeRequest` / `isExpired` 抛出的 `HttpError` 原样成为失败原因，普通 Error 保留 message 并挂 `cause`；补信封拆壳示例
 - 2026-12-16 17:41:48：去重键改用稳定身份（只取调用方显式头 + 鉴权指纹 / `cacheScope`，不再纳入 `beforeRequest` 注入的签名头），失效同时摘掉在飞去重条目；`requestId` 序列改为跨副本共享
+- 2026-12-17：应用级命名实例注册表：`configureHttp({ instances })` / `getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）

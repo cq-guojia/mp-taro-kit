@@ -2,7 +2,14 @@ import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { PageStackEntry } from '../platform/faces.js'
 import { clearParams, setParams, takeParams } from './channel.js'
-import { acquireRouteLock, releaseRouteLock } from './lock.js'
+import {
+  beginGuardedNavigation,
+  CANCELLED,
+  enterDispatch,
+  finishNavigation,
+  isCurrent,
+  MAX_GUARD_DEPTH,
+} from './navigation.js'
 import { currentStack, findInStack, normalizePath, pagePath, stackDepth, stackPaths } from './stack.js'
 import { routerState } from './state.js'
 import type {
@@ -192,13 +199,19 @@ async function run(
   params: RouteParams | undefined,
   options: RunOptions,
 ): Promise<boolean> {
-  // 未 configure / 缺 faces 属开发者契约违例：在取锁与 try 之前抛，
+  // 未 configure / 缺 faces 属开发者契约违例：在取导航票之前抛，
   // 否则会被下面的 catch 吞成 success:false，宿主看不到修复指引
   currentStack()
-  if (!acquireRouteLock()) {
+  const begun = beginGuardedNavigation()
+  if (begun.status === 'busy') {
     warn('已有跳转在途，本次调用被丢弃')
     return false
   }
+  if (begun.status === 'depth') {
+    warn(`守卫内跳转嵌套超过上限 ${MAX_GUARD_DEPTH} 层，已中止本次跳转`)
+    return false
+  }
+  const ticket = begun.ticket
   let success = false
   let error: unknown
   let finalPath = normalizePath(path)
@@ -215,16 +228,20 @@ async function run(
         const extra = options.before === undefined ? [] : Array.isArray(options.before) ? options.before : [options.before]
         const hooks = [...routerState().before, ...extra]
         for (const hook of hooks) {
-          const decision: BeforeResult = await hook(ctx)
+          // 包一层让同步抛错也变 rejection；race 保证旧 hook 之后 settle 不产生未处理拒绝
+          const decision = await Promise.race([(async () => hook(ctx))(), ticket.cancelledPromise])
+          if (decision === CANCELLED || !isCurrent(ticket)) return false
           if (decision === false) return false
           redirect = asRedirect(decision)
           if (redirect !== null) break
         }
       } catch (guardError) {
+        if (!isCurrent(ticket)) return false
         warn(`前置守卫抛错，跳转已取消：${String(guardError)}`)
         return false
       }
     }
+    if (!enterDispatch(ticket)) return false
     if (redirect !== null) {
       finalPath = normalizePath(redirect.to)
       success = await dispatchRedirect(redirect.mode, finalPath, redirect.params)
@@ -238,8 +255,10 @@ async function run(
     error = caught
     success = false
   } finally {
-    releaseRouteLock()
+    finishNavigation(ticket)
   }
+  // 测试复位会在平台调用在飞时取消票；迟到的 settle 不得把旧结果喂给下一用例的 afterEach
+  if (ticket.cancelled) return success
   if (options.skipAfter !== true) {
     await runAfter({ success, action, to: finalPath, from, meta, error }, options.after)
   }

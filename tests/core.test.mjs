@@ -140,7 +140,7 @@ test('request：非 2xx 与平台异常都返回结果对象、不抛', async ()
   assert.match(r2.error, /offline/)
 })
 
-test('router：参数序列化、在途锁防连点、finally 释放、平台异常返回 false', async () => {
+test('router：参数序列化、导航状态机 dispatching 防连点、finally 释放、平台异常返回 false', async () => {
   resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces)

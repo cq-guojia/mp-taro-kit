@@ -43,6 +43,8 @@ pnpm pack --dry-run
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、守卫注销函数（只摘自己那份）、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
+| `tests/http-registry.test.mjs` | 应用级命名实例：出口无门面 / 散函数、未配名报错列可用名、按名取用与请求 / 上传 / 进度 / 失效、各实例去重 / 鉴权 / 缓存隔离、失效只清目标、原子替换与非法 options / 容器保留旧表、旧实例在飞不污染新表、跨副本共享、复位清空、`baseURL` 非字符串 TypeError |
+| `tests/http-registry-app.test.mjs` | `createKitApp` 顶层 `http` 的运行语义（Taro / React 桩）：独立指纹（同配置与主题变化不重建、http 变化整体重建、不传不碰注册表）、`startup.init` 里即可按名取用 |
 | `tests/share.test.mjs` | 分享配置：总配置不启用页面、默认值函数（点击求值一次、返回 null / 抛错降级、不替页面打开分享）、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、`usePageShare` 桥接与唯一 hook、插件按页面声明注入 |
 | `tests/behaviors.test.mjs` | 业务行为：单套/多套、按宿主声明序与 `params` 每相位重读、`scope`、`on*` / `after*` 中止、行为抛错降级、宿主同名方法优先、注册校验与复位、`createKitApp` 接线 |
 | `tests/lifecycle-stop.test.mjs` | 生命周期停止：load / ready / show 三处停止、行为 `on*` 内停止、页面回调与全局回调时序及 `false` 覆盖、回调抛错降级、回调内卸载、组件隔离、loading 清理 |
@@ -122,3 +124,4 @@ pnpm pack --dry-run
 - 2026-12-16 15:34:58：构建链补注入 rpx 变体、测试清单补 css-units、约定补单位单一真源
 - 2026-12-16 19:20:00：测试覆盖补守卫注销函数、分享默认值函数与 `usePageShare` 桥接
 - 2026-12-16：页面与组件生命周期改为函数底座后，测试表按 `usePageLifecycle` / `useComponentLifecycle` 的口径描述相位与停止覆盖
+- 2026-12-17：测试表补 `tests/http-registry.test.mjs`（应用级命名实例注册表）与 `tests/http-registry-app.test.mjs`（createKitApp http 独立指纹运行语义）两行

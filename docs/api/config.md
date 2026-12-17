@@ -117,6 +117,8 @@ export default {
 
 取值校验发生在**构建期**（`kit.config.mjs` 及宿主差异文件，`-1` / 字符串当场报错，`0` 合法）；运行时 `setKitConfig()` 与其它键一样只写生效槽、不做校验，直接传非法值会原样进计时器。
 
+`runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http.instances` 与 `configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
+
 `runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一个 Promise 与响应对象，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一个响应对象引用**，各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。若 `beforeRequest` 给每条请求写入时间戳 / 签名头，key 会随值变化而不合并——这是预期，不要为了去重去掉签名；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
 
 `--host` / `--demo-assets` 共用以下可选参数（插件已按 Taro 项目结构自动传好，只有非标准目录才需要显式声明）：
@@ -215,3 +217,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-16：配置重构：顶层新增 `theme` 构建期主题打包模式；`runtime.core` 拆为 `runtime.request` / `runtime.router` / `runtime.storage`；`HOST_KIT_CONFIG` 由 createKitApp 自动注入，主题样式按 `theme` 自动打包；`theme/*` 出口合并为 `light` / `dark` / `auto`
 - 2026-12-16 15:34:58：长度字面量仍写 px；说明生成物按去向分 px / rpx 两种单位，换算不归作者管
 - 2026-12-16 16:11:32：主题注入路径改为 rpx 变体，并补 H5 无 app-origin、需自行 import 的边界
+- 2026-12-17：说明 `runtime.request` / `runtime.http` 同样作用于 `createKitApp.http.instances` / `configureHttp` 建出的命名实例

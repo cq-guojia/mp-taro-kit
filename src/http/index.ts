@@ -1,9 +1,10 @@
-// 测试复位只走 `mp-taro-kit/testing`：resetHttpForTests 属于内部钩子，不从这里再开一个入口。
+// 测试复位只走 `mp-taro-kit/testing`：resetHttpForTests / resetHttpRegistryForTests 都是内部钩子，不从这里再开入口。
 export {
   createHttp,
   bearerAuth,
 } from './client.js'
 export type { BearerAuthOptions } from './client.js'
+export { configureHttp, getHttp } from './registry.js'
 export { HttpError, normalizeError, isCancelled } from './error.js'
 export type { HttpErrorOptions } from './error.js'
 export { RETRYABLE_METHODS } from './types.js'

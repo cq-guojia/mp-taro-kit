@@ -25,7 +25,7 @@ docs/                                               # 项目文档库入口
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本下限
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
-│   ├── http.md                                     # 请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、retryOnAuth 覆盖语义、上传不重发、返回与抛错、平台直通层 platformRequest
+│   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、retryOnAuth 覆盖语义、上传不重发、返回与抛错、平台直通层 platformRequest
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
@@ -132,3 +132,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-16 19:20:00：B 组第一批同步：router.md（`beforeEach` / `afterEach` 返回注销函数）、share.md（`usePageShare` 桥接与 `KitShareDefaults` 函数形态）、exports.md（kit-page 出口补 usePageShare 与默认 render 告警）
 - 2026-12-16 19:40:00：app.md 补 `usePageShare` 接入与全局默认值函数形态；demo 两页各补一行新能力说明
 - 2026-12-16：索引同步函数生命周期底座：app.md / behaviors.md / lifecycle-stop.md / share.md 改为 `usePageLifecycle` / `useComponentLifecycle` / `usePageRoute` 的现行写法
+- 2026-12-17：索引 http.md 补应用级命名实例（configureHttp / getHttp）；app.md / exports.md / config.md 同步顶层 http 选项与配置作用域

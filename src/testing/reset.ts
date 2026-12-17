@@ -12,6 +12,7 @@ import { resetHostMountsForTests } from '../utils/host-mounts.js'
 import { resetForTests as resetCoreForTests } from '../platform/configure.js'
 import { resetRouterForTests } from '../router/reset.js'
 import { resetHttpForTests } from '../http/client.js'
+import { resetHttpRegistryForTests } from '../http/registry.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
 import { resetStartupForTests } from '../app/startup.js'
@@ -38,6 +39,7 @@ export function resetKitForTests(): void {
   resetCoreForTests()
   resetRouterForTests()
   resetHttpForTests()
+  resetHttpRegistryForTests()
   resetStartupForTests()
   resetPageScopesForTests()
   resetShareForTests()
@@ -62,12 +64,13 @@ export function resetKitForTests(): void {
   deleteSingleton('i18n')
   // 页面身份表（page-keys）故意不删：KitPage 的 useState 已存下旧 id，
   // 换一张表会让同一页面两侧算出不同 id，命令侧直接误判「未挂载」。
-  // 以下五个持有闭包可变状态（路由锁 / app 指纹 / 宿主数组 / 窗口同步回调），
-  // 不持有 store 引用；挂起 Promise 已在上一步按取消兑现，可以直接丢弃单例对象。
-  deleteSingleton('core/route-lock')
+  // 以下几类持有闭包可变状态（导航状态机 / app 指纹 / 宿主数组 / 窗口同步回调），
+  // 不持有 store 引用；挂起 Promise 已在上一步按取消兑现（含导航 active 票），可以直接丢弃单例对象。
+  deleteSingleton('core/router-navigation')
   deleteSingleton('core/route-channel')
   deleteSingleton('core/router-hooks')
   deleteSingleton('core/http')
+  deleteSingleton('core/http-registry')
   deleteSingleton('kit-app')
   deleteSingleton('kit-hosts')
   deleteSingleton('kit-window-background')

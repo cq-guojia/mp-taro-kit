@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
-import { buildUrl, navigateTo, router } from '../dist/router/index.js'
+import { setKitConfig } from '../dist/config/kit-config.js'
+import { buildUrl, navigateBack, navigateTo, reLaunch, router } from '../dist/router/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 function routeOf(url) {
@@ -367,7 +368,7 @@ test('meta：replace/switchTab/back 也透传，且不与 params 串键', async 
   assert.deepEqual(h.calls[0], ['redirectTo', '/pages/r/index?id=42'])
 })
 
-test('在途锁：同一次跳转未 settle 时丢弃后续调用', async () => {
+test('导航状态机：同一次跳转未 settle 时丢弃后续调用', async () => {
   resetKitForTests()
   const h = setup()
   let settle
@@ -433,7 +434,7 @@ test('navigate()：back 按 delta 回退并经参数信道送参', async () => {
   assert.deepEqual(router.consumeParams(), { refresh: true })
 })
 
-test('navigate()：配置写错当场抛 TypeError，不发平台调用、不占在途锁', async () => {
+test('navigate()：配置写错当场抛 TypeError，不发平台调用、不占导航票', async () => {
   resetKitForTests()
   const { calls } = setup()
   const bad = [
@@ -490,4 +491,482 @@ test('navigate() 已登记为核心方法，extend 不能覆盖', () => {
   resetKitForTests()
   setup()
   assert.throws(() => router.extend({ navigate: () => false }), /核心方法/)
+})
+
+// ===== B8：导航状态机（守卫内再导航） =====
+
+/** 打开路由开发态告警并捕获，离开时还原 console.warn。router.warn 默认随 reset 复位。 */
+function captureRouterWarnings() {
+  const warnings = []
+  const original = console.warn
+  setKitConfig({ runtime: { router: { warn: true } } })
+  console.warn = (...args) => {
+    if (String(args[0]).startsWith('[mp-taro-kit/router]')) warnings.push(args.join(' '))
+  }
+  return { warnings, restore: () => { console.warn = original } }
+}
+
+const flush = async () => {
+  await new Promise((resolve) => setImmediate(resolve))
+  await new Promise((resolve) => setImmediate(resolve))
+}
+
+test('守卫内 await router.replace：旧调用 false、只 dispatch 一次、afterEach 只跑内层、无丢弃告警', async () => {
+  resetKitForTests()
+  const h = setup()
+  const { warnings, restore } = captureRouterWarnings()
+  try {
+    const seen = []
+    let first = true
+    let inner
+    router.beforeEach(async (ctx) => {
+      seen.push(['before', ctx.to])
+      if (first) {
+        first = false
+        inner = router.replace('/pages/login/index')
+        await inner
+      }
+      return true
+    })
+    router.afterEach((result) => seen.push(['after', result.to, result.success]))
+
+    assert.equal(await router.to('/pages/order/index'), false)
+    assert.equal(await inner, true)
+    assert.deepEqual(h.calls, [['redirectTo', '/pages/login/index']])
+    assert.deepEqual(seen.filter((row) => row[0] === 'before').map((row) => row[1]), [
+      'pages/order/index', 'pages/login/index',
+    ])
+    assert.deepEqual(seen.filter((row) => row[0] === 'after'), [['after', 'pages/login/index', true]])
+    assert.deepEqual(warnings, [], '守卫内新导航不应打「被丢弃」告警')
+  } finally {
+    restore()
+  }
+})
+
+test('守卫内不 await 调 router.to 并返回 true：旧调用被取消，无二次 dispatch', async () => {
+  resetKitForTests()
+  const h = setup()
+  let first = true
+  let inner
+  router.beforeEach(() => {
+    if (first) {
+      first = false
+      inner = router.to('/pages/c/index')
+    }
+    return true
+  })
+  const after = []
+  router.afterEach((result) => after.push(result.to))
+
+  assert.equal(await router.to('/pages/b/index'), false)
+  assert.equal(await inner, true)
+  assert.deepEqual(h.calls, [['navigateTo', '/pages/c/index']])
+  assert.deepEqual(after, ['pages/c/index'])
+})
+
+test('守卫内 router.back / router.switchTab：新导航走原生动作并成功', async () => {
+  resetKitForTests()
+  const backH = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  let firstBack = true
+  let backInner
+  router.beforeEach(() => {
+    if (firstBack) {
+      firstBack = false
+      backInner = router.back(1)
+    }
+    return true
+  })
+  assert.equal(await router.to('/pages/d/index'), false)
+  assert.equal(await backInner, true)
+  assert.deepEqual(backH.calls, [['navigateBack', 1]])
+
+  resetKitForTests()
+  const tabH = setup()
+  let firstTab = true
+  let tabInner
+  router.beforeEach(() => {
+    if (firstTab) {
+      firstTab = false
+      tabInner = router.switchTab('/pages/tab/index')
+    }
+    return true
+  })
+  assert.equal(await router.to('/pages/d/index'), false)
+  assert.equal(await tabInner, true)
+  assert.deepEqual(tabH.calls, [['switchTab', '/pages/tab/index']])
+})
+
+test('守卫内新导航重新过一遍守卫', async () => {
+  resetKitForTests()
+  const h = setup()
+  const seen = []
+  let first = true
+  let inner
+  router.beforeEach((ctx) => {
+    seen.push(ctx.to)
+    if (first) {
+      first = false
+      inner = router.to('/pages/c/index')
+    }
+    return true
+  })
+
+  assert.equal(await router.to('/pages/b/index'), false)
+  assert.equal(await inner, true)
+  assert.deepEqual(seen, ['pages/b/index', 'pages/c/index'])
+  assert.equal(h.calls.length, 1)
+})
+
+test('守卫内跳转嵌套 10 层上限：告警、平台 0 次调用，之后深度重置', async () => {
+  resetKitForTests()
+  const h = setup()
+  const { warnings, restore } = captureRouterWarnings()
+  try {
+    let guardCount = 0
+    const off = router.beforeEach(() => {
+      guardCount++
+      router.to('/pages/loop/index')
+      return true
+    })
+
+    assert.equal(await router.to('/pages/start/index'), false)
+    assert.equal(guardCount, 10)
+    assert.ok(warnings.some((w) => /守卫内跳转嵌套超过上限 10 层/.test(w)), warnings.join(' | '))
+    assert.equal(h.calls.length, 0)
+
+    off()
+    router.beforeEach(() => true)
+    assert.equal(await router.to('/pages/after-reset/index'), true)
+    assert.equal(h.calls.length, 1)
+  } finally {
+    restore()
+  }
+})
+
+test('守卫等待期间外部调用取代：旧调用先返回 false，旧守卫之后 resolve 不 dispatch、不跑后置', async () => {
+  resetKitForTests()
+  const h = setup()
+  let releaseOld
+  let first = true
+  router.beforeEach(() => {
+    if (first) {
+      first = false
+      return new Promise((resolve) => { releaseOld = resolve })
+    }
+    return true
+  })
+  const after = []
+  router.afterEach((result) => after.push(result.to))
+
+  const oldCall = router.to('/pages/old/index')
+  assert.equal(await router.to('/pages/new/index'), true)
+  assert.equal(await oldCall, false)
+  assert.deepEqual(h.calls, [['navigateTo', '/pages/new/index']])
+  assert.deepEqual(after, ['pages/new/index'])
+
+  releaseOld('/pages/redirect/index')
+  await flush()
+  assert.deepEqual(h.calls, [['navigateTo', '/pages/new/index']], '旧守卫之后 resolve 不得 dispatch')
+  assert.deepEqual(after, ['pages/new/index'], '旧守卫之后 resolve 不得跑后置')
+})
+
+test('守卫等待期间被取代：旧守卫之后 reject 不产生 dispatch 或未处理拒绝', async () => {
+  resetKitForTests()
+  const h = setup()
+  let rejectOld
+  let first = true
+  const { warnings, restore } = captureRouterWarnings()
+  const unhandled = []
+  const onUnhandled = (reason) => { unhandled.push(reason) }
+  process.on('unhandledRejection', onUnhandled)
+  try {
+    router.beforeEach(() => {
+      if (first) {
+        first = false
+        return new Promise((_, reject) => { rejectOld = reject })
+      }
+      return true
+    })
+    const oldCall = router.to('/pages/old/index')
+    assert.equal(await router.to('/pages/new/index'), true)
+    assert.equal(await oldCall, false)
+
+    rejectOld(new Error('late guard error'))
+    await flush()
+    assert.deepEqual(unhandled, [])
+    assert.deepEqual(h.calls, [['navigateTo', '/pages/new/index']])
+    assert.ok(!warnings.some((w) => /前置守卫抛错/.test(w)), warnings.join(' | '))
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+    restore()
+  }
+})
+
+test('发送阶段并发仍丢弃：高层在飞丢低层、低层在飞丢高层且告警', async () => {
+  resetKitForTests()
+  const highH = setup()
+  let settleHigh
+  highH.faces.navigateTo = (options) => {
+    highH.calls.push(['navigateTo', options.url])
+    return new Promise((resolve) => { settleHigh = resolve })
+  }
+  const high = router.to('/pages/b/index')
+  assert.equal(await navigateTo({ url: '/pages/low/index' }), false)
+  settleHigh()
+  assert.equal(await high, true)
+  assert.deepEqual(highH.calls, [['navigateTo', '/pages/b/index']])
+
+  resetKitForTests()
+  const lowH = setup()
+  const { warnings, restore } = captureRouterWarnings()
+  try {
+    let settleLow
+    lowH.faces.navigateTo = (options) => {
+      lowH.calls.push(['navigateTo', options.url])
+      return new Promise((resolve) => { settleLow = resolve })
+    }
+    const low = navigateTo({ url: '/pages/low/index' })
+    assert.equal(await router.to('/pages/high/index'), false)
+    assert.ok(warnings.some((w) => /已有跳转在途，本次调用被丢弃/.test(w)), warnings.join(' | '))
+    settleLow()
+    assert.equal(await low, true)
+    assert.deepEqual(lowH.calls, [['navigateTo', '/pages/low/index']])
+  } finally {
+    restore()
+  }
+})
+
+test('守卫内低层 navigateTo：取代当前导航并直接发送', async () => {
+  resetKitForTests()
+  const h = setup()
+  let first = true
+  let inner
+  router.beforeEach(() => {
+    if (first) {
+      first = false
+      inner = navigateTo({ url: '/pages/low/index' })
+    }
+    return true
+  })
+
+  assert.equal(await router.to('/pages/high/index'), false)
+  assert.equal(await inner, true)
+  assert.deepEqual(h.calls, [['navigateTo', '/pages/low/index']])
+})
+
+test('afterEach 内仍可导航：active 清空后才执行后置钩子', async () => {
+  resetKitForTests()
+  const h = setup()
+  let once = true
+  router.afterEach(async () => {
+    if (once) {
+      once = false
+      assert.equal(await router.to('/pages/after/index'), true)
+    }
+  })
+
+  assert.equal(await router.to('/pages/b/index'), true)
+  assert.deepEqual(h.calls, [
+    ['navigateTo', '/pages/b/index'],
+    ['navigateTo', '/pages/after/index'],
+  ])
+})
+
+test('navigate() 非法指令不影响守卫中的导航', async () => {
+  resetKitForTests()
+  const h = setup()
+  let releaseGuard
+  router.beforeEach(() => new Promise((resolve) => { releaseGuard = resolve }))
+
+  const pending = router.to('/pages/b/index')
+  await assert.rejects(() => router.navigate({ action: 'go', path: '/pages/x/index' }), TypeError)
+  assert.equal(h.calls.length, 0)
+  releaseGuard(true)
+  assert.equal(await pending, true)
+  assert.equal(h.calls.length, 1)
+})
+
+test('前置守卫抛错：当前票告警、false、不 dispatch、不跑后置，且票已释放', async () => {
+  resetKitForTests()
+  const h = setup()
+  const { warnings, restore } = captureRouterWarnings()
+  try {
+    const after = []
+    router.afterEach(() => after.push('after'))
+    const off = router.beforeEach(() => { throw new Error('sync boom') })
+
+    assert.equal(await router.to('/pages/b/index'), false)
+    assert.equal(h.calls.length, 0)
+    assert.deepEqual(after, [])
+    assert.ok(warnings.some((w) => /前置守卫抛错/.test(w)), warnings.join(' | '))
+
+    off()
+    router.beforeEach(() => true)
+    assert.equal(await router.to('/pages/c/index'), true, '守卫抛错后 active 必须清空')
+    assert.equal(h.calls.length, 1)
+  } finally {
+    restore()
+  }
+})
+
+test('守卫抛错（异步 reject）：同样 false、不 dispatch、不跑后置', async () => {
+  resetKitForTests()
+  const h = setup()
+  const { restore } = captureRouterWarnings()
+  try {
+    const after = []
+    router.beforeEach(() => Promise.reject(new Error('async boom')))
+    router.afterEach(() => after.push('after'))
+    assert.equal(await router.to('/pages/b/index'), false)
+    assert.equal(h.calls.length, 0)
+    assert.deepEqual(after, [])
+  } finally {
+    restore()
+  }
+})
+
+test('redirect-return 字符串形态：改目标、不重跑守卫、afterEach 一次', async () => {
+  resetKitForTests()
+  const h = setup()
+  let runs = 0
+  router.beforeEach(() => {
+    runs++
+    return '/pages/login/index'
+  })
+  const after = []
+  router.afterEach((result) => after.push(result.to))
+
+  assert.equal(await router.to('/pages/order/index'), true)
+  assert.deepEqual(h.calls, [['redirectTo', '/pages/login/index']])
+  assert.equal(runs, 1)
+  assert.deepEqual(after, ['pages/login/index'])
+})
+
+test('守卫内低层 reLaunch / navigateBack：五个低层出口统一取代', async () => {
+  resetKitForTests()
+  const launchH = setup()
+  let firstLaunch = true
+  let launchInner
+  router.beforeEach(() => {
+    if (firstLaunch) {
+      firstLaunch = false
+      launchInner = reLaunch({ url: '/pages/root/index' })
+    }
+    return true
+  })
+  assert.equal(await router.to('/pages/b/index'), false)
+  assert.equal(await launchInner, true)
+  assert.deepEqual(launchH.calls, [['reLaunch', '/pages/root/index']])
+
+  resetKitForTests()
+  const backH = setup(['pages/a/index', 'pages/b/index', 'pages/c/index'])
+  let firstBack = true
+  let backInner
+  router.beforeEach(() => {
+    if (firstBack) {
+      firstBack = false
+      backInner = navigateBack(1)
+    }
+    return true
+  })
+  assert.equal(await router.to('/pages/d/index'), false)
+  assert.equal(await backInner, true)
+  assert.deepEqual(backH.calls, [['navigateBack', 1]])
+})
+
+test('未 configure：在 begin 之前抛，不占用导航票', async () => {
+  resetKitForTests()
+  await assert.rejects(() => router.to('/pages/b/index'), /configure|注入平台能力/)
+  const h = setup()
+  assert.equal(await router.to('/pages/b/index'), true, '前一次抛错不能残留 active')
+  assert.deepEqual(h.calls, [['navigateTo', '/pages/b/index']])
+})
+
+test('取消场景组合：外层 skipAfter / meta 不改写内层后置结果', async () => {
+  resetKitForTests()
+  setup()
+  let first = true
+  let inner
+  router.beforeEach(() => {
+    if (first) {
+      first = false
+      inner = router.to('/pages/inner/index', undefined, { meta: { k: 'inner' } })
+    }
+    return true
+  })
+  const after = []
+  router.afterEach((result) => after.push([result.to, result.meta.k]))
+
+  assert.equal(await router.to('/pages/outer/index', undefined, {
+    skipAfter: true, meta: { k: 'outer' },
+  }), false)
+  assert.equal(await inner, true)
+  assert.deepEqual(after, [['pages/inner/index', 'inner']])
+})
+
+test('守卫链深度 9→10 正向边界：第 10 层可 dispatch（第 11 层拒绝由上限用例覆盖）', async () => {
+  resetKitForTests()
+  const h = setup()
+  let depth = 0
+  router.beforeEach(() => {
+    depth++
+    if (depth < 10) router.to('/pages/loop/index')
+    return true
+  })
+
+  await router.to('/pages/start/index')
+  assert.equal(depth, 10)
+  assert.equal(h.calls.length, 1, '第 10 层必须能真正 dispatch')
+  assert.deepEqual(h.calls[0], ['navigateTo', '/pages/loop/index'])
+})
+
+test('同一票重复 cancel 幂等，取消 Promise 只兑现一次哨兵', async () => {
+  resetKitForTests()
+  const navigation = await import('../dist/router/navigation.js')
+  const begun = navigation.beginGuardedNavigation()
+  assert.equal(begun.status, 'ok')
+  begun.ticket.cancel()
+  begun.ticket.cancel()
+  assert.equal(begun.ticket.cancelled, true)
+  assert.equal(await begun.ticket.cancelledPromise, navigation.CANCELLED)
+  navigation.finishNavigation(begun.ticket)
+})
+
+test('跨副本单例：两份导航模块共用同一 active 票', async () => {
+  resetKitForTests()
+  const first = await import('../dist/router/navigation.js')
+  const second = await import('../dist/router/navigation.js?copy=2')
+  const begun = first.beginGuardedNavigation()
+  assert.equal(begun.status, 'ok')
+  const fromOtherCopy = second.beginGuardedNavigation()
+  assert.equal(fromOtherCopy.status, 'ok')
+  assert.equal(begun.ticket.cancelled, true, '另一副本应取消本副本的守卫票')
+  assert.equal(await begun.ticket.cancelledPromise, first.CANCELLED)
+  second.finishNavigation(fromOtherCopy.ticket)
+})
+
+test('测试复位取消在飞票：迟到的平台 settle 不触发下一用例的 afterEach', async () => {
+  resetKitForTests()
+  const first = setup()
+  let settle
+  first.faces.navigateTo = (options) => {
+    first.calls.push(['navigateTo', options.url])
+    return new Promise((resolve) => { settle = resolve })
+  }
+
+  const old = router.to('/pages/old/index')
+  await flush()
+  assert.equal(typeof settle, 'function', '旧调用应已进入 dispatching')
+
+  resetKitForTests()
+  const next = setup()
+  const ghost = []
+  router.afterEach((result) => ghost.push(result.to))
+
+  settle()
+  await old
+  await flush()
+  assert.deepEqual(first.calls, [['navigateTo', '/pages/old/index']])
+  assert.deepEqual(next.calls, [], '旧调用不得用新 faces 再发平台调用')
+  assert.deepEqual(ghost, [], '旧调用的迟到 settle 不得触发新用例的 afterEach')
 })
