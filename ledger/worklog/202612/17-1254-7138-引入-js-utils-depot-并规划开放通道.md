@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 13:45:53 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:50:51 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -54,3 +54,4 @@
 - 2026-12-17 13:33:36 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户要求重写 AGENTS.md:19：恢复原文措辞，末尾仅加一句「通用基础工具统一收进 utils/ 域，域内按用途给细路径」，删掉所有举例与冗余展开；check.mjs 通过
 - 2026-12-17 13:37:47 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 核实 core/ui 目录不存在、runtime 空目录且非出口，ui/core/runtime 前缀层禁令系过期文字；按用户要求删掉该半句（AGENTS.md:19、exports.md:7、check.mjs:18），保留仍由 check.mjs:35-36 守卫的包根禁令；自检通过
 - 2026-12-17 13:45:53 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第一批出口落地完成：src/utils/{delay.ts,dayjs/index.ts,44插件,zh-cn} 转发 js-utils-depot；package.json 加 4 条 utils/* 出口 + sideEffects 白名单，check.mjs 登记，tree-shaking 加 2 条独立引用断言，exports.md/overview.md 同步；ESM/CJS 端到端实测通过；build→demo build:weapp→pnpm test 775/775→guard 全绿，pack 预览含新产物
+- 2026-12-17 13:50:51 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板域名 utils→js-utils（更像包名）；源码目录 src/utils→src/js-utils（47转发文件），src/utils 保留13个内部基建；package.json 4条出口键与sideEffects、check.mjs白名单、tree-shaking断言、AGENTS.md/exports.md/overview.md 全量改域名；build→demo→test 775/775→guard 全绿，ESM/CJS 新域端到端通过，pack 含141项新域产物
