@@ -16,7 +16,7 @@ import { sharedLoadingSlot } from '../loading/state.js'
 import { releasePageShares } from '../share/registry.js'
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { runHostPhase } from './behavior-phase.js'
-import { publishPagePhases, withdrawPagePhases, type PagePhases } from './page-phase.js'
+import { publishPageScope, withdrawPageScope, type PageScope } from './page-scope.js'
 
 const PAGE_LOG = '[mp-taro-kit/kit-page]'
 
@@ -34,7 +34,7 @@ export interface PageLifecycleOptions {
 }
 
 export interface PageLifecycleHandle {
-  /** 本页路由（如 `pages/order/index`）：`onLoad` 之后首次读取时取一次，之前为空串，之后不随导航漂移。 */
+  /** 本页路由（如 `pages/order/index`）：`onLoad` 认领身份时同步固定，之前为空串，之后不随导航漂移。 */
   readonly route: string
   /** 停止后续相位；幂等。页面不会自动消失，跳转由业务负责。 */
   stop(payload?: unknown): void
@@ -43,8 +43,9 @@ export interface PageLifecycleHandle {
 }
 
 export interface PageLifecycleCore extends PageLifecycleHandle {
-  readonly phases: PagePhases
-  /** 每次渲染调一次：把相位表按当前页身份登记，供子组件读取。 */
+  /** 本页作用域：相位、show 事件与本页路由快照的唯一来源。 */
+  readonly scope: PageScope
+  /** 每次渲染调一次：把作用域按当前页身份登记，供子组件读取。 */
   publish(): void
   update(options: PageLifecycleOptions): void
   load(params?: Record<string, unknown>): void
@@ -105,17 +106,29 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
   let startupFailed = false
   let loadStarted = false
   let readyStarted = false
-  let showRunning = false
+  let shown = false
   let pageKey = ''
   let published = false
-  let claimed = false
   let routeSnapshot = ''
+  let pendingShows = 0
+  let showQueue: Promise<void> = Promise.resolve()
+  const showListeners = new Set<() => void>()
 
-  const phases: PagePhases = {
+  const scope: PageScope = {
     load: loadGate.promise,
     ready: readyGate.promise,
-    show: showGate.promise,
-    stopped: () => stopped || startupFailed,
+    firstShow: showGate.promise,
+    readRoute: () => routeSnapshot,
+    hasShown: () => shown,
+    isShowPending: () => pendingShows > 0,
+    subscribeShow(listener) {
+      if (stopped || startupFailed || disposed) return () => {}
+      showListeners.add(listener)
+      return () => {
+        showListeners.delete(listener)
+      }
+    },
+    stopped: () => stopped || startupFailed || disposed,
   }
 
   const isActive = (): boolean => !stopped && !startupFailed && !runner.halted()
@@ -136,8 +149,31 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     releasePageShares(pageKey)
   }
 
+  function clearShowListeners(): void {
+    showListeners.clear()
+  }
+
+  /** onLoad 时本页在栈顶：同步固定本页路由，之后所有读取使用同一快照。 */
+  function captureRoute(): void {
+    if (routeSnapshot !== '') return
+    if (pageKey !== '' && currentPageKey() !== pageKey) return
+    routeSnapshot = currentPageRoute()
+  }
+
+  function emitShow(): void {
+    if (stopped || startupFailed) return
+    shown = true
+    for (const listener of [...showListeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error(`${PAGE_LOG} show listener`, error)
+      }
+    }
+  }
+
   /**
-   * 发布相位表。渲染期走非强制模式：认领过真实身份后就不再跟着当前栈顶走
+   * 发布页面作用域。渲染期走非强制模式：认领过真实身份后就不再跟着当前栈顶走
    * （被保留在栈里的页也会因全局状态重渲染），空身份页允许补取一次真实身份。
    * onLoad 走强制模式：此时本页已在栈顶，首帧若认错身份在这里纠正。
    */
@@ -147,21 +183,16 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       if (pageKey !== '' && key !== pageKey) return
       if (pageKey === key) return
     }
-    // 更换身份：旧位置那张表要撤掉，否则旧 key 会一直读到本页的表。
-    if (published && pageKey !== key) withdrawPagePhases(pageKey, phases)
-    pageKey = publishPagePhases(phases, key)
+    // 更换身份：旧位置那张作用域要撤掉，否则旧 key 会一直读到本页的作用域。
+    if (published && pageKey !== key) withdrawPageScope(pageKey, scope)
+    pageKey = publishPageScope(scope, key)
     published = true
-    if (force) claimed = true
   }
 
   const core: PageLifecycleCore = {
-    phases,
+    scope,
     get route() {
-      if (routeSnapshot !== '') return routeSnapshot
-      // onLoad 之前不采信：首帧渲染时栈顶可能还是上一页，此时读到的是别页路由。
-      // onLoad 时本页一定在栈顶，从那时起取一次，之后固定。
-      if (!claimed) return ''
-      routeSnapshot = currentPageRoute()
+      // 只返回 onLoad 认领身份时同步固定的快照；不在后续任意时刻反查全局栈顶。
       return routeSnapshot
     },
     get behaviors() {
@@ -178,6 +209,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       loadStarted = true
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
+      captureRoute()
       void (async () => {
         try {
           await getStartupReady()
@@ -185,6 +217,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
           // init 失败：启动层已记日志，这里只负责停下页面相位。
           startupFailed = true
           settle()
+          clearShowListeners()
           clearShares()
           return
         }
@@ -216,30 +249,40 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       })()
     },
     show() {
-      if (showRunning) return
-      showRunning = true
-      void (async () => {
-        await loadGate.promise
-        await readyGate.promise
-        if (!isActive()) {
-          showRunning = false
-          showGate.resolve()
-          return
-        }
-        try {
-          await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
-        } finally {
-          showRunning = false
-          showGate.resolve()
-        }
-      })()
+      if (stopped || startupFailed) return
+      pendingShows += 1
+      showQueue = showQueue
+        .then(async () => {
+          let counted = true
+          try {
+            await loadGate.promise
+            await readyGate.promise
+            if (stopped || startupFailed) return
+            if (!runner.halted()) {
+              await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
+            }
+            if (stopped || startupFailed) return
+            pendingShows -= 1
+            counted = false
+            // 行为中止只跳过页面自己的 onShow 宿主；页面已显示这一事实仍派发给子组件。
+            emitShow()
+          } finally {
+            if (counted) pendingShows -= 1
+            showGate.resolve()
+          }
+        })
+        .catch((error) => {
+          console.error(`${PAGE_LOG} show`, error)
+        })
     },
     stop(payload) {
       if (stopped || startupFailed) return
       stopped = true
+      const snapshotRoute = routeSnapshot
       settle()
       runner.halt()
       clearLoading()
+      clearShowListeners()
       clearShares()
       void (async () => {
         let result: unknown
@@ -256,7 +299,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
         const global = getLifecycleStopHandler()
         if (global === null) return
         try {
-          await global(payload, { route: core.route })
+          await global(payload, { route: snapshotRoute })
         } catch (error) {
           console.error(`${PAGE_LOG} kitPage.onLifecycleStop`, error)
         }
@@ -265,7 +308,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     dispose() {
       disposed = true
       if (published) {
-        withdrawPagePhases(pageKey, phases)
+        withdrawPageScope(pageKey, scope)
         published = false
       }
       if (stopped) return
@@ -273,6 +316,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       settle()
       runner.halt()
       clearLoading()
+      clearShowListeners()
       clearShares()
     },
   }
@@ -287,7 +331,7 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
   let disposed = false
   let loadStarted = false
   let readyStarted = false
-  let showRunning = false
+  let showQueue: Promise<void> = Promise.resolve()
 
   const isActive = (): boolean => !stopped && !disposed && !runner.halted()
 
@@ -309,15 +353,15 @@ export function createComponentLifecycle(options: ComponentLifecycleOptions): Co
       void runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
     },
     show() {
-      if (!isActive() || showRunning) return
-      showRunning = true
-      void (async () => {
-        try {
+      if (!isActive()) return
+      showQueue = showQueue
+        .then(async () => {
+          if (!isActive()) return
           await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
-        } finally {
-          showRunning = false
-        }
-      })()
+        })
+        .catch((error) => {
+          console.error(`${PAGE_LOG} show`, error)
+        })
     },
     stop(payload) {
       if (stopped || disposed) return

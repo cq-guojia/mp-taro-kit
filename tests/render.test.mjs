@@ -151,7 +151,7 @@ const { getKitConfig, setKitConfig } = await import('../dist/config/kit-config.j
 const { getFaces } = await import('../dist/platform/configure.js')
 const { configure, configureSafeArea } = await import('../dist/platform/index.js')
 const { KitPage, usePageShare, usePageLifecycle } = await import('../dist/kit-page/index.js')
-const { getPagePhases, OPEN_PAGE_PHASES } = await import('../dist/kit-page/page-phase.js')
+const { getPageScope, OPEN_PAGE_SCOPE } = await import('../dist/kit-page/page-scope.js')
 const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
 const { registerPageShare, releaseShare } = await import('../dist/share/registry.js')
 const { NavBar, resolveHomeTarget, resolveNavBarLeft, setNavBarHomePolicy } = await import('../dist/nav-bar/index.js')
@@ -1752,7 +1752,7 @@ test('usePageShare：不包 KitPage 壳的函数页也能把本页分享登记�
   assert.equal(callback({ from: 'menu' }), undefined)
 })
 
-test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销相位表', async () => {
+test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销页面作用域', async () => {
   resetKitForTests()
   setPageKeyProvider(() => 'pages/live/index')
   setPageRouteProvider(() => 'pages/live/index')
@@ -1776,7 +1776,7 @@ test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销相位表
   }
 
   render(h(Page))
-  assert.notEqual(getPagePhases(), OPEN_PAGE_PHASES, '渲染后相位表已登记')
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, '渲染后页面作用域已登记')
   assert.equal(routes.at(-1), '', 'onLoad 前不采信路由（首帧栈顶可能是上一页）')
   assert.equal(typeof globalThis.__mptkLoadHooks.at(-1), 'function', 'load 相位要接到 Taro 页面钩子')
   assert.equal(typeof globalThis.__mptkReadyHooks.at(-1), 'function', 'ready 相位要接到 Taro 页面钩子')
@@ -1790,6 +1790,6 @@ test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销相位表
   assert.equal(handle.route, 'pages/live/index', 'onLoad 后返回的 route 是本页路由')
 
   globalThis.__mptkUnloadHooks.at(-1)()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '卸载后撤销相位表')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '卸载后撤销页面作用域')
   resetKitForTests()
 })

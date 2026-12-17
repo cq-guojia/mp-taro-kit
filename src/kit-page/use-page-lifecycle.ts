@@ -21,7 +21,7 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   if (coreRef.current === null) coreRef.current = createPageLifecycle(options)
   const core = coreRef.current
   core.update(options)
-  // 每次渲染覆盖登记：严格模式会丢弃第一次渲染，提交的那次后写，表里永远指向活实例。
+  // 每次渲染覆盖登记：严格模式会丢弃第一次渲染，提交的那次后写，登记槽位里永远指向活实例。
   core.publish()
 
   useLoad((params) => {

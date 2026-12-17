@@ -2,7 +2,7 @@
  * 应用启动自检：init 先于 background、background 与页面流程并行、失败只记录日志；
  * 页面生命周期把 load / ready / show 三个相位挂在启动门之后。
  *
- * 生命周期核心与相位表都是纯逻辑，不依赖 React / Taro，直接驱动即可。
+ * 生命周期核心与页面作用域都是纯逻辑，不依赖 React / Taro，直接驱动即可。
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -16,8 +16,8 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { startStartup, getStartupReady } = await import('../dist/app/startup.js')
 const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
-const { whenPagePhase, getPagePhases, OPEN_PAGE_PHASES } = await import(
-  '../dist/kit-page/page-phase.js'
+const { waitPagePhase, getPageScope, OPEN_PAGE_SCOPE } = await import(
+  '../dist/kit-page/page-scope.js'
 )
 const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
 
@@ -172,9 +172,9 @@ test('页面生命周期：init 失败则停在启动页，钩子都不调用且
     page.ready()
     page.show()
     await getStartupReady().catch(() => {})
-    await page.phases.show
+    await page.scope.firstShow
     assert.deepEqual(order, [], 'init 失败时页面生命周期不该继续')
-    assert.equal(page.phases.stopped(), true, '启动失败后相位表标记停止')
+    assert.equal(page.scope.stopped(), true, '启动失败后页面作用域标记停止')
   } finally {
     console.error = original
     resetKitForTests()
@@ -216,8 +216,8 @@ test('子组件相位订阅：在页面对应相位完成后才调用', async ()
     onShow: () => order.push('page:show'),
   })
   page.publish()
-  whenPagePhase('load', () => true, () => order.push('child:load'))
-  whenPagePhase('show', () => true, () => order.push('child:show'))
+  const stopChildShow = page.scope.subscribeShow(() => order.push('child:show'))
+  waitPagePhase('load', () => true, () => order.push('child:load'))
   page.load({})
   page.ready()
   page.show()
@@ -225,7 +225,21 @@ test('子组件相位订阅：在页面对应相位完成后才调用', async ()
   assert.deepEqual(order, [], '页面相位没到，子组件不跑')
   await new Promise((resolve) => setTimeout(resolve, 20))
   assert.deepEqual(order, ['page:load', 'child:load', 'page:ready', 'page:show', 'child:show'])
+  stopChildShow()
   resetKitForTests()
+})
+
+test('组件 onShow 与页面路由接线：跟随每次 show、读 PageScope 快照', () => {
+  const component = read('src/kit-page/use-component-lifecycle.ts')
+  assert.match(component, /useOnPageShow\(\(\) => core\.show\(\)\)/, '组件 onShow 应订阅页面每次 show')
+  assert.doesNotMatch(component, /useAfterPagePhase\('show'/, '组件 onShow 不能再等一次性 show 相位')
+  const after = read('src/kit-page/use-after-page-phase.ts')
+  assert.match(after, /scope\.subscribeShow\(run\)/, '重复 show 通过 PageScope 订阅')
+  assert.match(after, /scope\.hasShown\(\)/, '页面已显示时后挂载组件补一次首次 onShow')
+  assert.match(after, /scope\.isShowPending\(\)/, '显示事件在途时不重复补跑')
+  const route = read('src/kit-page/use-page-route.ts')
+  assert.match(route, /getPageScope\(key\)/, 'usePageRoute 按页面 onLoad 身份取作用域')
+  assert.match(route, /scope\.readRoute\(\)/, 'usePageRoute 读不可变路由快照')
 })
 
 test('子组件相位订阅：组件已卸载时恢复的 await 不再跑回调', async () => {
@@ -236,7 +250,7 @@ test('子组件相位订阅：组件已卸载时恢复的 await 不再跑回调'
   let alive = true
   const page = createPageLifecycle({ onLoad: () => order.push('page:load') })
   page.publish()
-  whenPagePhase('load', () => alive, () => order.push('child:load'))
+  waitPagePhase('load', () => alive, () => order.push('child:load'))
   alive = false
   page.load({})
   await tick()
@@ -251,16 +265,16 @@ test('卸载：phase 表按页回收，无身份时回收 fallback', async () =>
   setPageKeyProvider(() => 'pages/demo/index')
   const page = createPageLifecycle({})
   page.publish()
-  assert.notEqual(getPagePhases(), OPEN_PAGE_PHASES, '页面登记了自己的表')
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, '页面登记了自己的作用域')
   page.dispose()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '卸载后回落到默认表')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '卸载后回落到默认作用域')
 
   setPageKeyProvider(() => '')
   const fallback = createPageLifecycle({})
   fallback.publish()
-  assert.notEqual(getPagePhases(), OPEN_PAGE_PHASES, '空身份页登记到 fallback')
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, '空身份页登记到 fallback')
   fallback.dispose()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, 'fallback 恢复为默认表')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, 'fallback 恢复为默认作用域')
   setPageKeyProvider(() => '')
   resetKitForTests()
 })

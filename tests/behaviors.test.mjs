@@ -172,7 +172,7 @@ test('中止：onLoad 返回 false 后宿主回调与后续相位都不跑，相
   page.show()
   await tick()
   await tick()
-  await page.phases.show
+  await page.scope.firstShow
   assert.deepEqual(calls, ['behavior:load'], '宿主回调与 after* 都跳过')
 })
 
@@ -200,7 +200,7 @@ test('afterLoad 返回 false：宿主回调照跑，后续相位不再执行', a
   page.show()
   await tick()
   await tick()
-  await page.phases.show
+  await page.scope.firstShow
   assert.deepEqual(calls, ['host:load', 'behavior:afterLoad'])
 })
 

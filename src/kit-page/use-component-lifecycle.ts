@@ -1,8 +1,8 @@
 /**
  * 子组件生命周期入口：与页面同一套相位与行为，只服务本组件。
  *
- * 相位来自页面（见 `useAfterPagePhase`）：页面对应相位兑现后才调用；
- * 页面没发布相位时三相都已兑现，组件照常初始化。
+ * 相位来自页面（见 `useAfterPagePhase` / `useOnPageShow`）：页面对应相位兑现后才调用；
+ * 页面没发布作用域时 load / ready 已兑现且按已显示处理，组件照常初始化；`onShow` 跟随页面每次显示触发。
  * 停止只影响本组件：后续相位不再进入，当前相位的 `after*` 也跳过。
  */
 import { useEffect, useRef } from 'react'
@@ -12,7 +12,7 @@ import {
   type ComponentLifecycleHandle,
   type ComponentLifecycleOptions,
 } from './lifecycle-core.js'
-import { useAfterPagePhase } from './use-after-page-phase.js'
+import { useAfterPagePhase, useOnPageShow } from './use-after-page-phase.js'
 
 export function useComponentLifecycle(options: ComponentLifecycleOptions = {}): ComponentLifecycleHandle {
   const coreRef = useRef<ComponentLifecycleCore | null>(null)
@@ -28,7 +28,7 @@ export function useComponentLifecycle(options: ComponentLifecycleOptions = {}): 
   }, [core])
   useAfterPagePhase('load', () => core.load())
   useAfterPagePhase('ready', () => core.ready())
-  useAfterPagePhase('show', () => core.show())
+  useOnPageShow(() => core.show())
 
   return core
 }

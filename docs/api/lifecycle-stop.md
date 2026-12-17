@@ -22,17 +22,17 @@
 |---|---|---|
 | `stop(payload?)` | `unknown` | 原样交给页面 `onLifecycleStop` 与全局兜底。推荐传对象：页面可原地改字段，全局兜底看到改后的值 |
 | 页面 / 组件 `onLifecycleStop(payload)` | `unknown` | 页面返回 `false` 表示自行接管：跳过全局兜底；其他返回值忽略。组件的返回值忽略——组件停止本身没有“接管”语义 |
-| `kitPage.onLifecycleStop(payload, page)` | `LifecycleStopHandler` | 全局兜底，**只对页面生效**；`page.route` 是本页路由快照（`onLoad` 后取一次） |
-| 返回值 `route` | `string` | `onLoad` 之后首次读取时取一次，之后不随导航漂移；`onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信） |
+| `kitPage.onLifecycleStop(payload, page)` | `LifecycleStopHandler` | 全局兜底，**只对页面生效**；`page.route` 是停止前固定的本页路由快照（`onLoad` 认领时取一次） |
+| 返回值 `route` | `string` | `onLoad` 认领本页身份时同步固定，之后不随导航漂移；`onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信） |
 
 `payload` 按引用直传。原始值（如 `1`）在页面里改形参不会传出去——要能在页面改完再给全局用，传对象即可。
 
 ## 行为
 
-1. 置停止标记，兑现三个相位门（相位表保留，等相位的子组件不会悬挂）；
-2. 停本宿主的行为链：当前相位的 `after*` 与后续相位都不再跑；
+1. 置停止标记，兑现三个相位门（页面作用域保留，等相位的子组件不会悬挂），并复制 onLoad 已固定的本页路由快照；
+2. 停本宿主的行为链：当前相位的 `after*` 与后续相位都不再跑；清除本页 `show` 订阅，停止后不再派发显示事件；
 3. 页面停止时清本页 loading 句柄（空身份不清，避免误伤别页），并同步注销本页及子组件的分享登记，让本页分享回调不再产出内容；
-4. 调页面 `onLifecycleStop`（`await`、捕获异常）；未返回 `false` 且页面未卸载时，再 `await` 全局 `kitPage.onLifecycleStop`；
+4. 调页面 `onLifecycleStop`（`await`、捕获异常）；未返回 `false` 且页面未卸载时，再 `await` 全局 `kitPage.onLifecycleStop`；全局兜底的 `page.route` 始终是 onLoad 固定的快照，善后回调里跳转也不影响它；
 5. 两个回调结束后库不再介入：页面是否退出、是否跳转，全部由业务负责。
 
 边界：
@@ -44,7 +44,7 @@
 - 库不检查页面是否退出、不告警：需要自查就在 `onLifecycleStop` 里自己记录或打日志；
 - 已在 `await` 的异步操作不会被打断；`stop` 停的是后续相位，在 `load` / `ready` / `show` 回调或事件回调里调用有效，渲染期直接调没有意义；
 - 页面已卸载时不再执行全局兜底（善后期间卸载同样跳过）；
-- 卸载照常：相位表与分享登记照常回收，已进入的异步相位恢复后不再执行 `after*` 与后续相位；卸载后再调用停止会被忽略；
+- 卸载照常：页面作用域与分享登记照常回收，已进入的异步相位恢复后不再执行 `after*` 与后续相位；卸载后再调用停止会被忽略；
 - 组件的 `stop` 只停自己，不通知页面、不执行全局兜底；
 - 定时器与请求不会自动取消，业务自己收；
 - 启动失败（`startup.init` 抛错）不走 `onLifecycleStop`，那是启动层的事；
@@ -145,3 +145,4 @@ export default function Panel({ enabled }: { enabled: boolean }) {
 - 2026-12-15 23:55:00：删除“页面未退出”自动告警（异步导航无法 100% 判断，避免误报）
 - 2026-12-16：停止改为函数底座的 `stop()` / `onLifecycleStop`，全局兜底仍是 `kitPage.onLifecycleStop`
 - 2026-12-17：补明停止/卸载同步注销分享登记，以及组件卸载后异步相位不再执行 `after*`
+- 2026-12-17：停止时沿用 onLoad 固定的路由快照并清 `show` 订阅，善后跳转不影响全局兜底拿到的 `route`

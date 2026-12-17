@@ -15,8 +15,8 @@ const { resetKitForTests } = await import(join(root, 'dist/testing/index.js'))
 const { createPageLifecycle, createComponentLifecycle } = await import(
   join(root, 'dist/kit-page/lifecycle-core.js')
 )
-const { getPagePhases, OPEN_PAGE_PHASES } = await import(
-  join(root, 'dist/kit-page/page-phase.js')
+const { getPageScope, OPEN_PAGE_SCOPE } = await import(
+  join(root, 'dist/kit-page/page-scope.js')
 )
 const { setPageKeyProvider, setPageRouteProvider } = await import(join(root, 'dist/utils/page-route.js'))
 const { setLifecycleStopHandler } = await import(join(root, 'dist/app/lifecycle-stop.js'))
@@ -368,12 +368,12 @@ test('后渲染的实例覆盖登记：先前实例停止不影响当前登记',
   first.publish()
   const second = createPageLifecycle({})
   second.publish()
-  assert.equal(getPagePhases(), second.phases, '后登记的表胜出')
+  assert.equal(getPageScope(), second.scope, '后登记的作用域胜出')
   first.stop('x')
   await tick()
-  assert.equal(getPagePhases(), second.phases, '旧实例停止不摘掉新表')
+  assert.equal(getPageScope(), second.scope, '旧实例停止不摘掉新作用域')
   second.dispose()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '卸载后回落到默认表')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '卸载后回落到默认作用域')
 })
 
 test('route：onLoad 前不采信，onLoad 后取一次不再漂移', () => {
@@ -387,24 +387,182 @@ test('route：onLoad 前不采信，onLoad 后取一次不再漂移', () => {
   setPageRouteProvider(() => 'pages/order/index')
   page.load({})
   assert.equal(page.route, 'pages/order/index', 'onLoad 后取到本页路由')
+  assert.equal(page.scope.readRoute(), 'pages/order/index', 'scope 与本页 route 同源')
   setPageRouteProvider(() => 'pages/other/index')
   assert.equal(page.route, 'pages/order/index', '拿到后不再漂移')
+  assert.equal(page.scope.readRoute(), 'pages/order/index', 'scope 快照也不漂移')
   page.dispose()
 })
 
-test('后台页重渲染不抢活跃页的相位表', () => {
+test('停止善后期间页面跳走，全局兜底仍拿到停止前本页路由', async () => {
+  resetKitForTests()
+  let key = 'page-order'
+  let route = 'pages/order/index'
+  setPageKeyProvider(() => key)
+  setPageRouteProvider(() => route)
+  const seen = []
+  setLifecycleStopHandler((payload, page) => {
+    seen.push([payload, page.route])
+  })
+  const page = mountPage({
+    onLoad() {
+      page.stop('no-auth')
+    },
+    async onLifecycleStop() {
+      await Promise.resolve()
+      key = 'page-login'
+      route = 'pages/login/index'
+    },
+  })
+  page.load({})
+  await tick()
+  await tick()
+  assert.deepEqual(seen, [['no-auth', 'pages/order/index']], '全局兜底拿停止前快照，不拿跳转后新页')
+  assert.equal(page.route, 'pages/order/index', '页面自身 route 也保持快照')
+  page.dispose()
+})
+
+test('PageScope show：每次显示都派发，取消订阅 / 停止 / 卸载后不再派发', async () => {
+  setupPage()
+  const seen = []
+  const page = mountPage({})
+  const offA = page.scope.subscribeShow(() => seen.push('a'))
+  const offB = page.scope.subscribeShow(() => seen.push('b'))
+  assert.equal(page.scope.hasShown(), false, '首次 show 前未标记已显示')
+  assert.equal(page.scope.isShowPending(), false, '未触发 show 时没有在途显示事件')
+
+  page.load({})
+  page.ready()
+  page.show()
+  await page.scope.firstShow
+  assert.equal(page.scope.hasShown(), true, '首次 show 后标记已显示')
+  assert.deepEqual(seen, ['a', 'b'], '首次 show 派发一次')
+
+  page.show()
+  await tick()
+  await tick()
+  assert.deepEqual(seen, ['a', 'b', 'a', 'b'], '页面再次显示继续派发')
+
+  offA()
+  page.show()
+  await tick()
+  await tick()
+  assert.deepEqual(seen, ['a', 'b', 'a', 'b', 'b'], '注销只摘自己的订阅')
+
+  offB()
+  page.stop('x')
+  page.show()
+  await tick()
+  assert.deepEqual(seen, ['a', 'b', 'a', 'b', 'b'], '停止后不再派发')
+
+  const other = mountPage({})
+  const otherSeen = []
+  other.scope.subscribeShow(() => otherSeen.push('show'))
+  other.load({})
+  other.ready()
+  other.show()
+  await other.scope.firstShow
+  other.dispose()
+  other.show()
+  await tick()
+  assert.deepEqual(otherSeen, ['show'], '卸载后不再派发')
+})
+
+test('PageScope show：onShow 异步未跑完时再次显示，事件排队不丢', async () => {
+  setupPage()
+  let release = () => {}
+  let runs = 0
+  const page = mountPage({
+    onShow() {
+      runs += 1
+      if (runs === 1) {
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      }
+    },
+  })
+  page.load({})
+  page.ready()
+  page.show()
+  page.show()
+  assert.equal(page.scope.isShowPending(), true, 'show 排队待派发期间标记在途')
+  await tick()
+  await tick()
+  assert.equal(runs, 1, '首次 onShow 未结束，第二次 show 等待前一条链')
+  release()
+  await tick()
+  await tick()
+  await tick()
+  assert.equal(runs, 2, '首次结束后补跑第二次 show，不丢事件')
+  assert.equal(page.scope.isShowPending(), false, '派发完成后清掉在途标记')
+})
+
+test('组件生命周期 onShow：异步未跑完时再次显示，排队不丢', async () => {
+  const { createComponentLifecycle } = await import(join(root, 'dist/kit-page/lifecycle-core.js'))
+  let release = () => {}
+  let runs = 0
+  const component = createComponentLifecycle({
+    onShow() {
+      runs += 1
+      if (runs === 1) {
+        return new Promise((resolve) => {
+          release = resolve
+        })
+      }
+    },
+  })
+  component.show()
+  component.show()
+  await tick()
+  await tick()
+  assert.equal(runs, 1, '首次组件 onShow 未结束，第二次排队等待')
+  release()
+  await tick()
+  await tick()
+  await tick()
+  assert.equal(runs, 2, '首次结束后补跑第二次，不丢 onShow')
+})
+
+test('空身份但已注入路由读取器时，onLoad 仍固定路由快照', () => {
+  resetKitForTests()
+  setPageKeyProvider(() => '')
+  setPageRouteProvider(() => 'pages/anonymous/index')
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load({})
+  assert.equal(page.route, 'pages/anonymous/index', '缺少页面身份不应导致路由恒空')
+  assert.equal(page.scope.readRoute(), 'pages/anonymous/index')
+  page.dispose()
+})
+
+test('页面行为在 onLoad 中止后，首次 show 门仍兑现且子组件仍收到 show', async () => {
+  setupPage()
+  setBehaviorRegistry({ behaviors: { onLoad: () => false } })
+  const seen = []
+  const page = mountPage({ onShow: () => seen.push('page') })
+  page.scope.subscribeShow(() => seen.push('child'))
+  page.load({})
+  page.ready()
+  page.show()
+  await page.scope.firstShow
+  assert.deepEqual(seen, ['child'], '页面 onShow 被行为中止，但 show 门兑现且事件照常派发')
+  page.dispose()
+})
+
+test('后台页重渲染不抢活跃页的页面作用域', () => {
   setupPage('page-1')
   const background = createPageLifecycle({})
   background.publish()
-  assert.equal(getPagePhases(), background.phases)
+  assert.equal(getPageScope(), background.scope)
 
   // 栈顶换成另一页：保留在栈里的旧页仍会因全局状态重渲染
   setPageKeyProvider(() => 'page-2')
   background.publish()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '重渲染不该把旧页的表挂到活跃页上')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '重渲染不该把旧页的作用域挂到活跃页上')
 
   setPageKeyProvider(() => 'page-1')
-  assert.equal(getPagePhases(), background.phases, '旧页自己的表还在')
+  assert.equal(getPageScope(), background.scope, '旧页自己的作用域还在')
 })
 
 test('首帧读到上一页的路由与身份时不采信，onLoad 认领后再取', () => {
@@ -420,28 +578,28 @@ test('首帧读到上一页的路由与身份时不采信，onLoad 认领后再�
   setPageRouteProvider(() => 'pages/new/index')
   page.load({})
   assert.equal(page.route, 'pages/new/index', '认领新身份后取到本页路由')
-  assert.equal(getPagePhases(), page.phases, '新身份下能取到本页相位表')
+  assert.equal(getPageScope(), page.scope, '新身份下能取到本页页面作用域')
 
   setPageKeyProvider(() => 'page-old')
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '旧身份那张表已撤销，不留脏数据')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '旧身份那张表已撤销，不留脏数据')
 })
 
-test('空身份先登记，后续渲染补取到真实身份时迁移相位表', () => {
+test('空身份先登记，后续渲染补取到真实身份时迁移页面作用域', () => {
   resetKitForTests()
   setPageKeyProvider(() => '')
   const page = createPageLifecycle({})
   page.publish()
-  assert.equal(getPagePhases(), page.phases, '无名页写到 fallback')
+  assert.equal(getPageScope(), page.scope, '无名页写到 fallback')
 
   setPageKeyProvider(() => 'page-1')
   page.publish()
-  assert.equal(getPagePhases(), page.phases, '补取真实身份后按 key 能取到')
+  assert.equal(getPageScope(), page.scope, '补取真实身份后按 key 能取到')
 
   setPageKeyProvider(() => '')
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, 'fallback 里的旧表已撤销')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, 'fallback 里的旧表已撤销')
 })
 
-test('接线自检：全局回调挂在 kitPage 下，复位含页面相位表', async () => {
+test('接线自检：全局回调挂在 kitPage 下，复位含页面作用域', async () => {
   setupPage()
   const source = await import('node:fs')
   const text = source.readFileSync(join(root, 'src/app/create-kit-app.tsx'), 'utf8')
@@ -449,6 +607,6 @@ test('接线自检：全局回调挂在 kitPage 下，复位含页面相位表',
 
   const page = mountPage({})
   resetKitForTests()
-  assert.equal(getPagePhases(), OPEN_PAGE_PHASES, '复位后相位表清空')
-  assert.equal(page.phases.stopped(), false, '复位不动已创建的核心')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '复位后页面作用域清空')
+  assert.equal(page.scope.stopped(), false, '复位不动已创建的核心')
 })

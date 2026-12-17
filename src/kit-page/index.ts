@@ -14,7 +14,7 @@ export { usePageShare } from './use-page-share.js'
 export { usePageLifecycle } from './use-page-lifecycle.js'
 export type { PageLifecycleHandle, PageLifecycleOptions } from './use-page-lifecycle.js'
 // 子组件：跑自己的一整套相位与行为，可单独停止。
-// 等页面的单个相位是内部工具（use-wait-page-phase.ts），不对外导出，避免同一件事两套写法。
+// 等页面的单个相位是内部工具（use-after-page-phase.ts），不对外导出，避免同一件事两套写法。
 export { useComponentLifecycle } from './use-component-lifecycle.js'
 export type { ComponentLifecycleHandle, ComponentLifecycleOptions } from './use-component-lifecycle.js'
 // 本页路由快照。

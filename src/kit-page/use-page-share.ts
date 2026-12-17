@@ -11,7 +11,7 @@ import { useRef } from 'react'
 import { useShareAppMessage } from '@tarojs/taro'
 import { currentPageKey } from '../utils/page-route.js'
 import { dispatchShare, hasPageShare } from '../share/registry.js'
-import { isPageStopped } from './page-phase.js'
+import { isPageStopped } from './page-scope.js'
 
 /**
  * 函数页面自接分享回调：不传参数，点击时按当前页身份取。

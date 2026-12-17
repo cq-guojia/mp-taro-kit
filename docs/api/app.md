@@ -131,9 +131,9 @@ export default function Home() {
 }
 ```
 
-`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则三个钩子一个都不调用，本页相位表标记为已停止，仍在等相位的子组件直接跳过。卸载由 hook 自己收口：撤销本页相位表并兑现尚未兑现的相位门，等门的子组件不会悬挂。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则三个钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。卸载由 hook 自己收口：撤销本页作用域并兑现尚未兑现的相位门，等门的子组件不会悬挂。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-返回值三项：`route` 是本页路由（`onLoad` 之后首次读取时取一次，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。
+返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。
 
 子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
@@ -156,9 +156,9 @@ export default function OrderPanel({ id }: { id: string }) {
 }
 ```
 
-`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；停止只停组件自己。
+`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。
 
-要拿本页路由用 `usePageRoute()`：页面 `load` 相位完成后取一次，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。
+要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。
 
 业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套）：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里选择分组并按页传参，方法挂成 `behaviors.<分组>.<方法>()`。钩子不绑定宿主，需要宿主数据用参数传。生命周期、方法获取与形状判别见[业务行为](behaviors.md)。
 
@@ -494,3 +494,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-16 16:11:32：主题自动注入限定为小程序；补 H5 需宿主自行 import 主题出口
 - 2026-12-16 19:20:00：补 `usePageShare`（无页面壳的函数页自接分享回调）与全局默认值的函数形态
 - 2026-12-16：页面与组件的生命周期接入改为函数底座：`usePageLifecycle` / `useComponentLifecycle` / `usePageRoute`，行为方法随 hook 返回值给出
+- 2026-12-17：页面路由改为 `onLoad` 认领身份时同步固定快照；组件 `onShow` 跟随页面每次显示触发，后挂载组件补一次首次 `onShow`

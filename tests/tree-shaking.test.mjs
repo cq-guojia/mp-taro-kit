@@ -229,7 +229,7 @@ test('生命周期核心只带启动门与行为注册表，不串入页面壳 /
     const output = bundle(['createPageLifecycle'], dir, join(root, 'dist/kit-page/lifecycle-core.js'))
     assert.match(output, /getStartupReady|startup/, '生命周期核心产核缺启动门依赖')
     assert.match(output, /createSingleton/, '启动门应复用跨副本单例')
-    assert.match(output, /publishPagePhases/, '页面相位表应由核心发布')
+    assert.match(output, /publishPageScope/, '页面作用域应由核心发布')
     assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '生命周期核心不该把 Taro 拖进来')
     assert.doesNotMatch(output, /jsx-runtime|from\s*["']react["']/, '生命周期核心不该把 React 拖进来')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
@@ -240,16 +240,16 @@ test('生命周期核心只带启动门与行为注册表，不串入页面壳 /
   }
 })
 
-test('相位表单元只带当前页身份与跨副本单例，不串入页面壳 / 命令宿主 / 样式', () => {
+test('页面作用域单元只带当前页身份与跨副本单例，不串入页面壳 / 命令宿主 / 样式', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['getPagePhases'], dir, join(root, 'dist/kit-page/page-phase.js'))
-    assert.match(output, /currentPageKey/, '相位表没按当前页身份取表')
-    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '相位表不该把 Taro 拖进来')
-    assert.match(output, /createSingleton/, '相位表应复用跨副本单例')
-    assert.doesNotMatch(output, /PagePhasesContext|page-phases-context/, '相位不走 Context')
+    const output = bundle(['getPageScope'], dir, join(root, 'dist/kit-page/page-scope.js'))
+    assert.match(output, /currentPageKey/, '页面作用域没按当前页身份取表')
+    assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '页面作用域不该把 Taro 拖进来')
+    assert.match(output, /createSingleton/, '页面作用域应复用跨副本单例')
+    assert.doesNotMatch(output, /PageScopeContext|page-scope-context/, '页面作用域不走 Context')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `相位表产物混进了 ${gone}`)
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `页面作用域产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
