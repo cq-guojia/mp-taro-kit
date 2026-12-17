@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 13:28:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:32:37 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -50,3 +50,4 @@
 - 2026-12-17 13:14:48 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 实测 depot 0.1.8：delay 双格式通过；dayjs CJS 导出为 {dayjs,default} 对象而非函数，require('.../dayjs') 直接调用失败；CJS 插件经 .default 挂载可用但 require 形态与 ESM 不一致，已取新版验证未落地出口
 - 2026-12-17 13:25:22 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 纠正误判：depot 0.1.8 足够，本库正常 TS 转发 CJS/ESM 均得 function+12插件+zh-cn，无需它再改也无需 workaround；剩余决策为出口域名按用途命名取哪个
 - 2026-12-17 13:28:57 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否决 time（装不下全部基础工具）；核实真正障碍是通用工具域撞前缀层禁令（AGENTS.md:19、check.mjs:18/50-55、tree-shaking:101），非单纯命名；待用户在平铺/开域两条路拍板
+- 2026-12-17 13:32:37 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板不平铺、开通用工具域，域名 utils，旧断言系扁平化遗留已过期；已翻转四文件：AGENTS.md:19、check.mjs(注释/禁清单/顶层遍历)、tree-shaking.test.mjs:100、exports.md:7+出口树、overview.md:18；node check.mjs 通过
