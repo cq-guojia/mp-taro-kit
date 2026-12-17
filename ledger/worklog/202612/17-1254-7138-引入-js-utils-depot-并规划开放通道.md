@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 13:14:48 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:25:22 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,12 +15,13 @@
 
 ## To Do
 
-- 用户已拍板：通道出口要同时给 ESM 与 CJS 两种格式；缺口在 depot 的 exports 无 require 条件，由 depot 补 CJS 产物并发新版。
-- 等 depot 补好后，本库 `package.json` 加 `js-utils-depot` 依赖、落地细粒度出口，按约定自检并编译演示站。
+- 用户拍板：消费方只走本库出口、不暴露 `js-utils-depot` 名字；每条能力开独立出口；按用途命名，不用 `utils/` 这类前缀层（规则禁止）。具体域名待用户从候选拍板。
+- 出口按本库惯例 ESM + CJS 双格式；depot 0.1.8 已补齐 CJS，无需再改它。
+- 域名定后：落地源码转发 + `package.json` exports + `docs/api/exports.md` + tree-shaking 测试，按约定自检并编译演示站。
 
 ## Next
 
-- 把给 depot 的改动说明交给用户转发（双 emit、exports 补 require、sideEffects 补 .cjs、验收 require）。
+- 等用户从 `time` / `datetime` / `dayjs` 等用途名候选里拍板出口域名，再写第一批转发出口。
 
 ## Process
 
@@ -28,10 +29,15 @@
 - npm 上 `js-utils-depot@0.1.7` 已发布（本地 git tag `v0.1.7`），不是只能走本地路径依赖。
 - 本库当前无 sleep 调用点；`src/` 下 12 处 `setTimeout` 全是带取消句柄 / 重试 / 到期语义的计时器（如 `src/hooks/use-presence.ts:52`、`src/toast/commands.ts:91`、`src/content-popup/ContentPopup.tsx:709`），不是裸等待，不能机械换成 `delay`。
 - 本库构建走 `scripts/build.mjs` 双 emit（ESM + CJS 再改写 `.cjs`），而 depot 只出 ESM（`package.json` 无 `require` 条件），这是通道方案要处理的关键约束。
+- depot 补 CJS 后实测 0.1.8（`pnpm add js-utils-depot@0.1.8`）：exports 每条含 `types`/`import`/`require`，sideEffects 含 `.cjs`；`delay` 的 import / require 均通过。
+- 纠正此前误判：先测 `require('js-utils-depot/dayjs')` 得对象、报 `dayjs is not a function`，是拿错了层——那是 depot 内部产物的直接 require 形态，不是本库转发路径。模拟本库源码 `import dayjs from 'js-utils-depot/dayjs'` 再双 emit，走 `__importDefault` 拿到的是 function。
+- 完整实测：本库转发路径下 CJS 出口 `default`/`dayjs` 均为 function，12 个自有插件静态方法（overlaps/monthCells/resolvePresetExpr/stepUnit/stepMax/clampUnit/partsOf/fromParts/isValidRange/monthCaption/dayCaption/weekdayLabels）全部挂上，zh-cn 语言包生效（`2026年12月`）。depot 0.1.8 足够，无需它再改。
+- 消费方可见性实测：demo 目录能 import depot 是因 workspace 根级链接，外部消费方不可依赖传递依赖，必须走本库出口。
+- 命名约束：`AGENTS.md` 与 `docs/api/exports.md:7` 禁 `ui/`/`core/`/`runtime/` 之类前缀层，`utils/` 同类；改为按用途命名（候选 time/datetime/dayjs）。
 
 ## Conclusion
 
-用户拍板：通道出口按本库惯例同时给 ESM 与 CJS，不接受只给 ESM 的破例。depot 的 exports 只有 `types`/`import`（`package.json:15-32`）是缺口，需由 depot 补 CJS；非本库写错，也非必须改。本轮已产出给 depot 的改动说明，未动本库源码。
+通道走本库出口、消费方不暴露 depot 名字。depot 0.1.8 已补齐 CJS，本库正常 TS 转发即可拿到 function + 全部插件 + 语言包，无需它再改，也无需本库 workaround。剩余唯一决策：出口域名按用途命名取哪个（待用户拍板）。本轮未动本库源码。
 
 ## Execution Log
 
@@ -41,3 +47,4 @@
 - 2026-12-17 12:55:10 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 背景与现状核实已落 worklog：depot 0.1.7 已发 npm，仅 ESM 出口；本库 12 处 setTimeout 均非裸 sleep；方案待用户拍板
 - 2026-12-17 13:06:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：通道出口双格式 ESM+CJS，不接受破例；缺口在 depot exports 无 require，产出改动说明交用户转发，未动本库源码
 - 2026-12-17 13:14:48 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 实测 depot 0.1.8：delay 双格式通过；dayjs CJS 导出为 {dayjs,default} 对象而非函数，require('.../dayjs') 直接调用失败；CJS 插件经 .default 挂载可用但 require 形态与 ESM 不一致，已取新版验证未落地出口
+- 2026-12-17 13:25:22 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 纠正误判：depot 0.1.8 足够，本库正常 TS 转发 CJS/ESM 均得 function+12插件+zh-cn，无需它再改也无需 workaround；剩余决策为出口域名按用途命名取哪个
