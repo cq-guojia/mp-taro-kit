@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 12:55:10 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:06:28 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,12 +15,12 @@
 
 ## To Do
 
-- 等用户拍板引入方案（依赖形态、通道是否开口、开口落在哪个子路径）。
-- 方案确认后落地，并按项目约定自检、编译演示站。
+- 用户已拍板：通道出口要同时给 ESM 与 CJS 两种格式；缺口在 depot 的 exports 无 require 条件，由 depot 补 CJS 产物并发新版。
+- 等 depot 补好后，本库 `package.json` 加 `js-utils-depot` 依赖、落地细粒度出口，按约定自检并编译演示站。
 
 ## Next
 
-- 把方案结论写进 `docs/` 对应文档（出口清单 / 架构总览），再按确认范围改 `package.json` 依赖。
+- 把给 depot 的改动说明交给用户转发（双 emit、exports 补 require、sideEffects 补 .cjs、验收 require）。
 
 ## Process
 
@@ -31,7 +31,7 @@
 
 ## Conclusion
 
-本轮只完成背景登记与现状核实，方案待用户确认后落地。
+用户拍板：通道出口按本库惯例同时给 ESM 与 CJS，不接受只给 ESM 的破例。depot 的 exports 只有 `types`/`import`（`package.json:15-32`）是缺口，需由 depot 补 CJS；非本库写错，也非必须改。本轮已产出给 depot 的改动说明，未动本库源码。
 
 ## Execution Log
 
@@ -39,3 +39,4 @@
      Backfill with: progress log --id 20261217-1254-7138-引入-js-utils-depot-并规划开放通道 --note "...". -->
 - 2026-12-17 12:54:35 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created and claimed
 - 2026-12-17 12:55:10 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 背景与现状核实已落 worklog：depot 0.1.7 已发 npm，仅 ESM 出口；本库 12 处 setTimeout 均非裸 sleep；方案待用户拍板
+- 2026-12-17 13:06:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：通道出口双格式 ESM+CJS，不接受破例；缺口在 depot exports 无 require，产出改动说明交用户转发，未动本库源码
