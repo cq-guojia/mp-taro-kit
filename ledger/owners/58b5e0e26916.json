@@ -1,7 +1,8 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261217-1435-39ce-补齐分享公开出口与组件卸载终止": {"category": "缺陷修复", "created": "2026-12-17 14:35:59", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-17 14:35:59", "status": "doing", "tags": ["分享", "生命周期", "执行器"], "title": "补齐分享公开出口与组件卸载终止", "updated": "2026-12-17 14:35:59", "worklog": "worklog/202612/17-1435-39ce-补齐分享公开出口与组件卸载终止.md"}
+    "20261217-1435-39ce-补齐分享公开出口与组件卸载终止": {"category": "缺陷修复", "created": "2026-12-17 14:35:59", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-17 14:35:59", "status": "doing", "tags": ["分享", "生命周期", "执行器"], "title": "补齐分享公开出口与组件卸载终止", "updated": "2026-12-17 14:35:59", "worklog": "worklog/202612/17-1435-39ce-补齐分享公开出口与组件卸载终止.md"},
+    "20261217-1436-75cb-倒计时能力评估与建设": {"category": "评估", "created": "2026-12-17 14:36:14", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-17 14:36:14", "status": "doing", "tags": ["倒计时", "能力底座", "需求评估"], "title": "倒计时能力评估与建设", "updated": "2026-12-17 14:36:14", "worklog": "worklog/202612/17-1436-75cb-倒计时能力评估与建设.md"}
   },
   "version": "20261022000000"
 }
