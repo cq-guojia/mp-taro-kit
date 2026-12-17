@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 13:25:22 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:28:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -21,7 +21,7 @@
 
 ## Next
 
-- 等用户从 `time` / `datetime` / `dayjs` 等用途名候选里拍板出口域名，再写第一批转发出口。
+- 用户否决 `time`（太窄，装不下字符串 / 浮点 / 等待等全部基础工具）。真正障碍是「通用工具大口袋域」本身撞本库硬规则，不是名字问题。等用户在两条路里拍板：按用途平铺（守规则、无统一域）／开通用工具域（须授权改规则 + 自检，域名由用户定，`utils` 已被硬编码禁止）。
 
 ## Process
 
@@ -33,7 +33,8 @@
 - 纠正此前误判：先测 `require('js-utils-depot/dayjs')` 得对象、报 `dayjs is not a function`，是拿错了层——那是 depot 内部产物的直接 require 形态，不是本库转发路径。模拟本库源码 `import dayjs from 'js-utils-depot/dayjs'` 再双 emit，走 `__importDefault` 拿到的是 function。
 - 完整实测：本库转发路径下 CJS 出口 `default`/`dayjs` 均为 function，12 个自有插件静态方法（overlaps/monthCells/resolvePresetExpr/stepUnit/stepMax/clampUnit/partsOf/fromParts/isValidRange/monthCaption/dayCaption/weekdayLabels）全部挂上，zh-cn 语言包生效（`2026年12月`）。depot 0.1.8 足够，无需它再改。
 - 消费方可见性实测：demo 目录能 import depot 是因 workspace 根级链接，外部消费方不可依赖传递依赖，必须走本库出口。
-- 命名约束：`AGENTS.md` 与 `docs/api/exports.md:7` 禁 `ui/`/`core/`/`runtime/` 之类前缀层，`utils/` 同类；改为按用途命名（候选 time/datetime/dayjs）。
+- 命名约束：`AGENTS.md:19` 与 `docs/api/exports.md:7` 禁 `ui/`/`core/`/`runtime/` 之类前缀层，`utils/` 同类；`scripts/check.mjs:18,50-55` 与 `tests/tree-shaking.test.mjs:101` 把 `utils`/`hooks` 出口硬编码为非法并强制 requiredExports 白名单——开任何新出口都得同步改这三处 + exports.md。
+- 用户否决 `time`：理由是该域要装 depot 的全部基础工具（时间、字符串、浮点、等待等，与业务 / 小程序无关），`time` 太窄。这是「通用工具大口袋域」的诉求，与上面的前缀层禁令正面冲突。
 
 ## Conclusion
 
@@ -48,3 +49,4 @@
 - 2026-12-17 13:06:28 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：通道出口双格式 ESM+CJS，不接受破例；缺口在 depot exports 无 require，产出改动说明交用户转发，未动本库源码
 - 2026-12-17 13:14:48 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 实测 depot 0.1.8：delay 双格式通过；dayjs CJS 导出为 {dayjs,default} 对象而非函数，require('.../dayjs') 直接调用失败；CJS 插件经 .default 挂载可用但 require 形态与 ESM 不一致，已取新版验证未落地出口
 - 2026-12-17 13:25:22 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 纠正误判：depot 0.1.8 足够，本库正常 TS 转发 CJS/ESM 均得 function+12插件+zh-cn，无需它再改也无需 workaround；剩余决策为出口域名按用途命名取哪个
+- 2026-12-17 13:28:57 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户否决 time（装不下全部基础工具）；核实真正障碍是通用工具域撞前缀层禁令（AGENTS.md:19、check.mjs:18/50-55、tree-shaking:101），非单纯命名；待用户在平铺/开域两条路拍板
