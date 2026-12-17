@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261217-1254-7138-引入-js-utils-depot-并规划开放通道": {"category": "建设", "created": "2026-12-17 12:54:35", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-17 12:54:35", "status": "doing", "tags": ["依赖引入", "能力底座", "对外通道"], "title": "引入 js-utils-depot 并规划开放通道", "updated": "2026-12-17 13:06:28", "worklog": "worklog/202612/17-1254-7138-引入-js-utils-depot-并规划开放通道.md"}
+    "20261217-1254-7138-引入-js-utils-depot-并规划开放通道": {"category": "建设", "created": "2026-12-17 12:54:35", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-17 12:54:35", "status": "doing", "tags": ["依赖引入", "能力底座", "对外通道"], "title": "引入 js-utils-depot 并规划开放通道", "updated": "2026-12-17 13:14:48", "worklog": "worklog/202612/17-1254-7138-引入-js-utils-depot-并规划开放通道.md"}
   },
   "version": "20261022000000"
 }
