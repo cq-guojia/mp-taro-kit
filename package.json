@@ -246,6 +246,7 @@
     "@tarojs/components": "^4.3.2",
     "@types/react": "^18.3.31",
     "@typescript/typescript6": "^6.0.2",
+    "jsdom": "^31.3.0",
     "sass": "^1.107.1",
     "typescript": "^7.0.2"
   },

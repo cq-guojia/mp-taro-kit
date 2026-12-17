@@ -6,6 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
+import { TARO_COMMON_API } from './helpers/taro-stub.mjs'
 
 const taroStub = `
 const noop = () => {}
@@ -16,17 +17,9 @@ export const useReady = noop
 export const useUnload = noop
 export const useShareAppMessage = noop
 export default {
-  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
-  getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
-  getAppBaseInfo: () => ({ theme: 'light' }),
   getApp: () => undefined,
-  onThemeChange: noop,
-  offThemeChange: noop,
-  setBackgroundColor: noop,
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
-  onWindowResize: noop,
-  offWindowResize: noop,
-}
+${TARO_COMMON_API}}
 `
 const jsxStub = `
 export const jsx = (t, p, ...c) => ({ t, p, c })

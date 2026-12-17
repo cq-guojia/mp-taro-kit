@@ -11,70 +11,20 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire, registerHooks } from 'node:module'
-import { pathToFileURL, fileURLToPath } from 'node:url'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { preResolve } from './helpers/resolve.mjs'
+import { makeComponentsStub } from './helpers/components-stub.mjs'
+import { TARO_COMMON_API } from './helpers/taro-stub.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-/** 库把 react 当 peer（不直接依赖），测试从 root / demo 的 node_modules 再退到 pnpm store 解析同一份实例。 */
-function makeResolver() {
-  const reqs = [join(root, 'package.json'), join(root, 'demo/package.json')]
-    .filter((file) => existsSync(file))
-    .map((file) => createRequire(file))
-  return (specifier) => {
-    for (const req of reqs) {
-      try {
-        return req.resolve(specifier)
-      } catch {
-        /* 换下一个解析基准 */
-      }
-    }
-    const pnpm = join(root, 'node_modules/.pnpm')
-    if (existsSync(pnpm)) {
-      const name = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
-      const sub = specifier.slice(name.length)
-      const hit = readdirSync(pnpm).find((entry) => entry === name || entry.startsWith(`${name}@`))
-      if (hit !== undefined) {
-        const dir = join(pnpm, hit, 'node_modules', name)
-        const file = sub === '' ? join(dir, 'index.js') : sub === '/server' ? join(dir, 'server.node.js') : join(dir, sub.slice(1))
-        if (existsSync(file)) return file
-      }
-    }
-    throw new Error(`测试环境解析不到 ${specifier}：请先 pnpm install`)
-  }
-}
+const PRE_RESOLVED = preResolve(root, ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/server'])
 
-const resolveFrom = makeResolver()
-
-/* 必须在注册 hook 之前解析完：hook 里再调 createRequire().resolve() 会重新进入 hook，
-   ESM loader 直接死锁（进程不退出、日志空白）。hook 内只查这张表。 */
-const PRE_RESOLVED = new Map()
-for (const specifier of ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/server']) {
-  PRE_RESOLVED.set(specifier, pathToFileURL(resolveFrom(specifier)).href)
-}
-
-/** 直通组件：丢掉小程序专有属性（hoverClass / catchMove 等），只留结构、class、id、style，便于断言。 */
-const componentsStub = `
-import { forwardRef, createElement } from ${JSON.stringify(PRE_RESOLVED.get('react'))}
-const make = (tag) => forwardRef((props, ref) => {
-  const { className, style, id, children, scrollY, scrollX, indicatorDots, mode } = props
-  return createElement(tag, {
-    className, id, style, ref,
-    ...(scrollY === true ? { 'scroll-y': '' } : {}),
-    ...(scrollX === true ? { 'scroll-x': '' } : {}),
-    ...(indicatorDots === true ? { 'indicator-dots': '' } : {}),
-    ...(mode === undefined ? {} : { mode }),
-  }, children)
-})
-export const View = make('view')
-export const Text = make('text')
-export const ScrollView = make('scroll-view')
-export const Image = make('image')
-export const Swiper = make('swiper')
-export const SwiperItem = make('swiper-item')
-`
+/** 直通组件：丢掉交互专有属性，只留结构、class、id、style 与四个断言用属性。 */
+const componentsStub = makeComponentsStub(PRE_RESOLVED.get('react'))
 
 /** Taro 运行时桩：SSR 不跑 effect，量宽/事件 API 不会被调用；`useDidShow` 记录回调供断言，`getApp` 暴露测试注入的 app 配置。 */
 const taroStub = `
@@ -87,17 +37,9 @@ export const useUnload = (fn) => { (globalThis.__mptkUnloadHooks ??= []).push(fn
 export const useShareAppMessage = (cb) => { (globalThis.__mptkShareHooks ??= []).push(cb) }
 export default {
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
-  onWindowResize: noop,
-  offWindowResize: noop,
-  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
-  getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
-  getAppBaseInfo: () => ({ theme: 'light' }),
   getCurrentInstance: () => ({ page: { route: 'pages/test/index' } }),
   getApp: () => globalThis.__mptkTestApp,
-  onThemeChange: noop,
-  offThemeChange: noop,
-  setBackgroundColor: noop,
-}
+${TARO_COMMON_API}}
 `
 
 
@@ -466,7 +408,7 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   )
   assert.match(longImage, /mptk-image-popup__scroll/, '长图套滚动视口')
   assert.match(longImage, /<scroll-view[^>]*scroll-y/, '滚动视口开 scroll-y')
-  assert.doesNotMatch(longImage, /scroll-x="true"/, '绝不开放 X 轴滚动')
+  assert.doesNotMatch(longImage, /<scroll-view[^>]*\sscroll-x\b/, '绝不开放 X 轴滚动')
   assert.match(longImage, /height:500px/, '视口高取 maxHeight')
   // 回归：Image 只锁宽走 widthFix，绝不写死 height / max-height——否则长图被压成细条。
   assert.match(longImage, /mode="widthFix"/, '长图图片走 widthFix，按真实比例撑高')

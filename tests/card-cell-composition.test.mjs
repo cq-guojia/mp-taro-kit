@@ -1,39 +1,24 @@
 /** 新组合契约的行为级自检：线由容器按顶层顺序画，卡片内缩进只来自继承的通用块变量。 */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRequire, registerHooks } from 'node:module'
-import { pathToFileURL, fileURLToPath } from 'node:url'
+import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { preResolve } from './helpers/resolve.mjs'
+import { makeComponentsStub } from './helpers/components-stub.mjs'
+import { TARO_COMMON_API } from './helpers/taro-stub.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const requireFrom = (base) => createRequire(join(root, base))
-const PRE_RESOLVED = new Map()
-for (const base of ['package.json', 'demo/package.json']) {
-  try {
-    const req = requireFrom(base)
-    for (const specifier of ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/server']) {
-      PRE_RESOLVED.set(specifier, pathToFileURL(req.resolve(specifier)).href)
-    }
-    break
-  } catch {
-    /* 换下一个解析基准 */
-  }
-}
+const PRE_RESOLVED = preResolve(root, ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/server'])
 const reactUrl = PRE_RESOLVED.get('react')
 const serverUrl = PRE_RESOLVED.get('react-dom/server')
 assert.ok(reactUrl && serverUrl, '测试环境解析不到 react，请先 pnpm install')
 
-const componentsStub = `
-import { forwardRef, createElement } from ${JSON.stringify(reactUrl)}
-const make = (tag) => forwardRef((props, ref) => {
-  const { className, style, id, children } = props
-  return createElement(tag, { className, id, style, ref }, children)
-})
-export const View = make('view')
-export const Text = make('text')
-`
-const taroStub = `const noop = () => {}; export default { createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }), onWindowResize: noop, offWindowResize: noop }`
+const componentsStub = makeComponentsStub(reactUrl)
+const taroStub = `const noop = () => {}; export default {
+  createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
+${TARO_COMMON_API}}`
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === '@tarojs/components') return { url: 'mptk-test:components', shortCircuit: true }

@@ -1,0 +1,27 @@
+/**
+ * @tarojs/components 的极薄直通桩源码：丢掉 hoverClass / catchMove 等交互属性，
+ * 只保留结构、class、id、style 与四个供断言的透传属性（scroll-y / scroll-x / indicator-dots / mode）。
+ * 标签前缀可配：SSR 用原生小写标签，DOM 用 `mptk-` 前缀让 React 当成自定义元素、不报未识别标签。
+ */
+export function makeComponentsStub(reactUrl, prefix = '') {
+  const tag = (name) => `${prefix}${name}`
+  return `
+import { forwardRef, createElement } from ${JSON.stringify(reactUrl)}
+const make = (tag) => forwardRef((props, ref) => {
+  const { className, style, id, children, scrollY, scrollX, indicatorDots, mode } = props
+  return createElement(tag, {
+    className, id, style, ref,
+    ...(scrollY === true ? { 'scroll-y': '' } : {}),
+    ...(scrollX === true ? { 'scroll-x': '' } : {}),
+    ...(indicatorDots === true ? { 'indicator-dots': '' } : {}),
+    ...(mode === undefined ? {} : { mode }),
+  }, children)
+})
+export const View = make(${JSON.stringify(tag('view'))})
+export const Text = make(${JSON.stringify(tag('text'))})
+export const ScrollView = make(${JSON.stringify(tag('scroll-view'))})
+export const Image = make(${JSON.stringify(tag('image'))})
+export const Swiper = make(${JSON.stringify(tag('swiper'))})
+export const SwiperItem = make(${JSON.stringify(tag('swiper-item'))})
+`
+}

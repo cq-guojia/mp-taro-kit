@@ -31,10 +31,12 @@ pnpm pack --dry-run
 
 ## 测试
 
+真实渲染分两套：`tests/render.test.mjs` 用 `react-dom/server` 做 SSR 断言；`tests/render-hooks.test.mjs` 用 `jsdom` + `react-dom/client` + `act` 跑 effect / 卸载清理 / Taro 页面 hook 回调。`jsdom` 只进 root `devDependencies`，不进发布产物；两份文件各自安装自己的 Taro 桩，分开运行避免全局 DOM 与桩状态互相污染。
+
 | 文件 | 覆盖 |
 |---|---|
 | `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、页面身份与宿主 scope、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
-| `tests/build-gate.test.mjs` | 产物过期门禁：mtime 旧函数三态兼容；清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
+| `tests/build-gate.test.mjs` | 产物过期门禁：清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、产物入口分层（宿主恰好 3 份 / 演示资产恰好 2 份）、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
@@ -42,7 +44,7 @@ pnpm pack --dry-run
 | `tests/css-units.test.mjs` | 注入层单位链：`pxToRpx` 1:1 且幂等、注释 / 引号串 / `url()` / 属性名 / 大写 `PX` 不动；`dist/theme/*.rpx.css` 等于主产物换算且无残留 px；插件守卫对 px 报错；`app-origin` 最终形态全 rpx |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
-| `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、守卫注销函数（只摘自己那份）、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend` |
+| `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、守卫注销函数（只摘自己那份）、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend`；导航状态机（同票并发丢弃、守卫阶段最新胜出、发送阶段在飞丢弃、守卫链 10 层上限、低层五出口统一接入、未 configure 不占票）、守卫内导航取代与后置 `afterEach` 仍可导航、`redirect-return` 协议、取消哨兵幂等与复位取消在飞票 |
 | `tests/http-registry.test.mjs` | 应用级命名实例：出口无门面 / 散函数、未配名报错列可用名、按名取用与请求 / 上传 / 进度 / 失效、各实例去重 / 鉴权 / 缓存隔离、失效只清目标、原子替换与非法 options / 容器保留旧表、旧实例在飞不污染新表、跨副本共享、复位清空、`baseURL` 非字符串 TypeError |
 | `tests/http-registry-app.test.mjs` | `createKitApp` 顶层 `http` 的运行语义（Taro / React 桩）：独立指纹（同配置与主题变化不重建、http 变化整体重建、不传不碰注册表）、`startup.init` 里即可按名取用 |
 | `tests/share.test.mjs` | 分享配置：总配置不启用页面、默认值函数（点击求值一次、返回 null / 抛错降级、不替页面打开分享）、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、`usePageShare` 桥接与唯一 hook、插件按页面声明注入 |
@@ -60,6 +62,7 @@ pnpm pack --dry-run
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
+| `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
 | `tests/startup.test.mjs` | 应用启动：`init` 先于 `background`、background 不阻塞页面且失败只记日志、页面三相位挂在 APP init 之后、跨副本只跑一轮 |
@@ -125,3 +128,6 @@ pnpm pack --dry-run
 - 2026-12-16 19:20:00：测试覆盖补守卫注销函数、分享默认值函数与 `usePageShare` 桥接
 - 2026-12-16：页面与组件生命周期改为函数底座后，测试表按 `usePageLifecycle` / `useComponentLifecycle` 的口径描述相位与停止覆盖
 - 2026-12-17：测试表补 `tests/http-registry.test.mjs`（应用级命名实例注册表）与 `tests/http-registry-app.test.mjs`（createKitApp http 独立指纹运行语义）两行
+- 2026-12-17：新增 `tests/render-hooks.test.mjs`（jsdom + createRoot + act 真渲染），SSR 与 DOM 测试分开；jsdom 仅 devDependency
+- 2026-12-17：router 覆盖行补 B8 导航状态机、守卫内导航取代、10 层上限与低层统一接入等回归用例
+- 2026-12-17：build-gate 覆盖行删已移除的 mtime 旧函数兼容口径，只留内容指纹断言
