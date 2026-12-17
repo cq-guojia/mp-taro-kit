@@ -1,7 +1,7 @@
 # 20261217-1254-7138-引入-js-utils-depot-并规划开放通道: 引入 js-utils-depot 并规划开放通道
 
 - **Tags**: 依赖引入, 能力底座, 对外通道
-- **Status**: doing · 2026-12-17 13:50:51 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-17 13:53:12 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-17 12:54:35 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,13 +15,11 @@
 
 ## To Do
 
-- 用户拍板：消费方只走本库出口、不暴露 `js-utils-depot` 名字；每条能力开独立出口；按用途命名，不用 `utils/` 这类前缀层（规则禁止）。具体域名待用户从候选拍板。
-- 出口按本库惯例 ESM + CJS 双格式；depot 0.1.8 已补齐 CJS，无需再改它。
-- 域名定后：落地源码转发 + `package.json` exports + `docs/api/exports.md` + tree-shaking 测试，按约定自检并编译演示站。
+- 无剩余待办。后续若要为 `js-utils/` 域加新工具（如字符串、浮点），按同样形态加细路径转发 + exports 登记 + 测试，无需再改规则。
 
 ## Next
 
-- 用户否决 `time`（太窄，装不下字符串 / 浮点 / 等待等全部基础工具）。真正障碍是「通用工具大口袋域」本身撞本库硬规则，不是名字问题。等用户在两条路里拍板：按用途平铺（守规则、无统一域）／开通用工具域（须授权改规则 + 自检，域名由用户定，`utils` 已被硬编码禁止）。
+- 结案。发版 tag `v1.0.0` 已推送，CI 会按 `.github/workflows` 发版；本任务无下一步动作。
 
 ## Process
 
@@ -35,10 +33,14 @@
 - 消费方可见性实测：demo 目录能 import depot 是因 workspace 根级链接，外部消费方不可依赖传递依赖，必须走本库出口。
 - 命名约束：`AGENTS.md:19` 与 `docs/api/exports.md:7` 禁 `ui/`/`core/`/`runtime/` 之类前缀层，`utils/` 同类；`scripts/check.mjs:18,50-55` 与 `tests/tree-shaking.test.mjs:101` 把 `utils`/`hooks` 出口硬编码为非法并强制 requiredExports 白名单——开任何新出口都得同步改这三处 + exports.md。
 - 用户否决 `time`：理由是该域要装 depot 的全部基础工具（时间、字符串、浮点、等待等，与业务 / 小程序无关），`time` 太窄。这是「通用工具大口袋域」的诉求，与上面的前缀层禁令正面冲突。
+- 落地域名 `js-utils`（用户拍板，比 `utils` 更像包名）：`src/js-utils/` 47 个转发文件，`src/utils/` 保留 13 个内部基建；4 条出口 `js-utils/delay`、`js-utils/dayjs`、`js-utils/dayjs/plugin/*`、`js-utils/dayjs/locale/*`。
+- 规则放开：删掉过期的 `ui/core/runtime` 前缀层禁令（目录早不存在），保留仍由 `check.mjs:35-36` 守卫的包根禁令；`utils` 裸口与内部基建仍禁开。
+- 验证：build（产物 741）→ demo `build:weapp` → `pnpm test` 775/775 → guard 全绿；ESM/CJS 端到端 delay/dayjs/插件/语言包均拿到 function 且语言包生效；pack 预览含 141 项 `dist/js-utils/` 产物；文档自检 32 篇全过。
+- 发版：`package.json` 版本 1.0.0 早在 `920f99e`（页面底座 breaking change）就升好但从未打 tag，tag 停在 v0.0.24；本次按包版本打 `v1.0.0`，commit `81c62f1`，main 与 tag 均已 push。
 
 ## Conclusion
 
-通道走本库出口、消费方不暴露 depot 名字。depot 0.1.8 已补齐 CJS，本库正常 TS 转发即可拿到 function + 全部插件 + 语言包，无需它再改，也无需本库 workaround。剩余唯一决策：出口域名按用途命名取哪个（待用户拍板）。本轮未动本库源码。
+通道落地为 `mp-taro-kit/js-utils/*` 细粒度出口，消费方不暴露 `js-utils-depot` 名字。depot 0.1.8 补齐 CJS 后本库正常 TS 转发即可，无需它再改、无需 workaround。规则、源码、出口、文档、自检、演示站全部同步并通过；已提交并打 `v1.0.0` 发版。本任务结案。
 
 ## Execution Log
 
@@ -55,3 +57,4 @@
 - 2026-12-17 13:37:47 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 核实 core/ui 目录不存在、runtime 空目录且非出口，ui/core/runtime 前缀层禁令系过期文字；按用户要求删掉该半句（AGENTS.md:19、exports.md:7、check.mjs:18），保留仍由 check.mjs:35-36 守卫的包根禁令；自检通过
 - 2026-12-17 13:45:53 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第一批出口落地完成：src/utils/{delay.ts,dayjs/index.ts,44插件,zh-cn} 转发 js-utils-depot；package.json 加 4 条 utils/* 出口 + sideEffects 白名单，check.mjs 登记，tree-shaking 加 2 条独立引用断言，exports.md/overview.md 同步；ESM/CJS 端到端实测通过；build→demo build:weapp→pnpm test 775/775→guard 全绿，pack 预览含新产物
 - 2026-12-17 13:50:51 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板域名 utils→js-utils（更像包名）；源码目录 src/utils→src/js-utils（47转发文件），src/utils 保留13个内部基建；package.json 4条出口键与sideEffects、check.mjs白名单、tree-shaking断言、AGENTS.md/exports.md/overview.md 全量改域名；build→demo→test 775/775→guard 全绿，ESM/CJS 新域端到端通过，pack 含141项新域产物
+- 2026-12-17 13:53:12 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 结案前填实 worklog：To Do/Next 清空、Process 补落地与发版证据、Conclusion 改为已完成；随后 close
