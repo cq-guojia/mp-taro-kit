@@ -1,8 +1,9 @@
 # 20261218-1303-debf-确认底座其他模块是否需要接入-result: 确认底座其他模块是否需要接入 result
 
 - **Tags**: result, 返回对象, 底座
-- **Status**: doing · 2026-12-18 14:33:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-18 14:48:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-18 13:03:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-18 14:48:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -67,3 +68,4 @@
 - 2026-12-18 14:18:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 router 方案并授权开始落代码；全部决策已定（native 迁 Result、platformRequest 整套删除、router 迁 Result、joinUrl 收回内部），进入实现阶段
 - 2026-12-18 14:28:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成 native→Result、删除 http 平台直通层与 joinUrl 公开出口、router→Result<RouteOutcome>、NavBar 适配及测试/文档；build、pnpm test、demo 编译、codelint 全过；待用户确认 demo 显示页两处适配
 - 2026-12-18 14:33:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复查并修复低层/高层 getPageStack 平台异常归 platform；补齐文档与更新日志；获授权调整 demo navigation/router 显示页；build + pnpm test + demo build:weapp + codelint 全过并核对 demo/dist
+- 2026-12-18 14:48:40 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: native 迁 Result<T>；删除 http 平台直通层与公开 joinUrl；router 高低层导航迁 Result<RouteOutcome>；NavBar / 测试 / 文档 / demo 同步，build、test、demo 编译与 codelint 全过
