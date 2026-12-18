@@ -49,7 +49,7 @@ export default function RequestPage() {
             <Cell title="responseType" value="传输口径" />
             <Cell title="dataType" value="解析口径" />
             <Cell title="loading" value="单次计数" />
-            <Cell title="返回值" value="响应数据" />
+            <Cell title="返回值" value="Result<T>（success / data / error）" />
           </CellGroup>
           <View className="mptk-card__title">缓存</View>
           <CellGroup>
@@ -59,13 +59,13 @@ export default function RequestPage() {
             <Cell title="invalidateCache" value="手动清缓存" />
             <Cell title="enableCache" value="平台缓存" />
           </CellGroup>
-          <View className="mptk-card__title">失败：HttpError</View>
+          <View className="mptk-card__title">失败：Result.error</View>
           <CellGroup>
             <Cell title="" value="network / http / business / auth / timeout / cancelled / hook" />
-            <Cell title="statusCode" value="状态码" />
-            <Cell title="data" value="错误响应体" />
-            <Cell title="header" value="响应头" />
-            <Cell title="request" value="url / method" />
+            <Cell title="code" value="HTTP 状态码（statusCode > 0）" />
+            <Cell title="message" value="错误说明" />
+            <Cell title="detail" value="错误响应体（err.data）" />
+            <Cell title="cause" value="原始 HttpError" />
           </CellGroup>
         </>
       )

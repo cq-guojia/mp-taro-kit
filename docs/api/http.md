@@ -166,7 +166,7 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 
 仍会直接抛出的只有开发者契约违例：`createHttp` / `configureHttp` 的 `baseURL` 非字符串、`configureHttp` 的 `instances` 非普通对象、`getHttp(name)` 名字未配置，以及请求参数非法 `TypeError`；这些不折成 `Result`。
 
-钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封可以在 `onResponse` 里一次拆完，业务失败直接抛 `HttpError('business', msg, { data })`，调用方拿到的 `result.error` 就是这条错误（`kind` / `message` / `detail` / `cause`）：
+钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封可以在 `onResponse` 里一次拆完：成功时把 `ctx.data` 换成业务数据；业务失败时抛 `HttpError('business', msg, { data: body })`，把整个信封留在 `detail` 里（含 `flag`）。调用方拿到的 `result.error` 就是这条错误（`kind` / `message` / `detail` / `cause`）：
 
 ```ts
 import { createHttp, HttpError } from 'mp-taro-kit/http'
@@ -175,9 +175,11 @@ const api = createHttp({
   baseURL: 'https://api.example.com',
   hooks: {
     onResponse: [(ctx) => {
-      const body = ctx.data as { flag: number; msg: string; data: unknown }
+      const body = ctx.data as { flag: number; msg?: string; data: unknown }
+      if (body.flag !== 0) {
+        throw new HttpError('business', body.msg ?? `业务失败(${body.flag})`, { data: body })
+      }
       ctx.data = body.data
-      if (body.flag !== 0) throw new HttpError('business', body.msg, { data: body.data })
     }],
   },
 })
@@ -205,3 +207,4 @@ const api = createHttp({
 - 2026-12-17：失效口径与缓存键统一——`invalidateCache` / 写请求 `invalidates` 的前缀、缓存记录匹配、晚到回写判断与在飞摘除统一按 `canonicalUrl`（query 按键排序）比对，query 顺序不同也命中；路径前缀语义不变，实际发送 URL 不变
 - 2026-12-18：HTTP 契约改为直接返回 `Result<T>`：`createHttp` 的 `request` / `get` / `post` / `put` / `patch` / `remove` / `head` / `upload` 统一返回 `Result`，不再抛 `HttpError`（`HttpError` 作为 `error.cause` 保留，hooks 仍抛它）；`code` 仅 `statusCode > 0`、`detail = err.data`，非 `HttpError` 的 `TypeError` 照抛；移除 `createResultHttp` / `toResultHttp` / `HttpResultInstance` 并行入口
 - 2026-12-18：删除平台直通层 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（含 `PlatformCallOptions` / `PlatformResult`）与公开 `joinUrl`；平台原生 HTTP 由业务直接调 Taro，内部 `PlatformFaces.request` 仍供 `createHttp` 使用
+- 2026-12-18：修正 `onResponse` 拆信封示例：先判 `flag`，成功再改 `ctx.data`，业务失败抛 `HttpError('business', msg, { data: body })` 以保留服务端 `flag`
