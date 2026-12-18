@@ -123,7 +123,7 @@ function FilterBar() {
 ### 相关
 
 - [Switch 开关](switch.md)：二元翻转，与本篇共用同一套异步切换状态机与色板
-- [对外契约](exports.md)：子路径形态、样式基线与 peer 版本下限
+- [对外契约](exports.md)：子路径形态、样式基线与 peer 版本区间
 - [演示站页与能力域映射](../architecture/demo-mapping.md)：展示页与菜单分组
 
 ### 验证状态

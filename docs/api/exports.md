@@ -1,6 +1,6 @@
 # 对外契约
 
-本库对外的静态契约由 `package.json#exports` 与 `dist/**/*.d.ts` 承载：参数、返回值与组件类型以 `.d.ts` 为真源。本文只写类型声明表达不了的出口形态、运行时约定与版本下限。控件的使用方法与效果展示见 `demo/` 小程序演示站。
+本库对外的静态契约由 `package.json#exports` 与 `dist/**/*.d.ts` 承载：参数、返回值与组件类型以 `.d.ts` 为真源。本文只写类型声明表达不了的出口形态、运行时约定与版本区间。控件的使用方法与效果展示见 `demo/` 小程序演示站。
 
 ## 出口清单
 
@@ -345,15 +345,15 @@ export default {
 
 `background-origin` 与 `background-image` 在 Skyline 下未实测（Skyline 的 CSS 是子集），WebView 端为标准行为。消费端若跑 Skyline，优先用 fixed 定位的 `<Image>`，它只依赖 `position: fixed`，两端都稳。
 
-## 版本下限
+## 版本区间
 
-| peer | 下限 | 由谁提供 |
+| peer | 已验证区间 | 由谁提供 |
 |---|---|---|
-| `react` | `>=18.0.0` | 宿主 |
-| `@tarojs/taro` | `>=4.0.0` | 宿主 |
-| `@tarojs/components` | `>=4.0.0` | 宿主 |
+| `react` | `>=18.0.0 <19.0.0` | 宿主 |
+| `@tarojs/taro` | `>=4.3.0 <5.0.0` | 宿主 |
+| `@tarojs/components` | `>=4.3.0 <5.0.0` | 宿主 |
 
-`devDependencies` 中的 `@types/react` 与 `@tarojs/components` 只服务本库编译期，不进入运行时，也不进入发布包。
+上限是实测边界，不是保守估计：React 19 在 Taro 4.3.x 启动即抛 `TypeError`，Taro 5 未验证。`devDependencies` 中的 `@types/react` 与 `@tarojs/components` 只服务本库编译期，不进入运行时，也不进入发布包。
 
 ## 相关
 
@@ -485,3 +485,4 @@ export default {
 - 2026-12-17 21:52:00：新增 js-utils 通用工具域：delay / dayjs / 44 插件 / 语言包细粒度出口
 - 2026-12-17 22:40:27：share 出口补点击求值入口（dispatchShare / hasPageShare / createShareHandler）说明
 - 2026-12-17 23:15:51：新增 ./countdown 出口：useCountdown 与纯函数，出口计数 47 条 / 44 个 src 入口
+- 2026-12-18：版本下限改版本区间：`react >=18.0.0 <19.0.0`、Taro `>=4.3.0 <5.0.0`（1.2.0）

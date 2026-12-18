@@ -3,9 +3,9 @@
 TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` 编成 `dist/`；`@types/react` 与 `@tarojs/components` 给 TS 与 JSX 提供真类型。这些依赖只在本机与 CI 的编译期可见，不进入运行时与发布包。
 
 - 用途：TypeScript 7 CLI 做类型检查，`@typescript/typescript6` 提供两遍 emit 所需编译器 API 并生成组件 `.d.ts`；CSS 旁空模块声明由 `scripts/build.mjs` 直接写出，Sass 只做 SCSS 编译。
-- 适用版本：`typescript` 7.0.x、`@typescript/typescript6` 6.0.x、`sass` 1.x、`@types/react` 18.x、`@tarojs/components` 4.3.x；运行时 peer 为 `react >=18.0.0`、`@tarojs/taro >=4.0.0`、`@tarojs/components >=4.0.0`。
+- 适用版本：`typescript` 7.1.x、`@typescript/typescript6` 6.0.x、`sass` 2.x（库构建）、`@types/react` 18.x、`@tarojs/components` 4.3.x；运行时 peer 为 `react >=18.0.0 <19.0.0`、`@tarojs/taro >=4.3.0 <5.0.0`、`@tarojs/components >=4.3.0 <5.0.0`。
 - 版本真源：`package.json` 的 `devDependencies` 与 `peerDependencies`、`pnpm-lock.yaml`、`.github/workflows/publish.yml` 的 `pnpm/action-setup`。
-- 复核日期：2026-12-08
+- 复核日期：2026-12-18
 
 ## 已核实行为
 
@@ -17,9 +17,10 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 ## 限制 / 坑
 
 - TypeScript 7.x 是 native 版编译器，缺少 `createProgram` 等编程 API；CLI 用 `typescript` 7.x 做 `tsc --noEmit`，`build.mjs` 与编译器 API 测试统一从官方 `@typescript/typescript6` 取 API。不能把构建脚本改回 `import ... from 'typescript'`，也不能用 `ignoreDeprecations` 掩盖旧配置。
-- `@tarojs/components` 的类型 peer 期望同版本 `@tarojs/taro`；在 `autoInstallPeers: false` 下 `pnpm peers check` 会留一条缺 peer 告警，不影响编译、CI 与产物，补装需在 `devDependencies` 里显式加。
+- `@tarojs/components` 的版本与 `@tarojs/taro` 同版安装时，`pnpm peers check` 报「Peer dependencies are satisfied」，只留 `@tarojs/helper` / `postcss` / `@tarojs/service` 的缺声明提示，不影响编译、CI 与产物；这几项由 Taro 自带解析，不要在根 `devDependencies` 里补。
 - React 18 类型下组件 `.d.ts` 的 `import("react").JSX.Element` 已由 demo 的 `tsc --noEmit` 零诊断确认可解析；这仅是类型层结论，Skyline / WebView 实机渲染仍无证据，不能据此宣称双端可用。
-- React 19 不能用于 Taro 4.3.x 运行时：`taro.js` 读取 `__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentBatchConfig`，该字段在 React 19 已移除，小程序启动即抛 `TypeError`。demo 已按兄弟项目把 `react` / `react-dom` / `@types/react` 改为 `^18.0.0`（实装 18.3.1 / 18.3.31），实机日志可证，核实时间见更新日志。
+- React 19 不能用于 Taro 4.3.x：运行时 `taro.js` 读取 `__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentBatchConfig`（React 19 已移除），小程序启动即抛 `TypeError`；类型层同样不兼容——`@tarojs/components` 的 JSX children 按 React 18 的 `ReactNode`（无 `bigint`）声明，换成 `@types/react` 19 后 Badge / Button / Card 等直接报 TS2322。故 `@types/react` 留在 18.x，与 Taro 一起等 React 19 支持。
+- Sass 2 只保留 modern API，`sass.render` / `renderSync` 已删除：库构建只用 `sass.compile()`，可以直接用 2.x；`demo/` 走 Taro 4.3.3 的 Vite 4（legacy API），`sass` 必须留在 1.x。同工作区两份 sass 由 pnpm 各自解析，`demo` 侧实测解析到自己的 1.109.0，库根为 2.1.0，互不覆盖。
 - `@parcel/watcher` 是 Sass 的可选依赖，只服务 `--watch`；本库构建只用 `sass.compile()`，不需要它的原生构建产物。
 - `--mptk-*` 的 `page` 挂载与 px 单位在 Skyline / WebView 双端的表现无实机证据，属未验证假设，须在 `demo/` 宿主里确认。
 - 上游 Taro 类型包对 React 版本的 peer 限制可能比本库 `peerDependencies` 更窄，接入高版本 React 的宿主需自行核对类型层。
@@ -43,3 +44,4 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-16 15:34:58：补已核实行为：H5 pxtransform 排除 node_modules，dist 主产物必须保持 px，注入层另出 rpx 变体
 - 2026-12-16 16:11:32：更正此前日志：designWidth 以 Taro 默认 750 为准，2026-11-08 的「必须为 375」结论作废
+- 2026-12-18：依赖升级复核：库侧 `sass` 升 2.x（构建只用 `sass.compile()`）、`typescript` 升 7.1.x、`@tarojs/components` 升 4.3.3、`immer` 升 11.2.15；peer 收紧为 Taro `>=4.3.0 <5.0.0`、`react >=18.0.0 <19.0.0`；补 Sass 2 legacy API 与 React 19 类型不兼容的实测结论

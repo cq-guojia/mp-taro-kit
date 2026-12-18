@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -257,9 +257,9 @@
     "guard": "node scripts/check.mjs --release"
   },
   "peerDependencies": {
-    "@tarojs/components": ">=4.0.0",
-    "@tarojs/taro": ">=4.0.0",
-    "react": ">=18.0.0"
+    "@tarojs/components": ">=4.3.0 <5.0.0",
+    "@tarojs/taro": ">=4.3.0 <5.0.0",
+    "react": ">=18.0.0 <19.0.0"
   },
   "repository": {
     "type": "git",
@@ -272,15 +272,15 @@
     "ui"
   ],
   "devDependencies": {
-    "@tarojs/components": "^4.3.2",
-    "@types/react": "^18.3.31",
+    "@tarojs/components": "^4.3.3",
+    "@types/react": "^18.3.33",
     "@typescript/typescript6": "^6.0.2",
     "jsdom": "^31.3.0",
-    "sass": "^1.107.1",
-    "typescript": "^7.0.2"
+    "sass": "^2.1.0",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "immer": "11.2.13",
+    "immer": "11.2.15",
     "js-utils-depot": "0.1.8",
     "zustand": "5.1.0"
   }

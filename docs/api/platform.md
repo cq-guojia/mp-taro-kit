@@ -2,7 +2,7 @@
 
 `mp-taro-kit/app` 的 `createKitApp(App, options?)` 是宿主唯一的初始化入口；`mp-taro-kit/platform` 的 `configure(faces)` 是它的低层实现，只注入平台动作函数，不使用 `createKitApp` 时才直接调用。
 
-peer 版本下限：`@tarojs/taro >= 4.0.0`、`@tarojs/components >= 4.0.0`、`react >= 18.0.0`。Taro 是 peer 依赖，不进库的 `dist`，由宿主提供；宿主必须只解析到一份 Taro 实例。
+peer 版本区间：`@tarojs/taro >= 4.3.0 < 5.0.0`、`@tarojs/components >= 4.3.0 < 5.0.0`、`react >= 18.0.0 < 19.0.0`。Taro 是 peer 依赖，不进库的 `dist`，由宿主提供；宿主必须只解析到一份 Taro 实例。
 
 ## 接口 / 导出
 
@@ -85,7 +85,7 @@ export default createKitApp(App, {
 
 ### 无障碍属性的实际边界
 
-Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `style` / `class` / `src` 等固定属性，不转发 React 组件上写的 `ariaRole` / `ariaLabel` / `ariaChecked` / `ariaSelected` / `aria-label`。这些属性会停在虚拟 DOM，**到不了 wxml**，因此手机读屏软件拿不到控件的名字和状态（例如开关不会念出「夜间模式开关，已打开」）。眼睛看到的内容不受影响，但这一直是无效写法，所以本库不在组件 API 里提供 `label` 之类的空壳字段。需要读屏支持时，必须让属性真正进入微信模板，而不是再加一个 prop。
+Taro 4.3.x 编译出的微信端模板只绑定 `hover-class` / `animation` / `style` / `class` / `src` 等固定属性，不转发 React 组件上写的 `ariaRole` / `ariaLabel` / `ariaChecked` / `ariaSelected` / `aria-label`。这些属性会停在虚拟 DOM，**到不了 wxml**，因此手机读屏软件拿不到控件的名字和状态（例如开关不会念出「夜间模式开关，已打开」）。眼睛看到的内容不受影响，但这一直是无效写法，所以本库不在组件 API 里提供 `label` 之类的空壳字段。需要读屏支持时，必须让属性真正进入微信模板，而不是再加一个 prop。
 
 ### 相关
 
@@ -105,3 +105,5 @@ Taro 4.3.2 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-15 11:48:07：分层边界补 share（零 Taro、仅 useShare 用 React），组件出口直连仍 5 处并补页面分享回调用途
 - 2026-12-15 12:04:04：createKitApp 参数表补充指向应用级选项（navBar / startup / share）的入口
 - 2026-12-16：configure 只接收 faces（移除 core options / getConfig）；createKitApp 自动注入统一配置，移除 faces / core / storage / hosts 选项；主题回调改名 onThemeChange
+- 2026-12-18：peer 版本下限改区间：Taro `>=4.3.0 <5.0.0`、`react >=18.0.0 <19.0.0`（1.2.0）
+- 2026-12-18：无障碍边界按 Taro 4.3.3 复核：`demo/dist/base.wxml` / `comp.wxml` 仍无 aria 绑定，版本口径写为 4.3.x
