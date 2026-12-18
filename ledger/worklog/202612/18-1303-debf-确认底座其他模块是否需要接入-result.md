@@ -1,7 +1,7 @@
 # 20261218-1303-debf-确认底座其他模块是否需要接入-result: 确认底座其他模块是否需要接入 result
 
 - **Tags**: result, 返回对象, 底座
-- **Status**: doing · 2026-12-18 13:04:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-18 13:14:03 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-18 13:03:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -22,22 +22,27 @@
 
 ## To Do
 
-- 逐模块确认是否接入 `Result`（native、PlatformResult、storage / codec、router、dialog、loading、useAsyncChange 及其他异步入口），给出明确改 / 不改结论与理由。
-- 给出需要改造的模块的影响面、迁移方案（是否 breaking、版本策略）与文档 / 测试更新清单。
-- 等用户确认后，再按拍板结果实施改造；未确认前不改代码。
+- 等用户拍板：native / PlatformResult / router 三处是否改造，以及 `PlatformResult.statusCode` 的承载方式、router 的失败分类（busy / depth / guard / cancelled / platform）。
+- 拍板后实施改造并同步文档 / 测试：`docs/api/exports.md`、`docs/api/http.md`、`docs/api/router.md`、`tests/core.test.mjs`、`tests/core-http.test.mjs`、`tests/router.test.mjs`、`tests/tree-shaking.test.mjs` 等。
 
 ## Next
 
-- 通读 `src/native.ts`、`src/http/request.ts`、`src/storage/*`、`src/router/*`、`src/dialog/commands.ts`、`src/loading/commands.ts`、`src/hooks/use-async-change.ts` 及相关测试 / 文档，形成逐模块结论表与改造方案，交用户确认。
+- 等用户确认评估结论与改造范围；未确认前不改代码。
 
 ## Process
 
 - 2026-12-18 建任务并认领；初步盘点见 Background，尚未修改代码。
 - 初步判断（待深入核实）：`native.ts` 的 `NativeResult<T>` 与 `Result<T>` 语义最接近，是最明确的候选，但错误目前是原始 `unknown`，需要设计原生错误归一成 `ResultError`（如 `kind: 'native'`，`message` 取 `errMsg` / `message`，原始值放 `cause` / `detail`）；`PlatformResult` 成功时也带 `statusCode`，需先决定该字段去留；`StorageResult` 四态不能压成二态；router 的 `boolean`、dialog 的 `Promise<void>/boolean`、`withLoading` 透传、`useAsyncChange` 的 `!== false` 都属于简单结果，初步倾向保持不动。
+- 2026-12-18 逐模块核查完成（判据：返回值只表达操作成败 → `Result`；返回值本身是业务数据 / 状态 / 句柄 / 控制信号 → 保持）：
+  - 需改：`native.ts:9` `NativeResult<T>`（成败标志 + 错误原样 `unknown`）→ `Result<T>`，错误归一成 `ResultError`（`kind:'native'`，原始值 `cause`），`native.ts:48/71/186/221` 四个入口同步；
+  - 需改：`http/request.ts:16` `PlatformResult<T>`（与 `createHttp` 同域却两套结果形状，`error` 为 string）→ `Result<T>`；待拍板 `statusCode` 放在 `Result` 扩展字段还是仅在失败时进 `error.code`；
+  - 需改（建议一起收口）：`router/index.ts:71-76` 与 `router/low-level.ts:22-38` 的 `Promise<boolean>` 是成败标志而非业务值，busy / depth / 守卫拒绝 / 守卫抛错 / 平台失败原因目前除 afterEach 外不可见 → `Promise<Result<...>>`；需定义 error.kind，且 `RouteResult.error`（`router/types.ts:35`）同步归一；
+  - 不改：`StorageResult<T>` 四态（`missing`/`expired` 非错误，二态会丢语义）、`BatchResult` 批量聚合、`Codec` 插件契约绑 `StorageErrorCode`、`raw*`/driver 需保留抛错给 zustand；`confirm(): Promise<boolean>` 的布尔是用户选择，`alert` 为 `void`；`withLoading` 透传任务结果；`showToast` 返回 id、`beginLoading` 返回句柄、`overlay` 的 boolean 是幂等状态迁移信号；`dispatchShare` 返回分享载荷 `KitShareResult|undefined`（不是成败）；`persist.rehydrate/clearStorage` 沿用 zustand 契约；`delay`、`countdown`、`nav-bar` 策略、`theme` setter、`platform` 注入/读取、`startup`、生命周期/守卫/behavior 钩子的 `boolean|void` 控制信号与 `Promise<void>` 均为简单值或控制流，不折 `Result`；组件事件回调（`onClick`/`onChange`/`onConfirm`/`onAction`）是宿主回调协议，保持 `false`/reject 判失败；
+  - 未改代码。
 
 ## Conclusion
 
-- 任务已建并认领，处于评估阶段；代码尚未改动。
+- 评估结论：需要接入 `Result` 的是 `native`、`http` 平台直通层（`platformRequest` 系列）、`router` 导航三处；其余模块因返回值为业务数据 / 四态状态 / 句柄 / 控制信号 / 第三方契约，保持原形。代码未改动，待用户拍板改造范围与 `statusCode` / router 失败语义细节。
 
 ## Execution Log
 
@@ -46,3 +51,4 @@
 - 2026-12-18 13:03:41 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created and claimed
 - 2026-12-18 13:04:08 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 建任务并认领，写入背景与初步盘点；下一步逐模块核实并给出改造结论，未改代码
 - 2026-12-18 13:04:16 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 建任务并认领，写入背景与初步盘点；下一步逐模块核实并给出改造结论，未改代码
+- 2026-12-18 13:14:03 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成底座全模块逐项评估：需改 native / platformRequest / router 导航，其余保持；结论已写入过程文档，未改代码，待用户拍板
