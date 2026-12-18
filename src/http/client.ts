@@ -1,3 +1,5 @@
+import { createResult } from 'js-utils-depot/result'
+import type { Result, ResultError } from 'js-utils-depot/result'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { currentPageKey } from '../utils/page-route.js'
@@ -28,6 +30,34 @@ import {
 /** 请求序号：跨副本共享，主包 / 分包各打一份库也不会各自从 1 重号。 */
 function nextRequestId(): number {
   return nextGlobalSeq('http-request')
+}
+
+function toResultError(error: HttpError): ResultError {
+  return {
+    kind: error.kind,
+    code: error.statusCode > 0 ? error.statusCode : undefined,
+    message: error.message,
+    cause: error,
+    detail: error.data,
+  }
+}
+
+/** 公开方法统一出口：HttpError 折成 Result 失败；参数非法等非 HttpError 缺陷照抛。 */
+function wrapResult<T>(pending: Promise<T>): Promise<Result<T>> {
+  return pending.then(
+    (data) => {
+      const result = createResult<T>()
+      result.data = data
+      return result
+    },
+    (error: unknown) => {
+      if (!(error instanceof HttpError)) throw error
+      const result = createResult<T>()
+      result.success = false
+      result.error = toResultError(error)
+      return result
+    },
+  )
 }
 
 /** upload 不支持的请求字段：与 UploadOverrides 的 Omit 清单同源，运行时同样拒绝显式传入。 */
@@ -781,13 +811,13 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
 
   const instance: HttpInstance = {
     baseURL: options.baseURL,
-    request,
-    get: (url, overrides) => request({ ...overrides, url, method: 'GET' }),
-    post: (url, overrides) => request({ ...overrides, url, method: 'POST' }),
-    put: (url, overrides) => request({ ...overrides, url, method: 'PUT' }),
-    patch: (url, overrides) => request({ ...overrides, url, method: 'PATCH' }),
-    remove: (url, overrides) => request({ ...overrides, url, method: 'DELETE' }),
-    head: (url, overrides) => request({ ...overrides, url, method: 'HEAD' }),
+    request: <T>(config: RequestOverrides & { url: string; method?: HttpMethod }) => wrapResult(request<T>(config)),
+    get: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'GET' })),
+    post: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'POST' })),
+    put: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'PUT' })),
+    patch: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'PATCH' })),
+    remove: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'DELETE' })),
+    head: <T>(url: string, overrides?: RequestOverrides) => wrapResult(request<T>({ ...overrides, url, method: 'HEAD' })),
     invalidateCache: (urls) => {
       if (urls === undefined) {
         cache.invalidate(null, minActiveSeq())
@@ -806,7 +836,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 主动失效也要摘掉在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应
       dropInFlight(prefixes)
     },
-    upload,
+    upload: <T = unknown>(url: string, overrides: UploadOverrides) => wrapResult(upload<T>(url, overrides)),
   }
   return instance
 }

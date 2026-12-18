@@ -363,7 +363,7 @@ createKitApp(App, {
 登录 UI 不进核心库：库不提供登录弹窗，也不导出 `setLoginDialog` / `requireLogin` 这类调度协议。
 
 - 登录界面用 `mp-taro-kit/popup` / `mp-taro-kit/content-popup` 自建，放在自己的页面或浮层容器里。
-- 登录态失效（401）由 `createHttp` 的 `auth` 处理：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效都落成 `HttpError.kind === 'auth'`，业务在 `onError` 里跳登录页即可，见[请求能力](http.md)。
+- 登录态失效（401）由 `createHttp` 的 `auth` 处理：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效都落成 `Result` 的 `error.kind === 'auth'`（`onError` 钩子里拿到的仍是 `HttpError`），业务按 `error.kind` 跳登录页即可，见[请求能力](http.md)。
 - 页面级权限用 `mp-taro-kit/router` 的守卫拦，见[路由操作](router.md)。
 
 ## 按场景接入示例
@@ -463,7 +463,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 />
 ```
 
-`login()` 里自己调 `Taro.login` / 业务登录接口，成功后再关闭浮层。库不调度登录 Promise，也不提供登录窗注册口；`HttpError.kind === 'auth'` 时由业务的 `onError` 把 `loginOpen` 打开。
+`login()` 里自己调 `Taro.login` / 业务登录接口，成功后再关闭浮层。库不调度登录 Promise，也不提供登录窗注册口；`Result` 的 `error.kind === 'auth'` 时由业务把 `loginOpen` 打开。
 
 ## 更新日志
 
@@ -537,3 +537,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-17：组件相位 / 路由按 `PageKeyContext` 绑定本页作用域：隐藏页内动态挂载的子组件跟随本页相位与 show、路由读本页快照；无 `<KitPage>` context 仍按栈顶兜底，不新增公共 Provider
 - 2026-12-17：补齐 context 兜底口径：只有非空字符串 key 才绑本页作用域，`undefined` / `null` / 空串均按当前栈顶兜底
 - 2026-12-17 22:52:12：分享配置段同步点击求值入口与自定义接入说明
+- 2026-12-18：HTTP 改为返回 Result 后，登录态失效判断改为 `error.kind === 'auth'`（onError 钩子仍拿 HttpError）

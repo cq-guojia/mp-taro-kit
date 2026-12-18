@@ -17,7 +17,7 @@ const errors = []
 // 出口 = src 入口（顶层按用途 + utils 通用基础工具域下的细路径）+ config/generated + plugin + package.json。
 // 不设包根；js-utils/* 是本库唯一允许的通用工具域，域内仍按用途细路径。
 const requiredExports = [
-  './js-utils/delay', './js-utils/dayjs', './js-utils/dayjs/plugin/*', './js-utils/dayjs/locale/*',
+  './js-utils/delay', './js-utils/result', './js-utils/dayjs', './js-utils/dayjs/plugin/*', './js-utils/dayjs/locale/*',
   './app', './config', './http', './router', './platform', './native', './design',
   './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',

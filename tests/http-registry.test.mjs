@@ -81,10 +81,10 @@ test('getHttp 返回完整 HttpInstance：request / upload / invalidateCache 都
   configureHttp({ instances: { api: { baseURL: 'https://api.test', defaultCacheFor: 60_000 } } })
   const api = getHttp('api')
   assert.equal(api.baseURL, 'https://api.test')
-  assert.deepEqual(await api.get('/list'), { ok: 1 })
+  assert.deepEqual((await api.get('/list')).data, { ok: 1 })
   const progress = []
   assert.deepEqual(
-    await api.upload('/up', { filePath: '/tmp/a', name: 'f', onProgress: (p) => progress.push(p.progress) }),
+    (await api.upload('/up', { filePath: '/tmp/a', name: 'f', onProgress: (p) => progress.push(p.progress) })).data,
     { url: 'https://file.test/a.png' },
   )
   listeners[0]({ progress: 50, totalBytesSent: 5, totalBytesExpectedToSend: 10 })
@@ -115,9 +115,9 @@ test('不同命名实例去重与鉴权隔离：各自在飞表与 token 互不�
   const admin = getHttp('admin')
   assert.notStrictEqual(api, admin)
   const [first, second] = await Promise.all([api.get('/same'), api.get('/same')])
-  assert.strictEqual(first, second, '同实例并发同键合并成一次在飞')
-  assert.deepEqual(first, { auth: 'Bearer A' })
-  assert.deepEqual(await admin.get('/same'), { auth: 'Bearer B' })
+  assert.strictEqual(first.data, second.data, '同实例并发同键合并成一次在飞')
+  assert.deepEqual(first.data, { auth: 'Bearer A' })
+  assert.deepEqual((await admin.get('/same')).data, { auth: 'Bearer B' })
   const requests = calls.filter((c) => c.kind === 'request')
   assert.equal(requests.filter((c) => c.header.authorization === 'Bearer A').length, 1)
   assert.equal(requests.filter((c) => c.header.authorization === 'Bearer B').length, 1)
@@ -188,8 +188,8 @@ test('旧实例在飞不被新注册表污染：新实例从空在飞表重新�
   await tick()
   assert.equal(calls.length, 2, '新实例在飞表为空，必须重新发网络')
   for (const done of pending) done()
-  assert.deepEqual(await stale, { n: 1 })
-  assert.deepEqual(await fresh, { n: 2 })
+  assert.deepEqual((await stale).data, { n: 1 })
+  assert.deepEqual((await fresh).data, { n: 2 })
 })
 
 test('跨副本共享注册表：两份 registry 模块读同一批命名实例', async () => {

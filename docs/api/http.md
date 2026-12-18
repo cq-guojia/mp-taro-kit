@@ -4,7 +4,7 @@
 
 `mp-taro-kit/http`
 
-`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 成功时返回响应数据本体，失败抛 `HttpError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回解析后的响应体。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；同出口另有**平台直通层** `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（类型 `PlatformCallOptions` / `PlatformResult`，以及 `joinUrl`）：只合并 `runtime.request` 默认值后调平台 API，没有 baseURL / 鉴权 / hook / 缓存 / 去重，非 2xx 不抛。导出面与子路径见[导出总览](exports.md)。
+`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；同出口另有**平台直通层** `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（类型 `PlatformCallOptions` / `PlatformResult`，以及 `joinUrl`）：只合并 `runtime.request` 默认值后调平台 API，没有 baseURL / 鉴权 / hook / 缓存 / 去重，非 2xx 不抛。导出面与子路径见[导出总览](exports.md)。
 
 一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
 
@@ -107,12 +107,18 @@ await getHttp('file').upload('/up', { filePath, name: 'file' })
 
 ### 返回 / 输出
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| 返回值 | `Promise<T>` | 成功返回响应数据本体，不包 `success` 外壳；`upload<T = unknown>` 同理 |
-| 失败 | `HttpError` | `kind` 为 `network` / `http` / `business` / `timeout` / `cancelled` / `hook` / `auth` |
-| `HttpError.statusCode` | `number` | HTTP 状态码；网络异常为 `0` |
-| `HttpError.data` / `header` / `request` | `unknown` / `Record<string, string>` / `{ url, method }` | 响应体、响应头与请求标识；`cause` 保留原始错误 |
+`createHttp` 的所有请求方法（含 `upload`）统一返回 `Promise<Result<T>>`，底座只判请求是否成功，不解析服务端业务信封；`Result` / `ResultError` / `createResult` / `toResult` 可从 `mp-taro-kit/js-utils/result` 单独引用。
+
+| 场景 | `success` | `data` | `error` |
+|---|---|---|---|
+| 2xx 且 hooks 未抛错 | `true` | hooks 处理后的最终响应体 | `{ kind: '', message: '' }` |
+| 网络 / 超时 / 取消 | `false` | `undefined` | `kind` 为 `network` / `timeout` / `cancelled`，`code` 省略 |
+| HTTP 非 2xx | `false` | `undefined` | `kind: 'http'`，`code` 为状态码，`detail` 为响应体 |
+| 鉴权失效 | `false` | `undefined` | `kind: 'auth'`，`code` 为状态码（`statusCode > 0` 才写） |
+| hook 抛 `HttpError` | `false` | `undefined` | 原样映射 `kind` / `message`，`detail = err.data`，`cause` 为原 `HttpError` |
+| 参数非法 `TypeError` | — | — | 原样抛出，不折成 `Result` |
+
+`error.cause` 保留完整 `HttpError`（含 `header` / `request` / `statusCode`）；`code` 只在 `statusCode > 0` 时填写。`invalidateCache` 仍是同步 `void`。
 
 ### 示例
 
@@ -128,6 +134,11 @@ const api = createHttp({
 })
 
 const profile = await api.get<{ name: string }>('/profile') // 不传 = 不缓存
+if (!profile.success) {
+  console.log(profile.error.kind, profile.error.code, profile.error.message)
+} else {
+  console.log(profile.data.name)
+}
 await api.get<{ name: string }>('/profile', { cacheFor: true }) // 5 分钟内复用
 await api.get<{ name: string }>('/profile', { force: true }) // 强刷，仍按默认时长回写
 await api.post('/profile', { data: { name: 'x' }, invalidates: ['/profile'] }) // 写成功清前缀
@@ -141,19 +152,21 @@ await api.post('/report/view', { data: { id: '42' }, retryOnAuth: true })
 await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 ```
 
-### 错误 / 抛出
+### 错误 / 失败
 
-| 抛出 | 触发 | 说明 |
+请求失败不再抛出，统一落进 `Result` 的 `error`；下表是 `error.kind` 与 `error.cause` 中 `HttpError` 的对应关系。
+
+| `error.kind` | 触发 | 说明 |
 |---|---|---|
-| `HttpError('auth')` | token 失效、重取失败或重发后仍失效 | 重取失败的原始错误在 `cause` |
-| `HttpError('http')` | 状态码不在 2xx | 不因 `retryOnAuth` 重放 |
-| `HttpError`（`kind` 由宿主决定，如 `'business'`） | `beforeRequest` / `onResponse` / `isExpired` 中主动抛出 | **原样透传**：kind / message / data / cause 一律不改写 |
-| `HttpError('hook')` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
-| `HttpError`（`kind`: network / timeout / cancelled） | 平台层失败 | 通用网络重试不在本库范围内 |
-| `TypeError` | `createHttp` / `configureHttp` 的 `baseURL` 非字符串，或 `configureHttp` 的 `instances` 非普通对象 | 空串合法；配置非法时旧实例表不变 |
-| `Error` | `getHttp(name)` 名字未配置 | 消息列出当前可用名字 |
+| `auth` | token 失效、重取失败或重发后仍失效 | 重取失败的原始错误在 `error.cause`（`HttpError`）的 `cause` 上 |
+| `http` | 状态码不在 2xx | 不因 `retryOnAuth` 重放 |
+| `business`（或宿主自定义 `kind`） | `beforeRequest` / `onResponse` / `isExpired` 中主动抛 `HttpError` | **原样透传**：kind / message / data / cause 一律不改写 |
+| `hook` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
+| `network` / `timeout` / `cancelled` | 平台层失败 | 通用网络重试不在本库范围内 |
 
-钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封因此可以在 `onResponse` 里一次拆完，业务失败直接抛 `HttpError('business', msg, { data })`，调用方拿到的就是这条错误，不需要在每个请求外面再包一层拆壳函数：
+仍会直接抛出的只有开发者契约违例：`createHttp` / `configureHttp` 的 `baseURL` 非字符串、`configureHttp` 的 `instances` 非普通对象、`getHttp(name)` 名字未配置，以及请求参数非法 `TypeError`；这些不折成 `Result`。
+
+钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封可以在 `onResponse` 里一次拆完，业务失败直接抛 `HttpError('business', msg, { data })`，调用方拿到的 `result.error` 就是这条错误（`kind` / `message` / `detail` / `cause`）：
 
 ```ts
 import { createHttp, HttpError } from 'mp-taro-kit/http'
@@ -190,3 +203,4 @@ const api = createHttp({
 - 2026-12-16 17:41:48：去重键改用稳定身份（只取调用方显式头 + 鉴权指纹 / `cacheScope`，不再纳入 `beforeRequest` 注入的签名头），失效同时摘掉在飞去重条目；`requestId` 序列改为跨副本共享
 - 2026-12-17：应用级命名实例注册表：`configureHttp({ instances })` / `getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）
 - 2026-12-17：失效口径与缓存键统一——`invalidateCache` / 写请求 `invalidates` 的前缀、缓存记录匹配、晚到回写判断与在飞摘除统一按 `canonicalUrl`（query 按键排序）比对，query 顺序不同也命中；路径前缀语义不变，实际发送 URL 不变
+- 2026-12-18：HTTP 契约改为直接返回 `Result<T>`：`createHttp` 的 `request` / `get` / `post` / `put` / `patch` / `remove` / `head` / `upload` 统一返回 `Result`，不再抛 `HttpError`（`HttpError` 作为 `error.cause` 保留，hooks 仍抛它）；`code` 仅 `statusCode > 0`、`detail = err.data`，非 `HttpError` 的 `TypeError` 照抛；移除 `createResultHttp` / `toResultHttp` / `HttpResultInstance` 并行入口

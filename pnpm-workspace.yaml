@@ -30,7 +30,7 @@ allowBuilds:
   'esbuild': true
 
 minimumReleaseAgeExclude:
-  - js-utils-depot@0.1.8
+  - js-utils-depot@0.1.8 || 0.2.0
   - '@typescript/typescript-aix-ppc64@7.1.2'
   - '@typescript/typescript-android-arm64@7.1.2'
   - '@typescript/typescript-darwin-arm64@7.1.2'

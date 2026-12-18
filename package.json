@@ -25,6 +25,11 @@
       "import": "./dist/js-utils/delay.js",
       "require": "./dist/js-utils/delay.cjs"
     },
+    "./js-utils/result": {
+      "types": "./dist/js-utils/result.d.ts",
+      "import": "./dist/js-utils/result.js",
+      "require": "./dist/js-utils/result.cjs"
+    },
     "./js-utils/dayjs": {
       "types": "./dist/js-utils/dayjs/index.d.ts",
       "import": "./dist/js-utils/dayjs/index.js",
@@ -281,7 +286,7 @@
   },
   "dependencies": {
     "immer": "11.2.15",
-    "js-utils-depot": "0.1.8",
+    "js-utils-depot": "0.2.0",
     "zustand": "5.1.0"
   }
 }

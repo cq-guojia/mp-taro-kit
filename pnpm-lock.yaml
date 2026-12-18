@@ -12,8 +12,8 @@ importers:
         specifier: 11.2.15
         version: 11.2.15
       js-utils-depot:
-        specifier: 0.1.8
-        version: 0.1.8
+        specifier: 0.2.0
+        version: 0.2.0
       zustand:
         specifier: 5.1.0
         version: 5.1.0(@types/react@18.3.33)(immer@11.2.15)(react@18.3.1)
@@ -3106,8 +3106,8 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-utils-depot@0.1.8:
-    resolution: {integrity: sha512-0jMSTGRzBSG+xveUllU9eRrJ1SV9kBOHK0XzVOcm/e4t71bmAs/9yopVvdUFWmKG2kTL3kqMOnsjocvDcJGxyA==}
+  js-utils-depot@0.2.0:
+    resolution: {integrity: sha512-exS+65reoZL82o6uKB3MlUINTXdih1piVrh88g8m1R0kJYp2df9/leWGDdZ8whDT/aVwQGBbn+qebEumT42ikQ==}
 
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
@@ -7490,7 +7490,7 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-utils-depot@0.1.8:
+  js-utils-depot@0.2.0:
     dependencies:
       dayjs: 1.11.23
 

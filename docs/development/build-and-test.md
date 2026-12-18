@@ -44,7 +44,8 @@ pnpm pack --dry-run
 | `tests/countdown.test.mjs` | 倒计时：`splitCountdown` / `resolveCountdownTarget` 纯函数、`duration` 型（初始完整时长、`autoStart`、`start` / `pause` / 继续 / `reset`）、`targetAt` 型每秒重算与到 0 停表、`onTick` / `onEnd` 触发口径、无输入与已过目标恒 0、卸载清理定时器、输入变更重建 |
 | `tests/css-units.test.mjs` | 注入层单位链：`pxToRpx` 1:1 且幂等、注释 / 引号串 / `url()` / 属性名 / 大写 `PX` 不动；`dist/theme/*.rpx.css` 等于主产物换算且无残留 px；插件守卫对 px 报错；`app-origin` 最终形态全 rpx |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转） |
-| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败抛 `HttpError`、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写 |
+| `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败、成功直出数据、拦截器短路、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、失效刷新与重发后再判、`onExhausted` 一轮一次与复位条件、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写（断言经 Result 解包到 HttpError cause） |
+| `tests/http-result.test.mjs` | `createHttp` 返回 `Result` 契约：2xx 成功返回 `success: true` 与 `data`、HTTP 非 2xx 映射 `kind:'http'` / `code` / `detail` / `cause`、网络与超时 `kind` 且不写 `code: 0`、取消归一 `cancelled`、鉴权失败 `auth` 与状态码、hook 抛 `HttpError` 原样保留 `kind` / `message` / `data`、参数非法 `TypeError` 原样抛出、`upload` 同口径、`invalidateCache` 透传 |
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、守卫注销函数（只摘自己那份）、`RouteResult.success`、回退 `to` 回填、页面栈治理与 `router.extend`；导航状态机（同票并发丢弃、守卫阶段最新胜出、发送阶段在飞丢弃、守卫链 10 层上限、低层五出口统一接入、未 configure 不占票）、守卫内导航取代与后置 `afterEach` 仍可导航、`redirect-return` 协议、取消哨兵幂等与复位取消在飞票 |
 | `tests/http-registry.test.mjs` | 应用级命名实例：出口无门面 / 散函数、未配名报错列可用名、按名取用与请求 / 上传 / 进度 / 失效、各实例去重 / 鉴权 / 缓存隔离、失效只清目标、原子替换与非法 options / 容器保留旧表、旧实例在飞不污染新表、跨副本共享、复位清空、`baseURL` 非字符串 TypeError |
 | `tests/http-registry-app.test.mjs` | `createKitApp` 顶层 `http` 的运行语义（Taro / React 桩）：独立指纹（同配置与主题变化不重建、http 变化整体重建、不传不碰注册表）、`startup.init` 里即可按名取用 |
@@ -72,7 +73,7 @@ pnpm pack --dry-run
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
-| `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入、无静默 skip |
+| `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、无静默 skip |
 | `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
@@ -130,6 +131,7 @@ pnpm pack --dry-run
 - 2026-12-16 19:20:00：测试覆盖补守卫注销函数、分享默认值函数与 `usePageShare` 桥接
 - 2026-12-16：页面与组件生命周期改为函数底座后，测试表按 `usePageLifecycle` / `useComponentLifecycle` 的口径描述相位与停止覆盖
 - 2026-12-17：测试表补 `tests/http-registry.test.mjs`（应用级命名实例注册表）与 `tests/http-registry-app.test.mjs`（createKitApp http 独立指纹运行语义）两行
+- 2026-12-18：测试表补 `tests/http-result.test.mjs`（createHttp 返回 Result 契约），core-http 行注明经 Result 解包断言，tree-shaking 行补 result 子路径断言
 - 2026-12-17：新增 `tests/render-hooks.test.mjs`（jsdom + createRoot + act 真渲染），SSR 与 DOM 测试分开；jsdom 仅 devDependency
 - 2026-12-17：router 覆盖行补 B8 导航状态机、守卫内导航取代、10 层上限与低层统一接入等回归用例
 - 2026-12-17：build-gate 覆盖行删已移除的 mtime 旧函数兼容口径，只留内容指纹断言

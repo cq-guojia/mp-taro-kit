@@ -1,11 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
-import { createHttp, bearerAuth, platformGet as get, HttpError } from '../dist/http/index.js'
+import { createHttp as createHttpApi, bearerAuth, platformGet as get, HttpError } from '../dist/http/index.js'
 import { createHttpCache } from '../dist/http/cache.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
+
+/**
+ * 本文件验证传输内核（缓存 / 鉴权 / hooks / 去重等）的行为：
+ * createHttp 现在返回 Result，这里把失败还原成 HttpError cause 供旧断言复用；
+ * Result 契约本身由 tests/http-result.test.mjs 覆盖。
+ */
+function createHttp(options) {
+  const api = createHttpApi(options)
+  const unwrap = (pending) => pending.then((result) => {
+    if (!result.success) throw result.error.cause ?? new Error(result.error.message)
+    return result.data
+  })
+  return {
+    ...api,
+    request: (config) => unwrap(api.request(config)),
+    get: (url, overrides) => unwrap(api.get(url, overrides)),
+    post: (url, overrides) => unwrap(api.post(url, overrides)),
+    put: (url, overrides) => unwrap(api.put(url, overrides)),
+    patch: (url, overrides) => unwrap(api.patch(url, overrides)),
+    remove: (url, overrides) => unwrap(api.remove(url, overrides)),
+    head: (url, overrides) => unwrap(api.head(url, overrides)),
+    upload: (url, overrides) => unwrap(api.upload(url, overrides)),
+  }
+}
 
 function mkFaces(requestImpl) {
   const calls = []
@@ -29,7 +53,7 @@ async function withNow(value, fn) {
   }
 }
 
-test('成功直接返回响应数据本身，不做 ok/data 包装', async () => {
+test('成功返回响应数据（Result.data 解包）', async () => {
   resetKitForTests()
   const payload = { rows: [1, 2], total: 2 }
   const { faces } = mkFaces(() => ({ statusCode: 200, data: payload, header: {} }))
@@ -39,7 +63,7 @@ test('成功直接返回响应数据本身，不做 ok/data 包装', async () =>
   assert.equal(data, payload)
 })
 
-test('HTTP 非 2xx 抛 HttpError，带 statusCode/data/header/request', async () => {
+test('HTTP 非 2xx 失败：error.kind=http，cause 带 statusCode/data/header/request', async () => {
   resetKitForTests()
   const { faces } = mkFaces(() => ({ statusCode: 500, data: { message: 'boom' }, header: { 'x-req': '1' } }))
   configure(faces)

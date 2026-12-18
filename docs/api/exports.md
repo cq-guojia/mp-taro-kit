@@ -4,13 +4,14 @@
 
 ## 出口清单
 
-本版本对外 **47 条 export 键** = 44 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
+本版本对外 **48 条 export 键** = 45 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
 
 ```text
 mp-taro-kit/
 ├── app/                          createKitApp 装配入口（Taro faces / 存储驱动）
 ├── js-utils/                     通用基础工具域（与业务 / 平台无关），域内按用途细路径
 │   ├── delay/                    定时等待 delay(ms)
+│   ├── result/                   统一返回对象 Result / ResultError、createResult / toResult
 │   └── dayjs/                    Day.js 核心，插件 / 语言包按子路径按需引入
 ├── config/                       配置契约：defineKitConfig / setKitConfig / getKitConfig
 │   └── generated/                HOST_KIT_CONFIG 虚拟模块，构建期内联
@@ -66,6 +67,7 @@ mp-taro-kit/
 
 ```ts
 import { delay } from 'mp-taro-kit/js-utils/delay'   // await delay(1000)：定时等待，零运行时依赖
+import { createResult, toResult } from 'mp-taro-kit/js-utils/result' // 统一返回对象：构造 / Promise 翻译
 import dayjs from 'mp-taro-kit/js-utils/dayjs'        // 时间核心；具名 dayjs 与 default 同一实例
 import 'mp-taro-kit/js-utils/dayjs/plugin/overlaps'   // 用哪个插件引哪个，44 个子路径各占一条
 import 'mp-taro-kit/js-utils/dayjs/locale/zh-cn'      // 语言包按需引入，默认英文
@@ -121,7 +123,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
-- **http / router / platform / native**：`http` 给 `createHttp`（动态实例）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / `http` 门面 / 顶层散函数）、`bearerAuth`、`HttpError` 与平台直通 `platformRequest` / `platformGet` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`platformRequest` 返回 `PlatformResult` 不抛，`createHttp` 失败抛 `HttpError`，分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
+- **http / router / platform / native**：`http` 给 `createHttp`（动态实例，所有请求方法返回 `Result<T>`）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / `http` 门面 / 顶层散函数）、`bearerAuth`、`HttpError` 与平台直通 `platformRequest` / `platformGet` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`platformRequest` 返回 `PlatformResult` 不抛，`createHttp` 把请求成败翻成 `Result` 不抛（`HttpError` 作为 `error.cause` 保留），分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
 - **share**：`useShare(source)`、点击求值入口 `dispatchShare(pageKey, payload)` / `hasPageShare(pageKey)` / `createShareHandler(pageKey?)`（自定义分享接入）与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；页面与组件共用同一套配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；app 级默认值（`KitShareDefaults`）可写字段对象或点击时求值的函数，函数只补默认字段、不打开分享；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
 - **countdown**：`useCountdown(options)` 按 `targetAt`（结束时刻 ms 时间戳）或 `duration`（时长 ms）二选一每秒 tick 一次，返回天 / 时 / 分 / 秒与 `totalSeconds`、`running`、`start()` / `pause()` / `reset()`；`onTick` 每秒回调、`onEnd` 到 0 触发一次；另导出零 React 纯函数 `splitCountdown` / `resolveCountdownTarget` 与 `CountdownParts` / `CountdownTargetInput` / `UseCountdownOptions` / `CountdownHandle` 类型。零 Taro，仅 hook 依赖 React peer；本地定时，零网络请求。完整契约见[倒计时](countdown.md)。
 - **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典）；选择与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费（hook 选项 `behaviors` 选分组，返回值 `behaviors` 取方法）；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
@@ -179,7 +181,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `StorageResult<T>`），不抛给页面 |
 | 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `NativeResult`，不抛；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`，`error` 原样透传。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
 | 平台调用（`http` 的 `platformRequest` / `platformGet` 等） | 返回 `PlatformResult`，不抛；非 2xx 时 `success: false` 且 `error` 为 `HTTP <statusCode>`，失败原因也可看 `statusCode`。这一组是平台直通（无 baseURL / 鉴权 / hook / 缓存 / 去重），与 `createHttp` 内核不同名不同契约。未 `configure()` 注入平台能力属开发者契约违例，照抛 |
-| 平台异常、网络失败（HTTP 内核 `createHttp`） | 抛 `HttpError`，带 `kind` / `statusCode` / `data` / `header` / `request`，由调用方 catch；成功则直接返回响应数据，对齐 ofetch / ky。`kind` 取值：`network` / `timeout` / `cancelled` / `http` / `business` / `hook` / `auth`——`auth` 表示登录态问题：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效；重取 token 本身失败时，原始错误挂在 `cause` 上 |
+| 平台异常、网络失败（`createHttp` 请求 / 上传） | 请求成败翻成 `Result<T>`，不抛 `HttpError`：2xx 且 hooks 未抛错为 `success: true`；其余为 `success: false`，`error.kind` 取 `HttpError.kind`（`network` / `timeout` / `cancelled` / `http` / `business` / `hook` / `auth`），`code` 仅 `statusCode > 0` 时写、`detail` 为 `err.data`、`cause` 为原 `HttpError`（含 `statusCode` / `header` / `request` / `cause`）。参数非法 `TypeError` 等开发者缺陷照抛，不折成 `Result`；hooks 仍可抛 `HttpError` 作为失败原因 |
 
 ### resolve 但业务失败
 
@@ -214,7 +216,7 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 
 ### 布尔结果统一 `success`
 
-所有对外结果对象的布尔判别字段都叫 `success`：`PlatformResult.success`、`RouteResult.success`、`NativeResult.success`，`createHttp` 不返回结果对象（失败直接抛 `HttpError`）。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
+所有对外结果对象的布尔判别字段都叫 `success`：`Result.success`、`PlatformResult.success`、`RouteResult.success`、`NativeResult.success`。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
 
 ### 样式基线（必需）
 
@@ -486,3 +488,4 @@ export default {
 - 2026-12-17 22:40:27：share 出口补点击求值入口（dispatchShare / hasPageShare / createShareHandler）说明
 - 2026-12-17 23:15:51：新增 ./countdown 出口：useCountdown 与纯函数，出口计数 47 条 / 44 个 src 入口
 - 2026-12-18：版本下限改版本区间：`react >=18.0.0 <19.0.0`、Taro `>=4.3.0 <5.0.0`（1.2.0）
+- 2026-12-18：新增 `./js-utils/result` 出口（`Result` / `ResultError` / `createResult` / `toResult`），出口计数 48 条 / 45 个 `src` 入口；`./http` 的 `createHttp` 改为所有请求方法直接返回 `Result<T>`（不抛 `HttpError`，`HttpError` 作为 `error.cause` 保留），不新增并行入口

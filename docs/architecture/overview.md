@@ -16,7 +16,7 @@
 |---|---|---|---|
 | `src/design` | `--mptk-*` 样式变量的编译期落点（`_tokens.scss` 由配置生成）；`index.ts` 导出配置常量 | 取值真源在项目根 `kit.config.mjs` | React、Taro、其他能力域 |
 | `src/utils` | 跨副本单例（`createSingleton` / `nextGlobalSeq`）等共享基础设施；不出公开出口 | 无 | 其他能力域、DOM、宿主模块 |
-| `src/js-utils` | 通用基础工具域：按用途细路径对外转发 `js-utils-depot` 的能力（`delay` / `dayjs` 等，与业务 / 平台无关）；裸目录不出聚合出口，域内细路径各自登记 | `js-utils-depot`（通用工具底座） | 业务、DOM、宿主模块 |
+| `src/js-utils` | 通用基础工具域：按用途细路径对外转发 `js-utils-depot` 的能力（`delay` / `result` / `dayjs` 等，与业务 / 平台无关）；裸目录不出聚合出口，域内细路径各自登记 | `js-utils-depot`（通用工具底座） | 业务、DOM、宿主模块 |
 | `src/store` | 状态底座：`createKitStore` 工厂（跨副本唯一、同值短路、persist / selector / immer 中间件）；跨副本单例从 `utils/singleton` 取，本层只做转发 | `zustand/vanilla` + 状态中间件（纯 JS，非平台依赖）、`utils/singleton` | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro；`store` 根出口零 React 依赖，仅 `store/react` 子路径依赖 React peer |
 | `src/storage` | 本地存储底座：命名空间、TTL 信封、Result 四态、driver 抽象、`toStateStorage` 桥 | 自身叶子模块（`prefix` 只放默认字面量）；`store` 只取 `KitStateStorage` 类型（`to-state-storage.ts:6` 的 `import type`，编译后消失） | `platform`、`theme`、`http`、组件出口、`app`、宿主模块、Taro、React；前缀一律由 `createStorage({ prefix })` 传入，不由本层读配置 |
 | `src/config` | 配置契约与生成物：`defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG`，以及虚拟模块 `config/generated` | `utils` | React、Taro、其他能力域 |
@@ -26,7 +26,7 @@
 | `src/share` | 分享配置与透传：统一字段形状、逐层合并与 `false` 回平台默认、页面 / 组件注册表、点击时求值与当前页 URL 默认值；公开出口 `mp-taro-kit/share` 导出 `useShare`、点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）与类型 | `utils`、`hooks`（仅 `useShare` 读页面上下文）、React peer（仅 `useShare`） | Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
 | `src/countdown` | 倒计时：`useCountdown` 按 `targetAt`（结束时刻 ms 时间戳）/ `duration`（时长 ms）每秒 tick 一次，给出天 / 时 / 分 / 秒与总秒数，支持 `onTick` / `onEnd` / `start` / `pause` / `reset`；纯函数 `splitCountdown` / `resolveCountdownTarget` 与 hook 同出口 `mp-taro-kit/countdown` | React peer（仅 `useCountdown`） | Taro、其他能力域、`app`、宿主业务模块 |
 | `src/behaviors` | 业务行为的类型与注册表：`createKitApp` 的 `behaviors` 一个选项按对象形状分单套 / 多套，宿主用 `behaviors` 选项选择分组并按页传参；运行器按相位跑 `on*` → 宿主回调 → `after*`，方法句柄随 hook 返回值给出（单套平铺 / 多套命名空间），不注入宿主；公开出口 `mp-taro-kit/behaviors` 只出类型 | `utils`（跨副本单例） | React、Taro、`kit-page`、`app`、组件出口、宿主业务模块 |
-| `src/http` / `src/router` / `src/native.ts` | 请求、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
+| `src/http` / `src/router` / `src/native.ts` | 请求（`createHttp` 统一返回 `Result<T>`）、路由、平台原生能力直通（各占一条出口） | `config` / `platform` / `loading`（计数命令）/ `utils` / `js-utils-depot`（result 类型与构造） | `app`、组件出口（`nav-bar` 读页面栈）、宿主业务模块 |
 | `src/overlay` | 全库唯一遮罩、条目栈与通用生命周期 | `dialog`（载荷类型）、`hooks`、`store`、`utils` | `app`、宿主业务模块 |
 | `src/{button,card,cell,divider,badge,tag,icon,switch,segmented,toast,dialog,loading,popup,close-glyph,image-popup,content-popup,floating-action,drawer,dropdown,nav-bar}` | 每个组件目录一条出口，样式随出口带入；`nav-bar` 另读页面栈与回首页策略，并随页面显示重算 | `design` 的 CSS 变量契约、`utils` / `hooks` / `platform` / `overlay` / `router` 的共享实现 | `app`、宿主业务模块；可把别的组件当整体装配，但只从对方公开出口引入，不拿其内部零件 |
 | `src/kit-page` | 每页外壳：`KitPage` / `SafeArea` / 内置等待角标，并在页面树里挂命令宿主；页面 / 组件生命周期走一组 hook——`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条链，选项收 `onLoad` / `onReady` / `onShow` / `onLifecycleStop` 与 `behaviors`，返回值给 `route` / `stop()` / `behaviors`；`useComponentLifecycle` 让子组件跟随页面相位并跑自己的一整套，`onShow` 跟随页面每次显示触发，`usePageRoute` 取本页路由快照；子组件的相位 / 路由经 `hooks/use-page-context` 的 `PageKeyContext` 绑本页作用域，隐藏页内动态挂载也跟本页、只有非空字符串 key 才绑本页作用域，`undefined` / `null` / 空串按栈顶兜底；页面作用域 `page-scope.ts` 经 `utils/page-route` 的注入口按页登记，保存 onLoad 时同步固定的本页路由快照与可重复 `show` 事件、不 import Taro；每个宿主按 `behaviors` 注册表在每个相位跑行为 `on*` → 宿主回调 → `after*`，行为方法随 hook 返回值给出、不注入宿主；`stop()` 停后续相位并沿用 onLoad 固定的路由快照（不删作用域），页面停止时另清本页 loading，页面 `onLifecycleStop` 返回 `false` 时不执行全局兜底 `kitPage.onLifecycleStop`；`useShare` 登记分享，`KitPage` 内唯一 `useShareAppMessage` 桥接负责页面分享回调；库不判断页面是否退出，跳转由业务负责 | 组件出口、`app` 的宿主注册表、`share` 注册表与类型、`behaviors` 注册表与类型、`utils/page-route` 的页面身份注入、`platform`、`theme`，`app` 的启动门（内部 `src/app/startup.ts`），React peer | 宿主业务模块 |
@@ -51,7 +51,7 @@
 1. 宿主用 `createKitApp` 在 app 入口一次装配（内部自动注入配置并调用 `configure(faces)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `configure` 是低层路径，storage driver 由 `createKitApp` 注册。
 2. 配置槽走跨副本单例，`platform` / `http` / `router` / `native` 的调用点通过 `getFaces()` 取平台实现、通过 `getKitConfig()` 取统一配置。
 3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。对象上的方法（`getUserCryptoManager().getLatestUserKey` 这类）走 `weapp.callOn` / `callOnSync`：不需要宿主注入，调用方把对象交进来即可。可选 `upload(options)` 由 `HttpInstance.upload` 使用，返回 `{ task, response }`，未注入时上传调用抛带修复指引的 Error。
-4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），失败抛 `HttpError`，由调用方 catch。
+4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `success: false`、把返回值原样放进 `data`，不解析 `errMsg`；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），请求成败统一翻成 `Result<T>`（`HttpError` → `ResultError`，非 `HttpError` 缺陷照抛），不解析业务信封。
 
 ### 3.3 命令式反馈
 
@@ -139,3 +139,4 @@
 - 2026-12-17 21:52:00：新增 src/js-utils 通用工具域转发 js-utils-depot，src/utils 保留内部基建
 - 2026-12-17 22:40:27：src/share 公开出口描述同步点击求值入口
 - 2026-12-17 23:10:00：新增 src/countdown 倒计时能力域（useCountdown + 纯函数），模块表、依赖方向与能力域清单同步
+- 2026-12-18：src/js-utils 补 result 域；src/http 的 createHttp 改为请求方法统一返回 Result（不抛 HttpError，HttpError 作为 error.cause），模块表与异常处理口径同步

@@ -119,12 +119,16 @@ function bundleWithDeps(names, dir, from) {
   return readFileSync(out, 'utf8')
 }
 
-test('js-utils 域细分出口可直接引用：delay 与 dayjs 各自独立、不串入组件', () => {
+test('js-utils 域细分出口可直接引用：delay、result 与 dayjs 各自独立、不串入组件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const delayOut = bundleWithDeps(['delay'], dir, join(root, 'dist/js-utils/delay.js'))
     assert.match(delayOut, /from "js-utils-depot\/delay"/, 'delay 应从 depot 的 delay 子路径转发')
     assert.doesNotMatch(delayOut, /dayjs/, 'delay 不该串入 dayjs')
+
+    const resultOut = bundleWithDeps(['createResult', 'toResult'], dir, join(root, 'dist/js-utils/result.js'))
+    assert.match(resultOut, /from "js-utils-depot\/result"/, 'result 应从 depot 的 result 子路径转发')
+    assert.doesNotMatch(resultOut, /depot\/dayjs|depot\/delay/, 'result 不该串入 dayjs / delay')
 
     const dayjsOut = bundleWithDeps(['dayjs'], dir, join(root, 'dist/js-utils/dayjs/index.js'))
     assert.match(dayjsOut, /from "js-utils-depot\/dayjs"/, 'dayjs 应从 depot 的 dayjs 子路径转发')

@@ -1,3 +1,4 @@
+import type { Result } from 'js-utils-depot/result'
 import type { HttpMethod, RequestSignal, UploadProgress } from '../platform/faces.js'
 import type { QueryValue } from './url.js'
 
@@ -221,14 +222,14 @@ export interface HttpInstanceOptions {
 
 export interface HttpInstance {
   readonly baseURL: string
-  /** 成功直接返回响应数据，失败抛 HttpError。 */
-  request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<T>
-  get<T>(url: string, overrides?: RequestOverrides): Promise<T>
-  post<T>(url: string, overrides?: RequestOverrides): Promise<T>
-  put<T>(url: string, overrides?: RequestOverrides): Promise<T>
-  patch<T>(url: string, overrides?: RequestOverrides): Promise<T>
-  remove<T>(url: string, overrides?: RequestOverrides): Promise<T>
-  head<T>(url: string, overrides?: RequestOverrides): Promise<T>
+  /** 请求成败翻成 Result：2xx 且 hooks 未抛错为成功；失败不抛 HttpError，参数非法 TypeError 照抛。 */
+  request<T>(config: RequestOverrides & { url: string; method?: HttpMethod }): Promise<Result<T>>
+  get<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
+  post<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
+  put<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
+  patch<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
+  remove<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
+  head<T>(url: string, overrides?: RequestOverrides): Promise<Result<T>>
   /**
    * 主动失效：传 URL（逻辑路径或绝对 URL）按前缀清缓存；不传清空实例全部缓存。
    * 写请求上的 `invalidates` 是声明式版本：写成功（2xx）后自动执行。
@@ -240,7 +241,7 @@ export interface HttpInstance {
    * 要确定拿到字符串就显式写 `upload<string>(url, { dataType: 'text' })`。
    * 401 不自动重发，超时不吃请求默认值（走平台默认 60 秒，单次可传）。
    */
-  upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<T>
+  upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<Result<T>>
 }
 
 export interface HttpDefaults {
