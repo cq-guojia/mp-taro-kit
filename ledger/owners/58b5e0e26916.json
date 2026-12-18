@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261218-0425-16e1-排查并升级底座及工具链依赖": {"category": "依赖升级", "created": "2026-12-18 04:25:10", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-18 04:25:10", "status": "doing", "tags": ["依赖升级", "工具链", "Taro", "构建验证"], "title": "排查并升级底座及工具链依赖", "updated": "2026-12-18 04:27:51", "worklog": "worklog/202612/18-0425-16e1-排查并升级底座及工具链依赖.md"}
+    "20261218-0425-16e1-排查并升级底座及工具链依赖": {"category": "依赖升级", "created": "2026-12-18 04:25:10", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-18 04:25:10", "status": "doing", "tags": ["依赖升级", "工具链", "Taro", "构建验证"], "title": "排查并升级底座及工具链依赖", "updated": "2026-12-18 04:40:06", "worklog": "worklog/202612/18-0425-16e1-排查并升级底座及工具链依赖.md"}
   },
   "version": "20261022000000"
 }
