@@ -1,7 +1,7 @@
 # 20261218-1303-debf-确认底座其他模块是否需要接入-result: 确认底座其他模块是否需要接入 result
 
 - **Tags**: result, 返回对象, 底座
-- **Status**: doing · 2026-12-18 13:51:53 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-18 14:18:26 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-18 13:03:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -22,13 +22,16 @@
 
 ## To Do
 
-- 已拍板待实施：`native` 保留并统一迁 `Result<T>`；`http` 平台直通层 `platformRequest` 系列整套公开出口删除（不迁 `Result`，业务直接调 Taro），内部 `PlatformFaces.request` 保留给 `createHttp`。
-- 待拍板：`router` 导航是否迁 `Result` 及失败分类（busy / depth / guard / cancelled / platform）与 `RouteResult.error` 口径。
-- 实施时同步文档 / 测试：`docs/api/exports.md`、`docs/api/http.md`、`tests/core.test.mjs`、`tests/core-http.test.mjs`、`tests/tree-shaking.test.mjs` 等；视 router 拍板再动 `docs/api/router.md` / `tests/router.test.mjs`。
+- 已全部拍板，开始实施：
+  - `native` 保留并统一迁 `Result<T>`（四个入口；失败 `ResultError` `kind:'native'`，`cause` 保留原始错误，开发者契约违例照抛）。
+  - `http` 平台直通层 `platformRequest` 系列整套公开出口删除（不迁 `Result`，业务直接调 Taro），内部 `PlatformFaces.request` 保留给 `createHttp`；`joinUrl` 只留内部拼 URL，同步收回公开出口。
+  - `router` 导航迁 `Result<RouteOutcome>`：成功 `data` 带 `{ action, to, from, meta }`；失败 `error.kind` 分 `busy` / `depth` / `cancelled` / `guard` / `platform`；`RouteResult.error` 归一为 `ResultError`；`navigate()` 参数错与未 `configure()` 仍抛。
+- 实施并同步文档 / 测试 / 演示站：`docs/api/exports.md`、`docs/api/http.md`、`docs/api/router.md`、`docs/README.md`、`tests/core.test.mjs`、`tests/core-http.test.mjs`、`tests/router.test.mjs`、`tests/tree-shaking.test.mjs` 等；按约定刷新 `dist/` 并编译演示站产物。
+- 注意：`demo/src/pages/navigation/index.tsx` 用了 `router.back().then((moved) => ...)`，改 Result 后需同步适配，属演示站显示页，动手前按项目约定向用户确认。
 
 ## Next
 
-- 等用户确认后开始执行 `native` 迁 `Result` + `platformRequest` 移除，并刷新 `dist/` 与演示站产物。
+- 开始落代码：先改 `src/native.ts`、`src/router/*`、删除 `src/http/request.ts` 并收出口，再同步测试与文档，最后跑 build/test/demo 编译。
 
 ## Process
 
@@ -41,11 +44,12 @@
   - 不改：`StorageResult<T>` 四态（`missing`/`expired` 非错误，二态会丢语义）、`BatchResult` 批量聚合、`Codec` 插件契约绑 `StorageErrorCode`、`raw*`/driver 需保留抛错给 zustand；`confirm(): Promise<boolean>` 的布尔是用户选择，`alert` 为 `void`；`withLoading` 透传任务结果；`showToast` 返回 id、`beginLoading` 返回句柄、`overlay` 的 boolean 是幂等状态迁移信号；`dispatchShare` 返回分享载荷 `KitShareResult|undefined`（不是成败）；`persist.rehydrate/clearStorage` 沿用 zustand 契约；`delay`、`countdown`、`nav-bar` 策略、`theme` setter、`platform` 注入/读取、`startup`、生命周期/守卫/behavior 钩子的 `boolean|void` 控制信号与 `Promise<void>` 均为简单值或控制流，不折 `Result`；组件事件回调（`onClick`/`onChange`/`onConfirm`/`onAction`）是宿主回调协议，保持 `false`/reject 判失败；
   - 未改代码。
 - 2026-12-18 用户拍板：`native` 保留，统一返回 `Result<T>`；`http` 平台直通层（`platformRequest` / `platformGet` / ... 及 `PlatformCallOptions` / `PlatformResult`）不封装、整套删除，业务要调平台原生请求直接走 Taro；`router` 暂未拍板。
+- 2026-12-18 用户确认 `router` 方案并授权开始落代码：导航改 `Result<RouteOutcome>`，失败分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，成功 `data` 带 `{ action, to, from, meta }`，`afterEach` 的 `RouteResult.error` 归一为 `ResultError`；开发者契约错误照抛。全部决策已定，进入实现阶段。
 
 ## Conclusion
 
 - 评估结论：需要接入 `Result` 的是 `native`、`http` 平台直通层（`platformRequest` 系列）、`router` 导航三处；其余模块因返回值为业务数据 / 四态状态 / 句柄 / 控制信号 / 第三方契约，保持原形。
-- 用户拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层不再封装，整套公开出口删除；`router` 尚未拍板。代码仍未改动，待确认后实施。
+- 最终拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层整套公开出口删除（不迁 `Result`）；`router` 导航迁 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`joinUrl` 收回内部。其余模块保持原形。开始实施代码改造。
 
 ## Execution Log
 
@@ -56,3 +60,4 @@
 - 2026-12-18 13:04:16 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 建任务并认领，写入背景与初步盘点；下一步逐模块核实并给出改造结论，未改代码
 - 2026-12-18 13:14:03 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成底座全模块逐项评估：需改 native / platformRequest / router 导航，其余保持；结论已写入过程文档，未改代码，待用户拍板
 - 2026-12-18 13:51:53 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：native 保留并统一迁 Result；platformRequest 平台直通层整套删除（不迁 Result）；router 待定，未改代码
+- 2026-12-18 14:18:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 router 方案并授权开始落代码；全部决策已定（native 迁 Result、platformRequest 整套删除、router 迁 Result、joinUrl 收回内部），进入实现阶段
