@@ -7,7 +7,7 @@
 | 组件 | 版本 | 用途 |
 |---|---|---|
 | Node.js | 24（CI 固定） | 运行构建脚本与 Node 内置 test runner |
-| pnpm | 12.3.4（`pnpm/action-setup` 固定） | 安装依赖、执行脚本、打包预览与发布 |
+| pnpm | 12.29.0（`pnpm/action-setup` 固定） | 安装依赖、执行脚本、打包预览与发布 |
 | TypeScript | 7.1.x CLI + `@typescript/typescript6` 6.0.x API | CLI 做类型检查，API 兼容包两遍编译产出 ESM / CJS / `.d.ts` |
 | Sass | 2.x（库构建） | 把 `.scss` 编译为 `.css`；`demo/` 侧仍是 1.x，Taro 的 Vite 4 只用 legacy API |
 | 微信开发者工具 | 随宿主环境 | Skyline 与 WebView 双端实机验证 |
@@ -135,3 +135,4 @@ pnpm pack --dry-run
 - 2026-12-17：build-gate 覆盖行删已移除的 mtime 旧函数兼容口径，只留内容指纹断言
 - 2026-12-17 22:40:27：测试表补 share 公开出口与组件卸载停行为执行器覆盖
 - 2026-12-18：环境表同步依赖升级：Sass 2.x（demo 仍 1.x）、TypeScript 7.1.x
+- 2026-12-18：CI 工具链升级：checkout@v7 / pnpm-action-setup@v6 / setup-node@v7，pnpm 固定 12.29.0
