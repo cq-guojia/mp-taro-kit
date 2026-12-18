@@ -1,7 +1,7 @@
 # 20261218-1303-debf-确认底座其他模块是否需要接入-result: 确认底座其他模块是否需要接入 result
 
 - **Tags**: result, 返回对象, 底座
-- **Status**: doing · 2026-12-18 14:18:26 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-18 14:28:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-18 13:03:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -31,7 +31,7 @@
 
 ## Next
 
-- 开始落代码：先改 `src/native.ts`、`src/router/*`、删除 `src/http/request.ts` 并收出口，再同步测试与文档，最后跑 build/test/demo 编译。
+- 代码、测试、文档、dist 构建与 demo 编译已完成；等待用户确认是否修改演示站显示页两处：`demo/src/pages/navigation/index.tsx:40-41` 改 `if (!moved.success)`、`demo/src/pages/router/index.tsx:44` 返回值文案改 `Promise<Result<RouteOutcome>>`，再做最终复编与交付。
 
 ## Process
 
@@ -45,11 +45,13 @@
   - 未改代码。
 - 2026-12-18 用户拍板：`native` 保留，统一返回 `Result<T>`；`http` 平台直通层（`platformRequest` / `platformGet` / ... 及 `PlatformCallOptions` / `PlatformResult`）不封装、整套删除，业务要调平台原生请求直接走 Taro；`router` 暂未拍板。
 - 2026-12-18 用户确认 `router` 方案并授权开始落代码：导航改 `Result<RouteOutcome>`，失败分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，成功 `data` 带 `{ action, to, from, meta }`，`afterEach` 的 `RouteResult.error` 归一为 `ResultError`；开发者契约错误照抛。全部决策已定，进入实现阶段。
+- 2026-12-18 完成代码实施：`src/native.ts` 四入口迁 `Result<T>`（删除 `NativeResult`，失败 `kind:'native'`、`cause` 保留原始错误）；删除 `src/http/request.ts` 并从 `src/http/index.ts` 移除平台直通层与 `joinUrl` 导出；`src/router/types.ts` 增 `RouteOutcome` 并归一 `RouteResult.error`，新增内部 `src/router/outcome.ts`，`low-level.ts` / `index.ts` 导航改返回 `Result<RouteOutcome>`；`src/nav-bar/NavBar.tsx` 默认动作同步检查 `Result`；同步 `tests/core.test.mjs` / `core-http.test.mjs` / `router.test.mjs`、`demo/src/type-checks.ts` 与 docs（exports / http / router / nav-bar / README / overview）。`pnpm run build`、`pnpm test`（含 demo tsc）、`pnpm --filter mp-taro-kit-demo build:weapp` 全过，codelint 通过。
+- 2026-12-18 待用户确认：`demo/src/pages/navigation/index.tsx:40-41` 仍为 `if (!moved)`（Result 对象恒真，回退被拒时不会 reLaunch 首页）；`demo/src/pages/router/index.tsx:44` 仍写「返回值 Promise<boolean>」；两者属演示站显示页，未获授权未改。
 
 ## Conclusion
 
 - 评估结论：需要接入 `Result` 的是 `native`、`http` 平台直通层（`platformRequest` 系列）、`router` 导航三处；其余模块因返回值为业务数据 / 四态状态 / 句柄 / 控制信号 / 第三方契约，保持原形。
-- 最终拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层整套公开出口删除（不迁 `Result`）；`router` 导航迁 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`joinUrl` 收回内部。其余模块保持原形。开始实施代码改造。
+- 最终拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层整套公开出口删除（不迁 `Result`）；`router` 导航迁 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`joinUrl` 收回内部。其余模块保持原形。已按此完成改造并通过构建 / 测试 / 演示站编译；演示站显示页两处适配待用户确认。
 
 ## Execution Log
 
@@ -61,3 +63,4 @@
 - 2026-12-18 13:14:03 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成底座全模块逐项评估：需改 native / platformRequest / router 导航，其余保持；结论已写入过程文档，未改代码，待用户拍板
 - 2026-12-18 13:51:53 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：native 保留并统一迁 Result；platformRequest 平台直通层整套删除（不迁 Result）；router 待定，未改代码
 - 2026-12-18 14:18:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 router 方案并授权开始落代码；全部决策已定（native 迁 Result、platformRequest 整套删除、router 迁 Result、joinUrl 收回内部），进入实现阶段
+- 2026-12-18 14:28:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成 native→Result、删除 http 平台直通层与 joinUrl 公开出口、router→Result<RouteOutcome>、NavBar 适配及测试/文档；build、pnpm test、demo 编译、codelint 全过；待用户确认 demo 显示页两处适配
