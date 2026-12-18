@@ -5,12 +5,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
 import { configure, getFaces } from '../dist/platform/index.js'
 import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
-import { platformRequest as request, platformGet as get, platformPost as post, joinUrl } from '../dist/http/index.js'
+import { joinUrl } from '../dist/http/url.js'
 import { navigateTo, navigateBack, buildUrl } from '../dist/router/index.js'
 import { weapp } from '../dist/native.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const okResult = (data) => ({ success: true, data, error: { kind: '', message: '' } })
 
 /** 用宿主的 tsconfig 编译一段探针源码，返回诊断文本。 */
 function typeDiagnostics(probe, source, extraOptions = {}) {
@@ -63,7 +64,6 @@ function makeFaces(overrides = {}) {
 test('未 configure() 时每个 core 能力都抛错，消息带修复指引', async () => {
   resetKitForTests()
   assert.throws(() => getFaces(), /configure/)
-  await assert.rejects(request({ url: '/x' }), /configure/)
   await assert.rejects(navigateTo({ url: '/a' }), /configure/)
   await assert.rejects(weapp.call('login'), /configure/)
   assert.throws(() => weapp.callSync('getStorageSync'), /configure/)
@@ -89,58 +89,18 @@ test('configure() 只注入 faces；重复调用整体覆盖，默认值只来�
   assert.equal(getFaces(), next, '重复 configure 应整体替换 faces')
 })
 
-test('request：合并 header（大小写归一）、方法别名、URL 原样透传', async () => {
-  resetKitForTests()
-  const { faces, calls } = makeFaces()
-  configure(faces)
-  setKitConfig({ runtime: { request: { headers: { 'X-Base': '1' } } } })
-  const res = await get('/user', { header: { 'X-One': '2' } })
-  assert.equal(res.success, true)
-  assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.data, { ok: true })
-  assert.equal(calls[0].options.url, '/user')
-  assert.equal(calls[0].options.method, 'GET')
-  assert.deepEqual(calls[0].options.header, { 'x-base': '1', 'x-one': '2' })
-  await post('/user', { data: { a: 1 } })
-  assert.equal(calls[1].options.method, 'POST')
-  await request({ url: 'https://other.example.com/x' })
-  assert.equal(calls[2].options.url, 'https://other.example.com/x')
+test('http 出口不再公开平台直通层与 joinUrl', async () => {
+  const http = await import('../dist/http/index.js')
+  for (const name of [
+    'platformRequest', 'platformGet', 'platformPost', 'platformPut',
+    'platformPatch', 'platformDelete', 'joinUrl',
+  ]) {
+    assert.equal(name in http, false, `http 出口不应再导出 ${name}`)
+  }
   assert.equal(joinUrl('', '/plain'), '/plain')
 })
 
-test('request：enableCache 原样透传给平台，不传就留给平台默认', async () => {
-  resetKitForTests()
-  const { faces, calls } = makeFaces()
-  configure(faces)
-  await get('/cached', { enableCache: true })
-  assert.equal(calls[0].options.enableCache, true)
-  await get('/plain')
-  assert.equal(calls[1].options.enableCache, undefined)
-})
-
-test('request：非 2xx 与平台异常都返回结果对象、不抛', async () => {
-  resetKitForTests()
-  const failingStatus = makeFaces({
-    request: async () => ({ statusCode: 500, data: 'server error' }),
-  })
-  configure(failingStatus.faces)
-  const r1 = await request({ url: '/x' })
-  assert.equal(r1.success, false)
-  assert.equal(r1.statusCode, 500)
-  assert.equal(r1.error, 'HTTP 500')
-  const offline = makeFaces({
-    request: async () => {
-      throw new Error('offline')
-    },
-  })
-  configure(offline.faces)
-  const r2 = await request({ url: '/x' })
-  assert.equal(r2.success, false)
-  assert.equal(r2.statusCode, 0)
-  assert.match(r2.error, /offline/)
-})
-
-test('router：参数序列化、导航状态机 dispatching 防连点、finally 释放、平台异常返回 false', async () => {
+test('router：低层导航返回 Result，参数序列化、dispatching 防连点、finally 释放、平台异常归 platform', async () => {
   resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces)
@@ -148,41 +108,87 @@ test('router：参数序列化、导航状态机 dispatching 防连点、finally
   assert.equal(buildUrl('/pages/a?x=1', { id: 2 }), '/pages/a?x=1&id=2')
   assert.equal(buildUrl('/pages/a'), '/pages/a')
   const [first, second] = await Promise.all([navigateTo({ url: '/a' }), navigateTo({ url: '/b' })])
-  assert.deepEqual([first, second], [true, false])
+  assert.equal(first.success, true)
+  assert.deepEqual(first.data, { action: 'push', to: 'a', from: '', meta: {} })
+  assert.equal(second.success, false)
+  assert.equal(second.error.kind, 'busy')
   assert.equal(calls.filter((call) => call.kind === 'navigateTo').length, 1)
-  assert.equal(await navigateBack(), true)
+  const back = await navigateBack()
+  assert.equal(back.success, true)
+  assert.deepEqual(back.data, { action: 'back', to: '', from: '', meta: {} })
   const failing = makeFaces({
     navigateTo: async () => {
       throw new Error('route failed')
     },
   })
   configure(failing.faces)
-  assert.equal(await navigateTo({ url: '/x' }), false)
-  assert.equal(await navigateBack(), true)
+  const failed = await navigateTo({ url: '/x' })
+  assert.equal(failed.success, false)
+  assert.equal(failed.error.kind, 'platform')
+  assert.match(failed.error.message, /route failed/)
+  assert.equal(failed.error.cause.message, 'route failed')
+  assert.equal((await navigateBack()).success, true)
+  const badStack = makeFaces({
+    getPageStack: () => {
+      throw new Error('stack failed')
+    },
+  })
+  configure(badStack.faces)
+  const stackFailed = await navigateTo({ url: '/s' })
+  assert.equal(stackFailed.success, false)
+  assert.equal(stackFailed.error.kind, 'platform')
+  assert.equal(stackFailed.error.message, 'stack failed')
 })
 
-test('weapp：只做 try/catch，成功值/错误值原样返回', async () => {
+test('weapp：成功返回 Result，失败归一 ResultError 并保留原始 cause', async () => {
   resetKitForTests()
 
   const syncValue = { code: 'sync' }
   configure(makeFaces({ invoke: () => syncValue }).faces)
-  assert.deepEqual(await weapp.call('login'), { success: true, data: syncValue })
+  assert.deepEqual(await weapp.call('login'), okResult(syncValue))
 
   const asyncValue = { result: 'async' }
   configure(makeFaces({ invoke: async () => asyncValue }).faces)
-  assert.deepEqual(await weapp.call('scanCode'), { success: true, data: asyncValue })
+  assert.deepEqual(await weapp.call('scanCode'), okResult(asyncValue))
 
   const syncError = new Error('sync')
   configure(makeFaces({ invoke: () => { throw syncError } }).faces)
   const syncFailed = await weapp.call('x')
   assert.equal(syncFailed.success, false)
-  assert.equal(syncFailed.error, syncError, '错误对象必须原样透传')
+  assert.equal(syncFailed.data, undefined)
+  assert.deepEqual(syncFailed.error, { kind: 'native', message: 'sync', cause: syncError })
 
   const asyncError = { errMsg: 'requestPayment:fail cancel' }
   configure(makeFaces({ invoke: async () => { throw asyncError } }).faces)
   const asyncFailed = await weapp.call('requestPayment')
   assert.equal(asyncFailed.success, false)
-  assert.equal(asyncFailed.error, asyncError, '错误对象必须原样透传')
+  assert.deepEqual(asyncFailed.error, {
+    kind: 'native',
+    message: 'requestPayment:fail cancel',
+    cause: asyncError,
+  })
+})
+
+test('weapp：失败 message 依次取 Error.message / 对象 errMsg / String(error)', async () => {
+  resetKitForTests()
+
+  configure(makeFaces({ invoke: () => { throw 'plain-fail' } }).faces)
+  const plain = await weapp.call('x')
+  assert.equal(plain.success, false)
+  assert.deepEqual(plain.error, { kind: 'native', message: 'plain-fail', cause: 'plain-fail' })
+  assert.equal(plain.data, undefined)
+
+  const errMsgOnly = { errMsg: 'auth:fail', errCode: 2 }
+  configure(makeFaces({ invoke: async () => { throw errMsgOnly } }).faces)
+  const withErrMsg = await weapp.call('x')
+  assert.deepEqual(withErrMsg.error, { kind: 'native', message: 'auth:fail', cause: errMsgOnly })
+
+  const plainObject = { reason: 'x' }
+  configure(makeFaces({ invoke: () => { throw plainObject } }).faces)
+  const fallback = await weapp.call('x')
+  assert.equal(fallback.error.kind, 'native')
+  assert.equal(fallback.error.message, '[object Object]')
+  assert.equal(fallback.error.cause, plainObject)
 })
 
 test('weapp.call：方法名不存在与无返回值都按调用层结果返回，不额外解释', async () => {
@@ -196,7 +202,7 @@ test('weapp.call：方法名不存在与无返回值都按调用层结果返回�
 
   // 同步 API 返回 undefined 也是 success:true：库不替调用方判断「有没有值」
   configure(makeFaces({ invoke: () => undefined }).faces)
-  assert.deepEqual(await weapp.call('getStorageSync'), { success: true, data: undefined })
+  assert.deepEqual(await weapp.call('getStorageSync'), okResult(undefined))
 })
 
 test('weapp：参数按位置原样透传，多参 API 与无参 API 都不改形态', async () => {
@@ -223,7 +229,7 @@ test('weapp：参数按位置原样透传，多参 API 与无参 API 都不改�
 test('weapp.callSync：同步原样返回，命中 thenable 按开发者错误抛出', () => {
   resetKitForTests()
   configure(makeFaces({ invoke: () => ({ brand: 'sync' }) }).faces)
-  assert.deepEqual(weapp.callSync('getSystemInfoSync'), { success: true, data: { brand: 'sync' } })
+  assert.deepEqual(weapp.callSync('getSystemInfoSync'), okResult({ brand: 'sync' }))
 
   configure(makeFaces({ invoke: async () => ({}) }).faces)
   assert.throws(() => weapp.callSync('scanCode'), /callSync/)
@@ -254,16 +260,18 @@ test('weapp：缺 invoke 时抛开发者错误，不吞成 success:false', async
 
 test('weapp 类型映射：不声明时 data 是 unknown，宿主 declare module 后自动带类型', () => {
   const entry = JSON.stringify(resolve(root, 'dist/native'))
+  const resultEntry = JSON.stringify(resolve(root, 'dist/js-utils/result'))
   const probe = resolve(root, 'src/__probe-weapp.ts')
 
   const untyped = typeDiagnostics(probe, `import { weapp } from ${entry};
-import type { NativeResult } from ${entry};
+import type { Result } from ${resultEntry};
 export async function probe() {
   const r = await weapp.call('login');
   const data: unknown = r.success ? r.data : r.error;
-  const asDefault: Promise<NativeResult<unknown>> = weapp.call('login');
-  const syncDefault: NativeResult<unknown> = weapp.callSync('getStorageSync');
-  return { data, asDefault, syncDefault };
+  const asDefault: Promise<Result<unknown>> = weapp.call('login');
+  const syncDefault: Result<unknown> = weapp.callSync('getStorageSync');
+  const message: string = syncDefault.error.message;
+  return { data, asDefault, syncDefault, message };
 }
 `)
   assert.deepEqual(untyped, [], '未声明 NativeMethods 时不应有任何诊断')
@@ -280,9 +288,10 @@ export async function probe() {
   const code: string = r.success ? r.data.code : '';
   const token = weapp.callSync('getStorageSync');
   const value: string | undefined = token.success ? token.data : undefined;
+  const errorKind: string = token.error.kind;
   const other = await weapp.call('notDeclared');
   const fallback: unknown = other.success ? other.data : other.error;
-  return { code, value, fallback };
+  return { code, value, errorKind, fallback };
 }
 `)
   assert.deepEqual(declared, [], '声明后 call/callSync 应自动推断 data 类型')
@@ -370,30 +379,32 @@ export const once: RequestOverrides = { loading: undefined };
   assert.deepEqual(diagnostics, [], '消费方读的是 dist 声明，严格模式下传 undefined 必须可赋值')
 })
 
-test('weapp.callOn：对象方法拼成 NativeResult，回调与 Promise 两种实现都收', async () => {
+test('weapp.callOn：对象方法拼成 Result，回调与 Promise 两种实现都收', async () => {
   // 不 configure：callOn 直接作用在调用方给的对象上，不需要任何平台注入
   const manager = {
     getLatestUserKey(options) {
       options.success({ encryptKey: 'k', iv: 'iv' })
     },
   }
-  assert.deepEqual(await weapp.callOn(manager, 'getLatestUserKey'), {
-    success: true,
-    data: { encryptKey: 'k', iv: 'iv' },
-  })
+  assert.deepEqual(await weapp.callOn(manager, 'getLatestUserKey'), okResult({ encryptKey: 'k', iv: 'iv' }))
 
+  const failPayload = { errMsg: 'getLatestUserKey:fail' }
   const failing = {
     getLatestUserKey(options) {
-      options.fail({ errMsg: 'getLatestUserKey:fail' })
+      options.fail(failPayload)
     },
   }
   const failed = await weapp.callOn(failing, 'getLatestUserKey')
   assert.equal(failed.success, false)
-  assert.deepEqual(failed.error, { errMsg: 'getLatestUserKey:fail' })
+  assert.deepEqual(failed.error, {
+    kind: 'native',
+    message: 'getLatestUserKey:fail',
+    cause: failPayload,
+  })
 
   // 类型声明说返回 Promise、真机只认回调：两种都要接住，不能挂死
   const promisified = { getLatestUserKey: async () => ({ encryptKey: 'p' }) }
-  assert.deepEqual(await weapp.callOn(promisified, 'getLatestUserKey'), { success: true, data: { encryptKey: 'p' } })
+  assert.deepEqual(await weapp.callOn(promisified, 'getLatestUserKey'), okResult({ encryptKey: 'p' }))
 })
 
 test('weapp.callOn：不改写调用方 options，方法缺失与空接收对象落 success:false', async () => {
@@ -405,12 +416,13 @@ test('weapp.callOn：不改写调用方 options，方法缺失与空接收对象
     },
   }
   const options = { mode: 'a' }
-  assert.deepEqual(await weapp.callOn(manager, 'run', options), { success: true, data: 1 })
+  assert.deepEqual(await weapp.callOn(manager, 'run', options), okResult(1))
   assert.deepEqual(options, { mode: 'a' }, '宿主可能复用同一份 options，库不能往里塞 success/fail')
   assert.deepEqual(seen, [['fail', 'mode', 'success']])
 
   const missing = await weapp.callOn(manager, 'nope')
   assert.equal(missing.success, false)
+  assert.equal(missing.error.kind, 'native')
   assert.match(missing.error.message, /nope/)
 
   const nullTarget = await weapp.callOn(null, 'run')
@@ -423,16 +435,17 @@ test('weapp.callOn：this 绑在接收对象上，同步抛错与原型方法都
     read(options) { options.success(this.value) },
     boom() { throw new Error('boom') },
   }
-  assert.deepEqual(await weapp.callOn(target, 'read'), { success: true, data: 7 })
+  assert.deepEqual(await weapp.callOn(target, 'read'), okResult(7))
 
   const thrown = await weapp.callOn(target, 'boom')
   assert.equal(thrown.success, false)
+  assert.equal(thrown.error.kind, 'native')
   assert.match(thrown.error.message, /boom/)
 
   class Manager {
     read(options) { options.success('from-proto') }
   }
-  assert.deepEqual(await weapp.callOn(new Manager(), 'read'), { success: true, data: 'from-proto' })
+  assert.deepEqual(await weapp.callOn(new Manager(), 'read'), okResult('from-proto'))
   const protoPollution = await weapp.callOn(new Manager(), 'toString')
   assert.equal(protoPollution.success, false, 'Object.prototype 上的名字不是 API')
 })
@@ -443,7 +456,7 @@ test('weapp.callOnSync：原样返回；命中 thenable 按开发者错误抛出
     getKeyVersion() { return 3 },
     asyncMethod() { return Promise.resolve(1) },
   }
-  assert.deepEqual(weapp.callOnSync(manager, 'getKeyVersion'), { success: true, data: 3 })
+  assert.deepEqual(weapp.callOnSync(manager, 'getKeyVersion'), okResult(3))
   assert.throws(() => weapp.callOnSync(manager, 'asyncMethod'), /callOnSync/)
 })
 
@@ -454,18 +467,18 @@ test('weapp.callOnSync：回调式方法会立刻拿到 undefined，文档口径
     },
   }
   // 已知限制：同步入口不接管回调，结果发生在返回之后
-  assert.deepEqual(weapp.callOnSync(manager, 'getRandomValues', { length: 6 }), { success: true, data: undefined })
-  assert.deepEqual(await weapp.callOn(manager, 'getRandomValues', { length: 6 }), {
-    success: true,
-    data: { randomValues: 'x' },
-  })
+  assert.deepEqual(weapp.callOnSync(manager, 'getRandomValues', { length: 6 }), okResult(undefined))
+  assert.deepEqual(
+    await weapp.callOn(manager, 'getRandomValues', { length: 6 }),
+    okResult({ randomValues: 'x' }),
+  )
 })
 
 test('weapp.callOn：库接管 success/fail，调用方自己传的不会被调用', async () => {
   let userCalled = 0
   const manager = { run(options) { options.success('x') } }
   const result = await weapp.callOn(manager, 'run', { success: () => { userCalled += 1 } })
-  assert.deepEqual(result, { success: true, data: 'x' })
+  assert.deepEqual(result, okResult('x'))
   assert.equal(userCalled, 0, '避免一次回调触发两处逻辑')
 })
 
@@ -482,7 +495,9 @@ test('weapp.callOn：返回值 then 取值器抛错也落 success:false，不 re
   try {
     const result = await weapp.callOn(manager, 'getLatestUserKey')
     assert.equal(result.success, false)
-    assert.equal(result.error, boom, '原始错误原样带出，但不从 Promise 里逃出去')
+    assert.equal(result.error.kind, 'native')
+    assert.equal(result.error.message, 'rejected getter boom')
+    assert.equal(result.error.cause, boom, '原始错误保留在 cause，但不从 Promise 里逃出去')
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.deepEqual(leaked, [])
   } finally {
@@ -503,7 +518,7 @@ test('weapp.callOn：回调与 thenable 同时存在时先到先得，后到的�
   const onLeak = (reason) => leaked.push(reason)
   process.on('unhandledRejection', onLeak)
   try {
-    assert.deepEqual(await weapp.callOn(manager, 'dual'), { success: true, data: 'from-callback' })
+    assert.deepEqual(await weapp.callOn(manager, 'dual'), okResult('from-callback'))
     rejectLate(new Error('late reject'))
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.deepEqual(leaked, [], '后到的 thenable 拒绝必须被消化')
@@ -524,8 +539,12 @@ test('weapp.callOn：函数接收者不会命中 Function.prototype，取值器�
   }
   const failed = await weapp.callOn(throwing, 'boom')
   assert.equal(failed.success, false)
+  assert.equal(failed.error.kind, 'native')
   assert.match(failed.error.message, /getter boom/)
-  assert.equal(weapp.callOnSync(throwing, 'boom').success, false)
+  const syncFailed = weapp.callOnSync(throwing, 'boom')
+  assert.equal(syncFailed.success, false)
+  assert.equal(syncFailed.error.kind, 'native')
+  assert.match(syncFailed.error.message, /getter boom/)
 })
 
 test('weapp.callOn：constructor / __proto__ 不是平台方法，不能被执行', async () => {

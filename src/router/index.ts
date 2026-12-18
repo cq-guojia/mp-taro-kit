@@ -1,3 +1,4 @@
+import type { Result, ResultError } from 'js-utils-depot/result'
 import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { PageStackEntry } from '../platform/faces.js'
@@ -10,6 +11,7 @@ import {
   isCurrent,
   MAX_GUARD_DEPTH,
 } from './navigation.js'
+import { messageOf, routeError, routeFailure, routeSuccess } from './outcome.js'
 import { currentStack, findInStack, normalizePath, pagePath, stackDepth, stackPaths } from './stack.js'
 import { routerState } from './state.js'
 import type {
@@ -22,6 +24,7 @@ import type {
   RouteGuardDisposer,
   RouteHookContext,
   RouteMeta,
+  RouteOutcome,
   RouteParams,
   RouteRedirect,
   RouteResult,
@@ -41,6 +44,7 @@ export type {
   RouteHookContext,
   RouteMeta,
   RouteOptions,
+  RouteOutcome,
   RouteParams,
   RouteRedirect,
   RouteResult,
@@ -68,12 +72,12 @@ interface RunOptions {
 }
 
 export interface RouterCore {
-  to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<boolean>
-  replace(path: string, params?: RouteParams, options?: RouteToOptions): Promise<boolean>
-  reLaunch(path: string, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
-  switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
-  back(delta?: number, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean>
-  navigate(target: RouteTarget): Promise<boolean>
+  to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>>
+  replace(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>>
+  reLaunch(path: string, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
+  switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
+  back(delta?: number, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
+  navigate(target: RouteTarget): Promise<Result<RouteOutcome>>
   consumeParams(): RouteParams | null
   depth(): number
   stack(): readonly string[]
@@ -148,13 +152,15 @@ async function dispatchReplace(path: string, params: RouteParams | undefined, fo
 interface DispatchOutcome {
   success: boolean
   to?: string
+  error?: ResultError
 }
 
 async function dispatchBack(delta: number, params?: RouteParams): Promise<DispatchOutcome> {
   const stack = currentStack()
   if (stack.length <= 1) {
-    warn('页面栈仅剩一页，back() 已取消')
-    return { success: false }
+    const message = '页面栈仅剩一页，back() 已取消'
+    warn(message)
+    return { success: false, error: routeError('cancelled', message) }
   }
   const step = Math.max(1, Math.min(delta, stack.length - 1))
   const target = stack[stack.length - 1 - step]
@@ -198,22 +204,23 @@ async function run(
   path: string,
   params: RouteParams | undefined,
   options: RunOptions,
-): Promise<boolean> {
-  // 未 configure / 缺 faces 属开发者契约违例：在取导航票之前抛，
-  // 否则会被下面的 catch 吞成 success:false，宿主看不到修复指引
-  currentStack()
+): Promise<Result<RouteOutcome>> {
+  // 未 configure 属开发者契约违例：在取导航票之前抛，
+  // 否则会被下面的 catch 吞成失败，宿主看不到修复指引
+  getFaces()
   const begun = beginGuardedNavigation()
   if (begun.status === 'busy') {
-    warn('已有跳转在途，本次调用被丢弃')
-    return false
+    const message = '已有跳转在途，本次调用被丢弃'
+    warn(message)
+    return routeFailure(routeError('busy', message))
   }
   if (begun.status === 'depth') {
-    warn(`守卫内跳转嵌套超过上限 ${MAX_GUARD_DEPTH} 层，已中止本次跳转`)
-    return false
+    const message = `守卫内跳转嵌套超过上限 ${MAX_GUARD_DEPTH} 层，已中止本次跳转`
+    warn(message)
+    return routeFailure(routeError('depth', message))
   }
   const ticket = begun.ticket
-  let success = false
-  let error: unknown
+  let error: ResultError | undefined
   let finalPath = normalizePath(path)
   let from = ''
   const meta = options.meta ?? {}
@@ -230,58 +237,82 @@ async function run(
         for (const hook of hooks) {
           // 包一层让同步抛错也变 rejection；race 保证旧 hook 之后 settle 不产生未处理拒绝
           const decision = await Promise.race([(async () => hook(ctx))(), ticket.cancelledPromise])
-          if (decision === CANCELLED || !isCurrent(ticket)) return false
-          if (decision === false) return false
+          if (decision === CANCELLED || !isCurrent(ticket)) {
+            return routeFailure(routeError('cancelled', '跳转已被新的导航取代'))
+          }
+          if (decision === false) {
+            return routeFailure(routeError('guard', '前置守卫返回 false，跳转已取消'))
+          }
           redirect = asRedirect(decision)
           if (redirect !== null) break
         }
       } catch (guardError) {
-        if (!isCurrent(ticket)) return false
+        if (!isCurrent(ticket)) {
+          return routeFailure(routeError('cancelled', '跳转已被新的导航取代'))
+        }
         warn(`前置守卫抛错，跳转已取消：${String(guardError)}`)
-        return false
+        return routeFailure(routeError('guard', messageOf(guardError), guardError))
       }
     }
-    if (!enterDispatch(ticket)) return false
+    if (!enterDispatch(ticket)) {
+      return routeFailure(routeError('cancelled', '跳转已被新的导航取代'))
+    }
     if (redirect !== null) {
       finalPath = normalizePath(redirect.to)
-      success = await dispatchRedirect(redirect.mode, finalPath, redirect.params)
+      await dispatchRedirect(redirect.mode, finalPath, redirect.params)
     } else {
       const outcome = await dispatch(action, finalPath, params, options)
-      success = outcome.success
       // back 的前进路径是空串，最终目标由 dispatchBack 回填，后置钩子才能按 to 记账
       if (outcome.to !== undefined) finalPath = outcome.to
+      error = outcome.error
     }
   } catch (caught) {
-    error = caught
-    success = false
+    error = routeError('platform', messageOf(caught), caught)
   } finally {
     finishNavigation(ticket)
   }
   // 测试复位会在平台调用在飞时取消票；迟到的 settle 不得把旧结果喂给下一用例的 afterEach
-  if (ticket.cancelled) return success
-  if (options.skipAfter !== true) {
-    await runAfter({ success, action, to: finalPath, from, meta, error }, options.after)
+  if (ticket.cancelled) {
+    return error === undefined
+      ? routeSuccess(action, finalPath, from, meta)
+      : routeFailure(error)
   }
-  return success
+  if (options.skipAfter !== true) {
+    const result: RouteResult = error === undefined
+      ? { success: true, action, to: finalPath, from, meta }
+      : { success: false, action, to: finalPath, from, meta, error }
+    await runAfter(result, options.after)
+  }
+  return error === undefined
+    ? routeSuccess(action, finalPath, from, meta)
+    : routeFailure(error)
 }
 
-function to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<boolean> {
+function to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>> {
   return run('push', path, params, options ?? {})
 }
 
-function replace(path: string, params?: RouteParams, options?: RouteToOptions): Promise<boolean> {
+function replace(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>> {
   return run('replace', path, params, options ?? {})
 }
 
-function relaunch(path: string, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean> {
+function relaunch(
+  path: string,
+  params?: RouteParams,
+  options?: Pick<RouteToOptions, 'meta'>,
+): Promise<Result<RouteOutcome>> {
   return run('reLaunch', path, params, { meta: options?.meta })
 }
 
-function switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean> {
+function switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>> {
   return run('switchTab', path, undefined, { meta: options?.meta })
 }
 
-function back(delta = 1, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<boolean> {
+function back(
+  delta = 1,
+  params?: RouteParams,
+  options?: Pick<RouteToOptions, 'meta'>,
+): Promise<Result<RouteOutcome>> {
   return run('back', '', params, { delta, meta: options?.meta })
 }
 
@@ -348,7 +379,7 @@ function planOf(input: RouteTarget): NavPlan {
  * 数据驱动的跳转入口：一份可序列化指令 → 一次等效的一等方法调用。
  * 只做分发，不复制查重、锁、守卫与参数信道；失败语义与 `to` / `replace` 同口径。
  */
-async function navigate(target: RouteTarget): Promise<boolean> {
+async function navigate(target: RouteTarget): Promise<Result<RouteOutcome>> {
   const plan = planOf(target)
   if (plan.force === true && plan.action !== 'push' && plan.action !== 'replace') {
     warn(`force 只对 push / replace 生效，${plan.action} 已忽略`)

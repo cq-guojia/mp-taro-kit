@@ -64,6 +64,12 @@ function reportNavError(action: string): (error: unknown) => void {
   }
 }
 
+/** 导航 Result 的失败兜底：只有平台路由调用失败（`kind: 'platform'`）才告警，其余失败分类静默。 */
+function reportNavFailure(action: string, result: Awaited<ReturnType<typeof router.back>>): void {
+  if (result.success || result.error.kind !== 'platform') return
+  console.warn(`[mp-taro-kit/nav-bar] ${action}失败：`, result.error.cause ?? result.error.message)
+}
+
 /**
  * 自定义导航栏：Skyline 页面 `navigationStyle: custom` 时替代原生导航条。
  * 尺寸对齐微信原生（内容区 44px、标题 17px），内容区高度 = 胶囊高 + 上下对称留白。
@@ -125,12 +131,16 @@ export function NavBar({
         invokeCallback('onBack', onBack)
         return
       }
-      void router.back().catch(reportNavError('返回'))
+      void router.back()
+        .then((result) => reportNavFailure('返回', result))
+        .catch(reportNavError('返回'))
       return
     }
     if (action !== 'home' || target === null) return
     if (homeHandler === undefined) {
-      void router.reLaunch(target.path, target.params).catch(reportNavError('回首页'))
+      void router.reLaunch(target.path, target.params)
+        .then((result) => reportNavFailure('回首页', result))
+        .catch(reportNavError('回首页'))
       return
     }
     invokeCallback('onHome', () => homeHandler({ route, stack, target }))

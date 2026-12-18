@@ -26,7 +26,7 @@ peer 版本区间：`@tarojs/taro >= 4.3.0 < 5.0.0`、`@tarojs/components >= 4.3
 
 `createKitApp` 会自动注入插件生成的统一配置；`configure(faces)` 本身只收平台动作实现，请求超时 / 默认头 / 路由告警等默认值来自 `kit.config.mjs` 的 `runtime`。
 
-`PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；还有可选的 `upload(options)`，供 `HttpInstance.upload` 使用，返回 `{ task, response }`——`task` 提供 `abort()` 与 `onProgressUpdate()`（只返回 Promise 就再也拿不到进度和取消入口），`response` 是 `{ statusCode, data, header? }`，`data` 为字符串体，解析由内核按 `dataType` 负责（`createKitApp` 默认提供，未注入时调用 `upload` 抛带修复指引的 Error）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口的返回形状与 `success` 语义见[对外出口](exports.md)。
+`PlatformFaces` 当前包含 7 个必填平台函数：`request`、`navigateTo`、`redirectTo`、`switchTab`、`reLaunch`、`navigateBack`、`getPageStack`；另有可选的 `invoke(name, ...args)`，是全库调用任意 Taro 方法的唯一通道（参数按位置原样透传给 `Taro[name]`，`setStorageSync(key, data)` 这类多参 API 也能直接走），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；还有可选的 `upload(options)`，供 `HttpInstance.upload` 使用，返回 `{ task, response }`——`task` 提供 `abort()` 与 `onProgressUpdate()`（只返回 Promise 就再也拿不到进度和取消入口），`response` 是 `{ statusCode, data, header? }`，`data` 为字符串体，解析由内核按 `dataType` 负责（`createKitApp` 默认提供，未注入时调用 `upload` 抛带修复指引的 Error）。`getPageStack` 返回页面对象数组（只读快照），供路由内核查重与回退寻址；实现必须返回 Taro 页面对象本体，不得映射成新对象。微信能力入口统一返回 `Result<T>`，失败归一为 `ResultError`（`kind: 'native'`，`cause` 保留原始错误），语义见[对外出口](exports.md)。
 
 `request(options)` 的 `options` 除 `url` / `method` / `data` / `header` / `timeout` / `signal` / `responseType` / `dataType` 外，还接受可选的 `enableCache`（透传 `wx.request` 的 `enableCache`，仅 weapp / tt、基础库 2.10.4+；不传时由平台按默认 `false` 处理）。它只表示「允许平台按 HTTP 语义缓存这条请求」：缓存键、过期与复用全由平台和服务端响应头（`Cache-Control` / `Expires` / `ETag` / `Last-Modified`）决定，JS 侧读不到、列不出、也清不掉，没有客户端强制刷新或精准失效的 API。带身份的 GET 必须让服务端给 `Cache-Control: private` 或 `no-store`，否则平台可能把 A 会话的响应复用给 B 会话。宿主自建 `faces.request` 时必须把 `PlatformRequestOptions` 的全部字段（含 `enableCache`）原样转到底层，漏一个就会让对应能力静默失效。
 
@@ -107,3 +107,4 @@ Taro 4.3.x 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-16：configure 只接收 faces（移除 core options / getConfig）；createKitApp 自动注入统一配置，移除 faces / core / storage / hosts 选项；主题回调改名 onThemeChange
 - 2026-12-18：peer 版本下限改区间：Taro `>=4.3.0 <5.0.0`、`react >=18.0.0 <19.0.0`（1.2.0）
 - 2026-12-18：无障碍边界按 Taro 4.3.3 复核：`demo/dist/base.wxml` / `comp.wxml` 仍无 aria 绑定，版本口径写为 4.3.x
+- 2026-12-18：微信能力入口改返回 `Result<T>`（失败 `kind: 'native'`、`cause` 保留原始错误），平台文档同步口径

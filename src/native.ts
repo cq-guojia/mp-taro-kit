@@ -1,14 +1,44 @@
+import { createResult } from 'js-utils-depot/result'
+import type { Result, ResultError } from 'js-utils-depot/result'
 import { getFaces } from './platform/configure.js'
 import { isThenable } from './utils/thenable.js'
 
 /**
- * 微信能力的统一调用结果。`success` 的判据按入口区分：
+ * 微信能力的统一调用结果，四个入口都返回统一 `Result<T>`。`success` 的判据按入口区分：
  * - `call` / `callSync`：调用层没抛错、没 reject，业务结果看 `data`；
  * - `callOn` / `callOnSync`：平台 success 回调已触发 / 方法正常返回。
+ * 失败统一归一为 `ResultError`：`kind: 'native'`，`cause` 保留原始错误，
+ * `message` 依次取 `Error.message` / 对象 `errMsg` / `String(error)`。
  */
-export type NativeResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: unknown }
+
+function errorOf(error: unknown): ResultError {
+  let message: string
+  if (error instanceof Error) {
+    message = error.message
+  } else if (
+    error !== null &&
+    typeof error === 'object' &&
+    typeof (error as { errMsg?: unknown }).errMsg === 'string'
+  ) {
+    message = (error as { errMsg: string }).errMsg
+  } else {
+    message = String(error)
+  }
+  return { kind: 'native', message, cause: error }
+}
+
+function successOf<T>(data: T): Result<T> {
+  const result = createResult<T>()
+  result.data = data
+  return result
+}
+
+function failureOf<T>(error: unknown): Result<T> {
+  const result = createResult<T>()
+  result.success = false
+  result.error = errorOf(error)
+  return result
+}
 
 /**
  * 方法的类型映射，默认空：库内不枚举任何微信 API。
@@ -41,26 +71,26 @@ function invokeFace(): (name: string, ...args: unknown[]) => unknown {
 }
 
 /**
- * 异步方法统一入口：只做 try/catch，成功值/错误值原样返回。
+ * 异步方法统一入口：只做 try/catch，成功值放进 `data`，失败归一成 `ResultError`。
  * 不解析 errMsg、不分类、不枚举 API；取消和真失败都由调用方看 error 决定。
  * 参数按位置透传：`weapp.call('setStorageSync', key, data)` 就是 `Taro.setStorageSync(key, data)`。
  */
 export function call<K extends keyof NativeMethods>(
   name: K,
   ...args: unknown[]
-): Promise<NativeResult<NativeMethods[K]>>
-export function call<T = unknown>(name: string, ...args: unknown[]): Promise<NativeResult<T>>
+): Promise<Result<NativeMethods[K]>>
+export function call<T = unknown>(name: string, ...args: unknown[]): Promise<Result<T>>
 export async function call<T = unknown>(
   name: string,
   ...args: unknown[]
-): Promise<NativeResult<T>> {
+): Promise<Result<T>> {
   const invoke = invokeFace()
   try {
     const out = invoke(name, ...args)
     const data = isThenable(out) ? await out : out
-    return { success: true, data: data as T }
+    return successOf<T>(data as T)
   } catch (error) {
-    return { success: false, error }
+    return failureOf<T>(error)
   }
 }
 
@@ -71,18 +101,18 @@ export async function call<T = unknown>(
 export function callSync<K extends keyof NativeMethods>(
   name: K,
   ...args: unknown[]
-): NativeResult<NativeMethods[K]>
-export function callSync<T = unknown>(name: string, ...args: unknown[]): NativeResult<T>
+): Result<NativeMethods[K]>
+export function callSync<T = unknown>(name: string, ...args: unknown[]): Result<T>
 export function callSync<T = unknown>(
   name: string,
   ...args: unknown[]
-): NativeResult<T> {
+): Result<T> {
   const invoke = invokeFace()
   let out: unknown
   try {
     out = invoke(name, ...args)
   } catch (error) {
-    return { success: false, error }
+    return failureOf<T>(error)
   }
   if (isThenable(out)) {
     // 已经确定要抛开发者错误，先消化这个 Promise 的 reject：
@@ -92,7 +122,7 @@ export function callSync<T = unknown>(
       '[mp-taro-kit/native] callSync() 只接受同步方法；异步方法请用 call()',
     )
   }
-  return { success: true, data: out as T }
+  return successOf<T>(out as T)
 }
 
 /**
@@ -122,16 +152,15 @@ function resolveOn(target: unknown, method: string): ((...args: unknown[]) => un
   return undefined
 }
 
-function missingMethod(method: string): NativeResult<never> {
-  return {
-    success: false,
-    error: new Error(
+function missingMethod<T>(method: string): Result<T> {
+  return failureOf<T>(
+    new Error(
       `[mp-taro-kit/native] 接收对象上没有方法 ${method}；当前端不支持，或对象没取到（先用 call/callSync 拿 manager）`,
     ),
-  }
+  )
 }
 
-type Settle<T> = (result: NativeResult<T>) => void
+type Settle<T> = (result: Result<T>) => void
 
 /**
  * 观察「返回的 thenable」：只订阅不 await，成功与拒绝都汇到同一个 settle。
@@ -140,8 +169,8 @@ type Settle<T> = (result: NativeResult<T>) => void
 const observeThenable = <T>(out: unknown, settle: Settle<T>): void => {
   if (!isThenable(out)) return
   void Promise.resolve(out).then(
-    (res) => settle({ success: true, data: res as T }),
-    (error) => settle({ success: false, error }),
+    (res) => settle(successOf<T>(res as T)),
+    (error) => settle(failureOf<T>(error)),
   )
 }
 
@@ -159,7 +188,7 @@ const invokeOn = <T>(
   try {
     observeThenable(fn.call(target, payload), settle)
   } catch (error) {
-    settle({ success: false, error })
+    settle(failureOf<T>(error))
   }
 }
 
@@ -176,7 +205,7 @@ const invokeOn = <T>(
  * 与 `call()` 的「调用层没抛错」不同。
  *
  * 调用异常、以及观察返回值时 `then` 取值器抛出的异常，都收进同一个 `success:false`；
- * callOn 的 Promise 只承载 NativeResult，不会 reject 原始错误。
+ * callOn 的 Promise 只承载 Result，不会 reject 原始错误。
  *
  * 两条限制必须知道：
  * - 方法既不回调、也不返回 thenable 时会一直等待（没有超时）。同步方法用 `callOnSync`。
@@ -187,26 +216,26 @@ export async function callOn<T = unknown>(
   target: unknown,
   method: string,
   options: Record<string, unknown> = {},
-): Promise<NativeResult<T>> {
+): Promise<Result<T>> {
   let fn: ((...args: unknown[]) => unknown) | undefined
   try {
     fn = resolveOn(target, method)
   } catch (error) {
-    // 取值器抛错也按调用失败返回，不让异常从 NativeResult 的契约里逃出去
-    return { success: false, error }
+    // 取值器抛错也按调用失败返回，不让异常从 Result 的契约里逃出去
+    return failureOf<T>(error)
   }
-  if (fn === undefined) return missingMethod(method) as NativeResult<T>
-  return await new Promise<NativeResult<T>>((resolve) => {
+  if (fn === undefined) return missingMethod<T>(method)
+  return await new Promise<Result<T>>((resolve) => {
     let settled = false
-    const settle = (result: NativeResult<T>): void => {
+    const settle = (result: Result<T>): void => {
       if (settled) return
       settled = true
       resolve(result)
     }
     const payload: Record<string, unknown> = {
       ...options,
-      success: (res: unknown) => settle({ success: true, data: res as T }),
-      fail: (err: unknown) => settle({ success: false, error: err }),
+      success: (res: unknown) => settle(successOf<T>(res as T)),
+      fail: (err: unknown) => settle(failureOf<T>(err)),
     }
     invokeOn(fn, target, payload, settle)
   })
@@ -222,25 +251,25 @@ export function callOnSync<T = unknown>(
   target: unknown,
   method: string,
   ...args: unknown[]
-): NativeResult<T> {
+): Result<T> {
   let fn: ((...args: unknown[]) => unknown) | undefined
   try {
     fn = resolveOn(target, method)
   } catch (error) {
-    return { success: false, error }
+    return failureOf<T>(error)
   }
-  if (fn === undefined) return missingMethod(method) as NativeResult<T>
+  if (fn === undefined) return missingMethod<T>(method)
   let out: unknown
   try {
     out = fn.call(target, ...args)
   } catch (error) {
-    return { success: false, error }
+    return failureOf<T>(error)
   }
   if (isThenable(out)) {
     void Promise.resolve(out).catch(() => {})
     throw new Error('[mp-taro-kit/native] callOnSync() 只接受同步方法；异步方法请用 callOn()')
   }
-  return { success: true, data: out as T }
+  return successOf<T>(out as T)
 }
 
 export const weapp = { call, callSync, callOn, callOnSync }

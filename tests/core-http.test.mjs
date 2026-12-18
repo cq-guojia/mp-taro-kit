@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
-import { createHttp as createHttpApi, bearerAuth, platformGet as get, HttpError } from '../dist/http/index.js'
+import { createHttp as createHttpApi, bearerAuth, HttpError } from '../dist/http/index.js'
 import { createHttpCache } from '../dist/http/cache.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -553,7 +553,7 @@ test('请求飞行中改配置：开关与收口共用同一次判定，不漏�
   assert.equal(sharedLoadingSlot().getSnapshot().active, false, '请求结束仍要归零')
 })
 
-test('统一配置的 request 默认值同时服务 createHttp 与旧 request()', async () => {
+test('统一配置的 request 默认值作用于 createHttp', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
   configure(faces)
@@ -562,10 +562,6 @@ test('统一配置的 request 默认值同时服务 createHttp 与旧 request()'
   await api.get('/x')
   assert.equal(calls[0].timeout, 2345, '配置里的超时必须进 createHttp')
   assert.equal(calls[0].header['x-app'], 'app', '配置里的默认头必须进 createHttp')
-  const result = await get({ url: '/y' })
-  assert.equal(result.success, true)
-  assert.equal(calls[1].timeout, 2345, '旧 request() 也跟随同一份统一配置')
-  assert.equal(calls[1].header['x-app'], 'app', '两条 API 同源')
 })
 
 test('鉴权重发期间只持一个 loading 句柄', async () => {
@@ -609,7 +605,7 @@ test('configure 没显式传 timeout 时，createHttp 跟随 kit 配置的后续
   assert.equal(calls[0].timeout, 3456, '请求时读统一配置')
 })
 
-test('两条请求 API 共用 header / timeout 覆盖链', async () => {
+test('header / timeout 覆盖链：单次 > 实例 > 配置', async () => {
   resetKitForTests()
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
   configure(faces)
@@ -620,10 +616,6 @@ test('两条请求 API 共用 header / timeout 覆盖链', async () => {
   assert.equal(calls[0].header['x-instance'], 'i')
   assert.equal(calls[0].header['x-once'], 'o')
   assert.equal(calls[0].timeout, 4321)
-  const result = await get({ url: '/y' })
-  assert.equal(result.success, true)
-  assert.equal(calls[1].header['x-app'], 'app', '旧 request() 也吃到配置的 header')
-  assert.equal(calls[1].timeout, 4321, '两条 API 同源')
 })
 
 test('configure 只换 faces，不重设统一配置里的请求默认值', async () => {

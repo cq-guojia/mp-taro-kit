@@ -1,5 +1,7 @@
 // 类型契约守门：本文件不参与小程序打包，仅由 demo tsc 检查（package.json test）。
+import type { Result } from 'mp-taro-kit/js-utils/result'
 import { navigateTo, router } from 'mp-taro-kit/router'
+import type { RouteOutcome } from 'mp-taro-kit/router'
 
 declare module 'mp-taro-kit/router' {
   interface RouteMeta {
@@ -23,6 +25,12 @@ void router.replace('/pages/order/detail', undefined, { before: [() => true], sk
 void router.reLaunch('/pages/index/index', undefined, { meta: { permission: 'home' } })
 void router.switchTab('/pages/index/index', { meta: { permission: 'home' } })
 void router.back(1, undefined, { meta: { permission: 'back' } })
+
+// 高层与低层导航统一返回 Result<RouteOutcome>。
+const outcome: Promise<Result<RouteOutcome>> = router.to('/pages/order/detail')
+void outcome
+const lowOutcome: Promise<Result<RouteOutcome>> = navigateTo({ url: '/pages/index/index' })
+void lowOutcome
 
 // 数据驱动的 navigate：五种 action 各自合法的字段；配置数据直接喂即可。
 void router.navigate({ path: '/pages/order/detail', params: { id: '42' }, meta: { permission: 'order.read' } })

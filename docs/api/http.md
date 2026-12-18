@@ -4,7 +4,7 @@
 
 `mp-taro-kit/http`
 
-`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`；同出口另有**平台直通层** `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（类型 `PlatformCallOptions` / `PlatformResult`，以及 `joinUrl`）：只合并 `runtime.request` 默认值后调平台 API，没有 baseURL / 鉴权 / hook / 缓存 / 去重，非 2xx 不抛。导出面与子路径见[导出总览](exports.md)。
+`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`。平台原生 HTTP 不另作封装，业务直接调 Taro。导出面与子路径见[导出总览](exports.md)。
 
 一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
 
@@ -204,3 +204,4 @@ const api = createHttp({
 - 2026-12-17：应用级命名实例注册表：`configureHttp({ instances })` / `getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）
 - 2026-12-17：失效口径与缓存键统一——`invalidateCache` / 写请求 `invalidates` 的前缀、缓存记录匹配、晚到回写判断与在飞摘除统一按 `canonicalUrl`（query 按键排序）比对，query 顺序不同也命中；路径前缀语义不变，实际发送 URL 不变
 - 2026-12-18：HTTP 契约改为直接返回 `Result<T>`：`createHttp` 的 `request` / `get` / `post` / `put` / `patch` / `remove` / `head` / `upload` 统一返回 `Result`，不再抛 `HttpError`（`HttpError` 作为 `error.cause` 保留，hooks 仍抛它）；`code` 仅 `statusCode > 0`、`detail = err.data`，非 `HttpError` 的 `TypeError` 照抛；移除 `createResultHttp` / `toResultHttp` / `HttpResultInstance` 并行入口
+- 2026-12-18：删除平台直通层 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（含 `PlatformCallOptions` / `PlatformResult`）与公开 `joinUrl`；平台原生 HTTP 由业务直接调 Taro，内部 `PlatformFaces.request` 仍供 `createHttp` 使用

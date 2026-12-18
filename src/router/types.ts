@@ -1,3 +1,4 @@
+import type { ResultError } from 'js-utils-depot/result'
 import type { NavigateOptions } from '../platform/faces.js'
 
 export type RouteParams = NonNullable<NavigateOptions['params']>
@@ -25,14 +26,19 @@ export interface RouteRedirect {
 export type BeforeResult = boolean | void | string | RouteRedirect
 export type BeforeHook = (ctx: RouteHookContext) => BeforeResult | Promise<BeforeResult>
 
-export interface RouteResult {
-  /** 与 weapp / request 统一：布尔结果一律叫 success。 */
-  success: boolean
+/** 一次导航成功时的结果数据，与 `Result<RouteOutcome>` 的 `data` 同形。 */
+export interface RouteOutcome {
   action: RouteAction
   to: string
   from: string
   meta: RouteMeta
-  error?: unknown
+}
+
+export interface RouteResult extends RouteOutcome {
+  /** 与 weapp / request 统一：布尔结果一律叫 success。 */
+  success: boolean
+  /** 失败原因；平台调用失败时 `kind` 为 `'platform'`，`cause` 保留原始错误。 */
+  error?: ResultError
 }
 
 // biome-ignore lint/suspicious/noConfusingVoidType: 钩子允许不写 return（void 表示继续）

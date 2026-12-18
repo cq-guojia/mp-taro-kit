@@ -1,25 +1,33 @@
 # 路由操作
 
-`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有导航状态机与 URL 拼装、没有查重、信道与守卫，且与高层共用状态机、不提供跳过开关；页面代码使用本模块。
+`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有导航状态机与 URL 拼装、没有查重、信道与守卫，且与高层共用状态机、不提供跳过开关；页面代码使用本模块。高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`：成功 `data` 带跳转结果，失败 `error.kind` 区分 `busy` / `depth` / `cancelled` / `guard` / `platform`，不抛平台错误。
 
 ## 接口 / 导出
 
 ```ts
-import { router } from 'mp-taro-kit/router'
+import { router, navigateTo, redirectTo, switchTab, reLaunch, navigateBack } from 'mp-taro-kit/router'
 
-router.to(path, params?, options?): Promise<boolean>
-router.replace(path, params?, options?): Promise<boolean>
-router.reLaunch(path, params?, { meta }?): Promise<boolean>
-router.switchTab(path, { meta }?): Promise<boolean>
-router.back(delta?, params?, { meta }?): Promise<boolean>
-router.navigate(target): Promise<boolean>
+router.to(path, params?, options?): Promise<Result<RouteOutcome>>
+router.replace(path, params?, options?): Promise<Result<RouteOutcome>>
+router.reLaunch(path, params?, { meta }?): Promise<Result<RouteOutcome>>
+router.switchTab(path, { meta }?): Promise<Result<RouteOutcome>>
+router.back(delta?, params?, { meta }?): Promise<Result<RouteOutcome>>
+router.navigate(target): Promise<Result<RouteOutcome>>
 router.consumeParams(): RouteParams | null
 router.depth(): number
 router.stack(): readonly string[]
 router.beforeEach(fn): () => void
 router.afterEach(fn): () => void
 router.extend(actions): void
+
+navigateTo(options): Promise<Result<RouteOutcome>>
+redirectTo(options): Promise<Result<RouteOutcome>>
+switchTab(options): Promise<Result<RouteOutcome>>
+reLaunch(options): Promise<Result<RouteOutcome>>
+navigateBack(delta?): Promise<Result<RouteOutcome>>
 ```
+
+`Result` / `ResultError` 来自 `mp-taro-kit/js-utils/result`，`RouteOutcome` 随本出口导出。
 
 ### 参数 / 输入
 
@@ -68,11 +76,20 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 
 | 方法 | 返回 | 说明 |
 |---|---|---|
-| 六个跳转方法（含 `navigate`） | `Promise<boolean>` | `true` 成功；`false` 并发丢弃、守卫取消、守卫抛错或平台失败 |
+| 六个高层跳转方法（含 `navigate`）与五个低层出口 | `Promise<Result<RouteOutcome>>` | 成功 `success: true`，`data` 为 `RouteOutcome`；失败 `success: false`，`error.kind` 见「错误 / 抛出」 |
 | `consumeParams` | `RouteParams \| null` | 一次性取出传给当前页的新参，取走即清除 |
 | `depth` | `number` | 当前页面栈层数 |
 | `stack` | `readonly string[]` | 当前页面栈纯路径快照，栈底在前 |
 | `beforeEach` / `afterEach` | `() => void` | 注销函数：只摘注册时那一份，重复调用无副作用 |
+
+成功时 `data`（`RouteOutcome`）的字段：
+
+| 字段 | 说明 |
+|---|---|
+| `action` | 实际动作；低层出口按动作映射：`navigateTo` → `push`、`redirectTo` → `replace`、其余同名 |
+| `to` | 归一化纯路径（无前导斜杠与查询串）；`back` 为实际退到的目标页，栈空或目标未知为空串 |
+| `from` | 跳转前栈顶页的归一化纯路径，栈空为空串 |
+| `meta` | 本次跳转的 `meta`；低层出口不接收 `meta`，恒为 `{}` |
 
 ### 跳转语义
 
@@ -82,7 +99,7 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | `replace` | 查重逻辑同 `to`；命中则回栈复用并更参；未命中或命中当前页则 `redirectTo` 替换栈顶 |
 | `reLaunch` | 销毁全部页面后以目标页单页重开 |
 | `switchTab` | 切换 tab 页，不支持参数 |
-| `back` | 回退 `delta` 层，可经参数信道给目标页送参；栈仅剩一页时拒绝并返回 `false`，开发态告警 |
+| `back` | 回退 `delta` 层，可经参数信道给目标页送参；栈仅剩一页时拒绝（`success: false`、`error.kind: 'cancelled'`），开发态告警 |
 | `navigate` | 按 `target.action` 转调上表对应方法，语义与该方法完全一致，不另做查重或降级 |
 
 查重键为去前导斜杠与查询串后的页面路径。`to` 命中当前页、`replace` 未命中、`replace` 命中当前页与 `reLaunch` 都会销毁重建对应页面，只有“命中栈内下方既有页”这一路复用实例。
@@ -94,8 +111,8 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | 当前 active | 新导航行为 |
 |---|---|
 | 无 | 新建导航，进入 `guarding` |
-| `guarding` | 取消旧导航（旧调用立即返回 `false`、不发送平台调用、不跑后置钩子），新导航继承深度 +1 并从守卫开头完整重跑；守卫链深度超过 10 层则取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次返回 `false`。低层出口不跑守卫、不进入守卫链，因此不受此上限约束 |
-| `dispatching` | 本次被丢弃，返回 `false`、开发态告警（防连点），不跑后置钩子 |
+| `guarding` | 取消旧导航（旧调用立即失败、`error.kind: 'cancelled'`、不发送平台调用、不跑后置钩子），新导航继承深度 +1 并从守卫开头完整重跑；守卫链深度超过 10 层则取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次失败（`error.kind: 'depth'`）。低层出口不跑守卫、不进入守卫链，因此不受此上限约束 |
+| `dispatching` | 本次被丢弃，失败（`error.kind: 'busy'`）、开发态告警（防连点），不跑后置钩子 |
 
 任何出口（平台 settle、守卫返回 `false` / 抛错、被取消、改跳执行完毕）都按票对象身份清空 active，旧调用的收尾不会误清新导航；状态由真实路由事件与守卫 Promise 决定，不使用定时器防抖。
 
@@ -106,17 +123,17 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | 前置返回 | 行为 |
 |---|---|
 | `true` 或不写 return | 继续下一个守卫 |
-| `false` | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
+| `false` | 取消本次跳转，后置钩子不执行，调用方得到 `success: false`、`error.kind: 'guard'` |
 | 路径字符串或 `{ to, params?, mode? }` | 取消原目标，改跳指定页；`mode` 取 `push` / `replace` / `reLaunch`，默认 `replace`；改跳不再过守卫、不重复取票，执行完毕后进入后置钩子。`push` 模式直连 `navigateTo`，不参与查重与 10 层降级——改跳是纠正目标，不再做业务查重 |
-| 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `false` |
+| 抛错 | 取消本次跳转，后置钩子不执行，调用方得到 `success: false`、`error.kind: 'guard'`，`error.cause` 保留原始错误 |
 
-后置钩子收到 `{ success, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标（`back()` 成功退栈时回填实际退到的页，失败时为归一化后的空串）。`error` 仅在平台路由调用抛错时出现；守卫抛错与守卫返回 `false` 一样返回 `false` 且不跑后置钩子。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
+后置钩子收到 `{ success, action, to, from, meta, error? }`，平台失败与改跳都会执行，`to` 为最终目标（`back()` 成功退栈时回填实际退到的页，失败时为归一化后的空串）。`error` 为 `ResultError`：平台路由调用抛错时 `kind: 'platform'`、`cause` 为原始错误；`back()` 因栈仅剩一页被拒时 `kind: 'cancelled'`。守卫抛错与守卫返回 `false` 一样失败且不跑后置钩子。后置返回 `false` 只终止后续后置钩子，**不能撤销已经发生的跳转**。
 
 `beforeEach` / `afterEach` 返回**注销函数**：页面或模块卸载时调一次即可摘掉自己那份，避免守卫随路由生命周期累积、重复执行。同一函数注册两次会得到两个注销函数，各摘各的；注销函数重复调用无副作用。
 
-前置钩子在 `guarding` 相位执行，此时调用 `router.to` / `replace` / `back` / `switchTab` / `reLaunch` / `navigate` 会取消当前导航并发起一次完整的新导航（重新走全部前置守卫，有自己的返回值与后置钩子），原调用返回 `false` 且不跑后置钩子；不 `await` 也不会二次 dispatch。守卫等待期间来自弹窗等外部并发跳转同样按「最后意图为准」取代旧导航——被取代的守卫在 `await` 之后的业务代码仍会执行，只是结果被忽略，提示 / 弹窗等副作用需业务留意。无条件重定向的守卫可能由此形成循环，由 10 层上限兜底，建议对登录页放行或改用返回目标。
+前置钩子在 `guarding` 相位执行，此时调用 `router.to` / `replace` / `back` / `switchTab` / `reLaunch` / `navigate` 会取消当前导航并发起一次完整的新导航（重新走全部前置守卫，有自己的返回值与后置钩子），原调用失败（`error.kind: 'cancelled'`）且不跑后置钩子；不 `await` 也不会二次 dispatch。守卫等待期间来自弹窗等外部并发跳转同样按「最后意图为准」取代旧导航——被取代的守卫在 `await` 之后的业务代码仍会执行，只是结果被忽略，提示 / 弹窗等副作用需业务留意。无条件重定向的守卫可能由此形成循环，由 10 层上限兜底，建议对登录页放行或改用返回目标。
 
-需要改跳且不想重跑守卫时仍用上表的返回目标协议，该协议完全不变：同一次导航改目标、不重跑守卫、不重复取票、改跳执行完只跑一次后置钩子。低层出口不跑守卫：`guarding` 阶段直接取代当前导航并发送（不进入守卫链，不受 10 层守卫嵌套上限约束），`dispatching` 阶段静默返回 `false`（不告警）。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
+需要改跳且不想重跑守卫时仍用上表的返回目标协议，该协议完全不变：同一次导航改目标、不重跑守卫、不重复取票、改跳执行完只跑一次后置钩子。低层出口不跑守卫：`guarding` 阶段直接取代当前导航并发送（不进入守卫链，不受 10 层守卫嵌套上限约束），`dispatching` 阶段静默失败（`error.kind: 'busy'`，不告警）。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
 `force` 只跳过查重；`skipBefore` 跳过全部前置（含全局与本次 `before`），`skipAfter` 跳过全部后置（含全局与本次 `after`），三者互不替代。
 
@@ -133,8 +150,8 @@ import { requireAuth } from './auth'
 
 declare module 'mp-taro-kit/router' {
   interface RouteActions {
-    toAuth(scope?: string): Promise<boolean>
-    toOrderDetail(id: string): Promise<boolean>
+    toAuth(scope?: string): Promise<Result<RouteOutcome>>
+    toOrderDetail(id: string): Promise<Result<RouteOutcome>>
   }
 }
 
@@ -169,8 +186,8 @@ router.beforeEach(({ meta }) => {
   return can(meta.permission)
 })
 
-const success = await router.to('/pages/order/detail', { id: '42' }, { meta: { permission: 'order.read' } })
-if (!success) return
+const result = await router.to('/pages/order/detail', { id: '42' }, { meta: { permission: 'order.read' } })
+if (!result.success) return
 
 const params = router.consumeParams()
 ```
@@ -179,12 +196,16 @@ const params = router.consumeParams()
 
 | 场景 | 行为 |
 |---|---|
-| 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error（在取导航票之前抛，不会被当成 `false` 吞掉） |
+| 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error（在取导航票之前抛，不会被当成失败 Result 吞掉） |
 | `extend` 覆盖核心方法名 | 当场抛错 |
 | `navigate` 指令非法（未知 `action`、空 `path`、`path` 带查询串、`switchTab` 带参、`delta` 非正整数） | 抛 `TypeError`，在调用一等方法之前抛，不占导航票、不发平台调用 |
-| 平台路由调用失败 | 返回 `false`，不抛错 |
-| `dispatching` 阶段并发调用被丢弃 | 返回 `false` 并按项目告警通道提示，`after` 钩子不执行 |
-| 守卫内跳转嵌套超过 10 层 | 取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次返回 `false` |
+| 平台路由调用失败 | 返回失败 `Result`，`error.kind: 'platform'`，`error.cause` 为原始错误，不抛错 |
+| `dispatching` 阶段并发调用被丢弃 | 返回失败 `Result`，`error.kind: 'busy'`，按项目告警通道提示，`after` 钩子不执行 |
+| 守卫内跳转嵌套超过 10 层 | 取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次失败 `error.kind: 'depth'` |
+| 前置守卫返回 `false` | 返回失败 `Result`，`error.kind: 'guard'`，不 dispatch、不跑后置 |
+| 前置守卫抛错 | 返回失败 `Result`，`error.kind: 'guard'`，`error.cause` 保留原始错误；告警「前置守卫抛错」，不 dispatch、不跑后置 |
+| 导航被更新的导航取代 | 旧调用返回失败 `Result`，`error.kind: 'cancelled'`，不 dispatch、不跑后置 |
+| `back()` 栈仅剩一页 | 返回失败 `Result`，`error.kind: 'cancelled'`，开发态告警 |
 
 ### 边界与限制
 
@@ -213,3 +234,4 @@ const params = router.consumeParams()
 - 2026-12-16：新增 `router.navigate(target)` 与 `RouteTarget`：数据驱动的跳转分发（`action` / `path` / `params` / `meta` / `force` / `delta`），只转调一等方法；非法指令抛 `TypeError`；`navigate` 进核心方法表，`extend` 不能覆盖
 - 2026-12-17：B8 守卫内再导航：布尔在途锁改为导航状态机（`guarding` → `dispatching`），守卫阶段新导航取消旧导航并完整重跑（上限 10 层）、平台在飞仍丢弃告警；守卫内 `router.*` 与低层统一接入，redirect-return 协议与公开 API 不变
 - 2026-12-17：补口径：10 层上限只约束守卫链，低层出口在 `guarding` 阶段直接取代并发送、不进入守卫链，不受该上限约束
+- 2026-12-18：高低层导航统一改返回 `Result<RouteOutcome>`：成功 `data` 为 `{ action, to, from, meta }`；失败 `error.kind` 分 `busy` / `depth` / `cancelled` / `guard` / `platform`（最后两类抛错时 `cause` 保留原始错误）；`RouteResult.error` 归一为 `ResultError`；开发者契约错误（未 `configure()`、`navigate()` 指令非法）照抛

@@ -15,7 +15,7 @@ mp-taro-kit/
 │   └── dayjs/                    Day.js 核心，插件 / 语言包按子路径按需引入
 ├── config/                       配置契约：defineKitConfig / setKitConfig / getKitConfig
 │   └── generated/                HOST_KIT_CONFIG 虚拟模块，构建期内联
-├── http/                         请求能力：createHttp / configureHttp / getHttp / bearerAuth / HttpError / platformRequest 等
+├── http/                         请求能力：createHttp / configureHttp / getHttp / bearerAuth / HttpError 等
 ├── router/                       页面跳转、页面栈与守卫
 ├── share/                        分享配置与透传：useShare、分享配置类型与点击求值入口（零 Taro）
 ├── countdown/                    倒计时：useCountdown（结束时刻 / 时长两种输入，每秒 tick）与纯函数（零 Taro）
@@ -123,7 +123,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
 - **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
-- **http / router / platform / native**：`http` 给 `createHttp`（动态实例，所有请求方法返回 `Result<T>`）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / `http` 门面 / 顶层散函数）、`bearerAuth`、`HttpError` 与平台直通 `platformRequest` / `platformGet` 等；`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）与低层导航方法；`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力。`platformRequest` 返回 `PlatformResult` 不抛，`createHttp` 把请求成败翻成 `Result` 不抛（`HttpError` 作为 `error.cause` 保留），分工见下方《错误口径》。路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
+- **http / router / platform / native**：`http` 给 `createHttp`（动态实例，所有请求方法返回 `Result<T>`）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / `http` 门面 / 顶层散函数）、`bearerAuth`、`HttpError`；平台原生 HTTP 由业务直接调 Taro，本库不再提供平台直通层，`joinUrl` 只留内部拼 URL。`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）、低层导航方法与成功结果 `RouteOutcome`；高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`。`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力，`weapp` 四个入口统一返回 `Result<T>`（失败 `error.kind: 'native'`，原始错误保留在 `cause`）。请求失败口径见下方《错误口径》，路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
 - **share**：`useShare(source)`、点击求值入口 `dispatchShare(pageKey, payload)` / `hasPageShare(pageKey)` / `createShareHandler(pageKey?)`（自定义分享接入）与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareResult` 等类型；页面与组件共用同一套配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认；app 级默认值（`KitShareDefaults`）可写字段对象或点击时求值的函数，函数只补默认字段、不打开分享；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
 - **countdown**：`useCountdown(options)` 按 `targetAt`（结束时刻 ms 时间戳）或 `duration`（时长 ms）二选一每秒 tick 一次，返回天 / 时 / 分 / 秒与 `totalSeconds`、`running`、`start()` / `pause()` / `reset()`；`onTick` 每秒回调、`onEnd` 到 0 触发一次；另导出零 React 纯函数 `splitCountdown` / `resolveCountdownTarget` 与 `CountdownParts` / `CountdownTargetInput` / `UseCountdownOptions` / `CountdownHandle` 类型。零 Taro，仅 hook 依赖 React peer；本地定时，零网络请求。完整契约见[倒计时](countdown.md)。
 - **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorScope` / `KitBehaviorMethodTable` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典）；选择与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费（hook 选项 `behaviors` 选分组，返回值 `behaviors` 取方法）；公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
@@ -179,8 +179,8 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 |---|---|
 | 开发者契约违例 | 每次抛带修复动作的 Error，不静默降级 |
 | 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `StorageResult<T>`），不抛给页面 |
-| 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `NativeResult`，不抛；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`，`error` 原样透传。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
-| 平台调用（`http` 的 `platformRequest` / `platformGet` 等） | 返回 `PlatformResult`，不抛；非 2xx 时 `success: false` 且 `error` 为 `HTTP <statusCode>`，失败原因也可看 `statusCode`。这一组是平台直通（无 baseURL / 鉴权 / hook / 缓存 / 去重），与 `createHttp` 内核不同名不同契约。未 `configure()` 注入平台能力属开发者契约违例，照抛 |
+| 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `Result<T>`，不抛；失败 `error.kind` 为 `'native'`，`cause` 保留原始错误，`message` 依次取 `Error.message` / 对象 `errMsg` / `String(error)`；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
+| 路由导航（`router.to` / `replace` / `reLaunch` / `switchTab` / `back` / `navigate` 与低层五个出口） | 成功与失败都返回 `Result<RouteOutcome>`，不抛；成功 `data` 为 `{ action, to, from, meta }`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`（`platform` 与守卫抛错的 `guard` 在 `cause` 保留原始错误）；`afterEach` 收到的 `RouteResult.error` 同口径。**开发者契约违例照抛**：未 `configure()`、`navigate()` 指令非法抛 `TypeError` |
 | 平台异常、网络失败（`createHttp` 请求 / 上传） | 请求成败翻成 `Result<T>`，不抛 `HttpError`：2xx 且 hooks 未抛错为 `success: true`；其余为 `success: false`，`error.kind` 取 `HttpError.kind`（`network` / `timeout` / `cancelled` / `http` / `business` / `hook` / `auth`），`code` 仅 `statusCode > 0` 时写、`detail` 为 `err.data`、`cause` 为原 `HttpError`（含 `statusCode` / `header` / `request` / `cause`）。参数非法 `TypeError` 等开发者缺陷照抛，不折成 `Result`；hooks 仍可抛 `HttpError` 作为失败原因 |
 
 ### resolve 但业务失败
@@ -192,7 +192,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 | `showModal` 点取消 | resolve，`confirm: false` / `cancel: true` | 看 `data.confirm` |
 | `requestSubscribeMessage` 用户拒绝 | resolve，对应模板值为 `'reject'` | 看 `data[模板 id]` |
 | `getSetting` 未授权 | 恒 resolve，`authSetting[key] === false` | 看 `data.authSetting` |
-| HTTP 4xx / 5xx | Taro request resolve，`statusCode >= 400`，`error` 为 `HTTP <statusCode>` | 不走 `weapp`，用 `platformRequest` 的 `success` / `statusCode` |
+| HTTP 4xx / 5xx | Taro request resolve，`statusCode >= 400` | 走 `createHttp` 时按 `error.kind: 'http'` 失败（`code` 为状态码）；直接调 Taro 时自己看 `statusCode` |
 
 ### 微信能力的类型映射
 
@@ -216,7 +216,7 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 
 ### 布尔结果统一 `success`
 
-所有对外结果对象的布尔判别字段都叫 `success`：`Result.success`、`PlatformResult.success`、`RouteResult.success`、`NativeResult.success`。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
+所有对外结果对象的布尔判别字段都叫 `success`：`Result.success`（`weapp` / `createHttp` / 路由导航共用）、`RouteResult.success`。storage 的 `StorageResult` 是四态 `status`（`success` / `missing` / `expired` / `error`），不能压成布尔；`BatchResult.ok` 是**数组**（装读取成功的条目），不是布尔判别字段，按非布尔项保留原名：`missing` 与 `expired` 该不该写默认值、`error` 该不该报错，是三种不同处置；`Codec.encode / decode` 的判别字段同样是 `success`。
 
 ### 样式基线（必需）
 
@@ -489,3 +489,4 @@ export default {
 - 2026-12-17 23:15:51：新增 ./countdown 出口：useCountdown 与纯函数，出口计数 47 条 / 44 个 src 入口
 - 2026-12-18：版本下限改版本区间：`react >=18.0.0 <19.0.0`、Taro `>=4.3.0 <5.0.0`（1.2.0）
 - 2026-12-18：新增 `./js-utils/result` 出口（`Result` / `ResultError` / `createResult` / `toResult`），出口计数 48 条 / 45 个 `src` 入口；`./http` 的 `createHttp` 改为所有请求方法直接返回 `Result<T>`（不抛 `HttpError`，`HttpError` 作为 `error.cause` 保留），不新增并行入口
+- 2026-12-18：底座统一 `Result`：`./native` 的 `weapp.call` / `callSync` / `callOn` / `callOnSync` 改为返回 `Result<T>`（失败 `error.kind: 'native'`，原始错误保留 `cause`，删除 `NativeResult`）；`./router` 高 / 低层导航改为返回 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`./http` 删除平台直通层 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete` 与 `PlatformResult` / `PlatformCallOptions`，`joinUrl` 收回内部（2.0.0）

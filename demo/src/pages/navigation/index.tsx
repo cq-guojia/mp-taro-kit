@@ -37,8 +37,8 @@ export default function NavigationPage() {
   const leave = () => {
     void showToast('已点击返回')
     // showBack 强制出键时栈深可能只有 1：back() 会取消，此时落到首页，不做无效点击。
-    void router.back().then((moved) => {
-      if (!moved) void router.reLaunch(HOME_URL)
+    void router.back().then((result) => {
+      if (!result.success) void router.reLaunch(HOME_URL)
     })
   }
 

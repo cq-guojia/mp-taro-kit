@@ -244,3 +244,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-17 23:22:36：展示位约束区分内部 utils / hooks 与公开 js-utils / countdown 能力域：常用函数页归基础能力组、倒计时页归展示组件组
 - 2026-12-17 23:23:40：修正倒计时归属：useCountdown 是 hook 无 UI，归基础能力组倒计时页；展示组件组 CountDown 占位保持 planned
 - 2026-12-17 23:27:07：新增常用函数与倒计时两个展示页：页数 29→31、路由 30→32，目录树补 utils / countdown 节点
+- 2026-12-18：同步路由 Result 返回：router 展示页返回值写 `Promise<Result<RouteOutcome>>`、后置说明区分平台失败；navigation 展示页返回判断改看 `result.success`

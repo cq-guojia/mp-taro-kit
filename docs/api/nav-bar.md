@@ -61,7 +61,7 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 | 页面栈读不到 | 不渲染左键 | 栈未知时不猜按钮，避免点了无效 |
 | `isRoot` / `resolveHome` / `entryPage` / `tabPages` 回调抛错 | 跳过该级并 `console.warn` | 只降级当前级，不把整页渲染带崩 |
 | `onBack` / `onHome` 抛错或返回 rejected Promise | `console.warn` | 不留未处理拒绝 |
-| 默认 `router.back()` / `router.reLaunch()` 失败 | 未配置时 `console.warn`；`dispatching` 阶段丢弃不告警；`back()` 页面栈仅剩一页时由 router 自身按 `runtime.router.warn` 告警 | 默认动作只 `.catch()` 已拒绝的 Promise；在飞丢弃返回 `false`（resolved），不触发 NavBar 告警；栈仅一页的 `false` 同样不走 catch，但 router 会自行告警 |
+| 默认 `router.back()` / `router.reLaunch()` 失败 | 未配置等开发者契约错误 `console.warn`；`dispatching` 阶段丢弃（`error.kind: 'busy'`）不告警；`back()` 页面栈仅剩一页（`error.kind: 'cancelled'`）由 router 自身按 `runtime.router.warn` 告警；平台路由调用失败（`error.kind: 'platform'`）`console.warn` | 默认动作对未配置等 rejected Promise 走 `.catch()`，对返回的 `Result` 仅在 `error.kind: 'platform'` 时告警；守卫拒绝 / 抛错、并发丢弃、栈仅一页不触发 NavBar 告警 |
 
 ### 相关
 
@@ -73,3 +73,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 
 - 2026-12-12 11:13:18：建独立 API 文档：NavBar 全量参数、目标形态与错误收口
 - 2026-12-17：错误表同步 B8 路由改造并订正覆盖口径：`router` 的「在途锁丢弃」改称导航状态机 `dispatching` 阶段丢弃；该丢弃是 resolved `false`，默认动作不告警，只有未配置等 rejected 路径才 `console.warn`；补 `back()` 页面栈仅剩一页时 router 自身告警的说明
+- 2026-12-18：同步路由 Result 改造：默认动作改为检查 `Result`，仅 `error.kind: 'platform'` 时 `console.warn`；`busy` / `cancelled` / `guard` 等失败分类不触发 NavBar 告警（`back()` 栈仅一页仍由 router 自行告警）

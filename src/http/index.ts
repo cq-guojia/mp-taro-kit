@@ -8,9 +8,6 @@ export { configureHttp, getHttp } from './registry.js'
 export { HttpError, normalizeError, isCancelled } from './error.js'
 export type { HttpErrorOptions } from './error.js'
 export { RETRYABLE_METHODS } from './types.js'
-export { platformRequest, platformGet, platformPost, platformPut, platformPatch, platformDelete } from './request.js'
-export type { PlatformCallOptions, PlatformResult } from './request.js'
-export { joinUrl } from './url.js'
 export type {
   AuthExhaustedInfo,
   AuthInspectContext,
