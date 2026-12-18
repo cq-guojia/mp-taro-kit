@@ -1,7 +1,7 @@
 # 20261218-1303-debf-确认底座其他模块是否需要接入-result: 确认底座其他模块是否需要接入 result
 
 - **Tags**: result, 返回对象, 底座
-- **Status**: doing · 2026-12-18 14:28:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-18 14:33:31 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-18 13:03:41 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -27,11 +27,11 @@
   - `http` 平台直通层 `platformRequest` 系列整套公开出口删除（不迁 `Result`，业务直接调 Taro），内部 `PlatformFaces.request` 保留给 `createHttp`；`joinUrl` 只留内部拼 URL，同步收回公开出口。
   - `router` 导航迁 `Result<RouteOutcome>`：成功 `data` 带 `{ action, to, from, meta }`；失败 `error.kind` 分 `busy` / `depth` / `cancelled` / `guard` / `platform`；`RouteResult.error` 归一为 `ResultError`；`navigate()` 参数错与未 `configure()` 仍抛。
 - 实施并同步文档 / 测试 / 演示站：`docs/api/exports.md`、`docs/api/http.md`、`docs/api/router.md`、`docs/README.md`、`tests/core.test.mjs`、`tests/core-http.test.mjs`、`tests/router.test.mjs`、`tests/tree-shaking.test.mjs` 等；按约定刷新 `dist/` 并编译演示站产物。
-- 注意：`demo/src/pages/navigation/index.tsx` 用了 `router.back().then((moved) => ...)`，改 Result 后需同步适配，属演示站显示页，动手前按项目约定向用户确认。
+- 注意：`demo/src/pages/navigation/index.tsx` 用了 `router.back().then((moved) => ...)`，改 Result 后需同步适配，属演示站显示页，动手前按项目约定向用户确认（已获授权并完成）。
 
 ## Next
 
-- 代码、测试、文档、dist 构建与 demo 编译已完成；等待用户确认是否修改演示站显示页两处：`demo/src/pages/navigation/index.tsx:40-41` 改 `if (!moved.success)`、`demo/src/pages/router/index.tsx:44` 返回值文案改 `Promise<Result<RouteOutcome>>`，再做最终复编与交付。
+- 已复查、修复、同步文档与演示站显示页，并完成 build / test / demo 编译 / codelint 复检；等待用户验收或提交。
 
 ## Process
 
@@ -47,11 +47,13 @@
 - 2026-12-18 用户确认 `router` 方案并授权开始落代码：导航改 `Result<RouteOutcome>`，失败分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，成功 `data` 带 `{ action, to, from, meta }`，`afterEach` 的 `RouteResult.error` 归一为 `ResultError`；开发者契约错误照抛。全部决策已定，进入实现阶段。
 - 2026-12-18 完成代码实施：`src/native.ts` 四入口迁 `Result<T>`（删除 `NativeResult`，失败 `kind:'native'`、`cause` 保留原始错误）；删除 `src/http/request.ts` 并从 `src/http/index.ts` 移除平台直通层与 `joinUrl` 导出；`src/router/types.ts` 增 `RouteOutcome` 并归一 `RouteResult.error`，新增内部 `src/router/outcome.ts`，`low-level.ts` / `index.ts` 导航改返回 `Result<RouteOutcome>`；`src/nav-bar/NavBar.tsx` 默认动作同步检查 `Result`；同步 `tests/core.test.mjs` / `core-http.test.mjs` / `router.test.mjs`、`demo/src/type-checks.ts` 与 docs（exports / http / router / nav-bar / README / overview）。`pnpm run build`、`pnpm test`（含 demo tsc）、`pnpm --filter mp-taro-kit-demo build:weapp` 全过，codelint 通过。
 - 2026-12-18 待用户确认：`demo/src/pages/navigation/index.tsx:40-41` 仍为 `if (!moved)`（Result 对象恒真，回退被拒时不会 reLaunch 首页）；`demo/src/pages/router/index.tsx:44` 仍写「返回值 Promise<boolean>」；两者属演示站显示页，未获授权未改。
+- 2026-12-18 复查与修复：低层 `go` / `navigateBack` 改为先取导航票、再在 try 内读页面栈；高层 `run` 的配置检查改用 `getFaces()`，平台 `getPageStack` 抛错统一归 `platform` 失败而不是 reject；补 `tests/core.test.mjs` 回归。同步补齐文档：`docs/README.md` / `docs/architecture/overview.md` / `docs/development/build-and-test.md` / `docs/api/platform.md` / `docs/architecture/demo-mapping.md` 及更新日志。
+- 2026-12-18 经用户授权调整演示站显示页：`demo/src/pages/navigation/index.tsx:41` 改判 `result.success`；`demo/src/pages/router/index.tsx:44` 返回值改 `Promise<Result<RouteOutcome>>`、`L74` 后置说明区分平台失败。重新执行 `pnpm run build`、`pnpm test`、`pnpm --filter mp-taro-kit-demo build:weapp` 与 codelint 全过，并核对 `demo/dist` 中 navigation 已编译为 `e.success||reLaunch`、router 页返回值文案与新错误逻辑均已落产物。
 
 ## Conclusion
 
 - 评估结论：需要接入 `Result` 的是 `native`、`http` 平台直通层（`platformRequest` 系列）、`router` 导航三处；其余模块因返回值为业务数据 / 四态状态 / 句柄 / 控制信号 / 第三方契约，保持原形。
-- 最终拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层整套公开出口删除（不迁 `Result`）；`router` 导航迁 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`joinUrl` 收回内部。其余模块保持原形。已按此完成改造并通过构建 / 测试 / 演示站编译；演示站显示页两处适配待用户确认。
+- 最终拍板（2026-12-18）：`native` 保留并统一迁 `Result<T>`；`platformRequest` 平台直通层整套公开出口删除（不迁 `Result`）；`router` 导航迁 `Result<RouteOutcome>`（错误分类 `busy` / `depth` / `cancelled` / `guard` / `platform`，`RouteResult.error` 归一为 `ResultError`）；`joinUrl` 收回内部。其余模块保持原形。已按此完成改造、复查修复、文档同步与演示站显示页适配，并通过 build / test / demo 编译 / codelint 复检。
 
 ## Execution Log
 
@@ -64,3 +66,4 @@
 - 2026-12-18 13:51:53 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户拍板：native 保留并统一迁 Result；platformRequest 平台直通层整套删除（不迁 Result）；router 待定，未改代码
 - 2026-12-18 14:18:26 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认 router 方案并授权开始落代码；全部决策已定（native 迁 Result、platformRequest 整套删除、router 迁 Result、joinUrl 收回内部），进入实现阶段
 - 2026-12-18 14:28:07 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 完成 native→Result、删除 http 平台直通层与 joinUrl 公开出口、router→Result<RouteOutcome>、NavBar 适配及测试/文档；build、pnpm test、demo 编译、codelint 全过；待用户确认 demo 显示页两处适配
+- 2026-12-18 14:33:31 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复查并修复低层/高层 getPageStack 平台异常归 platform；补齐文档与更新日志；获授权调整 demo navigation/router 显示页；build + pnpm test + demo build:weapp + codelint 全过并核对 demo/dist
