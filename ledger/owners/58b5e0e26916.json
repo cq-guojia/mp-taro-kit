@@ -1,6 +1,8 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
+    "20261218-1215-0742-接入-result-统一返回对象并改造-http-结果式入口": {"category": "能力建设", "created": "2026-12-18 12:15:58", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-18 12:15:58", "status": "doing", "tags": ["result", "返回对象", "HTTP", "底座"], "title": "接入 result 统一返回对象并改造 HTTP 结果式入口", "updated": "2026-12-18 12:15:58", "worklog": "worklog/202612/18-1215-0742-接入-result-统一返回对象并改造-http-结果式入口.md"},
+    "20261218-1215-c8cc-接入-result-统一返回对象并改造-http-结果式入口": {"category": "能力建设", "created": "2026-12-18 12:15:57", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-18 12:15:57", "status": "doing", "tags": ["result", "返回对象", "HTTP", "底座"], "title": "接入 result 统一返回对象并改造 HTTP 结果式入口", "updated": "2026-12-18 12:15:57", "worklog": "worklog/202612/18-1215-c8cc-接入-result-统一返回对象并改造-http-结果式入口.md"}
   },
   "version": "20261022000000"
 }
