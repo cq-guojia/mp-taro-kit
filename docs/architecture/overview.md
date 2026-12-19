@@ -55,11 +55,11 @@
 
 ### 3.3 命令式反馈
 
-1. 宿主在 app 入口按需把 `ToastHost` / `DialogHost` 配进 `createKitApp` 的 `hosts`；由 `KitPage` 在每页页面树渲染。挂载标记在宿主 `useEffect` 里置、卸载时清（渲染期写全局表会触发 React 的「渲染中更新外部状态」告警），因此页面 `onLoad` 阶段调用 toast / dialog 属于时序未定义，应在首帧之后调用。Loading 只有计数：`beginLoading` 写计数状态（零依赖，不挂 store），消费端用 `useLoadingState()` 订阅；库默认不参与渲染，只有 `runtime.loading.defaultUi` 打开时才由 `KitPage` 挂一份内置等待提示（不占 `hosts`，见[应用级接入](../api/app.md)）。
-2. `showToast` / `alert` / `confirm` 先同步检查对应宿主挂载状态，再向模块级栈推入载荷；未挂载时每次调用抛带修复指引的 Error。`hideToast` 不检查。三个命令统一按 `pageKey` 校验：本页有宿主、或存在无页身份的兜底宿主才算可用，别页挂着宿主不算本页可用。Loading 不参与挂载校验。
-3. 宿主订阅全局状态并渲染反馈组件；`confirm` 由操作 resolve 出布尔值，`alert` 解析即关闭；`showToast` 返回 id，`closeToast` 逻辑关闭。Loading 默认入口是 `withLoading(task)`：库在 `finally` 里关句柄，任务抛错也不会把计数留在页面上；关的时机在别的回调里时用 `beginLoading()` 拿 `{ id, close() }`，`beginLoading({ key })` 提供页内幂等。
-4. Dialog 走自己的 `dialogLifecycle`（`overlay-stack` 底座），Toast 走 `toastLifecycle`（`createOverlayLifecycle` 底座），Loading 不排队、只按句柄计数——三者状态互不共用。载荷只放可序列化 descriptor，`expiresAt` 是唯一时间真值。`navigateTo` 后仍在有效期的 Toast 按 scope 交接给新栈顶页，避免退出页面把提示一起带走。
-5. 三者归属策略：Dialog 的 owner 固定在发起页（`id` 认领）；Toast 的 owner 随当前页 scope 交接（见 [Toast 轻提示](../api/toast.md)）；Loading 的句柄记在发起页名下，消费端用 `useLoadingState(pageKey?)` 读取：`KitPage` 子树内不传参就按本页读（页身份来自 Context），显式传 id 只读那一页，子树外退回全局快照；`KitPage` 卸载时回收本页句柄（`uiState().loading.clear(本页 id)`，空 scope 的共用桶不清），避免请求没回来页面就没了、计数永久挂在全局。
+1. 宿主在 app 入口按需把 `ToastHost` / `DialogHost` / `ImagePopupHost` 配进 `createKitApp` 的 `commandHosts`；由 `KitPage` 在每页页面树渲染。挂载标记在宿主 `useEffect` 里置、卸载时清（渲染期写全局表会触发 React 的「渲染中更新外部状态」告警），因此页面 `onLoad` 阶段调用 toast / dialog / image-popup 属于时序未定义，应在首帧之后调用。Loading 只有计数：`beginLoading` 写计数状态（零依赖，不挂 store），消费端用 `useLoadingState()` 订阅；库默认不参与渲染，只有 `runtime.loading.defaultUi` 打开时才由 `KitPage` 挂一份内置等待提示（不占 `hosts`，见[应用级接入](../api/app.md)）。
+2. `showToast` / `alert` / `confirm` / `showImagePopup` 先同步检查对应宿主挂载状态，再向模块级栈推入载荷；未挂载时每次调用抛带修复指引的 Error。`hideToast` / `hideImagePopup` 不检查。四个命令统一按 `pageKey` 校验：本页有宿主、或存在无页身份的兜底宿主才算可用，别页挂着宿主不算本页可用。Loading 不参与挂载校验。
+3. 宿主订阅全局状态并渲染反馈组件；`confirm` 由操作 resolve 出布尔值，`alert` 解析即关闭；`showToast` 返回 id，`closeToast` 逻辑关闭；`showImagePopup` 返回 `Promise<void>`，逻辑关闭时 resolve，`hideImagePopup()` 关最新一条。Loading 默认入口是 `withLoading(task)`：库在 `finally` 里关句柄，任务抛错也不会把计数留在页面上；关的时机在别的回调里时用 `beginLoading()` 拿 `{ id, close() }`，`beginLoading({ key })` 提供页内幂等。
+4. Dialog 走自己的 `dialogLifecycle`（`overlay-stack` 底座），ImagePopup 走独立的 `imagePopupState`（同样是 `overlay-stack` + 通用生命周期），Toast 走 `toastLifecycle`（`createOverlayLifecycle` 底座），Loading 不排队、只按句柄计数——四者状态互不共用。Toast 载荷只放可序列化 descriptor，Dialog / ImagePopup 的操作回调留在内存载荷；`expiresAt` 是 Toast 唯一时间真值。`navigateTo` 后仍在有效期的 Toast 按 scope 交接给新栈顶页，避免退出页面把提示一起带走。
+5. 四者归属策略：Dialog 与 ImagePopup 的 owner 固定在发起页（`id` 认领）；Toast 的 owner 随当前页 scope 交接（见 [Toast 轻提示](../api/toast.md)）；Loading 的句柄记在发起页名下，消费端用 `useLoadingState(pageKey?)` 读取：`KitPage` 子树内不传参就按本页读（页身份来自 Context），显式传 id 只读那一页，子树外退回全局快照；`KitPage` 卸载时回收本页句柄（`uiState().loading.clear(本页 id)`，空 scope 的共用桶不清），避免请求没回来页面就没了、计数永久挂在全局。
 
 ## 4. 部署
 
@@ -78,7 +78,7 @@
 - 组件可以装配组件，但只能按**整体**装配：源码内引入的是对方组件的本体文件（如 `../button/Button.js` 的 `Button`）及其公开 props 类型，或它自己的公开出口，不是该目录下的其他文件。禁止跨组件拿内部零件——未从对方出口导出的子组件、私有方法、私有样式分片一律不许直接 import（`Sass` 的 `@use` 同样算）；这类代码要么随所属组件的公开出口提供，要么升为独立组件并开细粒度出口。跨组件共享的无状态实现下沉到 `utils` / `hooks` / `overlay` / `design`。
 - 样式必须用长写属性、不得依赖 Skyline 独占手势 API：Skyline 是主路径，WebView 必须可用，简写属性内的 `var()` 不生效。
 - 所有 exports 目标必须在 `dist/` 下（`./package.json` 指向包根，是唯一例外），CSS 以外出口必须同时给出 `types` / `import` / `require` 三个条件；禁止 `miniprogram` 字段与 `./skyline` 出口。
-- 宿主必须在 `createKitApp` 的 `hosts` 里按需挂上要用的命令宿主（`ToastHost` / `DialogHost`，分别从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 引）；缺哪个就调哪个 API 会当场抛错。Loading 默认只有计数与句柄；`runtime.loading.defaultUi` 打开时由 `KitPage` 自动挂内置等待提示，不进 `hosts`。
+- 宿主必须在 `createKitApp` 的 `commandHosts` 里按需挂上要用的命令宿主（`ToastHost` / `DialogHost` / `ImagePopupHost`，分别从 `mp-taro-kit/toast` / `mp-taro-kit/dialog` / `mp-taro-kit/image-popup` 引）；缺哪个就调哪个 API 会当场抛错。Loading 默认只有计数与句柄；`runtime.loading.defaultUi` 打开时由 `KitPage` 自动挂内置等待提示，不进 `hosts`。
 - 包管理器必须只用 pnpm，锁文件只保留 `pnpm-lock.yaml`。
 
 ## 6. 术语
@@ -141,3 +141,4 @@
 - 2026-12-17 23:10:00：新增 src/countdown 倒计时能力域（useCountdown + 纯函数），模块表、依赖方向与能力域清单同步
 - 2026-12-18：src/js-utils 补 result 域；src/http 的 createHttp 改为请求方法统一返回 Result（不抛 HttpError，HttpError 作为 error.cause），模块表与异常处理口径同步
 - 2026-12-18：底座统一 Result：src/native 的 weapp 四入口返回 Result<T>；src/router 高低层导航返回 Result<RouteOutcome>；src/http 删除平台直通层与公开 joinUrl；模块表与异常口径同步
+- 2026-12-19 23:47:34：命令式反馈链路补 ImagePopup 独立栈、挂载与归属口径

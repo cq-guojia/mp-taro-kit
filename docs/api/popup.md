@@ -203,6 +203,33 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 - **图片按钮**：`{ src, width?, height?, alt?, onClick? }`，复用同一套尺寸模型（宽 / 高 / 比例 / 原宽高 / 上界，另一边按原图比例自适应），`fit` 不适用（按钮图没有滚动视口）。未给宽时按原图尺寸（`'auto'`，不放大、不超按钮容器宽 200px），与文字按钮混排不会独占整行。判别式：有 `src`。
 - `actionsAlign`（`'center' | 'left' | 'right'`，默认 `center`）落到一排的 `justify-content`。
 
+### 命令式图片弹窗
+
+命令式入口自 `2.1.0` 起提供。宿主侧的数据驱动动作（如 `ButtonTo` 回调）组装配置调命令即可，不必自己监听事件再渲染一份 `ImagePopup`：
+
+```tsx
+import { showImagePopup, hideImagePopup, ImagePopupHost } from 'mp-taro-kit/image-popup'
+
+// app 入口：createKitApp(App, { commandHosts: [ImagePopupHost] })
+
+await showImagePopup({
+  slides: [{ src: url, actions: [{ text: '查看详情', onClick: openDetail }] }],
+  closePosition: 'below-center',
+  onClose: () => track('close'),
+  onExited: () => cleanup(),
+})
+
+hideImagePopup() // 关最新一条；幂等，无弹窗时返回 false
+```
+
+| API | 签名 / 语义 |
+|---|---|
+| `showImagePopup` | `(options: ImagePopupOptions) => Promise<void>`；`ImagePopupOptions = Omit<ImagePopupProps, 'open'>`，`slides` / `actions` / 关闭与遮罩配置 / `onClose` / `onExited` 与声明式同名同义。Promise 在**逻辑关闭时** resolve（与 `alert` 同口径），不等退场动画 |
+| `hideImagePopup` | `() => boolean`：关最新一条仍打开的弹窗；重复调用返回 `false`，不抛错，也不检查宿主 |
+| `ImagePopupHost` | 与命令同一出口 import，传进 `createKitApp({ commandHosts: [...] })`；按发起页 scope 认领，一条载荷只归一个宿主。没挂宿主时 `showImagePopup` 同步抛带修复指引的 Error |
+
+`onClose` 由关闭叉 / 点遮罩触发；`hideImagePopup()` 是命令关闭，不重复触发 `onClose`，但 `onExited` 仍在退场完成后触发。`slides` / `actions` 上的 `onClick` 等函数随载荷留在内存，不要求可序列化（与 toast 的 descriptor 不同）。多条同开时后进后出，`hideImagePopup()` 每次关最新一条。宿主卸载时仍打开的条目就地结算 Promise，不留悬挂。
+
 ### 图片尺寸模型
 
 比例口径统一为「宽 / 高」，对齐 CSS `aspect-ratio`；单图、多图每屏、图片按钮共用同一套解析。
@@ -274,3 +301,5 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-11：关闭叉改由独立出口 `mp-taro-kit/close-glyph` 提供，Popup 按整体装配，不再引它目录下的私有零件
+- 2026-12-19 23:47:34：补 showImagePopup / hideImagePopup / ImagePopupHost 命令式入口与 Promise、回调语义
+- 2026-12-19 23:55:10：标注命令式入口自 2.1.0 起提供

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
-import type { OverlayLifecycle, OverlayLifecycleEntry, OverlayScope } from '../overlay/overlay-lifecycle.js'
+import type { OverlayLifecycle, OverlayLifecycleEntry, OverlayScope } from './overlay-lifecycle.js'
 
 /** 宿主视角的生命周期：只看到自己认领的条目（含正在退场、owner 保留的条目）。 */
 export interface OverlayLifecycleView<T> {

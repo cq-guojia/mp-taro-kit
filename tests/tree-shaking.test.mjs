@@ -91,6 +91,35 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
   }
 })
 
+test('图片弹窗子入口只带命令，不连带 Dialog / Toast 宿主与组件', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['showImagePopup'], dir, join(root, 'dist/image-popup/index.js'))
+    assert.match(output, /ensureMounted\(["']image-popup["']/, '图片弹窗产物缺 showImagePopup 的实现')
+    // 报错文案里会出现 ImagePopupHost 这个名字，按宿主/组件专属 DOM 类名判断代码是否真被打进来。
+    for (const gone of ['mptk-image-popup-host', 'mptk-image-popup__panel', 'mptk-dialog', 'mptk-toast']) {
+      assert.doesNotMatch(output, new RegExp(gone), `只引 showImagePopup 却带进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('图片弹窗宿主带 ImagePopup，但不连带 Dialog / Toast', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['showImagePopup', 'ImagePopupHost'], dir, join(root, 'dist/image-popup/index.js'))
+    for (const kept of ['ImagePopupHost', 'ImagePopup', 'mptk-image-popup__panel']) {
+      assert.match(output, new RegExp(`\\b${kept}\\b`), `图片弹窗产物缺 ${kept}`)
+    }
+    for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast']) {
+      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `图片弹窗宿主混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('控件色 helper 是内部共享代码：能力经组件 props 暴露，不单独开口', async () => {
   const mod = await import(pathToFileURL(join(root, 'dist/utils/control-color.js')).href)
   for (const name of ['resolveControlColor', 'resolveControlInk', 'CONTROL_COLORS']) {

@@ -71,7 +71,7 @@ const { Card, CardContent, CardHead } = await import('../dist/card/index.js')
 const { CellGroup, Cell } = await import('../dist/cell/index.js')
 const { Badge } = await import('../dist/badge/index.js')
 const { Popup } = await import('../dist/popup/index.js')
-const { ImagePopup } = await import('../dist/image-popup/index.js')
+const { ImagePopup, ImagePopupHost, showImagePopup } = await import('../dist/image-popup/index.js')
 const { ContentPopup } = await import('../dist/content-popup/index.js')
 const { resolveImageSize } = await import('../dist/utils/image-size.js')
 const { closeOffsetVars } = await import('../dist/popup/close-offset.js')
@@ -1190,6 +1190,35 @@ test('命令在发起时捕获页面身份，页面切换后不改写归属', as
   setPageKeyProvider(() => '')
 })
 
+test('命令式图片弹窗由 ImagePopupHost 按页认领：单图 / 多图 / 两类按钮落到真实节点', async () => {
+  resetKitForTests()
+  setPageKeyProvider(() => 'key-current')
+  markHostMounted('image-popup', 'key-current')
+  const pending = [
+    showImagePopup({
+      slides: [{ src: 'single.png', width: 320, actions: [
+        { text: '查看详情', type: 'primary' },
+        { src: 'btn.png', height: 36 },
+      ] }],
+      closePosition: 'below-center',
+    }),
+    showImagePopup({ slides: [{ src: 'a.png' }, { src: 'b.png' }], showIndicators: true }),
+  ]
+  const renderHost = (key) => render(h(PageKeyContext.Provider, { value: key }, h(ImagePopupHost)))
+  const stale = renderHost('key-stale')
+  const html = renderHost('key-current')
+  assert.doesNotMatch(stale, /mptk-image-popup__panel/, '上一页宿主不该认领图片弹窗')
+  assert.equal(countClass(html, 'mptk-image-popup__single'), 1, '单图命令走单图档')
+  assert.equal(countClass(html, 'mptk-image-popup__slider'), 1, '多图命令走 Swiper 档')
+  assert.match(html, /查看详情/, '文字按钮落到节点')
+  assert.match(html, /mptk-image-popup__action-image/, '图片按钮落到节点')
+  assert.match(html, /indicator-dots/, '多图红点落到节点')
+  assert.match(html, /mptk-popup__close/, '命令入口保留关闭叉')
+  resetKitForTests()
+  await Promise.allSettled(pending)
+  setPageKeyProvider(() => '')
+})
+
 test('库不再提供 Loading 界面：状态层仍按页记句柄，渲染交给消费端', () => {
   assert.equal(existsSync(join(root, 'src/loading/LoadingHost.tsx')), false, 'LoadingHost 应已删除')
   resetKitForTests()
@@ -1245,7 +1274,7 @@ test('宿主页面身份口径统一：null 不登记，undefined 兜底，strin
   assert.equal(hostMountScope(null), null, '拿不到页面身份时不能冒充兜底宿主')
   assert.equal(hostMountScope(undefined), '', '手动挂载的宿主登记空 scope')
   assert.equal(hostMountScope('page-a'), 'page-a')
-  for (const file of ['toast/ToastHost.tsx', 'dialog/DialogHost.tsx']) {
+  for (const file of ['toast/ToastHost.tsx', 'dialog/DialogHost.tsx', 'image-popup/ImagePopupHost.tsx']) {
     const source = readFileSync(join(root, 'src', file), 'utf8')
     assert.match(source, /hostMountScope\(pageKey\)/, `${file} 没走统一的页面身份口径`)
   }
@@ -1322,6 +1351,7 @@ test('命令宿主都按页面身份登记挂载，命令侧才不会降级到�
   const hosts = [
     ['toast/ToastHost.tsx', 'toast'],
     ['dialog/DialogHost.tsx', 'dialog'],
+    ['image-popup/ImagePopupHost.tsx', 'image-popup'],
   ]
   for (const [file, kind] of hosts) {
     const source = readFileSync(join(root, 'src', file), 'utf8')

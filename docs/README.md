@@ -32,7 +32,7 @@ docs/                                               # 项目文档库入口
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
-│   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片弹窗尺寸模型
+│   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片/多图与命令式弹窗
 │   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
 │   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接、插件 sharePages 白名单
@@ -137,3 +137,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-17 23:15:50：索引补 api/countdown.md（倒计时：结束时刻 / 时长两种输入，每秒 tick 与 onEnd）
 - 2026-12-18：exports.md 索引说明改 peer 版本区间（1.2.0 收紧 Taro / React 上限）
 - 2026-12-18：底座统一 Result 同步文档：exports.md / http.md / router.md / nav-bar.md / platform.md / overview.md 更新，索引 router.md 说明补 `Result<RouteOutcome>` 返回
+- 2026-12-19 23:47:34：popup.md 索引说明补命令式图片弹窗

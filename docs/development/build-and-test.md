@@ -63,7 +63,7 @@ pnpm pack --dry-run
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
-| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
+| `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属（含 ImagePopupHost）、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
 | `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底 |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
@@ -74,7 +74,7 @@ pnpm pack --dry-run
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
 | `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、无静默 skip |
-| `tests/ui.test.mjs` | 挂载契约、命令式 API、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
+| `tests/ui.test.mjs` | 挂载契约、命令式 API（含 showImagePopup / hideImagePopup）、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
 
@@ -139,3 +139,4 @@ pnpm pack --dry-run
 - 2026-12-18：环境表同步依赖升级：Sass 2.x（demo 仍 1.x）、TypeScript 7.1.x
 - 2026-12-18：CI 工具链升级：checkout@v7 / pnpm-action-setup@v6 / setup-node@v7，pnpm 固定 12.29.0
 - 2026-12-18：测试表同步底座 Result 改造：core 行补 weapp ResultError 归一与低层导航 Result，router 行补 `Result<RouteOutcome>` 与五类失败分类
+- 2026-12-19 23:47:34：测试覆盖行补图片弹窗命令与宿主

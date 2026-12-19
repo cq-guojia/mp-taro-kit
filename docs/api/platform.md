@@ -20,7 +20,7 @@ peer 版本区间：`@tarojs/taro >= 4.3.0 < 5.0.0`、`@tarojs/components >= 4.3
 |---|---|---|---|---|
 | `App` | `ComponentType<P>` | 是 | React 组件 | 宿主根组件 |
 | `options.theme` | `object` | 否 | mode / onThemeChange | 不传 mode 为 auto；窗口底色同步固定开启 |
-| `options.commandHosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
+| `options.commandHosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog / ImagePopup 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
 
 其余应用级选项（`theme` / `commandHosts` / `startup` / `kitPage`）见[应用级接入](app.md)。
 
@@ -108,3 +108,4 @@ Taro 4.3.x 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-18：peer 版本下限改区间：Taro `>=4.3.0 <5.0.0`、`react >=18.0.0 <19.0.0`（1.2.0）
 - 2026-12-18：无障碍边界按 Taro 4.3.3 复核：`demo/dist/base.wxml` / `comp.wxml` 仍无 aria 绑定，版本口径写为 4.3.x
 - 2026-12-18：微信能力入口改返回 `Result<T>`（失败 `kind: 'native'`、`cause` 保留原始错误），平台文档同步口径
+- 2026-12-19 23:47:34：commandHosts 契约补 ImagePopup 命令挂载校验

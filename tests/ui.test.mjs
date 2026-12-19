@@ -23,6 +23,8 @@ import { toastState } from '../dist/toast/state.js'
 import { beginLoading, withLoading } from '../dist/loading/commands.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { alert, confirm } from '../dist/dialog/commands.js'
+import { showImagePopup, hideImagePopup } from '../dist/image-popup/commands.js'
+import { imagePopupState } from '../dist/image-popup/state.js'
 import { overlayState } from '../dist/overlay/state.js'
 import { markHostMounted, isHostMounted } from '../dist/utils/host-mounts.js'
 import { resetKitForTests } from '../dist/testing/index.js'
@@ -155,6 +157,12 @@ test('未挂载宿主时 toast / dialog 抛错；loading 只记状态、不依�
   ]) {
     assert.throws(call, /DialogHost|挂载/)
   }
+  assert.throws(
+    () => showImagePopup({ slides: [{ src: 'x.png' }] }),
+    /ImagePopupHost|挂载/,
+    '图片弹窗命令没宿主时也要当场抛错',
+  )
+  assert.equal(hideImagePopup(), false, '没有打开的弹窗时 hide 幂等返回 false')
   // Loading 界面由 runtime.loading.defaultUi 单独控制：句柄照样能记，读取交给 useLoadingState。
   const handle = beginLoading()
   assert.equal(sharedLoadingSlot().getSnapshot().count, 1, 'loading 不需要宿主也能记句柄')
@@ -167,10 +175,12 @@ test('分页宿主不能替空 scope 作证：toast / dialog 抛错，loading �
   // 页面栈为空 ⇒ currentPageKey() 为 ''，分页宿主不认领空 scope 的载荷。
   markHostMounted('toast', 'page-a')
   markHostMounted('dialog', 'page-a')
+  markHostMounted('image-popup', 'page-a')
   for (const call of [
     () => showToast('x'),
     () => alert('x'),
     () => confirm('x'),
+    () => showImagePopup({ slides: [{ src: 'x.png' }] }),
   ]) {
     assert.throws(call, /挂载/, '分页宿主不能替空 scope 作证')
   }
@@ -179,6 +189,25 @@ test('分页宿主不能替空 scope 作证：toast / dialog 抛错，loading �
   const handle = beginLoading()
   assert.equal(sharedLoadingSlot().getSnapshot().count, 1)
   handle.close()
+  resetKitForTests()
+})
+
+test('图片弹窗命令：Promise 在关闭时结算，hideImagePopup 关最新一条且幂等', async () => {
+  resetKitForTests()
+  markHostMounted('image-popup')
+  const first = showImagePopup({ slides: [{ src: 'a.png' }] })
+  const second = showImagePopup({ slides: [{ src: 'b.png' }] })
+  const lifecycle = imagePopupState().lifecycle
+  assert.equal(lifecycle.getSnapshot().length, 2, '两条命令各入栈一条')
+  assert.equal(hideImagePopup(), true, 'hide 关掉最新一条')
+  assert.equal(lifecycle.getSnapshot().filter((entry) => entry.phase === 'open').length, 1)
+  let secondSettled = false
+  void second.then(() => { secondSettled = true })
+  await second
+  assert.equal(secondSettled, true, '最新一条的 Promise 先结算')
+  assert.equal(hideImagePopup(), true)
+  await first
+  assert.equal(hideImagePopup(), false, '没有打开的弹窗时幂等返回 false')
   resetKitForTests()
 })
 

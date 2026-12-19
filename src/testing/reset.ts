@@ -7,6 +7,7 @@ import { resetThemeForTests } from '../theme/theme.js'
 import { resetSafeAreaForTests } from '../utils/safe-area.js'
 import { resetToastForTests } from '../toast/state.js'
 import { resetDialogForTests } from '../dialog/state.js'
+import { resetImagePopupForTests } from '../image-popup/state.js'
 import { resetLoadingForTests } from '../loading/state.js'
 import { resetHostMountsForTests } from '../utils/host-mounts.js'
 import { resetForTests as resetCoreForTests } from '../platform/configure.js'
@@ -32,6 +33,7 @@ import { resetLifecycleStopForTests } from '../app/lifecycle-stop.js'
 export function resetKitForTests(): void {
   resetToastForTests()
   resetDialogForTests()
+  resetImagePopupForTests()
   resetLoadingForTests()
   resetHostMountsForTests()
   resetThemeForTests()
@@ -50,6 +52,7 @@ export function resetKitForTests(): void {
 
   deleteSingleton('toast')
   deleteSingleton('dialog')
+  deleteSingleton('image-popup')
   deleteSingleton('overlay')
   // loading 槽挂在内部单例上（core 的请求开关与 ui 的订阅共用同一份），不复位会把计数带进下一个用例。
   deleteSingleton('loading-slot')

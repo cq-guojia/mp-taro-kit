@@ -44,7 +44,7 @@ export default createKitApp(App, {
 | `config` | 不再由消费方传。`createKitApp` 自动读取插件生成的 `HOST_KIT_CONFIG` 并注入；无插件环境保留已有配置或默认表。统一配置的值都在 `kit.config.mjs`（库默认表 + 项目差异），不在 createKitApp 参数里重复 |
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto`；仅 `kit.config.mjs` 的 `theme` 为 `auto`（明暗都打包）时生效，固定单色构建会锁定到对应模式 |
 | `theme.onThemeChange` | 明暗结果变化回调，参数 `dark` 表示当前是否暗色；窗口背景同步始终执行，不由此回调替代 |
-| `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import |
+| `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import、`ImagePopupHost` 从 `mp-taro-kit/image-popup` import |
 | `http` | 应用级命名 http 实例表 `{ instances: Record<string, HttpInstanceOptions> }`，**无默认实例**；任意模块 `getHttp(name)` 按名取完整实例。独立指纹：配置没变不重建，变化整体替换，不传不碰已有注册表。见[应用级 http 实例](#应用级-http-实例) |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
@@ -219,12 +219,13 @@ export default createKitApp(App, {
 |---|---|---|---|
 | `ToastHost` | `mp-taro-kit/toast` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
 | `DialogHost` | `mp-taro-kit/dialog` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
+| `ImagePopupHost` | `mp-taro-kit/image-popup` | `showImagePopup` / `hideImagePopup` | 有（基于 `Popup` 底座，关闭与遮罩配置随 `ImagePopupProps`） |
 
 Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
 
 两件宿主共用 `mp-taro-kit/toast` 样式里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这两件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。两份样式随各自出口带入，调用页与 `app` 入口都不用再引任何 style。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。两件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `commandHosts`：
 
@@ -237,7 +238,7 @@ export default createKitApp(App, {
 })
 ```
 
-`commandHosts` 控制的是 Toast / Dialog 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`commandHosts` 控制的是 Toast / Dialog / ImagePopup 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/image-popup`（`showImagePopup` / `hideImagePopup` / `ImagePopupHost`，与声明式 `ImagePopup` 同口）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
 Loading 有两种写法，按「谁来保证关掉」选：
 
@@ -260,7 +261,7 @@ header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴
 
 `beginLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
 
-`showToast` / `alert` / `confirm` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。Loading 不涉及挂载校验。
+`showToast` / `alert` / `confirm` / `showImagePopup` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。ImagePopup 与 Dialog 一样按发起页认领，不跨页交接；`hideImagePopup()` 在没有打开弹窗时幂等返回 `false`。Loading 不涉及挂载校验。
 
 ## 页面壳（`KitPage`）
 
@@ -538,3 +539,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-17：补齐 context 兜底口径：只有非空字符串 key 才绑本页作用域，`undefined` / `null` / 空串均按当前栈顶兜底
 - 2026-12-17 22:52:12：分享配置段同步点击求值入口与自定义接入说明
 - 2026-12-18：HTTP 改为返回 Result 后，登录态失效判断改为 `error.kind === 'auth'`（onError 钩子仍拿 HttpError）
+- 2026-12-19 23:47:34：commandHosts 补 ImagePopupHost 与三宿主身份口径、错误提示说明

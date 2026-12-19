@@ -78,7 +78,7 @@
 | `release(owner)` | 宿主卸载时释放它认领的全部条目，交还 id 供调用方结算；**不做物理删除** |
 | `getSnapshot()` / `subscribe()` | 稳定引用快照与订阅，供 `useSyncExternalStore` 直接消费 |
 
-`useOverlayLifecycle(lifecycle, { token, scope })`（`src/dialog/use-dialog-lifecycle.ts`，命令宿主内部使用）负责订阅与按 scope 认领。它在 render 期调用 `claim` / `owns` / `getSnapshot`；自定义 `OverlayLifecycle` 实现在这三个方法里**不得通知订阅者**，否则等于 render 期同步更新 store，会触发 React #185 无限更新。内置实现已满足。
+`useOverlayLifecycle(lifecycle, { token, scope })`（`src/overlay/use-overlay-lifecycle.ts`，命令宿主内部使用）负责订阅与按 scope 认领。它在 render 期调用 `claim` / `owns` / `getSnapshot`；自定义 `OverlayLifecycle` 实现在这三个方法里**不得通知订阅者**，否则等于 render 期同步更新 store，会触发 React #185 无限更新。内置实现已满足。
 
 `runtime/overlay-stack` 只加 `phase` 与 `markExiting/finishExiting`，`dismiss` 仍是“立即物理删除”的强制路径；runtime 不持计时器、CSS 或 React 回调。`scope` 语义沿用页面身份：`undefined` = 全局宿主只认无归属条目，`null` = 不认领，`string` = 只认同名页面。新接一个命令式浮层只需实现它的 `open/finish` 适配 + 接 `onExited`，不再复制状态机。
 
@@ -175,3 +175,4 @@
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-16 17:41:48：`createOverlayStack` 补进公开出口：原先只导 `OverlayStack` 类型，`createOverlayLifecycle` 拿不到可用栈
+- 2026-12-19 23:47:34：通用 useOverlayLifecycle 迁到 src/overlay，修正文档路径
