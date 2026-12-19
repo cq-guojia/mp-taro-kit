@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261219-1538-c585-补一套命令式图片弹窗能力": {"category": "建设", "created": "2026-12-19 15:38:58", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-19 15:42:29", "status": "doing", "tags": ["图片弹窗", "命令", "底座"], "title": "补一套命令式图片弹窗能力", "updated": "2026-12-19 15:42:29", "worklog": "worklog/202612/19-1538-c585-补一套命令式图片弹窗能力.md"}
+    "20261219-1538-c585-补一套命令式图片弹窗能力": {"category": "建设", "created": "2026-12-19 15:38:58", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-19 15:42:29", "status": "doing", "tags": ["图片弹窗", "命令", "底座"], "title": "补一套命令式图片弹窗能力", "updated": "2026-12-19 15:42:52", "worklog": "worklog/202612/19-1538-c585-补一套命令式图片弹窗能力.md"}
   },
   "version": "20261022000000"
 }
