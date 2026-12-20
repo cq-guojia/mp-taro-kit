@@ -70,7 +70,7 @@ function scopeMatches(scope: KitBehaviorScope | undefined, kind: KitBehaviorHost
   return scope === undefined || scope === 'both' || scope === kind
 }
 
-const EMPTY_CONTEXT: KitBehaviorPageContext = { route: '', params: Object.freeze({}) }
+const EMPTY_CONTEXT: KitBehaviorPageContext = Object.freeze({ route: '', params: Object.freeze({}) })
 
 export function createBehaviorRunner(
   readSelection: () => unknown,
@@ -188,7 +188,7 @@ export function createBehaviorRunner(
     if (halted) return
     const resolution = resolve()
     const hookName = timing === 'on' ? ON_HOOK[phase] : AFTER_HOOK[phase]
-    const context = readContext()
+    const context = Object.freeze({ ...readContext() })
     for (const entry of resolution.entries) {
       if (halted) return
       const hook = entry.config[hookName] as

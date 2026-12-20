@@ -33,6 +33,8 @@ export interface PageScope {
   readParams(): PageParams
   /** 是否已完成过至少一次 show。 */
   hasShown(): boolean
+  /** 页面当前是否可见（hide 到达即置隐藏，show 派发时置可见）。 */
+  isVisible(): boolean
   /** 是否有已触发、尚未完成派发的 show 事件。 */
   isShowPending(): boolean
   /** 订阅每次 show 相位完成事件；返回取消订阅函数。 */
@@ -52,6 +54,7 @@ export const OPEN_PAGE_SCOPE: PageScope = {
   readRoute: () => '',
   readParams: () => EMPTY_PAGE_PARAMS,
   hasShown: () => true,
+  isVisible: () => true,
   isShowPending: () => false,
   subscribeShow: () => noop,
   stopped: () => false,

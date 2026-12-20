@@ -60,11 +60,13 @@
 ### 页面自动驱动
 
 - 页面渲染 `<KitPage>` 时，由 `KitPage` 自动驱动页面生命周期核心：页面不调用 `usePageLifecycle` 也会执行单套行为或多套的 `behaviorsDefault`。
-- `<KitPage>` 必须在页面首帧就挂载：先渲染 loading 壳、之后才条件渲染 `<KitPage>` 的页面会错过 `onLoad` 等首轮相位；这类页面请改成首帧常驻 `<KitPage>`，或在页面组件顶层调用 `usePageLifecycle`。
-- 同一页渲染多个 `<KitPage>` 时只有一份驱动生效，`show` / `hide` / `unload` 不会重复触发。
+- `<KitPage>` 必须在页面首帧就挂载：先渲染 loading 壳、之后才条件渲染 `<KitPage>` 的页面会跳过错过的 `onLoad` / `onReady`（不抛错、不卡死，下一次显示时 `show` 与子组件继续执行；本次已发生的 `onShow` 不会补跑），但少掉的相位不会补跑，`route` 可能保持空串；需要完整相位请首帧常驻 `<KitPage>`，或在页面组件顶层调用 `usePageLifecycle`。
+- 同一页渲染多个 `<KitPage>` 时只有一份驱动生效，`show` / `hide` / `unload` 不会重复触发；页面仍存活时卸载最后一个驱动（所有 `<KitPage>` 与 `usePageLifecycle` 都卸载）会延迟一拍执行核心 `unload` 并释放本页作用域，提前卸载视为该页生命周期结束，loading 由核心统一回收。
 - 页面同时调用 `usePageLifecycle` 时，两者共用同一核心，相位只跑一次；`usePageLifecycle` 优先作为驱动者，`KitPage` 不再挂第二份驱动。`usePageLifecycle` 必须在页面组件顶层调用，并先于 `<KitPage>` 渲染（正常写法即如此）；放到晚挂载子组件里会错过首轮相位。
-- 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `behaviorsDefault`。
-- 页面既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有生命周期核心，行为不会执行。
+- 同一页调用多个 `usePageLifecycle` 时共享同一核心：只有渲染顺序最早的那个认领驱动，其选项生效；其余调用不覆盖选项、不重复驱动事件，运行期告警一次、不抛错。页面生命周期 hook 只应写在页面组件顶层，子组件请用 `useComponentLifecycle`。
+- 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `behaviorsDefault`；组件内部按 `load → ready → show` 串行，`onShow` 只在页面显示时触发（隐藏页晚挂载的组件不会在隐藏期间提前补跑）。
+- 页面必须接生命周期：既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有页面核心，页面行为不会执行；子组件 `useComponentLifecycle` 的 `onShow` 只在挂载时补跑一次，之后页面显示不会再触发。
+- 隐藏页（被其他页盖住但保留渲染）里，已有 `<KitPage>` 子树内晚挂载的驱动或组件按 `PageKeyContext` 归属本页，不会把作用域写到栈顶活跃页下，也不会覆盖已有主核心的作用域；回到前台显示时认领真实页面 key，Context、命令宿主、内置 loading 与分享桥接一起切到真实 key。任何不在已有 `<KitPage>` 子树内的顶层晚挂（包括已有首帧 hook、隐藏后才挂 `<KitPage>`）都无法识别本页身份，不支持。
 
 ### 选择 / 调度
 
@@ -109,7 +111,7 @@ usePageLifecycle({ behaviors: null })
 | 单套 | `behaviors.<方法>()` | 方法平铺在返回值上 |
 | 多套 | `behaviors.<分组>.<方法>()` | 按分组挂命名空间 |
 
-没注册行为、某个分组没配 `methods`、或页面用 `behaviors: null` 跳过时，对应位置是空对象，调用前自己判空。句柄在**首次读取时**解析一次并缓存：之后注册表再变，已拿到的句柄不换；注册表变了只影响后续相位新读的行为实现。
+没注册行为、单套没配 `methods`、或页面用 `behaviors: null` 跳过时，`behaviors` 是空对象；多套里某个分组没配 `methods` 时，`behaviors.<分组>` 是 `undefined`（不是空对象），调用前先判空。句柄在**首次读取时**解析一次并缓存：之后注册表再变，已拿到的句柄不换；注册表变了只影响后续相位新读的行为实现。
 
 ### 返回 / 输出
 
@@ -122,8 +124,8 @@ hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（�
 
 每个行为钩子的签名是 `(context, params)`：
 
-- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。`context.params` 顶层用 `Object.freeze` 浅冻结，行为不能改写（嵌套对象不深冻结）。
-- `params` 是宿主为该分组解析后的参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值。单套没有参数，`params` 为 `undefined`。
+- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。每次相位传入的 `context` 对象本身与 `context.params` 顶层都用 `Object.freeze` 浅冻结，行为不能改写（嵌套对象不深冻结）；宿主若需要在进入行为前原地改参数，请先自行拷贝，例如 `{ ...context.params }`。
+- `params` 是宿主为该分组解析后的参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值；注册表写入时对默认参数普通对象 / 数组做浅拷贝并冻结，行为里改不动。单套没有参数，`params` 为 `undefined`。
 
 钩子与 `methods` 里的函数**不绑定 `this`**：函数里的 `this` 不是宿主，也不是任何库对象。需要在钩子里用宿主数据时，把数据当作参数传进去；箭头函数与普通函数在这一点上没有区别。
 
@@ -263,9 +265,11 @@ declare module 'mp-taro-kit/behaviors' {
 | 多套分组名用了 `scope` / `methods` / `on*` / `after*` 保留键 | 会被判成单套；若同时还写了别的分组名就当场抛，否则该分组名不可用 |
 | `behaviors` 不是对象、某组不是对象 | 当场抛 |
 | `scope` 不是三档之一 | 当场抛 |
+| 单套配置出现未识别字段（如拼错 `onload`）或混入分组名 | 当场抛并区分提示：疑似拼错的钩子名提示拼写，混用分组名提示形状混用；不静默忽略 |
 | 多套分组配置出现未识别字段（如拼错 `onload`） | 当场抛，不静默忽略 |
 | 钩子或方法不是函数 | 当场抛 |
 | `behaviorsDefault` 与单套 / 无多套同用，或条目非法、引用未注册分组、重复分组 | 当场抛 |
+| 注册表校验失败（任一条抛错） | 原子失败：旧注册表保持原样，不会写入半套配置；配置 / `methods` / 调度条目 / 默认参数写入时浅拷贝并冻结 |
 | 钩子执行抛错 | 记录带分组名的日志，不影响其他行为与宿主钩子 |
 | 多套调度数组写了非法项 / 未知组 / 重复组 | 每个宿主告警一次并跳过该项；合法项照跑；`scope` 不匹配同样跳过 |
 | 多套覆盖对象写了不在 `behaviorsDefault` 里的组 | 每个宿主告警一次并忽略 |
@@ -286,8 +290,11 @@ declare module 'mp-taro-kit/behaviors' {
 - 页面行为在 `show` 相位返回 `false` 只中止页面自己的 `onShow` 宿主与 `afterShow`；页面已显示这一事实仍会触发子组件的 `onShow`。
 - 页面只写 `<KitPage>` 时没有页面级钩子，无法单独覆盖参数或跳过行为；需要这些能力就在页面里调用 `usePageLifecycle`，它与 `<KitPage>` 共用同一核心。
 - 单套不写 `scope` 默认 `both`：只想给页面用的全局钩子必须写 `scope: 'page'`，否则 `useComponentLifecycle` 的组件也会执行。
-- `usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；`<KitPage>` 必须首帧挂载，晚挂载或条件换壳会错过首轮相位。
-- `context.params` 只做顶层浅冻结：顶层字段改不动，嵌套对象仍是原引用。
+- `usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；`<KitPage>` 必须首帧挂载。晚挂载会跳过已经错过的 `onLoad` / `onReady`（不抛错、不卡死，下一次显示时 `show` 与子组件继续，但本次已发生的 `onShow` 不补跑、少掉的相位不补跑、`route` 可能为空）；页面存活期提前卸载最后一个驱动视为该页生命周期结束并释放作用域。
+- 同一页多个 `usePageLifecycle` 只认渲染顺序最早的认领者，其余调用共享核心、不覆盖选项、不重复驱动事件并告警一次；页面 hook 写错位置到子组件不会接管页面生命周期。
+- 页面既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有页面核心：页面行为不执行，子组件 `onShow` 只在挂载时补跑一次，之后页面显示不再触发。
+- `context` 对象与 `context.params` 只做顶层浅冻结：顶层字段改不动，嵌套对象仍是原引用；宿主需要原地改参数时先自行拷贝。
+- 多套里没配 `methods` 的分组，`behaviors.<分组>` 为 `undefined`；单套没配 `methods` 或跳过行为时 `behaviors` 为空对象。
 
 ### 相关
 
@@ -305,3 +312,6 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-17：卸载边界术语由「相位表」改为「页面作用域」；补页面行为中止 `show` 时子组件仍跟随页面显示派发的边界
 - 2026-12-20 21:58:00：behaviors 改为统一机制：behaviorsDefault 默认调度、页面覆盖与跳过、固定 route/params 快照、hide/unload 相位、KitPage 自动驱动
 - 2026-12-20 22:37:54：反馈修正：context.params 顶层浅冻结；多套分组未知字段当场抛；补 KitPage 首帧挂载、多实例驱动去重与 usePageLifecycle 调用位置边界；单套 scope 默认 both 强调
+- 2026-12-21 01:03:09：消费方反馈修正：补无壳页面必须接生命周期、晚挂载跳过错过的 onLoad/onReady、提前卸载最后驱动延迟收口、多 usePageLifecycle 首认领者去重告警、隐藏页晚挂边界；多套无 methods 分组为 undefined；注册原子失败与配置/methods/params/context 浅冻结；单套拼错字段错误区分
+- 2026-12-21 01:17:12：审查修正：隐藏页晚挂优先按 PageKeyContext 归属本页（Taro 当前实例指向活跃页），认领真实 key 后 Context / 命令宿主 / loading / 分享一起切真实 key；页面从未挂载驱动即被隐藏的顶层晚挂不支持；晚挂本次 onShow 不补跑，下一次显示继续
+- 2026-12-21 01:21:56：复核修正：限制写清为任何不在已有 KitPage 子树内的顶层晚挂都不支持（含已有首帧 hook、隐藏后才挂 KitPage）；隐藏页晚挂身份以 host/PageKeyContext 为准

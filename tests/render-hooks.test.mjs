@@ -81,6 +81,9 @@ const { KitPage, useComponentLifecycle, usePageLifecycle, usePageRoute } = await
 )
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
+const { getPageScope, OPEN_PAGE_SCOPE } = await import('../dist/kit-page/page-scope.js')
+const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
+const { usePageKey } = await import('../dist/hooks/use-page-context.js')
 
 function makePage(route) {
   return { route }
@@ -495,6 +498,653 @@ test('KitPage 内子组件行为拿所属页面路由上下文', async () => {
   await flush()
   await flush()
   assert.deepEqual(calls, [['pages/a/index', { id: 5 }, { level: 1 }]])
+  view.unmount()
+  await flush()
+})
+
+test('同页多个 usePageLifecycle：show / hide 只跑一次，只认领者选项生效并告警一次', async () => {
+  const calls = []
+  const warnings = []
+  const originalWarn = console.warn
+  console.warn = (...args) => {
+    warnings.push(args.join(' '))
+  }
+  try {
+    function Dup() {
+      usePageLifecycle({
+        onShow: () => calls.push('dup:show'),
+        onHide: () => calls.push('dup:hide'),
+      })
+      return h('mptk-view', null, 'dup')
+    }
+    function Page() {
+      usePageLifecycle({
+        onShow: () => calls.push('page:show'),
+        onHide: () => calls.push('page:hide'),
+      })
+      return h(KitPage, null, h(Dup))
+    }
+    const view = mount(h(Page))
+    fireTaroHook('useLoad', {})
+    fireTaroHook('useReady')
+    fireTaroHook('useDidShow')
+    await flush()
+    fireTaroHook('useDidHide')
+    await flush()
+    assert.deepEqual(calls, ['page:show', 'page:hide'], '重复 hook 不重复触发且不覆盖页面选项')
+    assert.equal(
+      warnings.filter((item) => item.includes('多个 usePageLifecycle')).length,
+      1,
+      '重复调用只告警一次',
+    )
+    view.unmount()
+    await flush()
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
+test('KitPage 存活期卸载：最后一个驱动卸载才延迟收口，onUnload 执行且 loading / 作用域回收', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onUnload() {
+        calls.push('unload')
+      },
+    },
+  })
+  let setShowSecond
+  function Page() {
+    const [showSecond, setState] = React.useState(true)
+    setShowSecond = setState
+    return h(
+      'mptk-view',
+      null,
+      h(KitPage, { key: 'A' }, h('mptk-view', null, 'A')),
+      showSecond ? h(KitPage, { key: 'B' }, h('mptk-view', null, 'B')) : null,
+    )
+  }
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  const slot = sharedLoadingSlot()
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  slot.show(scope)
+  await React.act(async () => {
+    setShowSecond(false)
+  })
+  await flush()
+  assert.deepEqual(calls, [], '还有 KitPage 驱动时不收口')
+  assert.equal(slot.getScopeSnapshot(scope).count, 1, '非最后驱动卸载不误清 loading')
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, '页面作用域仍在')
+  view.unmount()
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['unload'])
+  assert.equal(slot.getScopeSnapshot(scope).count, 0, '最后一个驱动卸载后清 loading')
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '页面作用域回收')
+})
+
+test('KitPage 与 hook 共存时卸载 KitPage：hook 仍驱动，不收口也不误清 loading', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onUnload() {
+        calls.push('unload')
+      },
+    },
+  })
+  let setShowKit
+  function Page() {
+    const [showKit, setState] = React.useState(true)
+    setShowKit = setState
+    usePageLifecycle({ onUnload: () => calls.push('page:unload') })
+    return showKit ? h(KitPage, null, h('mptk-view', null, 'A')) : h('mptk-view', null, 'no-shell')
+  }
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  const slot = sharedLoadingSlot()
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  slot.show(scope)
+  await React.act(async () => {
+    setShowKit(false)
+  })
+  await flush()
+  assert.deepEqual(calls, [], 'hook 仍是驱动，不因 KitPage 卸载收口')
+  assert.equal(slot.getScopeSnapshot(scope).count, 1, 'KitPage 卸载不误清本页 loading')
+  view.unmount()
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['unload', 'page:unload'])
+  assert.equal(slot.getScopeSnapshot(scope).count, 0)
+})
+
+test('晚挂载 KitPage：跳过错过的 onLoad / onReady，show 与子组件继续不卡死', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        calls.push('behavior:load')
+      },
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  function Child() {
+    useComponentLifecycle({
+      onLoad: () => calls.push('child:load'),
+      onReady: () => calls.push('child:ready'),
+      onShow: () => calls.push('child:show'),
+    })
+    return null
+  }
+  function Page() {
+    return h(KitPage, null, h(Child))
+  }
+  // 模拟页面已经过 onReady 后才晚挂 KitPage：Taro 页面实例的 onReady.called 为 true。
+  globalThis.__mptkDomPage.onReady = { called: true }
+  const view = mount(h(Page))
+  await flush()
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.equal(calls.includes('behavior:load'), false, '页面 onLoad 已跳过')
+  assert.equal(calls.includes('behavior:show'), true, 'show 不被未启动的 gate 卡住')
+  assert.equal(calls.includes('child:load'), true, '子组件 load 门被放行')
+  assert.equal(calls.includes('child:ready'), true, '子组件 ready 门被放行')
+  assert.equal(calls.includes('child:show'), true, '子组件 onShow 不被永久压住')
+  fireTaroHook('useLoad', { id: 1 })
+  await flush()
+  assert.equal(calls.includes('behavior:load'), false, '晚到的 load 不再补跑')
+  view.unmount()
+  await flush()
+})
+
+test('Taro 真实顺序 onLoad → onShow → onReady：onReady 不被跳过，show 等 ready 后执行', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        calls.push('load')
+      },
+      onReady() {
+        calls.push('ready')
+      },
+      onShow() {
+        calls.push('show')
+      },
+    },
+  })
+  function Page() {
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['load'], 'ready 未到前 show 等待，不能跳过 ready')
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['load', 'ready', 'show'])
+  view.unmount()
+  await flush()
+})
+
+test('挂载后定时器先落地也不跳过未到的 onReady', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        calls.push('load')
+      },
+      onReady() {
+        calls.push('ready')
+      },
+      onShow() {
+        calls.push('show')
+      },
+    },
+  })
+  function Page() {
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  await flush()
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['load', 'ready', 'show'])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 内子组件误调 usePageLifecycle 后卸载：不残留旧回调，KitPage 继续驱动', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  let setShowHook
+  function ChildHook() {
+    usePageLifecycle({ onShow: () => calls.push('child:show') })
+    return null
+  }
+  function Page() {
+    const [showHook, setState] = React.useState(true)
+    setShowHook = setState
+    return h(KitPage, null, showHook ? h(ChildHook) : null, h('mptk-view', null, 'content'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'child:show'])
+  await React.act(async () => {
+    setShowHook(false)
+  })
+  await flush()
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'child:show', 'behavior:show'], '旧 hook 回调不残留，KitPage 仍驱动')
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, 'KitPage 仍存活，作用域不被提前回收')
+  view.unmount()
+  await flush()
+})
+
+test('页面 hook 先挂载、KitPage 后卸载 hook：KitPage 接管驱动且不提前收口', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  let setShowHook
+  function HookHost() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return null
+  }
+  function Page() {
+    const [showHook, setState] = React.useState(true)
+    setShowHook = setState
+    return h('mptk-view', null, showHook ? h(HookHost) : null, h(KitPage, null, h('mptk-view', null, 'A')))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'])
+  await React.act(async () => {
+    setShowHook(false)
+  })
+  await flush()
+  assert.notEqual(getPageScope(), OPEN_PAGE_SCOPE, 'KitPage 仍存活，不能被提前收口')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show', 'behavior:show'], 'KitPage 接管后旧 hook 回调不再执行')
+  view.unmount()
+  await flush()
+})
+
+test('隐藏页已有主核心时，活跃实例指向 B 的晚挂子驱动仍归属 A 且不覆盖 B', async () => {
+  const pageA = { route: 'pages/a/index' }
+  const pageB = { route: 'pages/b/index' }
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        calls.push('load')
+      },
+      onReady() {
+        calls.push('ready')
+      },
+      onShow() {
+        calls.push('show')
+      },
+    },
+  })
+  let setLate
+  const seenKeys = []
+  function Probe() {
+    seenKeys.push(usePageKey())
+    return null
+  }
+  function Page() {
+    const [late, setState] = React.useState(false)
+    setLate = setState
+    return h(KitPage, null, late ? h(KitPage, null, h(Probe), h('mptk-view', null, 'late')) : null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['load', 'ready', 'show'])
+  const aKey = pageKeyOf(pageA)
+  const aScope = getPageScope(aKey)
+  assert.notEqual(aScope, OPEN_PAGE_SCOPE)
+  // A 被 B 盖住：真实 Taro 的当前实例指向活跃页 B，而不是 null。
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = pageB
+  const bCore = createPageLifecycle({})
+  bCore.publish()
+  const bKey = pageKeyOf(pageB)
+  const bScope = getPageScope(bKey)
+  assert.equal(bScope, bCore.scope)
+  await React.act(async () => {
+    setLate(true)
+  })
+  await flush()
+  assert.equal(seenKeys[seenKeys.length - 1], aKey, '嵌套 KitPage 的 Context 仍归属 A，不被活跃实例 B 覆盖')
+  assert.equal(getPageScope(aKey), aScope, '隐藏页晚挂第二 KitPage 仍共享 A 主作用域')
+  assert.equal(getPageScope(bKey), bScope, '活跃页 B 作用域不能被隐藏页晚挂覆盖')
+  assert.deepEqual(calls, ['load', 'ready', 'show'], '隐藏页晚挂不误跑相位')
+  // A 回到前台：只跑一次 show，作用域不被覆盖。
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['load', 'ready', 'show', 'show'])
+  assert.equal(getPageScope(aKey), aScope)
+  assert.equal(getPageScope(bKey), bScope)
+  view.unmount()
+  await flush()
+  await flush()
+  bCore.dispose()
+})
+
+test('Hook 在 KitPage 之前且整页 React 卸载：延迟交接保留 hook onUnload', async () => {
+  const calls = []
+  function HookChild() {
+    usePageLifecycle({ onUnload: () => calls.push('hook:unload') })
+    return null
+  }
+  function Page() {
+    return h('mptk-view', null, h(HookChild), h(KitPage, null, h('mptk-view', null, 'A')))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  view.unmount()
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['hook:unload'], '同一次卸载不能先清掉 hook 的 onUnload')
+})
+
+test('隐藏页已有主核心时晚挂 usePageLifecycle 归属本页，回前台 show 只跑一次页面行为', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  let setLate
+  function ChildHook() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return null
+  }
+  function Page() {
+    const [late, setState] = React.useState(false)
+    setLate = setState
+    return h(KitPage, null, late ? h(ChildHook) : null, h('mptk-view', null, 'A'))
+  }
+  const pageA = { route: 'pages/a/index' }
+  const pageB = { route: 'pages/b/index' }
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show'])
+  const aKey = pageKeyOf(pageA)
+  const aScope = getPageScope(aKey)
+  // A 隐藏期间当前实例指向 B，晚挂 hook 仍按 PageKeyContext 共享 A 核心。
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = pageB
+  await React.act(async () => {
+    setLate(true)
+  })
+  await flush()
+  calls.length = 0
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'], '同一隐藏页的多个驱动共享核心，页面行为不重复')
+  assert.equal(getPageScope(aKey), aScope)
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('隐藏页实例缺失时按临时身份隔离；回前台认领真实 key 后 Context 切真实 key、新驱动共享核心', async () => {
+  const calls = []
+  const seenKeys = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  function Probe() {
+    seenKeys.push(usePageKey())
+    return null
+  }
+  function ChildHook() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return null
+  }
+  let setLate
+  function HiddenPage() {
+    const [late, setState] = React.useState(false)
+    setLate = setState
+    return h(KitPage, null, h(Probe), h(ChildHook), late ? h(KitPage, null, h('mptk-view', null, 'late')) : null)
+  }
+  const pageA = { route: 'pages/a/index' }
+  const pageB = { route: 'pages/b/index' }
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = null
+  const view = mount(h(HiddenPage))
+  await flush()
+  const tempKey = seenKeys[seenKeys.length - 1]
+  assert.ok(tempKey?.startsWith('__mptk_hidden_page_'), '隐藏页先使用唯一临时 key')
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  const realKey = pageKeyOf(pageA)
+  assert.equal(seenKeys[seenKeys.length - 1], realKey, '认领后 PageKeyContext 切到真实 key')
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'])
+  assert.equal(getPageScope(realKey), getPageScope(tempKey), '临时 key 保留为同一作用域别名')
+  // 回前台后再挂新驱动（真实实例）：按真实 key 复用同一核心。
+  await React.act(async () => {
+    setLate(true)
+  })
+  await flush()
+  calls.length = 0
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'], '回前台后新驱动共享同一核心，行为不重复')
+  view.unmount()
+  await flush()
+  await flush()
+  assert.equal(getPageScope(realKey), OPEN_PAGE_SCOPE)
+  assert.equal(getPageScope(tempKey), OPEN_PAGE_SCOPE)
+})
+
+test('hook 卸载同拍挂载 KitPage：owner 立刻切回 kit-page，后续 show 正常驱动', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  let swap
+  function HookHost() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return null
+  }
+  function Page() {
+    const [hookMode, setState] = React.useState(true)
+    swap = setState
+    return h('mptk-view', null, hookMode ? h(HookHost) : h(KitPage, null, h('mptk-view', null, 'A')))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'])
+  await React.act(async () => {
+    swap(false)
+  })
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show', 'behavior:show'])
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('hook 卸载后同拍立即 show：不执行已卸载 hook 回调', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  let setShowHook
+  function HookHost() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return null
+  }
+  function Host() {
+    const [showHook, setState] = React.useState(true)
+    setShowHook = setState
+    return showHook ? h(HookHost) : null
+  }
+  function Page() {
+    return h(KitPage, null, h(Host), h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'])
+  React.act(() => {
+    setShowHook(false)
+  })
+  // 不等 handover timer，同一拍立刻触发页面 show。
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show', 'behavior:show'], '交接窗口内不执行旧 hook 回调')
+  view.unmount()
+  await flush()
+})
+
+test('隐藏页晚挂子组件不立即补跑 onShow，重新显示只跑一次', async () => {
+  const calls = []
+  function Child() {
+    useComponentLifecycle({ onShow: () => calls.push('child:show') })
+    return null
+  }
+  function Page({ late }) {
+    usePageLifecycle({})
+    return h(KitPage, null, late ? h(Child) : null)
+  }
+  const view = mount(h(Page, { late: false }))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  fireTaroHook('useDidHide')
+  await flush()
+  assert.equal(getPageScope().isVisible(), false, 'hide 后页面作用域标记隐藏')
+  view.rerender(h(Page, { late: true }))
+  await flush()
+  await flush()
+  assert.deepEqual(calls, [], '隐藏页晚挂组件不补跑 onShow')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['child:show'], '重新显示只触发一次')
+  view.unmount()
+  await flush()
+})
+
+test('可见页晚挂子组件补跑一次 onShow，后续显示再跑一次', async () => {
+  const calls = []
+  function Child() {
+    useComponentLifecycle({ onShow: () => calls.push('child:show') })
+    return null
+  }
+  function Page({ late }) {
+    usePageLifecycle({})
+    return h(KitPage, null, late ? h(Child) : null)
+  }
+  const view = mount(h(Page, { late: false }))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.equal(getPageScope().isVisible(), true)
+  view.rerender(h(Page, { late: true }))
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['child:show'], '可见页晚挂组件补跑一次')
+  fireTaroHook('useDidHide')
+  await flush()
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['child:show', 'child:show'], '后续显示再触发一次')
   view.unmount()
   await flush()
 })

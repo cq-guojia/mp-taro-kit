@@ -250,10 +250,6 @@ export function createKitApp<P extends { children?: ReactNode }>(
     state.httpFingerprint = httpFingerprint
   }
 
-  // 应用启动在 configure 之后起跑：init 里常要发请求 / 读存储，依赖上面的平台装配。
-  // startStartup 自带单例幂等，HMR / 多 App 实例都只跑一轮；不受配置指纹重放影响。
-  startStartup(options.startup)
-
   // Taro 的 App 根节点不投影成页面可见子树，宿主只在 KitPage 里渲染才能进入当前页面。
   setKitHosts(options.commandHosts ?? [])
   setPageKeyProvider(currentPageKeyFromTaro)
@@ -287,6 +283,11 @@ export function createKitApp<P extends { children?: ReactNode }>(
         .filter((path): path is string => typeof path === 'string' && path !== '')
     }),
   })
+
+  // 应用启动在 configure 与全部宿主/身份/行为/停止/导航装配之后起跑：
+  // init 里同步调 showLoading / showToast / dialog 时页面归属与依赖都已就绪。
+  // startStartup 自带单例幂等，HMR / 多 App 实例都只跑一轮；不受配置指纹重放影响。
+  startStartup(options.startup)
 
   function KitApp(props: P) {
     return <App {...props} />

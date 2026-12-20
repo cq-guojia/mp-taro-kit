@@ -1,19 +1,63 @@
 /**
- * 页面生命周期宿主身份采集：内部模块，不单独作为公开子路径。
- *
- * 页面组件与 `<KitPage>` 在同一棵页面树里首次渲染时采到同一个页面实例，用实例对象作为
- * 共享核心的 WeakMap 键；实例不可用（H5 / 非页面子树）时退回 createKitApp 注入的页面 key。
+ * 页面生命周期宿主身份捕获：把 Taro 页面实例 / 页面 key 转成共享槽使用的稳定身份。
+ * 内部模块，不单独作为公开子路径。
  */
 import Taro from '@tarojs/taro'
 import { pageKeyOf } from '../app/current-page.js'
 import { currentPageKey } from '../utils/page-route.js'
-import type { PageLifecycleHost } from './page-lifecycle-slot.js'
+import { nextGlobalSeq } from '../utils/singleton.js'
+
+export interface PageLifecycleHost {
+  readonly instance: object | null
+  readonly key: string
+  /**
+   * 隐藏页保留渲染时可能拿不到本页实例（实例为 null，或当前实例指向活跃页且外层没有
+   * PageKeyContext）：先用唯一临时 key 隔离作用域与核心，等该页回到前台触发 show 时再认领真实身份。
+   */
+  readonly deferredIdentity: boolean
+}
 
 export function capturePageLifecycleHost(): PageLifecycleHost {
   const raw = Taro.getCurrentInstance()?.page
   const instance = typeof raw === 'object' && raw !== null ? raw : null
   if (instance !== null) {
-    return { instance, key: pageKeyOf(instance) ?? '' }
+    return { instance, key: pageKeyOf(instance) ?? '', deferredIdentity: false }
   }
-  return { instance: null, key: currentPageKey() }
+  // 拿不到当前页实例（H5 / 非页面子树）且多页栈：不能退回栈顶 key，
+  // 否则晚挂载会把隐藏页作用域写到活跃页 key 下，覆盖活跃页已发布的作用域。
+  const stack = Taro.getCurrentPages?.() ?? []
+  if (stack.length > 1) {
+    return {
+      instance: null,
+      key: `__mptk_hidden_page_${String(nextGlobalSeq('page-lifecycle-hidden-host'))}`,
+      deferredIdentity: true,
+    }
+  }
+  return { instance: null, key: currentPageKey(), deferredIdentity: false }
+}
+
+/**
+ * 在捕获结果基础上优先复用外层 KitPage 的 PageKeyContext：
+ * 隐藏页保留渲染时 Taro 的当前实例会指向栈顶活跃页，但外层 KitPage 的 Context 仍是本页 key；
+ * 只要 Context 与当前实例 key 不一致（或实例缺失），就按 Context key 共享已有核心，
+ * 不会误加入活跃页核心、各自建核心或覆盖活跃页作用域。
+ */
+export function resolvePageLifecycleHost(contextKey: string | null | undefined): PageLifecycleHost {
+  const captured = capturePageLifecycleHost()
+  if (typeof contextKey === 'string' && contextKey !== '') {
+    if (captured.instance === null) {
+      return { instance: null, key: contextKey, deferredIdentity: captured.deferredIdentity }
+    }
+    if (captured.key !== contextKey) {
+      return { instance: null, key: contextKey, deferredIdentity: true }
+    }
+  }
+  return captured
+}
+
+/** 页面实例上的 onReady 是否已触发：Taro 运行时在 ONREADY 后写入 `onReady.called`。 */
+export function hasPageReadyPassed(host: PageLifecycleHost): boolean {
+  if (host.deferredIdentity) return true
+  const instance = host.instance as { onReady?: { called?: boolean } } | null
+  return instance?.onReady?.called === true
 }

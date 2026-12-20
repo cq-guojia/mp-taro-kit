@@ -24,12 +24,12 @@ export default createKitApp(App, {
 5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
 6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
 7. 装配应用级命名 http 实例表：`configureHttp(options.http)`，仅传了 `http` 时执行，独立指纹去重，让启动阶段就能按名取实例，见[应用级 http 实例](#应用级-http-实例)。
-8. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
-9. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
-10. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
-11. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），多套的默认调度清单由 `kitPage.behaviorsDefault` 提供；每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
-12. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
-13. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
+9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
+10. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），多套的默认调度清单由 `kitPage.behaviorsDefault` 提供；每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
+11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
+12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
+13. 最后注册一轮应用启动：`init` 在 hosts、页面身份 / 路由读取器、分享 URL、行为注册表、停止回调、导航栏策略全部装配之后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
 
 初始化按配置指纹去重：相同配置只做一次；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）整体重放，不静默吞掉新配置。
 
@@ -138,6 +138,13 @@ export default function Home() {
 
 返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
 
+生命周期核心的边界：
+
+- **晚挂载**：`<KitPage>` 或 `usePageLifecycle` 在 `onLoad` / `onReady` 之后才首次挂载时，直接跳过已经错过的 `onLoad` / `onReady`，不抛错也不卡在门上；本次已经发生的 `onShow` 不会补跑（Taro 不重放），下一次页面显示时 `show` 与子组件继续执行。少掉的相位不会补跑，`route` 可能保持空串；需要完整相位必须首帧挂载。
+- **提前卸载**：页面仍存活时卸载 `<KitPage>` 且没有其他驱动（`usePageLifecycle` 或另一个 `<KitPage>`）时，最后一个驱动卸载后延迟一拍执行核心 `unload` 并释放本页作用域；提前卸载视为该页生命周期结束，再次挂载按新驱动处理。loading 由页面核心统一回收，`KitPage` 不再单独清。
+- **重复 hook**：同一页多个 `usePageLifecycle` 共享同一核心，只有渲染顺序最早的那个认领驱动并生效其选项；其余调用不覆盖选项、不重复驱动事件，运行期告警一次、不抛错。页面生命周期 hook 只应写在页面组件顶层，子组件请用 `useComponentLifecycle`。
+- **隐藏页晚挂载**：被其他页盖住但仍保留渲染的页面里，位于已有 `<KitPage>` 子树内的驱动 / 子组件按 `PageKeyContext` 归属本页，不会把作用域写到栈顶活跃页的 key 下；回到前台显示时再认领真实页面 key（`PageKeyContext`、命令宿主、内置 loading 与分享桥接一起切到真实 key），子组件也不会在隐藏期间提前补跑 `onShow`。任何不在已有 `<KitPage>` 子树内的顶层晚挂 `<KitPage>` / `usePageLifecycle` 在隐藏页里都不支持（包括页面只调了 `usePageLifecycle`、隐藏后才首次挂载 `<KitPage>`）：Taro 当前实例指向活跃页，无法识别本页身份；请在首帧挂载或放在已有 `<KitPage>` 子树内。
+
 子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
 ```tsx
@@ -159,7 +166,7 @@ export default function OrderPanel({ id }: { id: string }) {
 }
 ```
 
-`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。
+`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }`，用法与页面同一套；组件内部按 `load → ready → show` 串行，`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。页面必须接生命周期（渲染 `<KitPage>` 或调用 `usePageLifecycle`），组件才能持续跟随页面显示；页面两者都没有时没有页面核心，组件 `onShow` 只会在挂载时补跑一次，后续页面显示不会再触发。
 
 相位与路由按页面身份归属：在 `<KitPage>` 子树内，组件从 `PageKeyContext` 读到本页 key，绑到本页的页面作用域——页面 A 被 B 盖住期间在 A 里动态挂载的组件仍跟随 A 的 `load` / `ready` / `show`，不会被 B 的显示误触发，拿到的也是 A 的路由；页面 key 晚到时重新绑定。只有拿到非空字符串 key 才绑本页作用域；`undefined`（未用 `<KitPage>`）或 `null` / 空串（`<KitPage>` 内身份未认领或无效）都按当前栈顶页取作用域（原有兜底）。库不强迫页面使用 `<KitPage>`，也不对外提供页面作用域 Provider。
 
@@ -248,7 +255,7 @@ Loading 有两种写法，按「谁来保证关掉」选：
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
 | `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-句柄记在发起页名下，页面卸载时由 `KitPage` 回收本页；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
+句柄记在发起页名下，页面核心卸载时统一回收本页（不单独由 `KitPage` 清）；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
 **请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
 
@@ -543,3 +550,6 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-19 23:47:34：commandHosts 补 ImagePopupHost 与三宿主身份口径、错误提示说明
 - 2026-12-20 21:58:00：kitPage 补 behaviorsDefault，页面生命周期补 hide/unload 与 KitPage 自动驱动，行为描述同步调度/覆盖/跳过
 - 2026-12-20 22:37:54：补页面生命周期接入边界（KitPage 首帧挂载、usePageLifecycle 顶层先于 KitPage、单套 scope page）；移除 KitPage 首帧身份无效重试，拿不到不重读执行上下文
+- 2026-12-21 01:03:09：消费方反馈修正：补生命周期核心边界（晚挂载、提前卸载、重复 hook、隐藏页晚挂、无壳页面组件 onShow 仅挂载补跑一次）、组件相位串行；createKitApp 的 startStartup 移到 hosts/身份/分享/行为/停止/导航装配之后
+- 2026-12-21 01:17:12：审查修正：隐藏页晚挂按已有 KitPage 子树归属本页并写清无驱动顶层晚挂不支持；认领后 Context / 命令宿主 / loading / 分享切真实 key；晚挂本次 onShow 不补跑；loading 回收口径统一为页面核心
+- 2026-12-21 01:21:56：复核修正：隐藏页晚挂限制写清为任何不在已有 KitPage 子树内的顶层晚挂都不支持（含已有首帧 hook、隐藏后才挂 KitPage）；KitPage 身份统一取 host key

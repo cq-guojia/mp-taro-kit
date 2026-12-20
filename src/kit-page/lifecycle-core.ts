@@ -61,6 +61,8 @@ export interface PageLifecycleHandle {
 export interface PageLifecycleCore extends PageLifecycleHandle {
   /** 本页作用域：相位、show 事件与本页路由 / 参数快照的唯一来源。 */
   readonly scope: PageScope
+  /** 当前登记用的页面 key（隐藏页认领真实身份后更新为真实 key）。 */
+  readonly pageKey: string
   /** 每次渲染调一次：把作用域按当前页身份登记，供子组件读取。 */
   publish(): void
   update(options: PageLifecycleOptions): void
@@ -68,6 +70,13 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
   ready(): void
   show(): void
   hide(): void
+  /**
+   * 晚挂载兜底：跳过尚未启动的 load；`readyPassed` 明确表示页面已过 onReady 时才一并跳过 ready。
+   * 正常小程序顺序是 onLoad → onShow → onReady，onShow 先到不能据此跳过 ready。
+   */
+  settleMissedPhases(readyPassed?: boolean): void
+  /** 隐藏页晚挂载回到前台时认领当前页身份，把临时作用域迁到真实页面 key。 */
+  adoptCurrentPageKey(): string
   /** 页面卸载：先同步清本页资源并停止后续相位，再异步执行 onUnload 相位后收口。 */
   unload(): void
   dispose(): void
@@ -114,7 +123,11 @@ function gate(): Gate {
   return { promise, resolve }
 }
 
-export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycleCore {
+export function createPageLifecycle(
+  options: PageLifecycleOptions,
+  initialPageKey?: string,
+  deferredIdentity = false,
+): PageLifecycleCore {
   let current = options
   let stopped = false
   let disposed = false
@@ -122,9 +135,15 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
   let unloading = false
   let loadStarted = false
   let readyStarted = false
+  let loadSkipped = false
+  let readySkipped = false
   let shown = false
+  let visible = false
   let pageKey = ''
+  let pinnedKey = initialPageKey
+  let deferred = deferredIdentity
   let published = false
+  const publishedKeys = new Set<string>()
   let routeSnapshot = ''
   let paramsSnapshot: PageParams = EMPTY_PAGE_PARAMS
   let pendingShows = 0
@@ -146,6 +165,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     readRoute: () => routeSnapshot,
     readParams: () => paramsSnapshot,
     hasShown: () => shown,
+    isVisible: () => visible,
     isShowPending: () => pendingShows > 0,
     subscribeShow(listener) {
       if (stopped || startupFailed || disposed || unloading) return () => {}
@@ -165,6 +185,18 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     loadGate.resolve()
     readyGate.resolve()
     showGate.resolve()
+  }
+
+  function settleMissedPhases(readyPassed = false): void {
+    if (isGone()) return
+    if (!loadStarted) {
+      loadSkipped = true
+      loadGate.resolve()
+    }
+    if (readyPassed && !readyStarted) {
+      readySkipped = true
+      readyGate.resolve()
+    }
   }
 
   function clearLoading(): void {
@@ -191,6 +223,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
   function emitShow(): void {
     if (isGone()) return
     shown = true
+    visible = true
     for (const listener of [...showListeners]) {
       try {
         listener()
@@ -205,20 +238,39 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
    * （被保留在栈里的页也会因全局状态重渲染），空身份页允许补取一次真实身份。
    * onLoad 走强制模式：此时本页已在栈顶，首帧若认错身份在这里纠正。
    */
+  function publishScopeKey(key: string): void {
+    pageKey = publishPageScope(scope, key)
+    publishedKeys.add(pageKey)
+    published = true
+  }
+
+  function withdrawPublished(): void {
+    if (!published) return
+    for (const key of publishedKeys) withdrawPageScope(key, scope)
+    publishedKeys.clear()
+    published = false
+  }
+
   function publishTo(force: boolean): void {
-    const key = currentPageKey()
+    if (deferred && force) return
+    const key = force ? currentPageKey() : (pinnedKey ?? currentPageKey())
     if (!force && published) {
       if (pageKey !== '' && key !== pageKey) return
       if (pageKey === key) return
     }
     // 更换身份：旧位置那张作用域要撤掉，否则旧 key 会一直读到本页的作用域。
-    if (published && pageKey !== key) withdrawPageScope(pageKey, scope)
-    pageKey = publishPageScope(scope, key)
-    published = true
+    if (published && pageKey !== key) {
+      for (const oldKey of publishedKeys) withdrawPageScope(oldKey, scope)
+      publishedKeys.clear()
+    }
+    publishScopeKey(key)
   }
 
   const core: PageLifecycleCore = {
     scope,
+    get pageKey() {
+      return pageKey
+    },
     get route() {
       // 只返回 onLoad 认领身份时同步固定的快照；不在后续任意时刻反查全局栈顶。
       return routeSnapshot
@@ -233,7 +285,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       current = next
     },
     load(params) {
-      if (loadStarted || unloading) return
+      if (deferred || loadStarted || loadSkipped || isGone()) return
       loadStarted = true
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
@@ -262,7 +314,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       })()
     },
     ready() {
-      if (readyStarted) return
+      if (deferred || readyStarted || readySkipped || isGone()) return
       readyStarted = true
       void (async () => {
         await loadGate.promise
@@ -284,6 +336,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
         .then(async () => {
           let counted = true
           try {
+            settleMissedPhases(false)
             await loadGate.promise
             await readyGate.promise
             if (isGone()) return
@@ -306,16 +359,31 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     },
     hide() {
       if (isGone()) return
+      visible = false
       eventQueue = eventQueue
         .then(async () => {
+          settleMissedPhases(false)
           await loadGate.promise
           await readyGate.promise
+          visible = false
           if (!isActive()) return
           await runHostPhase(runner, 'hide', () => current.onHide?.(), PAGE_LOG, isActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} hide`, error)
         })
+    },
+    settleMissedPhases,
+    adoptCurrentPageKey() {
+      if (!deferred) return pageKey
+      deferred = false
+      pinnedKey = undefined
+      const key = currentPageKey()
+      // 保留隐藏期的临时 key 作为别名：KitPage 子树的 PageKeyContext 仍指向同一张作用域对象，
+      // 避免认领身份时子组件重订阅造成同一次 show 补跑两遍；真实页 key 同步登记给页面级消费者。
+      if (!published || key !== pageKey) publishScopeKey(key)
+      settleMissedPhases(true)
+      return pageKey
     },
     unload() {
       if (disposed || unloading) return
@@ -324,10 +392,8 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
         return
       }
       unloading = true
-      if (published) {
-        withdrawPageScope(pageKey, scope)
-        published = false
-      }
+      visible = false
+      withdrawPublished()
       settle()
       clearLoading()
       clearShares()
@@ -347,6 +413,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     stop(payload) {
       if (stopped || startupFailed || unloading) return
       stopped = true
+      visible = false
       const snapshotRoute = routeSnapshot
       settle()
       runner.halt()
@@ -377,10 +444,8 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
     dispose() {
       if (disposed) return
       disposed = true
-      if (published) {
-        withdrawPageScope(pageKey, scope)
-        published = false
-      }
+      visible = false
+      withdrawPublished()
       if (stopped) return
       stopped = true
       settle()
@@ -405,8 +470,14 @@ export function createComponentLifecycle(
   let loadStarted = false
   let readyStarted = false
   let showQueue: Promise<void> = Promise.resolve()
+  let loadGate = gate()
+  let readyGate = gate()
 
   const isActive = (): boolean => !stopped && !disposed && !runner.halted()
+  const settleGates = (): void => {
+    loadGate.resolve()
+    readyGate.resolve()
+  }
 
   const core: ComponentLifecycleCore = {
     get behaviors() {
@@ -418,17 +489,33 @@ export function createComponentLifecycle(
     load() {
       if (!isActive() || loadStarted) return
       loadStarted = true
-      void runHostPhase(runner, 'load', () => current.onLoad?.(), PAGE_LOG, isActive)
+      void (async () => {
+        try {
+          await runHostPhase(runner, 'load', () => current.onLoad?.(), PAGE_LOG, isActive)
+        } finally {
+          loadGate.resolve()
+        }
+      })()
     },
     ready() {
       if (!isActive() || readyStarted) return
       readyStarted = true
-      void runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
+      void (async () => {
+        try {
+          if (loadStarted) await loadGate.promise
+          if (!isActive()) return
+          await runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
+        } finally {
+          readyGate.resolve()
+        }
+      })()
     },
     show() {
       if (!isActive()) return
       showQueue = showQueue
         .then(async () => {
+          if (loadStarted) await loadGate.promise
+          if (readyStarted) await readyGate.promise
           if (!isActive()) return
           await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
         })
@@ -439,6 +526,7 @@ export function createComponentLifecycle(
     stop(payload) {
       if (stopped || disposed) return
       stopped = true
+      settleGates()
       runner.halt()
       void (async () => {
         const hook = current.onLifecycleStop
@@ -452,11 +540,16 @@ export function createComponentLifecycle(
     },
     dispose() {
       disposed = true
+      settleGates()
       runner.halt()
     },
     activate() {
       if (stopped || !disposed) return
       disposed = false
+      loadStarted = false
+      readyStarted = false
+      loadGate = gate()
+      readyGate = gate()
       runner.reset()
     },
   }

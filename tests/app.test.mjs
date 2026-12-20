@@ -151,8 +151,10 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /kitHosts\(\)/, 'KitPage 没读取宿主注册表')
   assert.match(page, /<Host key=\{`mptk-command-host-/, 'KitPage 没在页面树里渲染宿主')
-  assert.match(page, /sharedLoadingSlot\(\)\.clear\(scope\)/, 'KitPage 没在卸载时回收本页等待句柄')
-  assert.match(page, /scope !== ''/, '空 scope 是共用桶，卸载时不许清')
+  assert.doesNotMatch(page, /sharedLoadingSlot\(\)\.clear\(scope\)/, 'KitPage 不再用独立定时器清 loading，统一由核心卸载收口')
+  assert.match(page, /unregisterPageLifecycleDriver/, 'KitPage 驱动卸载时要注销驱动')
+  const slot = read('src/kit-page/page-lifecycle-slot.ts')
+  assert.match(slot, /entry\.core\.unload\(\)/, '最后一个驱动卸载后要收口生命周期核心')
 })
 
 /** 窗口色：createKitApp 始终登记，KitPage 每页 onShow 按当前主题重刷，颜色来自统一配置。 */
@@ -278,13 +280,13 @@ test('页面宿主身份只在首帧取一次，拿不到不重读执行上下�
   assert.doesNotMatch(source, /const pageKey = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/, '不能每次渲染重取宿主身份')
   assert.match(
     source,
-    /useState\(\(\) => Taro\.getCurrentInstance\(\)\.page\)/,
-    '页面实例应由 useState 惰性捕获，只在首帧取一次',
+    /if \(lifecycleHostRef\.current === null\) lifecycleHostRef\.current = resolvePageLifecycleHost\(parentPageKey\)/,
+    '页面宿主身份应由 ref 惰性捕获，只在首帧取一次',
   )
   assert.match(
     source,
-    /const pageKey = pageKeyOf\(pageInstance\) \?\? null/,
-    '宿主身份应由首帧捕获的实例推出',
+    /const pageKey = lifecycleHost\.key !== '' \? lifecycleHost\.key : null/,
+    '页面 Context key 应取宿主身份，隐藏页晚挂不能被当前活跃实例带偏',
   )
   assert.doesNotMatch(
     source,

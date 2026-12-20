@@ -181,13 +181,26 @@ test('页面生命周期：init 失败则停在启动页，钩子都不调用且
   }
 })
 
-test('createKitApp 在 configure 之后调用 startStartup；接线存在且受幂等保护', () => {
+test('createKitApp 在全部装配之后调用 startStartup；接线存在且受幂等保护', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /startStartup\(options\.startup\)/, 'createKitApp 没把 startup 接到调度器')
   assert.match(src, /startup\?: StartupHooks/, 'CreateKitAppOptions 缺 startup 选项')
   const start = src.indexOf('startStartup(options.startup)')
   const configure = src.indexOf('configure(createTaroFaces')
   assert.ok(start > configure, 'startStartup 必须在 configure 之后（init 常要用平台能力）')
+  for (const token of [
+    'setKitHosts(options.commandHosts ?? [])',
+    'setPageKeyProvider(currentPageKeyFromTaro)',
+    'setPageRouteProvider(currentPageRouteFromTaro)',
+    'setShareCurrentPagePathProvider(currentPageUrlFromTaro)',
+    'setBehaviorRegistry({',
+    'setLifecycleStopHandler(options.kitPage?.onLifecycleStop)',
+    'setNavBarHomePolicy({',
+  ]) {
+    const index = src.indexOf(token)
+    assert.ok(index > 0, `createKitApp 缺装配 ${token}`)
+    assert.ok(start > index, `startStartup 必须在 ${token} 之后，保证 init 同步命令归属与依赖就绪`)
+  }
 })
 
 test('出口登记：生命周期 hook 随 kit-page 出口，startup 是内部模块不公开', () => {

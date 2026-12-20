@@ -92,56 +92,93 @@ export interface SetBehaviorRegistryOptions {
   behaviorsDefault?: unknown
 }
 
+function freezeConfig(config: KitBehaviorConfig): KitBehaviorConfig {
+  const source = config as unknown as Record<string, unknown>
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(source)) {
+    const value = source[key]
+    copy[key] = key === 'methods' && isPlainObject(value) ? Object.freeze({ ...value }) : value
+  }
+  return Object.freeze(copy) as unknown as KitBehaviorConfig
+}
+
+function freezeParams(params: unknown): unknown {
+  if (isPlainObject(params)) return Object.freeze({ ...params })
+  if (Array.isArray(params)) return Object.freeze([...params])
+  return params
+}
+
+function freezeSchedule(entries: NormalizedBehaviorEntry[]): readonly NormalizedBehaviorEntry[] {
+  return Object.freeze(
+    entries.map((entry) =>
+      Object.freeze({
+        group: entry.group,
+        params: freezeParams(entry.params),
+      }),
+    ),
+  )
+}
+
 /**
  * 整体重设注册表。没给 behaviors 即清空——`createKitApp` 不再带行为时，上一次注册不残留。
  * 单套 / 多套由对象形状决定：出现保留键按单套；既有一套配置的字段又出现别的分组名则当场抛，
- * 不做「猜一半、静默忽略一半」。
+ * 不做「猜一半、静默忽略一半」。校验与拷贝全部完成后才一次性替换状态，中途失败不破坏旧注册表。
  */
 export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
-  const state = slot()
-  state.single = undefined
-  state.named = new Map<string, KitBehaviorConfig>()
-  state.defaultSchedule = []
   const behaviors = options.behaviors
   const behaviorsDefault = options.behaviorsDefault
-  if (behaviors === undefined) {
-    if (behaviorsDefault !== undefined) {
-      throw new Error('[mp-taro-kit/behaviors] behaviorsDefault 需要同时注册多套 behaviors')
+  let nextSingle: KitBehaviorConfig | undefined
+  const nextNamed = new Map<string, KitBehaviorConfig>()
+  let nextDefault: readonly NormalizedBehaviorEntry[] = []
+
+  if (behaviors !== undefined) {
+    if (!isPlainObject(behaviors)) {
+      throw new Error('[mp-taro-kit/behaviors] behaviors 必须是对象：一套行为的配置，或「分组名 → 配置」的字典')
     }
-    return
-  }
-  if (!isPlainObject(behaviors)) {
-    throw new Error('[mp-taro-kit/behaviors] behaviors 必须是对象：一套行为的配置，或「分组名 → 配置」的字典')
-  }
-  const looksSingle = Object.keys(behaviors).some((key) => RESERVED_KEYS.has(key))
-  if (looksSingle) {
-    if (behaviorsDefault !== undefined) {
-      throw new Error('[mp-taro-kit/behaviors] 单套 behaviors 不支持 behaviorsDefault')
-    }
-    const strays = Object.keys(behaviors).filter((key) => !RESERVED_KEYS.has(key))
-    if (strays.length > 0) {
-      throw new Error(
-        `[mp-taro-kit/behaviors] behaviors.${strays[0]}：同一个对象里不能既有一套行为的字段（scope / methods / on* / after*）又有分组名；多套时分组名也不能用这些保留键`,
-      )
-    }
-    assertConfig('behaviors', behaviors)
-    state.single = behaviors
-    return
-  }
-  for (const [group, config] of Object.entries(behaviors)) {
-    if (config === undefined) continue
-    assertConfig(`behaviors.${group}`, config)
-    state.named.set(group, config)
-  }
-  if (behaviorsDefault !== undefined) {
-    const entries = normalizeSchedule(behaviorsDefault, 'behaviorsDefault')
-    for (const entry of entries) {
-      if (!state.named.has(entry.group)) {
-        throw new Error(`[mp-taro-kit/behaviors] behaviorsDefault 引用了未注册的分组 ${entry.group}`)
+    const keys = Object.keys(behaviors)
+    const looksSingle = keys.some((key) => RESERVED_KEYS.has(key))
+    if (looksSingle) {
+      if (behaviorsDefault !== undefined) {
+        throw new Error('[mp-taro-kit/behaviors] 单套 behaviors 不支持 behaviorsDefault')
+      }
+      const strays = keys.filter((key) => !RESERVED_KEYS.has(key))
+      if (strays.length > 0) {
+        const functionStray = strays.find((key) => typeof behaviors[key] === 'function')
+        if (functionStray !== undefined) {
+          throw new Error(
+            `[mp-taro-kit/behaviors] behaviors.${functionStray} 不是可识别的行为字段（可能拼错钩子名）；可用字段：scope / methods / ${HOOK_NAMES.join(' / ')}；若它是多套分组名，则不能与单套字段混用`,
+          )
+        }
+        throw new Error(
+          `[mp-taro-kit/behaviors] behaviors.${strays[0]}：同一个对象里不能既有一套行为的字段（scope / methods / on* / after*）又有分组名；多套时分组名也不能用这些保留键；若本意是单套字段，请检查是否拼错字段名`,
+        )
+      }
+      assertConfig('behaviors', behaviors)
+      nextSingle = freezeConfig(behaviors)
+    } else {
+      for (const [group, config] of Object.entries(behaviors)) {
+        if (config === undefined) continue
+        assertConfig(`behaviors.${group}`, config)
+        nextNamed.set(group, freezeConfig(config))
+      }
+      if (behaviorsDefault !== undefined) {
+        const entries = normalizeSchedule(behaviorsDefault, 'behaviorsDefault')
+        for (const entry of entries) {
+          if (!nextNamed.has(entry.group)) {
+            throw new Error(`[mp-taro-kit/behaviors] behaviorsDefault 引用了未注册的分组 ${entry.group}`)
+          }
+        }
+        nextDefault = freezeSchedule(entries)
       }
     }
-    state.defaultSchedule = entries
+  } else if (behaviorsDefault !== undefined) {
+    throw new Error('[mp-taro-kit/behaviors] behaviorsDefault 需要同时注册多套 behaviors')
   }
+
+  const state = slot()
+  state.single = nextSingle
+  state.named = nextNamed
+  state.defaultSchedule = nextDefault
 }
 
 export function getBehaviorRegistry(): Readonly<BehaviorRegistry> {

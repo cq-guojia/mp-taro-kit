@@ -755,3 +755,166 @@ test('接线自检：全局回调挂在 kitPage 下，复位含页面作用域',
   assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '复位后页面作用域清空')
   assert.equal(page.scope.stopped(), false, '复位不动已创建的核心')
 })
+
+test('组件生命周期串行：onLoad 异步未完成时 ready / show 依次等待', async () => {
+  setupPage()
+  const calls = []
+  let release = () => {}
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const component = createComponentLifecycle({
+    onLoad: async () => {
+      calls.push('load:start')
+      await gate
+      calls.push('load:end')
+    },
+    onReady: () => calls.push('ready'),
+    onShow: () => calls.push('show'),
+  })
+  component.load()
+  component.ready()
+  component.show()
+  await tick()
+  assert.deepEqual(calls, ['load:start'], 'load 未完成时 ready / show 不能抢跑')
+  release()
+  await tick()
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['load:start', 'load:end', 'ready', 'show'])
+})
+
+test('组件模拟卸载复挂后相位门重置，仍保持 load → ready → show 串行', async () => {
+  setupPage()
+  const calls = []
+  let release = () => {}
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const component = createComponentLifecycle({
+    onLoad: async () => {
+      calls.push('load:start')
+      await gate
+      calls.push('load:end')
+    },
+    onReady: () => calls.push('ready'),
+    onShow: () => calls.push('show'),
+  })
+  component.dispose()
+  component.activate()
+  component.load()
+  component.ready()
+  component.show()
+  await tick()
+  assert.deepEqual(calls, ['load:start'], '复挂后 load 未完成时 ready / show 仍等待')
+  release()
+  await tick()
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['load:start', 'load:end', 'ready', 'show'])
+})
+
+test('晚挂载：页面已过 onReady 时跳过未启动的 load / ready，show 与子组件相位继续且不卡死', async () => {
+  setupPage()
+  const calls = []
+  const page = createPageLifecycle({
+    onLoad: () => calls.push('page:load'),
+    onShow: () => calls.push('page:show'),
+  })
+  page.publish()
+  const loadDone = waitPagePhase('load', () => true, () => calls.push('child:load'))
+  const readyDone = waitPagePhase('ready', () => true, () => calls.push('child:ready'))
+  page.settleMissedPhases(true)
+  page.show()
+  await page.scope.firstShow
+  await loadDone
+  await readyDone
+  await tick()
+  assert.deepEqual([...calls].sort(), ['child:load', 'child:ready', 'page:show'])
+  assert.equal(page.route, '', '跳过 load 后不固定历史路由')
+  page.load({ id: 1 })
+  page.ready()
+  await tick()
+  assert.equal(calls.includes('page:load'), false, '跳过后的 load 不再补跑')
+  page.dispose()
+})
+
+test('页面正常顺序 onLoad → onShow → onReady：onShow 等 onReady，不跳过 ready', async () => {
+  setupPage()
+  const calls = []
+  const page = createPageLifecycle({
+    onLoad: () => calls.push('load'),
+    onReady: () => calls.push('ready'),
+    onShow: () => calls.push('show'),
+  })
+  page.publish()
+  page.load({})
+  page.show()
+  await tick()
+  assert.deepEqual(calls, ['load'], 'ready 未到前 show 等待，不能跳过 ready')
+  page.ready()
+  await page.scope.firstShow
+  await tick()
+  assert.deepEqual(calls, ['load', 'ready', 'show'])
+  page.dispose()
+})
+
+test('晚挂载只错过 load、尚未 onReady 时：跳过 load 后仍正常执行 onReady / onShow', async () => {
+  setupPage()
+  const calls = []
+  const page = createPageLifecycle({
+    onLoad: () => calls.push('load'),
+    onReady: () => calls.push('ready'),
+    onShow: () => calls.push('show'),
+  })
+  page.publish()
+  page.show()
+  await tick()
+  assert.deepEqual(calls, [], '等待后续 onReady')
+  page.ready()
+  await page.scope.firstShow
+  await tick()
+  assert.deepEqual(calls, ['ready', 'show'])
+  page.dispose()
+})
+
+test('页面 dispose 后收到 onLoad 不再发布作用域、固定路由或执行相位', async () => {
+  setupPage()
+  const calls = []
+  const page = createPageLifecycle({ onLoad: () => calls.push('load') })
+  page.publish()
+  page.dispose()
+  page.load({ id: 1 })
+  await tick()
+  assert.equal(page.route, '')
+  assert.equal(page.scope.readRoute(), '')
+  assert.deepEqual(calls, [])
+  assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '已 dispose 的作用域不能被重新塞回表')
+})
+
+test('页面 stop 后收到 onLoad 不再执行相位或固定路由', async () => {
+  setupPage()
+  const calls = []
+  const page = createPageLifecycle({ onLoad: () => calls.push('load') })
+  page.publish()
+  page.stop('x')
+  page.load({ id: 1 })
+  await tick()
+  assert.equal(page.route, '')
+  assert.deepEqual(calls, [])
+  page.dispose()
+})
+
+test('PageScope 可见状态：show 置可见，hide 到达即置隐藏', async () => {
+  setupPage()
+  const page = mountPage({})
+  page.load({})
+  page.ready()
+  page.show()
+  await page.scope.firstShow
+  assert.equal(page.scope.isVisible(), true)
+  page.hide()
+  assert.equal(page.scope.isVisible(), false, 'hide 到达即置隐藏，不等排队')
+  await tick()
+  page.dispose()
+})

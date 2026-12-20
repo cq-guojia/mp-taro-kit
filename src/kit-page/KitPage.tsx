@@ -13,10 +13,8 @@ import {
   useBackToTop,
   type FloatingActionPosition,
 } from '../floating-action/index.js'
-import { PageKeyContext } from '../hooks/use-page-context.js'
+import { PageKeyContext, usePageKey } from '../hooks/use-page-context.js'
 import { LoadingFollowCount } from './LoadingFollowCount.js'
-import { sharedLoadingSlot } from '../loading/state.js'
-import { pageKeyOf } from '../app/current-page.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { kitHosts } from '../app/kit-hosts.js'
 import { syncWindowBackground } from '../app/kit-window-background.js'
@@ -27,13 +25,18 @@ import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
 import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js'
-import { capturePageLifecycleHost } from './page-lifecycle-host.js'
+import { hasPageReadyPassed, resolvePageLifecycleHost } from './page-lifecycle-host.js'
 import {
+  createPageLifecycleEntry,
   getPageLifecycleEntry,
+  notifyPageLifecycleIdentityChange,
   ownsPageLifecycleDriver,
-  releasePageLifecycleDriver,
+  registerPageLifecycleKitPageDriver,
   releasePageLifecycleEntry,
+  rekeyPageLifecycleEntry,
   setPageLifecycleEntry,
+  subscribePageLifecycleOwner,
+  unregisterPageLifecycleDriver,
   type PageLifecycleHost,
 } from './page-lifecycle-slot.js'
 
@@ -130,18 +133,33 @@ function shouldBridgePageShare(shareKey: string): boolean {
  * 页面没调 usePageLifecycle 时，由它驱动共享的页面生命周期核心；
  * 页面调了 hook 则 hook 是 owner，本驱动不挂载，避免同一页跑两套相位。
  */
-function PageLifecycleDriver({ core, host }: { core: PageLifecycleCore; host: PageLifecycleHost }): null {
-  const tokenRef = useRef<object | null>(null)
-  if (tokenRef.current === null) tokenRef.current = {}
-  const token = tokenRef.current
+function PageLifecycleDriver({
+  core,
+  host,
+  token,
+}: {
+  core: PageLifecycleCore
+  host: PageLifecycleHost
+  token: object
+}): null {
   // 同一页可能有多个 KitPage：事件到来时无人认领则由当前实例接管，已认领则只有认领者生效；
   // 认领者卸载后释放 token，剩余实例在下一次页面事件自然接管。
-  const owns = (): boolean => ownsPageLifecycleDriver(host, core, token)
+  const owns = (): boolean => ownsPageLifecycleDriver(host, core, token, 'kit-page')
+  const adoptIdentity = (): void => {
+    if (!host.deferredIdentity) return
+    const key = core.adoptCurrentPageKey()
+    rekeyPageLifecycleEntry(host, core, key)
+    notifyPageLifecycleIdentityChange(host, core)
+  }
+  // 晚挂载兜底：下一拍仍未收到 onLoad 时跳过 load；页面已过 onReady 才一并跳过 ready。
   useEffect(() => {
+    const timer = setTimeout(() => {
+      core.settleMissedPhases(hasPageReadyPassed(host))
+    }, 0)
     return () => {
-      releasePageLifecycleDriver(host, core, token)
+      clearTimeout(timer)
     }
-  }, [host, core, token])
+  }, [core, host])
   useLoad((params) => {
     if (owns()) core.load(params)
   })
@@ -149,10 +167,16 @@ function PageLifecycleDriver({ core, host }: { core: PageLifecycleCore; host: Pa
     if (owns()) core.ready()
   })
   useDidShow(() => {
-    if (owns()) core.show()
+    if (!owns()) return
+    adoptIdentity()
+    core.settleMissedPhases(hasPageReadyPassed(host))
+    core.show()
   })
   useDidHide(() => {
-    if (owns()) core.hide()
+    if (!owns()) return
+    adoptIdentity()
+    core.settleMissedPhases(hasPageReadyPassed(host))
+    core.hide()
   })
   useUnload(() => {
     if (!owns()) return
@@ -247,48 +271,61 @@ export function KitPage({
    * 首帧 page 实例拿不到（H5 / 非页面子树）时保持 null，不重读执行上下文（重读可能漂到活跃页，
    * 后续句柄回收会清错页）；分享等场景按 currentPageKey 兜底，空身份不清理 loading 共用桶。
    */
-  const [pageInstance] = useState(() => Taro.getCurrentInstance().page)
-  const pageKey = pageKeyOf(pageInstance) ?? null
+  const parentPageKey = usePageKey()
   const lifecycleHostRef = useRef<PageLifecycleHost | null>(null)
-  if (lifecycleHostRef.current === null) lifecycleHostRef.current = capturePageLifecycleHost()
+  if (lifecycleHostRef.current === null) lifecycleHostRef.current = resolvePageLifecycleHost(parentPageKey)
   const lifecycleHost = lifecycleHostRef.current
+  const [adoptedPageKey, setAdoptedPageKey] = useState<string | null>(null)
+  // 隐藏页认领真实身份后，Context / 命令宿主 / loading / 分享都切到真实 key；
+  // 临时 key 仍保留为同一张页面作用域的别名，子组件重绑后读到的还是同一作用域。
+  // 身份以 host 为准：隐藏页晚挂时 Taro 当前实例指向活跃页，不能再用 pageKeyOf(当前实例)。
+  const pageKey = lifecycleHost.key !== '' ? lifecycleHost.key : null
+  const contextPageKey = adoptedPageKey ?? pageKey
+  const shareKey = contextPageKey ?? currentPageKey()
   let lifecycleEntry = getPageLifecycleEntry(lifecycleHost)
   if (lifecycleEntry === undefined) {
-    const core = createPageLifecycle({})
-    lifecycleEntry = { core, owner: 'kit-page', driver: null }
+    const core = createPageLifecycle(
+      {},
+      lifecycleHost.instance === null ? lifecycleHost.key : undefined,
+      lifecycleHost.deferredIdentity,
+    )
+    lifecycleEntry = createPageLifecycleEntry(core, 'kit-page')
     setPageLifecycleEntry(lifecycleHost, lifecycleEntry)
   }
   const ownsLifecycle = lifecycleEntry.owner === 'kit-page'
   if (ownsLifecycle) lifecycleEntry.core.publish()
+  const lifecycleTokenRef = useRef<object | null>(null)
+  if (lifecycleTokenRef.current === null) lifecycleTokenRef.current = {}
+  const lifecycleToken = lifecycleTokenRef.current
+  const [, setLifecycleOwnerVersion] = useState(0)
+  useEffect(() => {
+    const entry = getPageLifecycleEntry(lifecycleHost)
+    if (entry === undefined || entry.core !== lifecycleEntry.core) return
+    return subscribePageLifecycleOwner(lifecycleHost, lifecycleEntry.core, () => {
+      if (lifecycleHost.deferredIdentity) {
+        const key = lifecycleEntry.core.pageKey
+        if (key !== '' && key !== pageKey) setAdoptedPageKey(key)
+      }
+      setLifecycleOwnerVersion((value) => value + 1)
+    })
+  }, [lifecycleHost, lifecycleEntry, pageKey])
+  // 每个 KitPage 都登记自身驱动 token（即使当前由 hook 驱动）：hook 卸载后 KitPage 仍存活，
+  // 不会因 drivers 为空被提前收口，并能在 owner 切回 kit-page 后重新挂载驱动接管。
+  useEffect(() => {
+    registerPageLifecycleKitPageDriver(lifecycleHost, lifecycleEntry.core, lifecycleToken)
+    return () => {
+      unregisterPageLifecycleDriver(lifecycleHost, lifecycleEntry.core, lifecycleToken, 'kit-page')
+    }
+  }, [lifecycleHost, lifecycleEntry, lifecycleToken])
   const pageScopeRef = useRef('')
-  const unloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => { pageScopeRef.current = pageKey ?? '' }, [pageKey])
+  useEffect(() => { pageScopeRef.current = contextPageKey ?? '' }, [contextPageKey])
   // 分享桥接按登记状态挂载：页面自己的 useShare 在 effect 里登记，登记后才挂（见 PageShareBridge）。
-  const shareKey = pageKey ?? currentPageKey()
   const [bridgeShare, setBridgeShare] = useState(() => shouldBridgePageShare(shareKey))
   useEffect(() => {
     const sync = (): void => setBridgeShare(shouldBridgePageShare(shareKey))
     sync()
     return subscribePageShare(sync)
   }, [shareKey])
-  /*
-   * 页面卸载回收本页等待句柄：Loading 已无界面宿主，没有别处替它做这件事。
-   * 延后一拍执行：React 严格模式会「挂载 → 模拟卸载 → 再挂载」，同步清理会把首帧发起的等待抹掉；
-   * 下一拍若已重新挂载则取消。空 scope 是拿不到身份时的共用桶，清它会误伤别页，不清。
-   */
-  useEffect(() => {
-    if (unloadTimerRef.current !== null) {
-      clearTimeout(unloadTimerRef.current)
-      unloadTimerRef.current = null
-    }
-    return () => {
-      unloadTimerRef.current = setTimeout(() => {
-        unloadTimerRef.current = null
-        const scope = pageScopeRef.current
-        if (scope !== '') sharedLoadingSlot().clear(scope)
-      }, 0)
-    }
-  }, [])
 
   return (
     <View className={['mptk-page-shell', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>
@@ -298,8 +335,10 @@ export function KitPage({
          * 宿主放在后面会让页面首帧的 useEffect 里调 showToast 直接抛「未挂载」。
          * 宿主都是 fixed 覆盖层，绘制顺序由 z-index 决定，不依赖 DOM 次序。
          */}
-        <PageKeyContext.Provider value={pageKey}>
-          {ownsLifecycle ? <PageLifecycleDriver core={lifecycleEntry.core} host={lifecycleHost} /> : null}
+        <PageKeyContext.Provider value={contextPageKey}>
+          {ownsLifecycle ? (
+            <PageLifecycleDriver core={lifecycleEntry.core} host={lifecycleHost} token={lifecycleToken} />
+          ) : null}
           {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}

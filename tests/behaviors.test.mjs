@@ -734,3 +734,146 @@ test('重设注册表：句柄按实例固定，新实例用新实现', async ()
   assert.equal(calls.filter((item) => item === 'v2:load').length, 2, '相位钩子按当前注册表执行')
   assert.deepEqual(calls.filter((item) => item.startsWith('host')), ['host1:load', 'host2:load'])
 })
+
+test('注册校验：单套拼错钩子名指出未知字段，不误报混用分组名', () => {
+  setup()
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { onLoad() {}, onLooad() {} } }),
+    /behaviors\.onLooad 不是可识别的行为字段/,
+    '拼错钩子名要明确指出未知字段',
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { methods: {}, onboarding: {} } }),
+    /同一个对象里不能既有/,
+    '以 on 开头的合法分组名混写要报混用分组名',
+  )
+})
+
+test('setBehaviorRegistry 原子：校验失败保留旧注册表，不留清空或半注册状态', () => {
+  setup()
+  setBehaviorRegistry({ behaviors: { A: { onLoad() {} } }, behaviorsDefault: ['A'] })
+  const before = getBehaviorRegistry()
+  const oldNamed = before.named
+  const oldDefault = before.defaultSchedule
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { B: { onLoad() {} }, bad: { onload() {} } }, behaviorsDefault: ['B'] }),
+    /behaviors\.bad\.onload/,
+  )
+  assert.equal(getBehaviorRegistry().named, oldNamed, '分组校验失败不能替换旧分组表')
+  assert.equal(getBehaviorRegistry().defaultSchedule, oldDefault, '分组校验失败不能替换旧默认调度')
+  assert.equal(getBehaviorRegistry().named.has('A'), true)
+  assert.equal(getBehaviorRegistry().named.has('B'), false)
+
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { B: { onLoad() {} } }, behaviorsDefault: ['missing'] }),
+    /引用了未注册的分组 missing/,
+  )
+  assert.equal(getBehaviorRegistry().named, oldNamed, '默认调度校验失败不能替换旧分组表')
+  assert.equal(getBehaviorRegistry().named.has('A'), true)
+  assert.equal(getBehaviorRegistry().named.has('B'), false)
+})
+
+test('注册表冻结：调用方后续修改配置、methods 与默认参数不影响运行期', async () => {
+  setup()
+  const seen = []
+  const config = {
+    onShow() {
+      seen.push('original')
+    },
+    methods: { ping: () => 'pong' },
+  }
+  setBehaviorRegistry({ behaviors: config })
+  const registry = getBehaviorRegistry()
+  assert.equal(Object.isFrozen(registry.single), true, '单套配置应冻结')
+  assert.equal(Object.isFrozen(registry.single.methods), true, 'methods 表应冻结')
+  config.onShow = () => seen.push('mutated')
+  config.methods.ping = () => 'mutated'
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
+  await settle(2)
+  assert.deepEqual(seen, ['original'])
+  assert.equal(page.behaviors.ping(), 'pong')
+
+  const defaults = [['A', { level: 1 }]]
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: { A: { onLoad(_context, params) { calls.push(params) } } },
+    behaviorsDefault: defaults,
+  })
+  assert.equal(Object.isFrozen(getBehaviorRegistry().defaultSchedule), true, '默认调度数组应冻结')
+  assert.equal(Object.isFrozen(getBehaviorRegistry().defaultSchedule[0]), true, '调度条目应冻结')
+  assert.equal(Object.isFrozen(getBehaviorRegistry().defaultSchedule[0].params), true, '对象参数应冻结')
+  defaults.push(['A'])
+  defaults[0][1].level = 9
+  const second = createPageLifecycle({})
+  second.publish()
+  second.load({})
+  await settle(2)
+  assert.deepEqual(calls, [{ level: 1 }], '外部修改默认参数原对象不影响运行期')
+
+  const arrayDefaults = [['A', [1]]]
+  const arrays = []
+  setBehaviorRegistry({
+    behaviors: { A: { onLoad(_context, params) { arrays.push(params) } } },
+    behaviorsDefault: arrayDefaults,
+  })
+  assert.equal(Object.isFrozen(getBehaviorRegistry().defaultSchedule[0].params), true, '数组参数应冻结')
+  arrayDefaults[0][1].push(2)
+  const third = createPageLifecycle({})
+  third.publish()
+  third.load({})
+  await settle(2)
+  assert.deepEqual(arrays, [[1]], '外部修改数组参数原对象不影响运行期')
+})
+
+test('方法句柄：多套未配 methods 的分组在 behaviors 上是 undefined', async () => {
+  setup()
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad() {} },
+      B: { methods: { ping: () => 'pong' } },
+    },
+    behaviorsDefault: ['A', 'B'],
+  })
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load({})
+  await settle(2)
+  assert.equal(page.behaviors.A, undefined)
+  assert.equal(page.behaviors.B.ping(), 'pong')
+})
+
+test('路由上下文：context 顶层冻结，同一相位多个行为共享不可变快照', async () => {
+  setup()
+  const seen = []
+  setBehaviorRegistry({
+    behaviors: {
+      first: {
+        onShow(context) {
+          assert.equal(Object.isFrozen(context), true, 'context 顶层必须冻结')
+          try {
+            context.route = 'hacked'
+          } catch {
+            // 严格模式下写冻结对象抛 TypeError，这里只验证最终快照没变。
+          }
+        },
+      },
+      second: {
+        onShow(context) {
+          seen.push(context.route)
+        },
+      },
+    },
+    behaviorsDefault: ['first', 'second'],
+  })
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
+  await settle(3)
+  assert.deepEqual(seen, ['pages/demo/index'])
+})

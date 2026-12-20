@@ -49,8 +49,8 @@ export function useOnPageShow(callback: () => void | Promise<void>): void {
       }
     }
     const unsubscribe = scope.subscribeShow(run)
-    if (scope.hasShown() && !scope.isShowPending()) {
-      // 页面已经显示且没有进行中的显示事件：后挂载组件补一次首次 onShow；
+    if (scope.hasShown() && scope.isVisible() && !scope.isShowPending()) {
+      // 页面当前可见且没有进行中的显示事件：后挂载组件补一次首次 onShow；
       // 放到微任务里，避免严格模式第一次 effect 立刻触发后 cleanup 拦不住导致重复执行。
       // 若当前已有 show 在途，等这次 `show` 派发即可，避免同一次显示触发两遍。
       void Promise.resolve().then(run)
