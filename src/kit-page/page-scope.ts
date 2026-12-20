@@ -18,6 +18,10 @@ import { currentPageKey } from '../utils/page-route.js'
 
 export type PagePhaseName = 'load' | 'ready'
 
+export type PageParams = Readonly<Record<string, unknown>>
+
+export const EMPTY_PAGE_PARAMS: PageParams = Object.freeze({})
+
 export interface PageScope {
   readonly load: Promise<void>
   readonly ready: Promise<void>
@@ -25,13 +29,15 @@ export interface PageScope {
   readonly firstShow: Promise<void>
   /** 认领后固定的本页路由快照；未认领时为空串。 */
   readRoute(): string
+  /** `onLoad` 时固定的完整路由参数快照；未认领时为空对象。 */
+  readParams(): PageParams
   /** 是否已完成过至少一次 show。 */
   hasShown(): boolean
   /** 是否有已触发、尚未完成派发的 show 事件。 */
   isShowPending(): boolean
   /** 订阅每次 show 相位完成事件；返回取消订阅函数。 */
   subscribeShow(listener: () => void): () => void
-  /** 页面已停止（启动失败 / 主动停止 / 卸载）：后续相位不再跑，子组件同样跳过。 */
+  /** 页面已停止（启动失败 / 主动停止 / 卸载中 / 已卸载）：后续相位不再跑，子组件同样跳过。 */
   stopped(): boolean
 }
 
@@ -44,6 +50,7 @@ export const OPEN_PAGE_SCOPE: PageScope = {
   ready: resolved,
   firstShow: resolved,
   readRoute: () => '',
+  readParams: () => EMPTY_PAGE_PARAMS,
   hasShown: () => true,
   isShowPending: () => false,
   subscribeShow: () => noop,

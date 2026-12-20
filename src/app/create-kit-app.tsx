@@ -23,7 +23,7 @@ import { setGlobalShareDefaults } from '../share/registry.js'
 import { setShareCurrentPagePathProvider } from '../share/platform.js'
 import type { KitShareDefaults } from '../share/types.js'
 import { setBehaviorRegistry } from '../behaviors/registry.js'
-import type { KitBehaviorsOption } from '../behaviors/index.js'
+import type { KitBehaviorsOption, KitBehaviorSchedule } from '../behaviors/index.js'
 import { setLifecycleStopHandler, type LifecycleStopHandler } from './lifecycle-stop.js'
 import { configureHttp } from '../http/registry.js'
 import type { HttpInstanceOptions } from '../http/types.js'
@@ -48,14 +48,20 @@ export interface KitPageDefaults {
    */
   navBar?: NavBarHomePolicy
   /**
-   * 页面 / 组件生命周期 hook 的钩子与方法扩展：一个键、两种形状。
-   * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：全局注入所有页面与组件，
-   *   宿主不写选择字段，方法平铺成 `this.<方法>()`。
-   * - 分组字典（键为分组名）：宿主写 `behaviors = { <分组>: <参数> }` 选择并按页传参，
-   *   方法挂成 `this.<分组>.<方法>()`。
-   * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 六个钩子名重名。
+   * 页面 / 组件生命周期行为：一个键、两种形状。
+   * - 一套配置（含 `scope` / `methods` / 任一 `on*` / `after*` 键）：所有页面与组件默认执行，
+   *   宿主不写选择字段，方法平铺成 `behaviors.<方法>()`。
+   * - 分组字典（键为分组名）：宿主用数组调度分组、用对象覆盖默认调度参数，
+   *   方法挂成 `behaviors.<分组>.<方法>()`；页面不写选择时按 `behaviorsDefault` 执行。
+   * 形状判别只认键名，所以多套的分组名不能与 `scope` / `methods` / 十个钩子名重名。
    */
   behaviors?: KitBehaviorsOption
+  /**
+   * 多套行为的默认调度清单：页面 / 组件不写 `behaviors` 时按顺序执行。
+   * 每项是分组名字符串或 `[分组名, 参数?]` 元组；引用未注册分组、重复分组当场抛错。
+   * 只与多套 `behaviors` 一起使用，单套配置同时写它会当场抛错。
+   */
+  behaviorsDefault?: KitBehaviorSchedule
   /**
    * 生命周期停止的全局兜底：页面调用 `stop()` 后、页面自己的 `onLifecycleStop`
    * 没返回 `false` 时执行。只对页面生效（组件停止只影响组件自己）。
@@ -86,7 +92,8 @@ export interface CreateKitAppOptions {
   startup?: StartupHooks
   /**
    * kit-page 域的 app 级配置：`share`（分享默认值）、`navBar`（导航栏策略）、
-   * `behaviors`（页面 / 组件生命周期行为）。消费方都在 mp-taro-kit/kit-page。
+   * `behaviors` / `behaviorsDefault`（页面 / 组件生命周期行为与默认调度）。
+   * 消费方都在 mp-taro-kit/kit-page。
    */
   kitPage?: KitPageDefaults
   /**
@@ -254,9 +261,10 @@ export function createKitApp<P extends { children?: ReactNode }>(
   setShareCurrentPagePathProvider(currentPageUrlFromTaro)
 
   // 行为注册表跨副本单例：每次 createKitApp 整体重设（不传即清空），不进配置指纹。
-  // 已挂载的宿主只在后续相位读新实现；方法在首个相位才注入，构造期读不到 behaviors 字段。
+  // 已挂载的宿主只在后续相位读新实现；方法在首个相位才解析，渲染期读不到 behaviors 字段。
   setBehaviorRegistry({
     behaviors: options.kitPage?.behaviors,
+    behaviorsDefault: options.kitPage?.behaviorsDefault,
   })
 
   // 停止回调：页面调用 stop() 且未自行接管（onLifecycleStop 返回 false）时执行。

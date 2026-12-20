@@ -1,5 +1,6 @@
 /**
- * 业务行为：注册表形状判别、相位钩子顺序、宿主选择、方法句柄、中止与容错。
+ * 业务行为：注册表形状判别、调度清单与默认参数、路由上下文、相位钩子顺序、
+ * 宿主选择（跳过 / 覆盖 / 完整调度）、方法句柄、中止与容错。
  *
  * 行为不再注入宿主实例：方法随 `behaviors` 返回值交给调用方，钩子不绑定 `this`。
  * 核心是纯逻辑，不依赖 React / Taro，直接驱动即可。
@@ -28,28 +29,46 @@ function setup() {
   setPageRouteProvider(() => 'pages/demo/index')
 }
 
+async function settle(times = 3) {
+  for (let index = 0; index < times; index += 1) await tick()
+}
+
 async function mountAndRun(options) {
   const page = createPageLifecycle(options)
   page.publish()
   page.load({})
   page.ready()
   page.show()
-  await tick()
-  await tick()
-  await tick()
+  await settle()
   return page
 }
 
-test('单套：行为 on* → 宿主回调 → after*，方法平铺在返回值上', async () => {
+function withWarnings(fn) {
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => {
+    warnings.push(args)
+  }
+  return Promise.resolve()
+    .then(() => fn(warnings))
+    .finally(() => {
+      console.warn = original
+    })
+}
+
+test('单套：行为 on* → 宿主回调 → after*，钩子拿路由上下文，方法平铺在返回值上', async () => {
   setup()
   const calls = []
   setBehaviorRegistry({
     behaviors: {
-      onLoad(params) {
-        calls.push(['behavior:load', params])
+      onLoad(context, selection) {
+        calls.push(['behavior:load', context, selection])
       },
-      afterLoad() {
-        calls.push('behavior:afterLoad')
+      afterLoad(context) {
+        calls.push(['behavior:afterLoad', context.route])
+      },
+      onShow(context, selection) {
+        calls.push(['behavior:show', context, selection])
       },
       afterShow() {
         calls.push('behavior:afterShow')
@@ -67,41 +86,47 @@ test('单套：行为 on* → 宿主回调 → after*，方法平铺在返回值
   page.load({ id: 1 })
   page.ready()
   page.show()
-  await tick()
-  await tick()
+  await settle()
+  const context = { route: 'pages/demo/index', params: { id: 1 } }
   assert.deepEqual(calls, [
-    ['behavior:load', undefined],
+    ['behavior:load', context, undefined],
     ['host:load', { id: 1 }],
-    'behavior:afterLoad',
+    ['behavior:afterLoad', 'pages/demo/index'],
+    ['behavior:show', context, undefined],
     'host:show',
     'behavior:afterShow',
   ])
 })
 
-test('多套：按宿主声明序执行，params 每相位重读，方法挂命名空间', async () => {
+test('多套：按调度数组顺序执行，默认参数与覆盖参数浅合并，params 每相位重读，方法挂命名空间', async () => {
   setup()
   const calls = []
   setBehaviorRegistry({
     behaviors: {
       order: {
-        onLoad(params) {
-          calls.push(['order:load', params.n])
+        onLoad(context, params) {
+          calls.push(['order:load', context.route, params.n, params.mode])
         },
-        onShow(params) {
-          calls.push(['order:show', params.n])
+        onShow(context, params) {
+          calls.push(['order:show', context.route, params.n, params.mode])
         },
         methods: { id: () => 'order' },
       },
       auth: {
-        onLoad(params) {
-          calls.push(['auth:load', params.n])
+        onLoad(context, params) {
+          calls.push(['auth:load', context.route, params.n])
         },
         methods: { id: () => 'auth' },
       },
     },
+    behaviorsDefault: [
+      ['order', { n: 1, mode: 'default' }],
+      ['auth', { n: 2 }],
+    ],
   })
+  const orderParams = { n: 10 }
   const page = createPageLifecycle({
-    behaviors: { order: { n: 1 }, auth: { n: 2 } },
+    behaviors: [['order', orderParams], ['auth', { n: 20 }]],
     onLoad: () => calls.push('host:load'),
   })
   assert.equal(page.behaviors.order.id(), 'order')
@@ -110,15 +135,16 @@ test('多套：按宿主声明序执行，params 每相位重读，方法挂命�
   assert.equal(page.behaviors.auth.id(), 'auth', '分组方法互不影响')
   page.publish()
   page.load({})
+  await page.scope.load
+  orderParams.n = 11
   page.ready()
   page.show()
-  await tick()
-  await tick()
+  await settle()
   assert.deepEqual(calls, [
-    ['order:load', 1],
-    ['auth:load', 2],
+    ['order:load', 'pages/demo/index', 10, 'default'],
+    ['auth:load', 'pages/demo/index', 20],
     'host:load',
-    ['order:show', 1],
+    ['order:show', 'pages/demo/index', 11, 'default'],
   ])
 })
 
@@ -132,13 +158,13 @@ test('scope：page / component 各自生效，不写即 both', async () => {
       both: { onLoad() { record.push('both') } },
     },
   })
-  const page = createPageLifecycle({ behaviors: { pageOnly: {}, componentOnly: {}, both: {} } })
+  const selection = ['pageOnly', 'componentOnly', 'both']
+  const page = createPageLifecycle({ behaviors: selection })
   page.publish()
   page.load({})
-  const component = createComponentLifecycle({ behaviors: { pageOnly: {}, componentOnly: {}, both: {} } })
+  const component = createComponentLifecycle({ behaviors: selection })
   component.load()
-  await tick()
-  await tick()
+  await settle(2)
   assert.deepEqual(
     [...record].sort(),
     ['both', 'both', 'component:only', 'page:only'],
@@ -162,7 +188,7 @@ test('中止：onLoad 返回 false 后宿主回调与后续相位都不跑，相
     },
   })
   const page = createPageLifecycle({
-    behaviors: { guard: {} },
+    behaviors: ['guard'],
     onLoad: () => calls.push('host:load'),
     onShow: () => calls.push('host:show'),
   })
@@ -170,8 +196,7 @@ test('中止：onLoad 返回 false 后宿主回调与后续相位都不跑，相
   page.load({})
   page.ready()
   page.show()
-  await tick()
-  await tick()
+  await settle(2)
   await page.scope.firstShow
   assert.deepEqual(calls, ['behavior:load'], '宿主回调与 after* 都跳过')
 })
@@ -190,7 +215,7 @@ test('afterLoad 返回 false：宿主回调照跑，后续相位不再执行', a
     },
   })
   const page = createPageLifecycle({
-    behaviors: { guard: {} },
+    behaviors: ['guard'],
     onLoad: () => calls.push('host:load'),
     onShow: () => calls.push('host:show'),
   })
@@ -198,8 +223,7 @@ test('afterLoad 返回 false：宿主回调照跑，后续相位不再执行', a
   page.load({})
   page.ready()
   page.show()
-  await tick()
-  await tick()
+  await settle(2)
   await page.scope.firstShow
   assert.deepEqual(calls, ['host:load', 'behavior:afterLoad'])
 })
@@ -218,13 +242,12 @@ test('行为抛错只记日志，不影响其他行为与宿主回调', async ()
       },
     })
     const page = createPageLifecycle({
-      behaviors: { bad: {}, good: {} },
+      behaviors: ['bad', 'good'],
       onLoad: () => record.push('host:load'),
     })
     page.publish()
     page.load({})
-    await tick()
-    await tick()
+    await settle(2)
     assert.deepEqual(record, ['good:load', 'host:load'])
     assert.equal(errors.length, 1)
   } finally {
@@ -252,30 +275,85 @@ test('注册校验：形状判别与保留键、方法必须是函数、scope �
   assert.doesNotThrow(() => setBehaviorRegistry({ behaviors: {} }), '空对象按空分组字典处理，不抛')
 })
 
-test('resetKitForTests 清空行为注册表，形状判别认单套与分组字典', () => {
+test('behaviorsDefault 校验：只配多套、引用已注册分组、条目形状合法且不重复', () => {
+  setup()
+  assert.throws(
+    () => setBehaviorRegistry({ behaviorsDefault: ['order'] }),
+    /需要同时注册多套/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { onLoad() {} }, behaviorsDefault: ['order'] }),
+    /单套 behaviors 不支持 behaviorsDefault/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onLoad() {} } }, behaviorsDefault: ['missing'] }),
+    /引用了未注册的分组 missing/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onLoad() {} } }, behaviorsDefault: ['order', 'order'] }),
+    /分组 order 重复/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onLoad() {} } }, behaviorsDefault: [['order', {}, 'extra']] }),
+    /元组长度只能是 1 或 2/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onLoad() {} } }, behaviorsDefault: [123] }),
+    /必须是组名字符串/,
+  )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onLoad() {} } }, behaviorsDefault: 'order' }),
+    /必须是数组/,
+  )
+
+  // 三种写法（全带参数 / 只写组名 / 混写）都归一化成同一形状。
+  assert.doesNotThrow(() => {
+    setBehaviorRegistry({
+      behaviors: {
+        A: { onLoad() {} },
+        B: { onLoad() {} },
+        C: { onLoad() {} },
+      },
+      behaviorsDefault: [['A', { editable: false }], 'B', ['C', { level: 1 }]],
+    })
+  })
+  assert.deepEqual(getBehaviorRegistry().defaultSchedule, [
+    { group: 'A', params: { editable: false } },
+    { group: 'B', params: undefined },
+    { group: 'C', params: { level: 1 } },
+  ])
+})
+
+test('resetKitForTests 清空行为注册表与默认调度', () => {
   setup()
   setBehaviorRegistry({ behaviors: { onLoad() {} } })
   assert.notEqual(getBehaviorRegistry().single, undefined, '含钩子键应判成单套')
   assert.equal(getBehaviorRegistry().named.size, 0)
 
-  setBehaviorRegistry({ behaviors: { order: { onLoad() {} } } })
+  setBehaviorRegistry({
+    behaviors: { order: { onLoad() {} } },
+    behaviorsDefault: ['order'],
+  })
   assert.equal(getBehaviorRegistry().single, undefined, '只有分组名应判成多套')
   assert.equal(getBehaviorRegistry().named.size, 1)
+  assert.equal(getBehaviorRegistry().defaultSchedule.length, 1)
 
   resetKitForTests()
   assert.equal(getBehaviorRegistry().single, undefined)
   assert.equal(getBehaviorRegistry().named.size, 0)
+  assert.equal(getBehaviorRegistry().defaultSchedule.length, 0)
 })
 
-test('createKitApp 接线：behaviors 挂在 kitPage 容器下、一个键两种形状，每次重设注册表且不进配置指纹', () => {
+test('createKitApp 接线：behaviors / behaviorsDefault 挂在 kitPage 下，每次重设注册表且不进配置指纹', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /kitPage\?: KitPageDefaults/, 'CreateKitAppOptions 缺 kitPage 容器')
   assert.match(src, /behaviors\?: KitBehaviorsOption/, 'KitPageDefaults 缺 behaviors 选项')
+  assert.match(src, /behaviorsDefault\?: KitBehaviorSchedule/, 'KitPageDefaults 缺 behaviorsDefault 选项')
   assert.doesNotMatch(src, /options\.behaviors/, 'behaviors 只能从 kitPage 容器读')
   assert.match(
     src,
-    /setBehaviorRegistry\(\{\s*behaviors: options\.kitPage\?\.behaviors/,
-    'createKitApp 没从 kitPage 重设行为注册表',
+    /setBehaviorRegistry\(\{\s*behaviors: options\.kitPage\?\.behaviors,\s*behaviorsDefault: options\.kitPage\?\.behaviorsDefault/,
+    'createKitApp 没从 kitPage 重设行为注册表与默认调度',
   )
   const register = src.indexOf('setBehaviorRegistry({')
   const fingerprint = src.indexOf('state.fingerprint = fingerprint')
@@ -284,18 +362,35 @@ test('createKitApp 接线：behaviors 挂在 kitPage 容器下、一个键两种
 
   const reset = read('src/testing/reset.ts')
   assert.match(reset, /resetBehaviorsForTests\(\)/, '复位入口没复位行为注册表')
+  assert.match(reset, /resetPageLifecycleSlotForTests\(\)/, '复位入口没复位页面生命周期共享槽')
   assert.match(reset, /deleteSingleton\('behaviors'\)/, '复位入口没丢弃行为单例')
+  assert.match(reset, /deleteSingleton\('page-lifecycle-cores'\)/, '复位入口没丢弃页面生命周期共享槽单例')
 })
 
-test('多套：宿主没写 behaviors 时整页不跑行为、不返回分组句柄、不告警', async () => {
+test('多套：不写 behaviors 时按 behaviorsDefault 顺序与参数执行', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad(context, params) { calls.push(['A', context.route, params]) } },
+      B: { onLoad() { calls.push('B') } },
+      C: { onLoad(_context, params) { calls.push(['C', params]) } },
+    },
+    behaviorsDefault: [['A', { editable: false }], ['C', { level: 1 }]],
+  })
+  const page = await mountAndRun({ onLoad: () => calls.push('host:load') })
+  assert.deepEqual(calls, [
+    ['A', 'pages/demo/index', { editable: false }],
+    ['C', { level: 1 }],
+    'host:load',
+  ])
+  assert.equal(page.behaviors.B, undefined, '未调度的分组不返回句柄')
+})
+
+test('多套：没有 behaviorsDefault 且页面不写时整页不跑行为、不告警', async () => {
   setup()
   const record = []
-  const warnings = []
-  const original = console.warn
-  console.warn = (...args) => {
-    warnings.push(args)
-  }
-  try {
+  await withWarnings(async (warnings) => {
     setBehaviorRegistry({
       behaviors: {
         order: {
@@ -308,28 +403,21 @@ test('多套：宿主没写 behaviors 时整页不跑行为、不返回分组句
     })
     const page = await mountAndRun({ onLoad: () => record.push('host:load') })
     assert.deepEqual(record, ['host:load'])
-    assert.equal(page.behaviors.order, undefined, '未选择的分组不返回句柄')
+    assert.equal(page.behaviors.order, undefined, '未调度的分组不返回句柄')
     assert.equal(warnings.length, 0, '没写 behaviors 是正常情况，不告警')
-  } finally {
-    console.warn = original
-  }
+  })
 })
 
-test('多套：behaviors 不是对象时告警一次并按未选择处理', async () => {
+test('多套：behaviors 不是 null / 数组 / 普通对象时告警一次并按不执行处理', async () => {
   setup()
   const record = []
-  const warnings = []
-  const original = console.warn
-  console.warn = (...args) => {
-    warnings.push(args)
-  }
-  try {
+  await withWarnings(async (warnings) => {
     setBehaviorRegistry({ behaviors: { order: { onLoad() { record.push('order:load') } } } })
     const page = createPageLifecycle({
       behaviors: 'order',
       onLoad: () => {
         record.push('host:load')
-        page.behaviors
+        void page.behaviors
       },
       onShow: () => record.push('host:show'),
     })
@@ -337,16 +425,13 @@ test('多套：behaviors 不是对象时告警一次并按未选择处理', asyn
     page.load({})
     page.ready()
     page.show()
-    await tick()
-    await tick()
+    await settle(2)
     assert.deepEqual(record, ['host:load', 'host:show'])
     assert.equal(warnings.length, 1, '只告警一次')
-  } finally {
-    console.warn = original
-  }
+  })
 })
 
-test('单套：宿主写了 behaviors 也被忽略，方法仍平铺', async () => {
+test('单套：behaviors: null 跳过全部行为与方法；其他选择仍被忽略', async () => {
   setup()
   setBehaviorRegistry({
     behaviors: {
@@ -354,9 +439,114 @@ test('单套：宿主写了 behaviors 也被忽略，方法仍平铺', async () 
       methods: { single: () => 'single' },
     },
   })
-  const page = await mountAndRun({ behaviors: { ignored: {} } })
-  assert.equal(page.behaviors.single(), 'single', '单套不看选择字段')
-  assert.equal(page.behaviors.ignored, undefined)
+  const skipped = await mountAndRun({ behaviors: null })
+  assert.equal(skipped.behaviors.single, undefined, 'null 跳过行为，也不返回方法句柄')
+
+  const ignored = await mountAndRun({ behaviors: ['whatever'] })
+  assert.equal(ignored.behaviors.single(), 'single', '单套不看其他选择字段')
+  assert.equal(ignored.behaviors.whatever, undefined)
+})
+
+test('多套：behaviors: null 一组都不跑，也不返回句柄', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: { A: { onLoad() { calls.push('A') }, methods: { can: () => true } } },
+    behaviorsDefault: ['A'],
+  })
+  const page = await mountAndRun({ behaviors: null, onLoad: () => calls.push('host') })
+  assert.deepEqual(calls, ['host'])
+  assert.equal(page.behaviors.A, undefined)
+})
+
+test('多套：对象覆盖只改默认调度参数，不改组与顺序，浅合并且保留未覆盖键', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad(_context, params) { calls.push(['A', params]) } },
+      B: { onLoad(_context, params) { calls.push(['B', params]) } },
+      C: { onLoad(_context, params) { calls.push(['C', params]) } },
+    },
+    behaviorsDefault: [
+      ['A', { editable: false, mode: 'view' }],
+      ['B', { editable: false }],
+      ['C', { level: 1 }],
+    ],
+  })
+  await mountAndRun({
+    behaviors: { A: { editable: true }, B: { editable: true } },
+  })
+  assert.deepEqual(calls, [
+    ['A', { editable: true, mode: 'view' }],
+    ['B', { editable: true }],
+    ['C', { level: 1 }],
+  ])
+
+  // 覆盖对象里写默认调度之外的组：告警一次并忽略，调度仍按默认。
+  const unknown = []
+  await withWarnings(async (warnings) => {
+    const second = await mountAndRun({
+      behaviors: { A: { editable: true }, D: { x: 1 } },
+      onLoad: () => unknown.push('host'),
+    })
+    assert.equal(warnings.length, 1)
+    assert.equal(second.behaviors.D, undefined)
+  })
+  assert.deepEqual(unknown, ['host'])
+})
+
+test('多套：默认参数不是对象时页面覆盖整体替换', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: { A: { onLoad(_context, params) { calls.push(params) } } },
+    behaviorsDefault: [['A', 'plain']],
+  })
+  await mountAndRun({ behaviors: { A: { nested: true } } })
+  assert.deepEqual(calls, [{ nested: true }])
+})
+
+test('多套：调度数组完整替换默认，未写参数沿用该组默认参数，写了参数浅合并', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad(_context, params) { calls.push(['A', params]) } },
+      B: { onLoad(_context, params) { calls.push(['B', params]) } },
+      C: { onLoad(_context, params) { calls.push(['C', params]) } },
+    },
+    behaviorsDefault: [
+      ['A', { mode: 'view', editable: false }],
+      ['C', { level: 1 }],
+    ],
+  })
+  const page = await mountAndRun({
+    behaviors: ['A', ['B', { editable: true }]],
+  })
+  assert.deepEqual(calls, [
+    ['A', { mode: 'view', editable: false }],
+    ['B', { editable: true }],
+  ])
+  assert.equal(page.behaviors.C, undefined, 'C 不在调度里，不执行也不返回句柄')
+})
+
+test('多套：调度数组里的非法项、未知组、重复组告警一次并跳过，合法项照跑', async () => {
+  setup()
+  const calls = []
+  await withWarnings(async (warnings) => {
+    setBehaviorRegistry({
+      behaviors: {
+        A: { onLoad() { calls.push('A') } },
+        B: { onLoad() { calls.push('B') } },
+      },
+    })
+    await mountAndRun({
+      behaviors: ['A', ['A'], { group: 'B' }, ['missing'], ['B']],
+    })
+    assert.deepEqual(calls, ['A', 'B'])
+    assert.equal(warnings.length, 1, '一次选择内只告警一次')
+  })
 })
 
 test('单套：组件同样拿到方法句柄', async () => {
@@ -377,6 +567,114 @@ test('单套：组件同样拿到方法句柄', async () => {
   assert.deepEqual(calls, ['behavior:load', 'component:load'])
 })
 
+test('多套：组件不写选择时走 behaviorsDefault', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad() { calls.push('A') } },
+      B: { onLoad() { calls.push('B') } },
+    },
+    behaviorsDefault: ['A'],
+  })
+  const component = createComponentLifecycle({ onLoad: () => calls.push('host') })
+  component.load()
+  await tick()
+  assert.deepEqual(calls, ['A', 'host'])
+})
+
+test('路由上下文：onLoad 固定 route / params 快照，后续 show / hide / unload 不随栈顶漂移', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      probe: {
+        onLoad(context) { calls.push(['load', context.route, context.params]) },
+        onShow(context) { calls.push(['show', context.route, context.params]) },
+        onHide(context) { calls.push(['hide', context.route, context.params]) },
+        onUnload(context) { calls.push(['unload', context.route, context.params]) },
+      },
+    },
+    behaviorsDefault: ['probe'],
+  })
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load({ id: 7 })
+  page.ready()
+  // 导航到新页：后续相位仍应拿到本页 onLoad 时的快照。
+  setPageKeyProvider(() => 'page-2')
+  setPageRouteProvider(() => 'pages/other/index')
+  page.show()
+  await settle(2)
+  page.hide()
+  await settle(2)
+  page.unload()
+  await settle(3)
+  const context = ['pages/demo/index', { id: 7 }]
+  assert.deepEqual(calls, [
+    ['load', ...context],
+    ['show', ...context],
+    ['hide', ...context],
+    ['unload', ...context],
+  ])
+})
+
+test('生命周期相位：onHide / onUnload 按 行为 on* → 宿主回调 → after* 顺序执行', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onHide() { calls.push('behavior:hide') },
+      afterHide() { calls.push('behavior:afterHide') },
+      onUnload() { calls.push('behavior:unload') },
+      afterUnload() { calls.push('behavior:afterUnload') },
+    },
+  })
+  const page = createPageLifecycle({
+    onHide: () => calls.push('host:hide'),
+    onUnload: () => calls.push('host:unload'),
+  })
+  page.publish()
+  page.load({})
+  page.ready()
+  page.show()
+  await settle(2)
+  calls.length = 0
+  page.hide()
+  await settle(2)
+  page.unload()
+  await settle(3)
+  assert.deepEqual(calls, [
+    'behavior:hide',
+    'host:hide',
+    'behavior:afterHide',
+    'behavior:unload',
+    'host:unload',
+    'behavior:afterUnload',
+  ])
+})
+
+test('卸载：停止后不再执行 onUnload 相位；正常卸载先同步清资源再跑钩子', async () => {
+  setup()
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onUnload() { calls.push('behavior:unload') },
+      afterUnload() { calls.push('behavior:afterUnload') },
+    },
+  })
+  const page = createPageLifecycle({
+    onUnload: () => calls.push('host:unload'),
+  })
+  page.publish()
+  page.load({})
+  await settle(2)
+  page.stop('x')
+  page.unload()
+  await settle(2)
+  assert.deepEqual(calls, [], '已停止的页面卸载只清理，不再跑卸载钩子')
+})
+
 test('重设注册表：句柄按实例固定，新实例用新实现', async () => {
   setup()
   const calls = []
@@ -395,8 +693,7 @@ test('重设注册表：句柄按实例固定，新实例用新实现', async ()
   first.load({})
   second.publish()
   second.load({})
-  await tick()
-  await tick()
+  await settle(2)
   assert.equal(calls.filter((item) => item === 'v2:load').length, 2, '相位钩子按当前注册表执行')
   assert.deepEqual(calls.filter((item) => item.startsWith('host')), ['host1:load', 'host2:load'])
 })

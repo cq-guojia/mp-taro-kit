@@ -61,7 +61,10 @@ const h = React.createElement
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { pageKeyOf } = await import('../dist/app/current-page.js')
 const { setPageKeyProvider, setPageRouteProvider, currentPageRoute } = await import('../dist/utils/page-route.js')
-const { KitPage, usePageLifecycle, usePageRoute } = await import('../dist/kit-page/index.js')
+const { KitPage, useComponentLifecycle, usePageLifecycle, usePageRoute } = await import(
+  '../dist/kit-page/index.js'
+)
+const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 
 function makePage(route) {
@@ -257,6 +260,152 @@ test('usePageRoute 真渲染：不用 KitPage 的页面保持当前栈顶兜底'
   fireTaroHook('useLoad', {})
   await flush()
   assert.equal(seen, 'pages/plain/index', '无 context 时按当前栈顶路由兜底')
+  view.unmount()
+  await flush()
+})
+
+// ---------- KitPage 自动驱动 behaviors ----------
+
+test('KitPage 自动驱动：页面不调 usePageLifecycle，behaviors 仍按页面生命周期执行', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onLoad(context, selection) {
+        calls.push(['load', context.route, context.params, selection])
+      },
+      onShow(context) {
+        calls.push(['show', context.route, context.params])
+      },
+      onHide(context) {
+        calls.push(['hide', context.route])
+      },
+      onUnload(context) {
+        calls.push(['unload', context.route, context.params])
+      },
+    },
+  })
+  function Page() {
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  assert.equal(taroHookCount('useLoad'), 1, 'KitPage 自动挂了页面驱动')
+  assert.equal(taroHookCount('useUnload'), 1, '卸载相位同样由 KitPage 驱动')
+  fireTaroHook('useLoad', { id: 9 })
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  fireTaroHook('useDidHide')
+  await flush()
+  fireTaroHook('useUnload')
+  await flush()
+  assert.deepEqual(calls, [
+    ['load', 'pages/a/index', { id: 9 }, undefined],
+    ['show', 'pages/a/index', { id: 9 }],
+    ['hide', 'pages/a/index'],
+    ['unload', 'pages/a/index', { id: 9 }],
+  ])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 自动驱动多套：不写选择时按 behaviorsDefault 执行', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      A: { onLoad(context, params) { calls.push(['A', context.route, params]) } },
+      B: { onLoad(context, params) { calls.push(['B', context.route, params]) } },
+    },
+    behaviorsDefault: ['A', ['B', { level: 2 }]],
+  })
+  function Page() {
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 3 })
+  await flush()
+  assert.deepEqual(calls, [
+    ['A', 'pages/a/index', undefined],
+    ['B', 'pages/a/index', { level: 2 }],
+  ])
+  view.unmount()
+  await flush()
+})
+
+test('usePageLifecycle 与 KitPage 共存：共用核心，行为只跑一次且排在页面钩子前', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  function Page() {
+    usePageLifecycle({ onShow: () => calls.push('page:show') })
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  assert.equal(taroHookCount('useLoad'), 1, 'KitPage 不再重复挂驱动')
+  assert.equal(taroHookCount('useUnload'), 1, '卸载回调也只有一份')
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'page:show'])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 页面用 behaviors: null 跳过全部行为', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onLoad() {
+        calls.push('behavior')
+      },
+    },
+  })
+  function Page() {
+    usePageLifecycle({ behaviors: null })
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, [])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 内子组件行为拿所属页面路由上下文', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      probe: {
+        scope: 'component',
+        onLoad(context, params) {
+          calls.push([context.route, context.params, params])
+        },
+      },
+    },
+    behaviorsDefault: [['probe', { level: 1 }]],
+  })
+  function Child() {
+    useComponentLifecycle()
+    return null
+  }
+  function Page() {
+    return h(KitPage, null, h(Child))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 5 })
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, [['pages/a/index', { id: 5 }, { level: 1 }]])
   view.unmount()
   await flush()
 })

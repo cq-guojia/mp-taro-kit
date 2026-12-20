@@ -1,22 +1,34 @@
 /**
  * 生命周期核心：纯逻辑，不 import React / Taro，Node 单测可直接驱动。
  *
- * 页面核心把三相位串成一条链：启动门 → load → ready → show。
+ * 页面核心把三相位串成一条链：启动门 → load → ready → show；hide / unload 作为页面事件
+ * 排在同一队列里串行执行，保证 onShow → onHide → onUnload 的顺序。
  * 每个相位先跑行为 `on*`、再跑宿主回调、最后跑 `after*`；任一行为钩子返回 `false` 即停止后续相位。
  * 相位门只 resolve 不 reject：宿主回调抛错在核心内记日志，等门的子组件不会悬挂。
  *
  * 停止（`stop`）与卸载（`dispose`）都兑现全部门并停掉行为执行器；
  * 区别是停止会把 payload 交给页面 `onLifecycleStop` 与全局兜底，卸载只做清理。
+ * 正常卸载（`unload`）先同步清本页资源并固定停止态，再异步跑完 onUnload 相位后收口。
  */
 import { getLifecycleStopHandler } from '../app/lifecycle-stop.js'
 import { getStartupReady } from '../app/startup.js'
 import { createBehaviorRunner } from '../behaviors/runner.js'
-import type { KitBehaviorHandles, KitBehaviorSelection } from '../behaviors/index.js'
+import type {
+  KitBehaviorHandles,
+  KitBehaviorPageContext,
+  KitBehaviorSelection,
+} from '../behaviors/index.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { releasePageShares } from '../share/registry.js'
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { runHostPhase } from './behavior-phase.js'
-import { publishPageScope, withdrawPageScope, type PageScope } from './page-scope.js'
+import {
+  EMPTY_PAGE_PARAMS,
+  publishPageScope,
+  withdrawPageScope,
+  type PageParams,
+  type PageScope,
+} from './page-scope.js'
 
 const PAGE_LOG = '[mp-taro-kit/kit-page]'
 
@@ -27,9 +39,13 @@ export interface PageLifecycleOptions {
   onReady?(): void | Promise<void>
   /** 每次显示；首次显示会等 `onReady` 结束。 */
   onShow?(): void | Promise<void>
+  /** 页面隐藏。 */
+  onHide?(): void | Promise<void>
+  /** 页面卸载；正常卸载时执行，停止后的清理不触发。 */
+  onUnload?(): void | Promise<void>
   /** 停止后的善后：返回 `false` 表示自行接管，不再执行全局兜底。 */
   onLifecycleStop?(payload: unknown): unknown
-  /** 多套行为：分组名 → 参数。单套不写。 */
+  /** 行为调度：不写走默认；`null` 跳过全部；数组完整调度；对象只覆盖默认调度参数。 */
   behaviors?: KitBehaviorSelection
 }
 
@@ -43,7 +59,7 @@ export interface PageLifecycleHandle {
 }
 
 export interface PageLifecycleCore extends PageLifecycleHandle {
-  /** 本页作用域：相位、show 事件与本页路由快照的唯一来源。 */
+  /** 本页作用域：相位、show 事件与本页路由 / 参数快照的唯一来源。 */
   readonly scope: PageScope
   /** 每次渲染调一次：把作用域按当前页身份登记，供子组件读取。 */
   publish(): void
@@ -51,6 +67,9 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
   load(params?: Record<string, unknown>): void
   ready(): void
   show(): void
+  hide(): void
+  /** 页面卸载：先同步清本页资源并停止后续相位，再异步执行 onUnload 相位后收口。 */
+  unload(): void
   dispose(): void
 }
 
@@ -97,41 +116,50 @@ function gate(): Gate {
 
 export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycleCore {
   let current = options
-  const runner = createBehaviorRunner(current.behaviors, 'page')
-  const loadGate = gate()
-  const readyGate = gate()
-  const showGate = gate()
   let stopped = false
   let disposed = false
   let startupFailed = false
+  let unloading = false
   let loadStarted = false
   let readyStarted = false
   let shown = false
   let pageKey = ''
   let published = false
   let routeSnapshot = ''
+  let paramsSnapshot: PageParams = EMPTY_PAGE_PARAMS
   let pendingShows = 0
-  let showQueue: Promise<void> = Promise.resolve()
+  let eventQueue: Promise<void> = Promise.resolve()
   const showListeners = new Set<() => void>()
+  const runner = createBehaviorRunner(
+    () => current.behaviors,
+    'page',
+    () => ({ route: routeSnapshot, params: paramsSnapshot }),
+  )
+  const loadGate = gate()
+  const readyGate = gate()
+  const showGate = gate()
 
   const scope: PageScope = {
     load: loadGate.promise,
     ready: readyGate.promise,
     firstShow: showGate.promise,
     readRoute: () => routeSnapshot,
+    readParams: () => paramsSnapshot,
     hasShown: () => shown,
     isShowPending: () => pendingShows > 0,
     subscribeShow(listener) {
-      if (stopped || startupFailed || disposed) return () => {}
+      if (stopped || startupFailed || disposed || unloading) return () => {}
       showListeners.add(listener)
       return () => {
         showListeners.delete(listener)
       }
     },
-    stopped: () => stopped || startupFailed || disposed,
+    stopped: () => stopped || startupFailed || disposed || unloading,
   }
 
-  const isActive = (): boolean => !stopped && !startupFailed && !runner.halted()
+  const isActive = (): boolean => !stopped && !startupFailed && !disposed && !unloading && !runner.halted()
+  const isUnloadActive = (): boolean => !stopped && !startupFailed && !disposed && !runner.halted()
+  const isGone = (): boolean => stopped || startupFailed || disposed || unloading
 
   function settle(): void {
     loadGate.resolve()
@@ -161,7 +189,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
   }
 
   function emitShow(): void {
-    if (stopped || startupFailed) return
+    if (isGone()) return
     shown = true
     for (const listener of [...showListeners]) {
       try {
@@ -205,11 +233,12 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       current = next
     },
     load(params) {
-      if (loadStarted) return
+      if (loadStarted || unloading) return
       loadStarted = true
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
       captureRoute()
+      paramsSnapshot = { ...(params ?? {}) }
       void (async () => {
         try {
           await getStartupReady()
@@ -249,19 +278,19 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       })()
     },
     show() {
-      if (stopped || startupFailed) return
+      if (isGone()) return
       pendingShows += 1
-      showQueue = showQueue
+      eventQueue = eventQueue
         .then(async () => {
           let counted = true
           try {
             await loadGate.promise
             await readyGate.promise
-            if (stopped || startupFailed) return
+            if (isGone()) return
             if (!runner.halted()) {
               await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
             }
-            if (stopped || startupFailed) return
+            if (isGone()) return
             pendingShows -= 1
             counted = false
             // 行为中止只跳过页面自己的 onShow 宿主；页面已显示这一事实仍派发给子组件。
@@ -275,8 +304,48 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
           console.error(`${PAGE_LOG} show`, error)
         })
     },
+    hide() {
+      if (isGone()) return
+      eventQueue = eventQueue
+        .then(async () => {
+          await loadGate.promise
+          await readyGate.promise
+          if (!isActive()) return
+          await runHostPhase(runner, 'hide', () => current.onHide?.(), PAGE_LOG, isActive)
+        })
+        .catch((error) => {
+          console.error(`${PAGE_LOG} hide`, error)
+        })
+    },
+    unload() {
+      if (disposed || unloading) return
+      if (stopped || startupFailed || runner.halted()) {
+        core.dispose()
+        return
+      }
+      unloading = true
+      if (published) {
+        withdrawPageScope(pageKey, scope)
+        published = false
+      }
+      settle()
+      clearLoading()
+      clearShares()
+      clearShowListeners()
+      eventQueue = eventQueue
+        .then(async () => {
+          if (!isUnloadActive()) return
+          await runHostPhase(runner, 'unload', () => current.onUnload?.(), PAGE_LOG, isUnloadActive)
+        })
+        .catch((error) => {
+          console.error(`${PAGE_LOG} unload`, error)
+        })
+        .finally(() => {
+          core.dispose()
+        })
+    },
     stop(payload) {
-      if (stopped || startupFailed) return
+      if (stopped || startupFailed || unloading) return
       stopped = true
       const snapshotRoute = routeSnapshot
       settle()
@@ -306,6 +375,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       })()
     },
     dispose() {
+      if (disposed) return
       disposed = true
       if (published) {
         withdrawPageScope(pageKey, scope)
@@ -324,9 +394,12 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
   return core
 }
 
-export function createComponentLifecycle(options: ComponentLifecycleOptions): ComponentLifecycleCore {
+export function createComponentLifecycle(
+  options: ComponentLifecycleOptions,
+  readContext: () => KitBehaviorPageContext = () => ({ route: '', params: EMPTY_PAGE_PARAMS }),
+): ComponentLifecycleCore {
   let current = options
-  const runner = createBehaviorRunner(current.behaviors, 'component')
+  const runner = createBehaviorRunner(() => current.behaviors, 'component', readContext)
   let stopped = false
   let disposed = false
   let loadStarted = false

@@ -184,7 +184,7 @@ test('组件卸载作废：等待中的相位恢复后不跑后续回调与 afte
     },
   })
   const component = createComponentLifecycle({
-    behaviors: { probe: {} },
+    behaviors: ['probe'],
     onLoad: async () => {
       calls.push('load:start')
       await gate
@@ -227,7 +227,7 @@ test('组件卸载停掉行为执行器：在飞钩子链不再跑剩余条目�
     },
   })
   const component = createComponentLifecycle({
-    behaviors: { first: {}, second: {} },
+    behaviors: ['first', 'second'],
     onLoad: () => calls.push('host:load'),
     onReady: () => calls.push('host:ready'),
   })
@@ -252,7 +252,7 @@ test('组件带行为卸载后复挂（StrictMode）：执行器恢复，后续�
       },
     },
   })
-  const component = createComponentLifecycle({ behaviors: { probe: {} } })
+  const component = createComponentLifecycle({ behaviors: ['probe'] })
   component.dispose()
   component.activate()
   component.ready()
@@ -354,7 +354,7 @@ test('行为 on* 里停止：宿主回调与 after* 都跳过', async () => {
     },
   })
   const page = mountPage({
-    behaviors: { guard: {} },
+    behaviors: ['guard'],
     onLoad: () => calls.push('host:load'),
     onReady: () => calls.push('host:ready'),
   })

@@ -1,29 +1,57 @@
 /**
- * 页面生命周期入口：一个 hook 接管本页的 load / ready / show 三个相位。
+ * 页面生命周期入口：把本页的 Taro 生命周期接到页面核心上。
  *
- * 相位由 Taro 的页面 hooks 触发，顺序由核心串行保证：启动门 → load → ready → show。
- * 停止用返回的 `stop()`，全局兜底仍由 `createKitApp` 的 `kitPage.onLifecycleStop` 装配。
+ * 页面不调用它时，只要渲染了 `<KitPage>`，由 `<KitPage>` 内部自动驱动同一套核心；
+ * 两者同时存在时共用同一核心，不会重复执行相位。
  *
- * 只用于页面组件：内部依赖 Taro 的页面级 hooks（`useLoad` / `useReady` / `useDidShow` / `useUnload`），
- * 在普通子组件里调用不会报错但也不会触发任何相位。
+ * 返回值整体保留为常量（不解构），`route` 是 getter：`onLoad` 认领身份时固定，
+ * 解构会立刻求值成空串，之后不会更新。
+ * 内部模块，不单独作为公开子路径。
  */
 import { useRef } from 'react'
-import { useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
+import { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
+import type { PageLifecycleHandle, PageLifecycleOptions } from './lifecycle-core.js'
+import { createPageLifecycle } from './lifecycle-core.js'
+import { capturePageLifecycleHost } from './page-lifecycle-host.js'
 import {
-  createPageLifecycle,
-  type PageLifecycleCore,
-  type PageLifecycleHandle,
-  type PageLifecycleOptions,
-} from './lifecycle-core.js'
+  getPageLifecycleEntry,
+  releasePageLifecycleEntry,
+  setPageLifecycleEntry,
+  type PageLifecycleHost,
+} from './page-lifecycle-slot.js'
 
+export type { PageLifecycleHandle, PageLifecycleOptions }
+
+/**
+ * 页面生命周期 hook：相位按 `load → ready → show` 串行，`onShow` 会等 `onReady` 结束。
+ * 每个相位先跑行为 `on*`、再跑宿主回调、最后跑 `after*`；返回 `false` 中止后续相位。
+ * `hide` / `unload` 同样接入行为与页面回调；正常卸载会先执行 `onUnload` 相位再收口。
+ *
+ * @param options 页面生命周期回调、停止善后与行为调度选择。
+ * @returns 含 `route` / `stop` / `behaviors` 的常量句柄；不需要 `stop` 时可以忽略返回值。
+ */
 export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecycleHandle {
-  const coreRef = useRef<PageLifecycleCore | null>(null)
-  if (coreRef.current === null) coreRef.current = createPageLifecycle(options)
+  const hostRef = useRef<PageLifecycleHost | null>(null)
+  if (hostRef.current === null) hostRef.current = capturePageLifecycleHost()
+  const host = hostRef.current
+  const coreRef = useRef<ReturnType<typeof createPageLifecycle> | null>(null)
+  if (coreRef.current === null) {
+    const existing = getPageLifecycleEntry(host)
+    if (existing !== undefined) {
+      existing.owner = 'hook'
+      coreRef.current = existing.core
+    } else {
+      const core = createPageLifecycle(options)
+      coreRef.current = core
+      setPageLifecycleEntry(host, { core, owner: 'hook' })
+    }
+  } else {
+    const entry = getPageLifecycleEntry(host)
+    if (entry !== undefined && entry.core === coreRef.current) entry.owner = 'hook'
+  }
   const core = coreRef.current
   core.update(options)
-  // 每次渲染覆盖登记：严格模式会丢弃第一次渲染，提交的那次后写，登记槽位里永远指向活实例。
   core.publish()
-
   useLoad((params) => {
     core.load(params)
   })
@@ -33,11 +61,12 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   useDidShow(() => {
     core.show()
   })
-  useUnload(() => {
-    core.dispose()
+  useDidHide(() => {
+    core.hide()
   })
-
+  useUnload(() => {
+    core.unload()
+    releasePageLifecycleEntry(host, core)
+  })
   return core
 }
-
-export type { PageLifecycleHandle, PageLifecycleOptions } from './lifecycle-core.js'

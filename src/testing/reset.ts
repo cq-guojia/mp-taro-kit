@@ -18,6 +18,7 @@ import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import { setDefaultPersistStorage } from '../store/index.js'
 import { resetStartupForTests } from '../app/startup.js'
 import { resetPageScopesForTests } from '../kit-page/page-scope.js'
+import { resetPageLifecycleSlotForTests } from '../kit-page/page-lifecycle-slot.js'
 import { resetShareForTests } from '../share/registry.js'
 import { resetBehaviorsForTests } from '../behaviors/registry.js'
 import { resetLifecycleStopForTests } from '../app/lifecycle-stop.js'
@@ -44,6 +45,7 @@ export function resetKitForTests(): void {
   resetHttpRegistryForTests()
   resetStartupForTests()
   resetPageScopesForTests()
+  resetPageLifecycleSlotForTests()
   resetShareForTests()
   resetBehaviorsForTests()
   resetLifecycleStopForTests()
@@ -77,6 +79,7 @@ export function resetKitForTests(): void {
   deleteSingleton('kit-app')
   deleteSingleton('kit-hosts')
   deleteSingleton('kit-window-background')
+  deleteSingleton('page-lifecycle-cores')
   deleteSingleton('share')
   deleteSingleton('share-platform')
   deleteSingleton('behaviors')

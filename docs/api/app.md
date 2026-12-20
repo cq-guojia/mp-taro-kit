@@ -27,7 +27,7 @@ export default createKitApp(App, {
 8. 注册一轮应用启动：`init` 在平台装配完成后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
 9. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
 10. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
-11. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
+11. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），多套的默认调度清单由 `kitPage.behaviorsDefault` 提供；每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
 12. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
 13. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
 
@@ -56,7 +56,8 @@ export default createKitApp(App, {
 |---|---|
 | `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`，或点击时求值的函数），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
-| `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）对页面与组件全局生效、方法随 hook 返回平铺成 `behaviors.<方法>()`；分组字典（键为分组名）由 hook 的 `behaviors` 选项 `{ <分组>: <参数> }` 选择、方法挂 `behaviors.<分组>.<方法>()`。形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
+| `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）对页面与组件全局生效、方法随 hook 返回平铺成 `behaviors.<方法>()`；分组字典（键为分组名）由页面用数组调度分组、用对象覆盖默认调度参数，方法挂 `behaviors.<分组>.<方法>()`。页面渲染 `<KitPage>` 即自动执行默认行为；形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
+| `behaviorsDefault` | 多套行为的默认调度清单：页面 / 组件不写 `behaviors` 时按顺序执行；条目可写组名字符串或 `[组名, 参数?]` 元组并混写。只与多套 `behaviors` 同用，引用未注册分组 / 重复分组当场抛。见[业务行为](behaviors.md) |
 | `onLifecycleStop` | 生命周期停止的全局兜底：页面调 `stop()` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
 
 ## 应用启动（startup）
@@ -95,7 +96,7 @@ export default createKitApp(App, {
 
 `init` / `background` 写在 `createKitApp` 的 `startup` 选项里。`init` 用 `await` 串行完成初始化步骤，完成后页面生命周期才继续；网络请求按使用方的 `createHttp` 实例设置超时。`background` 在 `init` 成功后启动，进度展示、失败重试和资源下载由业务在这个函数里实现；失败会记录日志，页面流程继续。`session` 由 app 入口的闭包持有，`init` 写入后 `background` 与页面按需读取。未配置 `startup` 时页面直接进入自身生命周期。
 
-页面侧用 `usePageLifecycle` 接管三个相位，调用时机由它串成一条链：
+页面侧用 `usePageLifecycle` 接管页面生命周期（`load` / `ready` / `show` / `hide` / `unload`），调用时机由它串成一条链；页面只写 `<KitPage>` 不调它时，公共行为仍由 `<KitPage>` 自动驱动：
 
 ```tsx
 // pages/home.tsx
@@ -133,9 +134,9 @@ export default function Home() {
 }
 ```
 
-`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则三个钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。卸载由 hook 自己收口：撤销本页作用域并兑现尚未兑现的相位门，等门的子组件不会悬挂。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。
+返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。
 
 子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
@@ -164,7 +165,7 @@ export default function OrderPanel({ id }: { id: string }) {
 
 要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。
 
-业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套）：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里选择分组并按页传参，方法挂成 `behaviors.<分组>.<方法>()`。钩子不绑定宿主，需要宿主数据用参数传。生命周期、方法获取与形状判别见[业务行为](behaviors.md)。
+业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），多套默认调度写在 `kitPage.behaviorsDefault`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到固定快照 `{ route, params }`，不绑定宿主；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
 
 页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在 `kitPage.onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
 
@@ -540,3 +541,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-17 22:52:12：分享配置段同步点击求值入口与自定义接入说明
 - 2026-12-18：HTTP 改为返回 Result 后，登录态失效判断改为 `error.kind === 'auth'`（onError 钩子仍拿 HttpError）
 - 2026-12-19 23:47:34：commandHosts 补 ImagePopupHost 与三宿主身份口径、错误提示说明
+- 2026-12-20 21:58:00：kitPage 补 behaviorsDefault，页面生命周期补 hide/unload 与 KitPage 自动驱动，行为描述同步调度/覆盖/跳过

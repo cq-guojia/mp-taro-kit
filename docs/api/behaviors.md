@@ -1,38 +1,42 @@
 # 业务行为
 
-在 `createKitApp` 的 `behaviors` 一个选项里注册业务行为，按对象形状分单套 / 多套；页面与组件在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里选择分组并按页传参，方法随 hook 返回值给出。权限判断只是示例，这套机制面向任意业务注入（埋点、登录态、白名单、活动配置等）。
+在 `createKitApp` 的 `kitPage.behaviors` 一个选项里注册业务行为，按对象形状分单套 / 多套；多套的默认调度清单写在 `kitPage.behaviorsDefault`。页面渲染 `<KitPage>` 就自动驱动默认行为，不需要每页调用 `usePageLifecycle`；页面需要自己的钩子、跳过行为或调度分组时，再在 `usePageLifecycle` 的 `behaviors` 选项里声明。权限判断只是示例，这套机制面向任意业务注入（埋点、登录态、白名单、活动配置等）。
 
-三件事分开写：**注册**在 app 入口、**选择**在 hook 选项、**取句柄**从 hook 返回值拿。
+三件事分开写：**注册**在 app 入口、**调度 / 覆盖**在页面或组件、**取句柄**从 hook 返回值拿。
 
 ## 导出
 
-`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `kitPage.behaviors`，选择与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费。
+`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `kitPage.behaviors` / `behaviorsDefault`，调度与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费。
 
 | 导出 | 说明 |
 |---|---|
 | `KitBehaviorConfig` | 一套行为：生命周期钩子 + `scope` + 方法表 |
-| `KitBehaviorHooks` | 六个钩子的签名，泛型参数是宿主为该分组传的参数 |
+| `KitBehaviorHooks` | 十个钩子的签名，参数是 `(context, params)` |
+| `KitBehaviorPageContext` | 钩子第一个参数：固定快照 `{ route, params }` |
+| `KitBehaviorHookResult` | 钩子返回值：`void` / `boolean` / Promise |
 | `KitBehaviorMethodTable` | 方法表；调用时 `this` 不是宿主 |
 | `KitBehaviorScope` | `page` / `component` / `both`（默认 `both`） |
-| `KitBehaviorPhase` | `load` / `ready` / `show` |
+| `KitBehaviorPhase` | `load` / `ready` / `show` / `hide` / `unload` |
+| `KitBehaviorScheduleEntry` | 调度项：组名字符串或 `[组名, 参数?]` 元组 |
+| `KitBehaviorSchedule` | 调度清单：`behaviorsDefault` 与页面调度数组共用 |
+| `KitBehaviorSelection` | hook `behaviors` 选项的类型：`null` / 调度数组 / 覆盖参数对象 |
 | `KitBehaviorHandles` | hook 返回的 `behaviors` 类型：单套是方法表本身，多套是「分组名 → 方法表」 |
 | `KitBehaviorsOption` | `createKitApp` 的 `kitPage.behaviors` 选项类型：一套配置或分组字典 |
 | `KitBehaviorsConfig` | 多套分组字典；键受 `KitBehaviorsMap` 约束 |
-| `KitBehaviorSelection` | hook `behaviors` 选项的类型；分组名 → 参数 |
 | `KitBehaviorGroups` | 多套命名空间类型：`behaviors.<分组>` 上就是该分组的方法表 |
 | `KitBehaviorsMap` | 扩展目标：多套分组与参数声明 |
 | `KitBehaviorMethods` | 扩展目标：单套方法声明 |
 
 ### 注册
 
-`createKitApp(App, { kitPage: { behaviors } })` 里只有一个 `behaviors`，**同一个键、两种形状**：
+`createKitApp(App, { kitPage: { behaviors, behaviorsDefault } })` 里只有一个 `behaviors`，**同一个键、两种形状**：
 
 | 形状 | 类型 | 判别 | 说明 |
 |---|---|---|---|
-| 一套配置 | `KitBehaviorConfig` | 对象里出现 `scope` / `methods` / 任一钩子键 | 单套：对页面与组件全局生效，hook 不写选择字段，方法平铺成 `behaviors.<方法>()` |
-| 分组字典 | `KitBehaviorsConfig` | 没有任何保留键，键即分组名 | 多套：hook 写 `behaviors: { <分组>: <参数> }` 选择并传参，方法挂成 `behaviors.<分组>.<方法>()` |
+| 一套配置 | `KitBehaviorConfig` | 对象里出现 `scope` / `methods` / 任一钩子键 | 单套：对页面与组件全局生效，宿主不写选择字段，方法平铺成 `behaviors.<方法>()` |
+| 分组字典 | `KitBehaviorsConfig` | 没有任何保留键，键即分组名 | 多套：宿主用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()` |
 
-判别只认键名，所以**多套的分组名不能叫 `scope` / `methods` / `onLoad` / `onReady` / `onShow` / `afterLoad` / `afterReady` / `afterShow`**。同一个对象里既有一套配置的字段、又出现别的分组名，当场抛错，不会静默猜一半。
+判别只认键名，所以**多套的分组名不能叫 `scope` / `methods` / 十个钩子名**。同一个对象里既有一套配置的字段、又出现别的分组名，当场抛错，不会静默猜一半。
 
 一套行为的配置字段：
 
@@ -40,22 +44,59 @@
 |---|---|---|---|---|
 | `scope` | `KitBehaviorScope` | 否 | `page` / `component` / `both` | 不写即 `both` |
 | `methods` | `KitBehaviorMethodTable` | 否 | 值必须是函数 | 随 hook 返回值给出：单套平铺成 `behaviors.<方法>()`，多套挂成 `behaviors.<分组>.<方法>()` |
-| `onLoad` / `onReady` / `onShow` | 函数 | 否 | 返回 `void` / `boolean` / Promise | 宿主同名钩子**之前**调用 |
-| `afterLoad` / `afterReady` / `afterShow` | 函数 | 否 | 同上 | 宿主同名钩子**之后**调用 |
+| `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise | 宿主同名钩子**之前**调用 |
+| `afterLoad` / `afterReady` / `afterShow` / `afterHide` / `afterUnload` | 函数 | 否 | 同上 | 宿主同名钩子**之后**调用 |
 
-### 选择
+多套的默认调度清单：
 
-选择写在 hook 选项里，只写要启用的分组：
+| 位置 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `kitPage.behaviorsDefault` | `KitBehaviorSchedule` | 否 | 宿主不写 `behaviors` 时按数组顺序执行；条目可混写 `'A'`、`['A']`、`['A', { ... }]` |
+
+- `behaviorsDefault` 只与多套 `behaviors` 一起使用；单套配置同时写它，或没有多套 `behaviors` 却写它，当场抛错。
+- 清单里引用未注册分组、同一组重复、条目不是字符串或合法元组，当场抛错。
+- 多套没写 `behaviorsDefault` 时，不写选择的页面 / 组件不执行任何行为，也不告警。
+
+### 页面自动驱动
+
+- 页面渲染 `<KitPage>` 时，由 `KitPage` 自动驱动页面生命周期核心：页面不调用 `usePageLifecycle` 也会执行单套行为或多套的 `behaviorsDefault`。
+- 页面同时调用 `usePageLifecycle` 时，两者共用同一核心，相位只跑一次；`usePageLifecycle` 优先作为驱动者，`KitPage` 不再挂第二份驱动。
+- 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `behaviorsDefault`。
+- 页面既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有生命周期核心，行为不会执行。
+
+### 选择 / 调度
+
+页面与组件的 `behaviors` 选项支持四种写法：
+
+| 写法 | 调度哪些组 | 参数 |
+|---|---|---|
+| 不写 | 单套执行单套；多套按 `behaviorsDefault` | 各组默认参数 |
+| `null` | 一组都不执行 | 无 |
+| 数组（多套） | 按数组顺序完整替换默认调度 | 每组默认参数与数组项参数浅合并；不写参数沿用默认 |
+| 对象（多套） | 沿用 `behaviorsDefault` 的组和顺序 | 对应组浅合并覆盖；没写的组用默认参数 |
 
 ```tsx
-const { behaviors } = usePageLifecycle({
-  behaviors: { order: { editable: true }, permission: {} },
+// 多套：只覆盖默认调度里 A、B 的参数，组与顺序不变
+usePageLifecycle({
+  behaviors: {
+    A: { editable: true },
+    B: { editable: true },
+  },
 })
+
+// 多套：改调度（只跑 A → B）
+usePageLifecycle({
+  behaviors: ['A', ['B', { editable: true }]],
+})
+
+// 多套或单套：一组都不跑
+usePageLifecycle({ behaviors: null })
 ```
 
-| 位置 | 类型 | 必填 | 约束 | 说明 |
-|---|---|---|---|---|
-| `usePageLifecycle({ behaviors })` / `useComponentLifecycle({ behaviors })` | `KitBehaviorSelection` | 否 | 分组名不能是保留键 | 多套专用；单套不写。每次相位重新读取 |
+- 参数合并只做一层浅合并：默认 `{ editable: false, mode: 'view' }` 遇到 `{ editable: true }` 得到 `{ editable: true, mode: 'view' }`；嵌套对象按整块覆盖。默认参数不是普通对象时，页面传的值整体替换。
+- 覆盖对象里写默认调度之外的组：运行期告警一次并忽略；要新增或换组请用数组完整调度。
+- 调度数组里的非法项、未知组、重复组：运行期告警一次并跳过，合法项照常执行。
+- 单套没有分组和参数：只认不写（执行）或 `null`（跳过），其他选择值被忽略。
 
 ### 取句柄
 
@@ -66,24 +107,27 @@ const { behaviors } = usePageLifecycle({
 | 单套 | `behaviors.<方法>()` | 方法平铺在返回值上 |
 | 多套 | `behaviors.<分组>.<方法>()` | 按分组挂命名空间 |
 
-没注册行为、或某个分组没配 `methods` 时，对应位置是空对象，调用前自己判空。句柄在**首次读取时**解析一次并缓存：之后注册表再变，已拿到的句柄不换；注册表变了只影响后续相位新读的行为实现。
+没注册行为、某个分组没配 `methods`、或页面用 `behaviors: null` 跳过时，对应位置是空对象，调用前自己判空。句柄在**首次读取时**解析一次并缓存：之后注册表再变，已拿到的句柄不换；注册表变了只影响后续相位新读的行为实现。
 
 ### 返回 / 输出
 
 hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（组件），行为相关只有 `behaviors`。运行时按下面的顺序调用：
 
-1. 行为 `on*`：按 hook `behaviors` 选项的**声明序**逐个调用；单套只有一套，按它自己的 `on*` 顺序。
-2. 宿主自己的同名钩子（`usePageLifecycle` / `useComponentLifecycle` 里写的那个）。
+1. 行为 `on*`：按调度数组顺序逐个调用；单套只有一套，按它自己的 `on*` 顺序。
+2. 宿主自己的同名钩子（`usePageLifecycle` / `useComponentLifecycle` 里写的那个；`KitPage` 自动驱动时没有宿主钩子）。
 3. 行为 `after*`，顺序同上。
 4. 兑现该相位的门，等相位的子组件继续。
 
-`params` 是宿主为该分组写的那份参数，**每个相位重新读取**：宿主在自己的钩子里改了参数，后面的 `after*` 能看到新值。单套没有参数，`params` 为 `undefined`。
+每个行为钩子的签名是 `(context, params)`：
 
-钩子与 `methods` 里的函数**不绑定 `this`**：函数里的 `this` 不是宿主，也不是任何库对象。需要在钩子里用宿主数据时，把数据当作参数传进去（多套就是 `behaviors` 选项里那份参数）；箭头函数与普通函数在这一点上没有区别。
+- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。
+- `params` 是宿主为该分组解析后的参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值。单套没有参数，`params` 为 `undefined`。
+
+钩子与 `methods` 里的函数**不绑定 `this`**：函数里的 `this` 不是宿主，也不是任何库对象。需要在钩子里用宿主数据时，把数据当作参数传进去；箭头函数与普通函数在这一点上没有区别。
 
 ### 示例
 
-单套（全局生效，hook 不写选择字段）：
+单套（页面只写 `<KitPage>`，自动执行）：
 
 ```tsx
 // app.tsx
@@ -92,9 +136,12 @@ import { createKitApp } from 'mp-taro-kit/app'
 export default createKitApp(App, {
   kitPage: {
     behaviors: {
-      onLoad(params) {
-        // 单套没有参数，params 是 undefined
+      onLoad({ route, params }) {
+        // route / params 是本页 onLoad 时的固定快照
       },
+      onShow({ route, params }) {},
+      onHide({ route, params }) {},
+      onUnload({ route, params }) {},
       methods: {
         track(name: string) {
           return name
@@ -106,22 +153,31 @@ export default createKitApp(App, {
 ```
 
 ```tsx
-// pages/home.tsx
-import { View } from '@tarojs/components'
-import { usePageLifecycle } from 'mp-taro-kit/kit-page'
+// pages/home.tsx：不需要 usePageLifecycle
+import { KitPage } from 'mp-taro-kit/kit-page'
 
 export default function Home() {
-  const lifecycle = usePageLifecycle({
-    onLoad() {
-      lifecycle.behaviors.track('home') // 单套方法平铺在 behaviors 上
-    },
-  })
-
-  return <View />
+  return <KitPage>{/* ... */}</KitPage>
 }
 ```
 
-多套（按页选择 + 传参 + 命名空间方法）：
+单套跳过与页面自有钩子：
+
+```tsx
+import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
+
+export default function SpecialPage() {
+  const lifecycle = usePageLifecycle({
+    behaviors: null, // 跳过全部行为
+    onShow() {
+      lifecycle.behaviors.track('home') // 跳过时句柄为空
+    },
+  })
+  return <KitPage>{/* ... */}</KitPage>
+}
+```
+
+多套（默认调度 + 页面覆盖参数 + 调度方法）：
 
 ```tsx
 // app.tsx
@@ -131,8 +187,8 @@ export default createKitApp(App, {
   kitPage: {
     behaviors: {
       order: {
-        onLoad(params) {
-          // params 是 hook 里 behaviors.order 那份参数，每个相位重读
+        onLoad({ route, params }, selection) {
+          // selection 是页面 / 默认调度为该组传的参数
         },
         methods: {
           can(action: string) {
@@ -142,30 +198,40 @@ export default createKitApp(App, {
       },
       permission: {
         scope: 'page',
-        onLoad() {
-          // 拒绝即停：返回 false 后宿主钩子与后续相位都不再执行
-          return false
+        onLoad({ route, params }, rule) {
+          if (!rule) return false // 拒绝即停：宿主钩子与后续相位都不再执行
         },
       },
+      track: {
+        onShow({ route, params }) {},
+      },
     },
+    // 页面不写 behaviors 时按顺序执行 order → permission → track
+    behaviorsDefault: [
+      ['order', { editable: false }],
+      ['permission', { rule: 'default' }],
+      ['track'],
+    ],
   },
 })
 ```
 
 ```tsx
-// pages/order.tsx
-import { View } from '@tarojs/components'
-import { usePageLifecycle } from 'mp-taro-kit/kit-page'
-
+// 页面只覆盖 permission 的参数，order / track 仍按默认调度执行
 export default function Order() {
   const lifecycle = usePageLifecycle({
-    behaviors: { order: { editable: true }, permission: {} },
+    behaviors: { permission: { rule: 'order' } },
     onLoad() {
-      if (!lifecycle.behaviors.order.can('edit')) return // 多套方法挂命名空间
+      if (!lifecycle.behaviors.order.can('edit')) return
     },
   })
+  return <KitPage>{/* ... */}</KitPage>
+}
 
-  return <View />
+// 页面改调度：只执行 order → track，不执行 permission
+export default function PublicPage() {
+  usePageLifecycle({ behaviors: ['order', ['track', { level: 2 }]] })
+  return <KitPage>{/* ... */}</KitPage>
 }
 ```
 
@@ -195,23 +261,26 @@ declare module 'mp-taro-kit/behaviors' {
 | `behaviors` 不是对象、某组不是对象 | 当场抛 |
 | `scope` 不是三档之一 | 当场抛 |
 | 钩子或方法不是函数 | 当场抛 |
+| `behaviorsDefault` 与单套 / 无多套同用，或条目非法、引用未注册分组、重复分组 | 当场抛 |
 | 钩子执行抛错 | 记录带分组名的日志，不影响其他行为与宿主钩子 |
-| hook 写了 `behaviors` 但注册表里没有该分组 | 静默跳过；`scope` 不匹配同样跳过 |
-| 多套已注册、hook 的 `behaviors` 却不是对象 | 按未选择任何分组处理，每个宿主告警一次 |
-| 单套注册了、hook 又写了 `behaviors` | 不抛；单套优先，选择被忽略 |
+| 多套调度数组写了非法项 / 未知组 / 重复组 | 每个宿主告警一次并跳过该项；合法项照跑；`scope` 不匹配同样跳过 |
+| 多套覆盖对象写了不在 `behaviorsDefault` 里的组 | 每个宿主告警一次并忽略 |
+| 多套已注册、hook 的 `behaviors` 既不是 `null`、数组也不是普通对象 | 按不执行任何行为处理，每个宿主告警一次 |
+| 单套注册了、hook 又写了非 `null` 的 `behaviors` | 不抛；单套优先，选择被忽略 |
 
 ### 边界
 
 - **不是安全边界**：行为中止只是让宿主钩子与后续相位不跑，不做跳转、不拦请求；权限校验必须在服务端兜底。
 - 不接 `router.beforeEach`：它不是权限闸门，可被 `skipBefore` 跳过。
-- 不加卸载钩子：卸载由生命周期 hook 收口（兑现相位门、撤销本页作用域），行为不参与卸载流程；卸载后不再进入新的相位钩子（正在执行的钩子会先跑完）。
-- 启动失败（`startup.init` 抛错）时页面停在启动页，行为钩子一个都不跑——和宿主自己的三个钩子同一条链。
+- 卸载相位：正常卸载时页面行为与页面回调会跑 `onUnload` / `afterUnload`；`stop()` 停掉或行为已中止的页面卸载时只做清理，不再跑卸载钩子。组件仍只有 `load` / `ready` / `show` 三个相位，`onHide` / `onUnload` 只在页面生效。
+- 启动失败（`startup.init` 抛错）时页面停在启动页，行为钩子一个都不跑——和宿主自己的相位同一条链。
 - 钩子里的 `this` 不是宿主：要宿主数据就传参数，不要指望从 `this` 读。
 - 不进 React 渲染：方法在相位里调用，`render` 期间不要调行为方法；句柄存在也不代表状态已就绪。
 - 不透传生命周期返回值：宿主把结果写 state 或调用方法显式传值，`after*` 从参数读。
 - 注册表每次 `createKitApp` 整体重设、不进配置指纹；已拿到的句柄不换，后续相位读新实现。
 - `stop()` / `onLifecycleStop` 不走 behaviors 的相位钩子：当前相位的 `after*` 与后续相位都会跳过。见[生命周期停止](lifecycle-stop.md)。
 - 页面行为在 `show` 相位返回 `false` 只中止页面自己的 `onShow` 宿主与 `afterShow`；页面已显示这一事实仍会触发子组件的 `onShow`。
+- 页面只写 `<KitPage>` 时没有页面级钩子，无法单独覆盖参数或跳过行为；需要这些能力就在页面里调用 `usePageLifecycle`，它与 `<KitPage>` 共用同一核心。
 
 ### 相关
 
@@ -227,3 +296,4 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-15 20:24:47：卸载边界措辞改为「不再进入新的相位钩子」，与实现一致
 - 2026-12-16：业务行为改挂在函数底座上：注册 → 选择 → 取句柄三段，钩子名对齐 load / ready / show，方法随 hook 返回值给出
 - 2026-12-17：卸载边界术语由「相位表」改为「页面作用域」；补页面行为中止 `show` 时子组件仍跟随页面显示派发的边界
+- 2026-12-20 21:58:00：behaviors 改为统一机制：behaviorsDefault 默认调度、页面覆盖与跳过、固定 route/params 快照、hide/unload 相位、KitPage 自动驱动

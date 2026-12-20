@@ -6,16 +6,20 @@
  * 状态放跨副本单例，主包 / 分包各打一份时仍只有一套。
  *
  * 一台宿主的生命周期 hook 拿到自己的执行器，相位到达时按选择读注册表；
- * 宿主选择写在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里。
+ * 宿主选择写在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里，
+ * 多套不写选择时走 `behaviorsDefault` 的默认调度清单。
  */
 import { createSingleton } from '../utils/singleton.js'
 import type { KitBehaviorConfig, KitBehaviorScope } from './index.js'
+import { isPlainObject, normalizeSchedule, type NormalizedBehaviorEntry } from './schedule.js'
 
 export interface BehaviorRegistry {
   /** 单套：全局生效，宿主不写选择字段。 */
   single: KitBehaviorConfig | undefined
-  /** 多套：键为分组名，宿主按 behaviors 字段选择。 */
+  /** 多套：键为分组名，宿主按 behaviors 字段调度。 */
   named: Map<string, KitBehaviorConfig>
+  /** 多套默认调度：宿主不写 behaviors 时按顺序执行。 */
+  defaultSchedule: readonly NormalizedBehaviorEntry[]
 }
 
 const SCOPES: readonly KitBehaviorScope[] = ['page', 'component', 'both']
@@ -24,22 +28,21 @@ const HOOK_NAMES = [
   'onLoad',
   'onReady',
   'onShow',
+  'onHide',
+  'onUnload',
   'afterLoad',
   'afterReady',
   'afterShow',
+  'afterHide',
+  'afterUnload',
 ] as const
 
 function slot(): BehaviorRegistry {
   return createSingleton<BehaviorRegistry>('behaviors', () => ({
     single: undefined,
     named: new Map<string, KitBehaviorConfig>(),
+    defaultSchedule: [],
   }))
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) return false
-  const proto = Object.getPrototypeOf(value) as object | null
-  return proto === Object.prototype || proto === null
 }
 
 function assertConfig(name: string, value: unknown): asserts value is KitBehaviorConfig {
@@ -75,6 +78,8 @@ export interface SetBehaviorRegistryOptions {
    * 否则按键为分组名的字典处理（多套）。形状判别只认键名，不认值。
    */
   behaviors?: unknown
+  /** 多套默认调度清单；只与多套 behaviors 一起使用，条目写组名或 `[组名, 参数?]`。 */
+  behaviorsDefault?: unknown
 }
 
 /** 判定「一套配置」的保留键；多套的分组名不许用它们。 */
@@ -89,13 +94,23 @@ export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
   const state = slot()
   state.single = undefined
   state.named = new Map<string, KitBehaviorConfig>()
+  state.defaultSchedule = []
   const behaviors = options.behaviors
-  if (behaviors === undefined) return
+  const behaviorsDefault = options.behaviorsDefault
+  if (behaviors === undefined) {
+    if (behaviorsDefault !== undefined) {
+      throw new Error('[mp-taro-kit/behaviors] behaviorsDefault 需要同时注册多套 behaviors')
+    }
+    return
+  }
   if (!isPlainObject(behaviors)) {
     throw new Error('[mp-taro-kit/behaviors] behaviors 必须是对象：一套行为的配置，或「分组名 → 配置」的字典')
   }
   const looksSingle = Object.keys(behaviors).some((key) => RESERVED_KEYS.has(key))
   if (looksSingle) {
+    if (behaviorsDefault !== undefined) {
+      throw new Error('[mp-taro-kit/behaviors] 单套 behaviors 不支持 behaviorsDefault')
+    }
     const strays = Object.keys(behaviors).filter((key) => !RESERVED_KEYS.has(key))
     if (strays.length > 0) {
       throw new Error(
@@ -111,6 +126,15 @@ export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
     assertConfig(`behaviors.${group}`, config)
     state.named.set(group, config)
   }
+  if (behaviorsDefault !== undefined) {
+    const entries = normalizeSchedule(behaviorsDefault, 'behaviorsDefault')
+    for (const entry of entries) {
+      if (!state.named.has(entry.group)) {
+        throw new Error(`[mp-taro-kit/behaviors] behaviorsDefault 引用了未注册的分组 ${entry.group}`)
+      }
+    }
+    state.defaultSchedule = entries
+  }
 }
 
 export function getBehaviorRegistry(): Readonly<BehaviorRegistry> {
@@ -122,4 +146,5 @@ export function resetBehaviorsForTests(): void {
   const state = slot()
   state.single = undefined
   state.named = new Map<string, KitBehaviorConfig>()
+  state.defaultSchedule = []
 }

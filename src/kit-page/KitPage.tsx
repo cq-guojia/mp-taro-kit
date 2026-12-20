@@ -1,6 +1,6 @@
 import './style/index.css'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
 import { ScrollView, View } from '@tarojs/components'
 import { getThemeSnapshot } from '../theme/theme.js'
 import { useThemeDark } from '../theme/use-theme.js'
@@ -26,6 +26,14 @@ import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
+import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js'
+import { capturePageLifecycleHost } from './page-lifecycle-host.js'
+import {
+  getPageLifecycleEntry,
+  releasePageLifecycleEntry,
+  setPageLifecycleEntry,
+  type PageLifecycleHost,
+} from './page-lifecycle-slot.js'
 
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
@@ -116,6 +124,35 @@ function shouldBridgePageShare(shareKey: string): boolean {
   return shareKey !== '' && hasPageShare(shareKey)
 }
 
+/**
+ * 页面没调 usePageLifecycle 时，由它驱动共享的页面生命周期核心；
+ * 页面调了 hook 则 hook 是 owner，本驱动不挂载，避免同一页跑两套相位。
+ */
+function PageLifecycleDriver({ core, host }: { core: PageLifecycleCore; host: PageLifecycleHost }): null {
+  const owns = (): boolean => {
+    const entry = getPageLifecycleEntry(host)
+    return entry !== undefined && entry.core === core && entry.owner === 'kit-page'
+  }
+  useLoad((params) => {
+    if (owns()) core.load(params)
+  })
+  useReady(() => {
+    if (owns()) core.ready()
+  })
+  useDidShow(() => {
+    if (owns()) core.show()
+  })
+  useDidHide(() => {
+    if (owns()) core.hide()
+  })
+  useUnload(() => {
+    if (!owns()) return
+    core.unload()
+    releasePageLifecycleEntry(host, core)
+  })
+  return null
+}
+
 /** 页面壳：每页包一层即得到页面根容器（主题根标记 + 内容区底色）与右侧浮动列（默认回顶 + 业务 actions）。
  * 不继承、不编译注入、不碰滚动容器的受控状态——滚动位置只读喂给 hook。
  */
@@ -203,6 +240,17 @@ export function KitPage({
    */
   const [pageInstance] = useState(() => Taro.getCurrentInstance().page)
   const [pageKey, setPageKey] = useState<string | null>(() => pageKeyOf(pageInstance) ?? null)
+  const lifecycleHostRef = useRef<PageLifecycleHost | null>(null)
+  if (lifecycleHostRef.current === null) lifecycleHostRef.current = capturePageLifecycleHost()
+  const lifecycleHost = lifecycleHostRef.current
+  let lifecycleEntry = getPageLifecycleEntry(lifecycleHost)
+  if (lifecycleEntry === undefined) {
+    const core = createPageLifecycle({})
+    lifecycleEntry = { core, owner: 'kit-page' }
+    setPageLifecycleEntry(lifecycleHost, lifecycleEntry)
+  }
+  const ownsLifecycle = lifecycleEntry.owner === 'kit-page'
+  if (ownsLifecycle) lifecycleEntry.core.publish()
   // 重试计数必须是 state：拿不到身份时写回同一个 null 会被 React 跳过（同值不重渲染），
   // effect 的依赖也没变，重试实际只会发生一次，而注释承诺的是「补几次」。
   const [resolveAttempt, setResolveAttempt] = useState(0)
@@ -254,6 +302,7 @@ export function KitPage({
          * 宿主都是 fixed 覆盖层，绘制顺序由 z-index 决定，不依赖 DOM 次序。
          */}
         <PageKeyContext.Provider value={pageKey}>
+          {ownsLifecycle ? <PageLifecycleDriver core={lifecycleEntry.core} host={lifecycleHost} /> : null}
           {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
