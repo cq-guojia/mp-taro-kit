@@ -39,15 +39,19 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
     const existing = getPageLifecycleEntry(host)
     if (existing !== undefined) {
       existing.owner = 'hook'
+      existing.driver = null
       coreRef.current = existing.core
     } else {
       const core = createPageLifecycle(options)
       coreRef.current = core
-      setPageLifecycleEntry(host, { core, owner: 'hook' })
+      setPageLifecycleEntry(host, { core, owner: 'hook', driver: null })
     }
   } else {
     const entry = getPageLifecycleEntry(host)
-    if (entry !== undefined && entry.core === coreRef.current) entry.owner = 'hook'
+    if (entry !== undefined && entry.core === coreRef.current) {
+      entry.owner = 'hook'
+      entry.driver = null
+    }
   }
   const core = coreRef.current
   core.update(options)

@@ -21,6 +21,8 @@ export type PageLifecycleOwner = 'hook' | 'kit-page'
 export interface PageLifecycleEntry {
   readonly core: PageLifecycleCore
   owner: PageLifecycleOwner
+  /** KitPage 驱动组件的实例 token：同一页多个 KitPage 只有一个能认领成功，避免重复 show/hide。 */
+  driver: object | null
 }
 
 interface PageLifecycleSlot {
@@ -55,6 +57,24 @@ export function setPageLifecycleEntry(host: PageLifecycleHost, entry: PageLifecy
     return
   }
   state.fallback = entry
+}
+
+/**
+ * KitPage 驱动组件判断并顺手认领驱动权：无人认领时由当前触发页面事件的实例接管，
+ * 已由别的驱动实例认领时返回 false。认领放在事件回调里，不依赖 effect 的执行时机
+ * （Taro 小程序运行时没有全局 window，layout effect 的 SSR 判定不能用来区分客户端）。
+ */
+export function ownsPageLifecycleDriver(host: PageLifecycleHost, core: PageLifecycleCore, token: object): boolean {
+  const entry = getPageLifecycleEntry(host)
+  if (entry === undefined || entry.core !== core || entry.owner !== 'kit-page') return false
+  if (entry.driver === null) entry.driver = token
+  return entry.driver === token
+}
+
+/** 释放驱动权：只有当前认领者能释放，避免误清另一实例的认领。 */
+export function releasePageLifecycleDriver(host: PageLifecycleHost, core: PageLifecycleCore, token: object): void {
+  const entry = getPageLifecycleEntry(host)
+  if (entry !== undefined && entry.core === core && entry.driver === token) entry.driver = null
 }
 
 export function releasePageLifecycleEntry(host: PageLifecycleHost, core: PageLifecycleCore): void {

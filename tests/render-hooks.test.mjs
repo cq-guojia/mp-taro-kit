@@ -21,15 +21,30 @@ const PRE_RESOLVED = preResolve(root, ['react', 'react/jsx-runtime', 'react/jsx-
 const componentsStub = makeComponentsStub(PRE_RESOLVED.get('react'), 'mptk-')
 
 /** 页面 hook 用可控桩登记到全局表；页面栈与实例由用例注入，身份与路由读取保持同源。 */
+const reactUrl = JSON.stringify(PRE_RESOLVED.get('react'))
 const taroStub = `
+import React from ${reactUrl}
 const noop = () => {}
 const bucket = (name) => (globalThis.__mptkDomTaroHooks ??= {})[name] ??= []
-export const useLoad = (fn) => { bucket('useLoad').push(fn) }
-export const useReady = (fn) => { bucket('useReady').push(fn) }
-export const useDidShow = (fn) => { bucket('useDidShow').push(fn) }
-export const useDidHide = (fn) => { bucket('useDidHide').push(fn) }
-export const useUnload = (fn) => { bucket('useUnload').push(fn) }
-export const useShareAppMessage = (cb) => { bucket('useShareAppMessage').push(cb) }
+const register = (name) => (fn) => {
+  const fnRef = React.useRef(fn)
+  fnRef.current = fn
+  React.useLayoutEffect(() => {
+    const callback = (...args) => fnRef.current(...args)
+    bucket(name).push(callback)
+    return () => {
+      const list = bucket(name)
+      const index = list.indexOf(callback)
+      if (index >= 0) list.splice(index, 1)
+    }
+  }, [])
+}
+export const useLoad = register('useLoad')
+export const useReady = register('useReady')
+export const useDidShow = register('useDidShow')
+export const useDidHide = register('useDidHide')
+export const useUnload = register('useUnload')
+export const useShareAppMessage = register('useShareAppMessage')
 export default {
   getCurrentInstance: () => ({ page: globalThis.__mptkDomPage }),
   getCurrentPages: () => globalThis.__mptkDomStack ?? [],
@@ -327,6 +342,80 @@ test('KitPage 自动驱动多套：不写选择时按 behaviorsDefault 执行', 
     ['A', 'pages/a/index', undefined],
     ['B', 'pages/a/index', { level: 2 }],
   ])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 同页多个实例：只有一个驱动组件生效，show / hide 不重复', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onLoad() { calls.push('load') },
+      onShow() { calls.push('show') },
+      onHide() { calls.push('hide') },
+      onUnload() { calls.push('unload') },
+    },
+  })
+  function Page() {
+    return h(
+      'mptk-view',
+      null,
+      h(KitPage, null, h('mptk-view', null, 'A')),
+      h(KitPage, null, h('mptk-view', null, 'B')),
+    )
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  fireTaroHook('useDidHide')
+  await flush()
+  fireTaroHook('useUnload')
+  await flush()
+  assert.deepEqual(calls, ['load', 'show', 'hide', 'unload'])
+  view.unmount()
+  await flush()
+})
+
+test('KitPage 同页多个实例：原驱动卸载后剩余实例接管，不丢后续事件', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      onLoad() { calls.push('load') },
+      onShow() { calls.push('show') },
+      onHide() { calls.push('hide') },
+      onUnload() { calls.push('unload') },
+    },
+  })
+  let setFirst
+  function Page() {
+    const [first, setFirstState] = React.useState(true)
+    setFirst = setFirstState
+    return h(
+      'mptk-view',
+      null,
+      first ? h(KitPage, { key: 'A' }, h('mptk-view', null, 'A')) : null,
+      h(KitPage, { key: 'B' }, h('mptk-view', null, 'B')),
+    )
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['load', 'show'])
+  await React.act(async () => {
+    setFirst(false)
+  })
+  await flush()
+  fireTaroHook('useDidShow')
+  await flush()
+  fireTaroHook('useDidHide')
+  await flush()
+  fireTaroHook('useUnload')
+  await flush()
+  assert.deepEqual(calls, ['load', 'show', 'show', 'hide', 'unload'])
   view.unmount()
   await flush()
 })

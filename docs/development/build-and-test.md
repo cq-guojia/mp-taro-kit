@@ -35,7 +35,7 @@ pnpm pack --dry-run
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、页面身份与宿主 scope、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
+| `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、KitPage 窗口色重刷、页面身份与宿主 scope（首帧身份固定，拿不到不重读执行上下文、不做无效重试）、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
 | `tests/build-gate.test.mjs` | 产物过期门禁：清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
@@ -50,7 +50,7 @@ pnpm pack --dry-run
 | `tests/http-registry.test.mjs` | 应用级命名实例：出口无门面 / 散函数、未配名报错列可用名、按名取用与请求 / 上传 / 进度 / 失效、各实例去重 / 鉴权 / 缓存隔离、失效只清目标、原子替换与非法 options / 容器保留旧表、旧实例在飞不污染新表、跨副本共享、复位清空、`baseURL` 非字符串 TypeError |
 | `tests/http-registry-app.test.mjs` | `createKitApp` 顶层 `http` 的运行语义（Taro / React 桩）：独立指纹（同配置与主题变化不重建、http 变化整体重建、不传不碰注册表）、`startup.init` 里即可按名取用 |
 | `tests/share.test.mjs` | 分享配置：总配置不启用页面、默认值函数（点击求值一次、返回 null / 抛错降级、不替页面打开分享）、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、公开出口求值与自定义接入（`dispatchShare` / `hasPageShare` / `createShareHandler`）、`usePageShare` 桥接与唯一 hook、插件按页面声明注入 |
-| `tests/behaviors.test.mjs` | 业务行为：单套/多套、`behaviorsDefault` 三种条目写法与默认调度、页面覆盖对象浅合并、调度数组完整替换、`null` 跳过、`params` 每相位重读、固定 `{ route, params }` 快照、`scope`、`on*` / `after*` 中止、`hide` / `unload` 相位、行为抛错降级、注册校验与复位、`createKitApp` 接线 |
+| `tests/behaviors.test.mjs` | 业务行为：单套/多套、`behaviorsDefault` 三种条目写法与默认调度、页面覆盖对象浅合并、调度数组完整替换、`null` 跳过、`params` 每相位重读、固定 `{ route, params }` 快照与 `params` 顶层浅冻结、`scope`、`on*` / `after*` 中止、`hide` / `unload` 相位、行为抛错降级、注册校验（含多套分组未知字段拒绝）与复位、`createKitApp` 接线 |
 | `tests/lifecycle-stop.test.mjs` | 生命周期停止：load / ready / show 三处停止、行为 `on*` 内停止、页面回调与全局回调时序及 `false` 覆盖、回调抛错降级、回调内卸载、组件卸载停行为执行器与复挂恢复、组件隔离、loading 清理、停止后卸载不跑卸载相位 |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
 | `tests/demo-settings.test.mjs` | 设置面板四项入口与结构、编译模式真实性、演示站产物文案 |
@@ -64,7 +64,7 @@ pnpm pack --dry-run
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属（含 ImagePopupHost）、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
-| `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底；KitPage 自动驱动 behaviors（不调 hook 也跑单套 / `behaviorsDefault`、`hide` / `unload` 相位、与 `usePageLifecycle` 共存不重复、`behaviors: null` 跳过、子组件拿所属页面路由上下文） |
+| `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底；KitPage 自动驱动 behaviors（不调 hook 也跑单套 / `behaviorsDefault`、`hide` / `unload` 相位、同页多个 KitPage 只驱动一次、与 `usePageLifecycle` 共存不重复、`behaviors: null` 跳过、子组件拿所属页面路由上下文） |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
 | `tests/startup.test.mjs` | 应用启动：`init` 先于 `background`、background 不阻塞页面且失败只记日志、页面三相位挂在 APP init 之后、跨副本只跑一轮 |
@@ -141,3 +141,4 @@ pnpm pack --dry-run
 - 2026-12-18：测试表同步底座 Result 改造：core 行补 weapp ResultError 归一与低层导航 Result，router 行补 `Result<RouteOutcome>` 与五类失败分类
 - 2026-12-19 23:47:34：测试覆盖行补图片弹窗命令与宿主
 - 2026-12-20 21:58:01：测试表同步 behaviors 默认调度/覆盖/相位/路由上下文与 render-hooks 自动驱动覆盖
+- 2026-12-20 22:37:54：测试表同步：params 冻结、分组未知字段校验、多 KitPage 去重与卸载接管、首帧身份不重试

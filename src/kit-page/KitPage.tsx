@@ -30,6 +30,8 @@ import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js
 import { capturePageLifecycleHost } from './page-lifecycle-host.js'
 import {
   getPageLifecycleEntry,
+  ownsPageLifecycleDriver,
+  releasePageLifecycleDriver,
   releasePageLifecycleEntry,
   setPageLifecycleEntry,
   type PageLifecycleHost,
@@ -129,10 +131,17 @@ function shouldBridgePageShare(shareKey: string): boolean {
  * 页面调了 hook 则 hook 是 owner，本驱动不挂载，避免同一页跑两套相位。
  */
 function PageLifecycleDriver({ core, host }: { core: PageLifecycleCore; host: PageLifecycleHost }): null {
-  const owns = (): boolean => {
-    const entry = getPageLifecycleEntry(host)
-    return entry !== undefined && entry.core === core && entry.owner === 'kit-page'
-  }
+  const tokenRef = useRef<object | null>(null)
+  if (tokenRef.current === null) tokenRef.current = {}
+  const token = tokenRef.current
+  // 同一页可能有多个 KitPage：事件到来时无人认领则由当前实例接管，已认领则只有认领者生效；
+  // 认领者卸载后释放 token，剩余实例在下一次页面事件自然接管。
+  const owns = (): boolean => ownsPageLifecycleDriver(host, core, token)
+  useEffect(() => {
+    return () => {
+      releasePageLifecycleDriver(host, core, token)
+    }
+  }, [host, core, token])
   useLoad((params) => {
     if (owns()) core.load(params)
   })
@@ -235,25 +244,22 @@ export function KitPage({
   const hosts = kitHosts()
   /*
    * 身份只在页面首次渲染时取一次并固定：全局 store 重渲染保留页时，执行上下文会指向活跃页。
-   * 首帧 page 实例可能还没就绪（H5 / 非页面子树），补几次下一帧重试；重试只认首帧捕获的实例，
-   * 重新读执行上下文可能漂到别的页，后面对句柄的回收就会清错页。
+   * 首帧 page 实例拿不到（H5 / 非页面子树）时保持 null，不重读执行上下文（重读可能漂到活跃页，
+   * 后续句柄回收会清错页）；分享等场景按 currentPageKey 兜底，空身份不清理 loading 共用桶。
    */
   const [pageInstance] = useState(() => Taro.getCurrentInstance().page)
-  const [pageKey, setPageKey] = useState<string | null>(() => pageKeyOf(pageInstance) ?? null)
+  const pageKey = pageKeyOf(pageInstance) ?? null
   const lifecycleHostRef = useRef<PageLifecycleHost | null>(null)
   if (lifecycleHostRef.current === null) lifecycleHostRef.current = capturePageLifecycleHost()
   const lifecycleHost = lifecycleHostRef.current
   let lifecycleEntry = getPageLifecycleEntry(lifecycleHost)
   if (lifecycleEntry === undefined) {
     const core = createPageLifecycle({})
-    lifecycleEntry = { core, owner: 'kit-page' }
+    lifecycleEntry = { core, owner: 'kit-page', driver: null }
     setPageLifecycleEntry(lifecycleHost, lifecycleEntry)
   }
   const ownsLifecycle = lifecycleEntry.owner === 'kit-page'
   if (ownsLifecycle) lifecycleEntry.core.publish()
-  // 重试计数必须是 state：拿不到身份时写回同一个 null 会被 React 跳过（同值不重渲染），
-  // effect 的依赖也没变，重试实际只会发生一次，而注释承诺的是「补几次」。
-  const [resolveAttempt, setResolveAttempt] = useState(0)
   const pageScopeRef = useRef('')
   const unloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => { pageScopeRef.current = pageKey ?? '' }, [pageKey])
@@ -283,15 +289,6 @@ export function KitPage({
       }, 0)
     }
   }, [])
-  useEffect(() => {
-    if (pageKey !== null || resolveAttempt >= 3) return
-    const timer = setTimeout(() => {
-      const resolved = pageKeyOf(pageInstance) ?? null
-      if (resolved !== null) setPageKey(resolved)
-      else setResolveAttempt((attempt) => attempt + 1)
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [pageKey, resolveAttempt, pageInstance])
 
   return (
     <View className={['mptk-page-shell', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>

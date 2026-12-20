@@ -272,7 +272,7 @@ test('页面栈为空时当前页身份为空串，不猜一个页面', () => {
   assert.equal(api.currentPageKeyFromTaro(), '', '页面栈为空时不能退回执行上下文实例')
 })
 
-test('页面宿主身份只在首帧取一次，拿不到走有限次重试', () => {
+test('页面宿主身份只在首帧取一次，拿不到不重读执行上下文', () => {
   const source = read('src/kit-page/KitPage.tsx')
   assert.doesNotMatch(source, /mptk-debug/, '诊断日志不许留在源码')
   assert.doesNotMatch(source, /const pageKey = pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/, '不能每次渲染重取宿主身份')
@@ -283,19 +283,18 @@ test('页面宿主身份只在首帧取一次，拿不到走有限次重试', ()
   )
   assert.match(
     source,
-    /useState<string \| null>\(\(\) => pageKeyOf\(pageInstance\) \?\? null\)/,
+    /const pageKey = pageKeyOf\(pageInstance\) \?\? null/,
     '宿主身份应由首帧捕获的实例推出',
   )
   assert.doesNotMatch(
     source,
     /pageKeyOf\(Taro\.getCurrentInstance\(\)\.page\)/,
-    '重试不许重读执行上下文，否则身份会漂到活跃页',
+    '拿不到身份也不许重读执行上下文，否则身份会漂到活跃页',
   )
-  assert.match(source, /resolveAttempt >= 3/, '首帧拿不到身份要有重试，且必须有上限')
-  assert.match(
+  assert.doesNotMatch(
     source,
-    /setResolveAttempt\(/,
-    '重试计数必须前进：把同一个 null 写回 state 会被 React 跳过，重试只会发生一次',
+    /resolveAttempt|setResolveAttempt/,
+    '首帧拿不到实例时不再做无效重试',
   )
 })
 

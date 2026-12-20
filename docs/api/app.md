@@ -136,7 +136,7 @@ export default function Home() {
 
 `usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。
+返回值三项：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
 
 子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
@@ -542,3 +542,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-18：HTTP 改为返回 Result 后，登录态失效判断改为 `error.kind === 'auth'`（onError 钩子仍拿 HttpError）
 - 2026-12-19 23:47:34：commandHosts 补 ImagePopupHost 与三宿主身份口径、错误提示说明
 - 2026-12-20 21:58:00：kitPage 补 behaviorsDefault，页面生命周期补 hide/unload 与 KitPage 自动驱动，行为描述同步调度/覆盖/跳过
+- 2026-12-20 22:37:54：补页面生命周期接入边界（KitPage 首帧挂载、usePageLifecycle 顶层先于 KitPage、单套 scope page）；移除 KitPage 首帧身份无效重试，拿不到不重读执行上下文

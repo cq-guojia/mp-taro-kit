@@ -74,7 +74,7 @@ export function mount(element, { strict = false } = {}) {
   return entry
 }
 
-/** 触发某个 Taro 页面 hook 捕获到的全部回调（StrictMode 双渲染也会登记两份）。 */
+/** 触发某个 Taro 页面 hook 当前登记的全部回调（回调在 layout effect 中登记、卸载时移除，与 Taro 运行时一致）。 */
 export function fireTaroHook(name, ...args) {
   const callbacks = globalThis.__mptkDomTaroHooks?.[name] ?? []
   renderer.act(() => {

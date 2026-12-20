@@ -36,13 +36,13 @@
 | 一套配置 | `KitBehaviorConfig` | 对象里出现 `scope` / `methods` / 任一钩子键 | 单套：对页面与组件全局生效，宿主不写选择字段，方法平铺成 `behaviors.<方法>()` |
 | 分组字典 | `KitBehaviorsConfig` | 没有任何保留键，键即分组名 | 多套：宿主用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()` |
 
-判别只认键名，所以**多套的分组名不能叫 `scope` / `methods` / 十个钩子名**。同一个对象里既有一套配置的字段、又出现别的分组名，当场抛错，不会静默猜一半。
+判别只认键名，所以**多套的分组名不能叫 `scope` / `methods` / 十个钩子名**。同一个对象里既有一套配置的字段、又出现别的分组名，当场抛错，不会静默猜一半；多套分组配置里出现未识别字段（如把 `onLoad` 拼成 `onload`）同样当场抛错，不会静默忽略。
 
 一套行为的配置字段：
 
 | 字段 | 类型 | 必填 | 约束 | 说明 |
 |---|---|---|---|---|
-| `scope` | `KitBehaviorScope` | 否 | `page` / `component` / `both` | 不写即 `both` |
+| `scope` | `KitBehaviorScope` | 否 | `page` / `component` / `both` | 不写即 `both`：单套会同时作用于页面与组件；只给页面用的全局钩子**必须显式写 `page`** |
 | `methods` | `KitBehaviorMethodTable` | 否 | 值必须是函数 | 随 hook 返回值给出：单套平铺成 `behaviors.<方法>()`，多套挂成 `behaviors.<分组>.<方法>()` |
 | `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise | 宿主同名钩子**之前**调用 |
 | `afterLoad` / `afterReady` / `afterShow` / `afterHide` / `afterUnload` | 函数 | 否 | 同上 | 宿主同名钩子**之后**调用 |
@@ -60,7 +60,9 @@
 ### 页面自动驱动
 
 - 页面渲染 `<KitPage>` 时，由 `KitPage` 自动驱动页面生命周期核心：页面不调用 `usePageLifecycle` 也会执行单套行为或多套的 `behaviorsDefault`。
-- 页面同时调用 `usePageLifecycle` 时，两者共用同一核心，相位只跑一次；`usePageLifecycle` 优先作为驱动者，`KitPage` 不再挂第二份驱动。
+- `<KitPage>` 必须在页面首帧就挂载：先渲染 loading 壳、之后才条件渲染 `<KitPage>` 的页面会错过 `onLoad` 等首轮相位；这类页面请改成首帧常驻 `<KitPage>`，或在页面组件顶层调用 `usePageLifecycle`。
+- 同一页渲染多个 `<KitPage>` 时只有一份驱动生效，`show` / `hide` / `unload` 不会重复触发。
+- 页面同时调用 `usePageLifecycle` 时，两者共用同一核心，相位只跑一次；`usePageLifecycle` 优先作为驱动者，`KitPage` 不再挂第二份驱动。`usePageLifecycle` 必须在页面组件顶层调用，并先于 `<KitPage>` 渲染（正常写法即如此）；放到晚挂载子组件里会错过首轮相位。
 - 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `behaviorsDefault`。
 - 页面既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有生命周期核心，行为不会执行。
 
@@ -120,7 +122,7 @@ hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（�
 
 每个行为钩子的签名是 `(context, params)`：
 
-- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。
+- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。`context.params` 顶层用 `Object.freeze` 浅冻结，行为不能改写（嵌套对象不深冻结）。
 - `params` 是宿主为该分组解析后的参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值。单套没有参数，`params` 为 `undefined`。
 
 钩子与 `methods` 里的函数**不绑定 `this`**：函数里的 `this` 不是宿主，也不是任何库对象。需要在钩子里用宿主数据时，把数据当作参数传进去；箭头函数与普通函数在这一点上没有区别。
@@ -136,6 +138,7 @@ import { createKitApp } from 'mp-taro-kit/app'
 export default createKitApp(App, {
   kitPage: {
     behaviors: {
+      scope: 'page', // 只给页面用必须写 page；不写默认 both，组件也会执行
       onLoad({ route, params }) {
         // route / params 是本页 onLoad 时的固定快照
       },
@@ -260,6 +263,7 @@ declare module 'mp-taro-kit/behaviors' {
 | 多套分组名用了 `scope` / `methods` / `on*` / `after*` 保留键 | 会被判成单套；若同时还写了别的分组名就当场抛，否则该分组名不可用 |
 | `behaviors` 不是对象、某组不是对象 | 当场抛 |
 | `scope` 不是三档之一 | 当场抛 |
+| 多套分组配置出现未识别字段（如拼错 `onload`） | 当场抛，不静默忽略 |
 | 钩子或方法不是函数 | 当场抛 |
 | `behaviorsDefault` 与单套 / 无多套同用，或条目非法、引用未注册分组、重复分组 | 当场抛 |
 | 钩子执行抛错 | 记录带分组名的日志，不影响其他行为与宿主钩子 |
@@ -281,6 +285,9 @@ declare module 'mp-taro-kit/behaviors' {
 - `stop()` / `onLifecycleStop` 不走 behaviors 的相位钩子：当前相位的 `after*` 与后续相位都会跳过。见[生命周期停止](lifecycle-stop.md)。
 - 页面行为在 `show` 相位返回 `false` 只中止页面自己的 `onShow` 宿主与 `afterShow`；页面已显示这一事实仍会触发子组件的 `onShow`。
 - 页面只写 `<KitPage>` 时没有页面级钩子，无法单独覆盖参数或跳过行为；需要这些能力就在页面里调用 `usePageLifecycle`，它与 `<KitPage>` 共用同一核心。
+- 单套不写 `scope` 默认 `both`：只想给页面用的全局钩子必须写 `scope: 'page'`，否则 `useComponentLifecycle` 的组件也会执行。
+- `usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；`<KitPage>` 必须首帧挂载，晚挂载或条件换壳会错过首轮相位。
+- `context.params` 只做顶层浅冻结：顶层字段改不动，嵌套对象仍是原引用。
 
 ### 相关
 
@@ -297,3 +304,4 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-16：业务行为改挂在函数底座上：注册 → 选择 → 取句柄三段，钩子名对齐 load / ready / show，方法随 hook 返回值给出
 - 2026-12-17：卸载边界术语由「相位表」改为「页面作用域」；补页面行为中止 `show` 时子组件仍跟随页面显示派发的边界
 - 2026-12-20 21:58:00：behaviors 改为统一机制：behaviorsDefault 默认调度、页面覆盖与跳过、固定 route/params 快照、hide/unload 相位、KitPage 自动驱动
+- 2026-12-20 22:37:54：反馈修正：context.params 顶层浅冻结；多套分组未知字段当场抛；补 KitPage 首帧挂载、多实例驱动去重与 usePageLifecycle 调用位置边界；单套 scope 默认 both 强调

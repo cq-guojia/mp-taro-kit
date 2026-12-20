@@ -45,9 +45,19 @@ function slot(): BehaviorRegistry {
   }))
 }
 
+/** 判定「一套配置」的保留键；多套的分组名不许用它们，分组配置里也不许出现别的键。 */
+const RESERVED_KEYS: ReadonlySet<string> = new Set<string>([...HOOK_NAMES, 'scope', 'methods'])
+
 function assertConfig(name: string, value: unknown): asserts value is KitBehaviorConfig {
   if (!isPlainObject(value)) {
     throw new Error(`[mp-taro-kit/behaviors] ${name} 必须是对象`)
+  }
+  for (const key of Object.keys(value)) {
+    if (!RESERVED_KEYS.has(key)) {
+      throw new Error(
+        `[mp-taro-kit/behaviors] ${name}.${key} 不是可识别的行为字段；可用字段：scope / methods / ${HOOK_NAMES.join(' / ')}`,
+      )
+    }
   }
   const scope = value.scope
   if (scope !== undefined && !SCOPES.includes(scope as KitBehaviorScope)) {
@@ -81,9 +91,6 @@ export interface SetBehaviorRegistryOptions {
   /** 多套默认调度清单；只与多套 behaviors 一起使用，条目写组名或 `[组名, 参数?]`。 */
   behaviorsDefault?: unknown
 }
-
-/** 判定「一套配置」的保留键；多套的分组名不许用它们。 */
-const RESERVED_KEYS: ReadonlySet<string> = new Set<string>([...HOOK_NAMES, 'scope', 'methods'])
 
 /**
  * 整体重设注册表。没给 behaviors 即清空——`createKitApp` 不再带行为时，上一次注册不残留。

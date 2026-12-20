@@ -270,6 +270,11 @@ test('注册校验：形状判别与保留键、方法必须是函数、scope �
     () => setBehaviorRegistry({ behaviors: { order: { scope: 'unknown' } } }),
     /scope/,
   )
+  assert.throws(
+    () => setBehaviorRegistry({ behaviors: { order: { onload() {} } } }),
+    /behaviors\.order\.onload 不是可识别的行为字段/,
+    '多套分组里拼错的钩子名要当场抛，不能静默忽略',
+  )
   assert.throws(() => setBehaviorRegistry({ behaviors: { onLoad: true } }), /必须是函数/)
   assert.throws(() => setBehaviorRegistry({ behaviors: [] }), /必须是对象/)
   assert.doesNotThrow(() => setBehaviorRegistry({ behaviors: {} }), '空对象按空分组字典处理，不抛')
@@ -617,6 +622,38 @@ test('路由上下文：onLoad 固定 route / params 快照，后续 show / hide
     ['hide', ...context],
     ['unload', ...context],
   ])
+})
+
+test('路由上下文：params 顶层浅冻结，行为改不动且不受原始入参后续变化影响', async () => {
+  setup()
+  const seen = []
+  setBehaviorRegistry({
+    behaviors: {
+      first: {
+        onLoad(context) {
+          assert.equal(Object.isFrozen(context.params), true, 'params 必须冻结')
+          try {
+            context.params.id = 99
+          } catch {
+            // 严格模式下写冻结对象抛 TypeError，这里只验证最终快照没变。
+          }
+        },
+      },
+      second: {
+        onLoad(context) {
+          seen.push(context.params.id)
+        },
+      },
+    },
+    behaviorsDefault: ['first', 'second'],
+  })
+  const input = { id: 1 }
+  const page = createPageLifecycle({})
+  page.publish()
+  page.load(input)
+  input.id = 2
+  await settle(1)
+  assert.deepEqual(seen, [1])
 })
 
 test('生命周期相位：onHide / onUnload 按 行为 on* → 宿主回调 → after* 顺序执行', async () => {

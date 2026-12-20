@@ -238,7 +238,7 @@ export function createPageLifecycle(options: PageLifecycleOptions): PageLifecycl
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
       captureRoute()
-      paramsSnapshot = { ...(params ?? {}) }
+      paramsSnapshot = Object.freeze({ ...(params ?? {}) })
       void (async () => {
         try {
           await getStartupReady()
