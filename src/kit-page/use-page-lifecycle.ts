@@ -64,6 +64,9 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
         existing.driver = null
         existing.core.update(options)
       }
+      // 渲染期先把本 hook 登记为驱动候选：首个渲染的 hook 立即成为 owner，
+      // 后续 hook 的属性赋值 setter 才能在首次渲染就判断出自己不是认领者。
+      if (existing.driver === null) existing.driver = token
       coreRef.current = existing.core
     } else {
       const core = createPageLifecycle(
@@ -72,8 +75,26 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
         host.deferredIdentity,
       )
       coreRef.current = core
-      setPageLifecycleEntry(host, createPageLifecycleEntry(core, 'hook'))
+      const entry = createPageLifecycleEntry(core, 'hook')
+      entry.driver = token
+      setPageLifecycleEntry(host, entry)
     }
+  }
+  const warnedNonOwnerAttrRef = useRef(false)
+  // 属性赋值写核心；非 owner 写入忽略并告警一次，保持「同页仅首个 hook 生效」约定。
+  const writeAttributeHook = (apply: (active: PageLifecycleCore) => void): void => {
+    const active = coreRef.current
+    if (active === null) return
+    if (!isPageLifecycleHookOwner(host, active, token)) {
+      if (!warnedNonOwnerAttrRef.current) {
+        warnedNonOwnerAttrRef.current = true
+        console.warn(
+          '[mp-taro-kit/kit-page] 非首个 usePageLifecycle 的属性赋值不会生效（仅首个认领的 hook 生效）',
+        )
+      }
+      return
+    }
+    apply(active)
   }
   // handle 缓存进 handleRef，跨 render 保持引用稳定。
   // getter/setter 都走 coreRef.current（不是闭包到某个 core 变量），
@@ -90,17 +111,17 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
         return coreRef.current?.behaviors ?? ({} as PageLifecycleHandle['behaviors'])
       },
       get onLoad() { return coreRef.current?.onLoad },
-      set onLoad(v) { if (coreRef.current) coreRef.current.onLoad = v },
+      set onLoad(v) { writeAttributeHook((active) => { active.onLoad = v }) },
       get onReady() { return coreRef.current?.onReady },
-      set onReady(v) { if (coreRef.current) coreRef.current.onReady = v },
+      set onReady(v) { writeAttributeHook((active) => { active.onReady = v }) },
       get onShow() { return coreRef.current?.onShow },
-      set onShow(v) { if (coreRef.current) coreRef.current.onShow = v },
+      set onShow(v) { writeAttributeHook((active) => { active.onShow = v }) },
       get onHide() { return coreRef.current?.onHide },
-      set onHide(v) { if (coreRef.current) coreRef.current.onHide = v },
+      set onHide(v) { writeAttributeHook((active) => { active.onHide = v }) },
       get onUnload() { return coreRef.current?.onUnload },
-      set onUnload(v) { if (coreRef.current) coreRef.current.onUnload = v },
+      set onUnload(v) { writeAttributeHook((active) => { active.onUnload = v }) },
       get onLifecycleStop() { return coreRef.current?.onLifecycleStop },
-      set onLifecycleStop(v) { if (coreRef.current) coreRef.current.onLifecycleStop = v },
+      set onLifecycleStop(v) { writeAttributeHook((active) => { active.onLifecycleStop = v }) },
     }
   }
   const core = coreRef.current

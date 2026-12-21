@@ -81,7 +81,7 @@ const { KitPage, useComponentLifecycle, usePageLifecycle, usePageParams, usePage
 )
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
-const { getPageScope, OPEN_PAGE_SCOPE } = await import('../dist/kit-page/page-scope.js')
+const { getPageScope, OPEN_PAGE_SCOPE, publishPageScope } = await import('../dist/kit-page/page-scope.js')
 const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
 const { capturePageLifecycleHost } = await import('../dist/kit-page/page-lifecycle-host.js')
 const { usePageKey } = await import('../dist/hooks/use-page-context.js')
@@ -1509,6 +1509,156 @@ test('usePageLifecycle 返回值引用在多次 render 间保持稳定', async (
   await flush()
   assert.notEqual(handle2, undefined, '二次 render 拿到 handle')
   assert.equal(handle1, handle2, '跨 render 引用同一个 handle 对象')
+  view.unmount()
+  await flush()
+})
+
+// ── 复核反馈：隐藏页合并属性赋值 / 重复 hook 属性赋值 / usePageParams 首帧 / __proto__ ──
+
+test('隐藏页合并：属性赋值写法的 onShow 合并后仍触发一次', async () => {
+  const calls = []
+  function HiddenPage() {
+    const page = usePageLifecycle()
+    page.onShow = () => calls.push('attr:show')
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const pageA = makePage('pages/a/index')
+  const pageB = makePage('pages/b/index')
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = null
+  const view = mount(h(HiddenPage))
+  await flush()
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['attr:show'], '合并后属性赋值 onShow 仍触发一次')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('同页多个 usePageLifecycle：非首个 hook 的属性赋值不生效', async () => {
+  const calls = []
+  const warnings = []
+  const originalWarn = console.warn
+  console.warn = (...args) => {
+    warnings.push(args.join(' '))
+  }
+  try {
+    function Dup() {
+      const page = usePageLifecycle()
+      page.onShow = () => calls.push('dup:attr:show')
+      return h('mptk-view', null, 'dup')
+    }
+    function Page() {
+      const page = usePageLifecycle()
+      page.onShow = () => calls.push('page:attr:show')
+      return h(KitPage, null, h(Dup))
+    }
+    const view = mount(h(Page))
+    fireTaroHook('useLoad', {})
+    fireTaroHook('useReady')
+    fireTaroHook('useDidShow')
+    await flush()
+    await flush()
+    assert.deepEqual(calls, ['page:attr:show'], '仅首个 hook 的属性赋值生效')
+    assert.equal(
+      warnings.filter((item) => item.includes('属性赋值不会生效')).length,
+      1,
+      '非 owner 属性赋值告警一次',
+    )
+    view.unmount()
+    await flush()
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
+test('usePageParams：无 context 首帧不读上一页参数，页面 useLoad 后读本页合并快照', async () => {
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        return { qrcode: 'QR_789' }
+      },
+    },
+  })
+  const prevPage = makePage('pages/b/index')
+  const prevKey = pageKeyOf(prevPage)
+  publishPageScope(
+    {
+      load: Promise.resolve(),
+      ready: Promise.resolve(),
+      firstShow: Promise.resolve(),
+      readRoute: () => 'pages/b/index',
+      readParams: () => ({ fromPrev: 'yes' }),
+      hasShown: () => true,
+      isVisible: () => false,
+      isShowPending: () => false,
+      subscribeShow: () => () => {},
+      stopped: () => false,
+    },
+    prevKey,
+  )
+  setStack([prevPage])
+  let seen
+  function Page() {
+    seen = usePageParams()
+    return h('mptk-view', null, 'plain')
+  }
+  const view = mount(h(Page))
+  await flush()
+  assert.deepEqual(seen, {}, '无 context 首帧不读上一页参数')
+
+  const currentPage = makePage('pages/current/index')
+  const currentKey = pageKeyOf(currentPage)
+  setStack([prevPage, currentPage])
+  const core = createPageLifecycle({}, currentKey)
+  core.publish()
+  core.load({ id: 7 })
+  fireTaroHook('useLoad', { id: 7 })
+  await flush()
+  await flush()
+  await flush()
+  assert.deepEqual(seen, { id: 7, qrcode: 'QR_789' }, 'useLoad 纠正后读到本页合并后的参数')
+  core.dispose()
+  view.unmount()
+  await flush()
+})
+
+test('behaviors.onLoad patch 含 __proto__：不污染原型、不写入危险键', async () => {
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        return JSON.parse(
+          '{"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":"bad","qrcode":"QR_789"}',
+        )
+      },
+    },
+  })
+  let hostParams
+  function Page() {
+    usePageLifecycle({
+      onLoad(params) {
+        hostParams = params
+      },
+    })
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 9 })
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  assert.equal(Object.getPrototypeOf(hostParams), Object.prototype, '原型未被 __proto__ 改掉')
+  assert.equal(Object.hasOwn(hostParams, '__proto__'), false, '__proto__ 不写入参数键')
+  assert.equal(Object.hasOwn(hostParams, 'constructor'), false, 'constructor 被跳过')
+  assert.equal(Object.hasOwn(hostParams, 'prototype'), false, 'prototype 被跳过')
+  assert.equal(hostParams.polluted, undefined, '没有原型污染残留')
+  assert.deepEqual(hostParams, { id: 9, qrcode: 'QR_789' }, '正常字段照常合并')
   view.unmount()
   await flush()
 })

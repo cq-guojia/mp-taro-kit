@@ -274,7 +274,8 @@ export function bindPageLifecycleIdentity(
   const lookedUp = getPageLifecycleEntry(host)
   if (lookedUp === undefined) return null
   if (lookedUp.core !== core) {
-    // 已被同一次事件派发中先认领的驱动合并过：直接切到现核心。
+    // 已被同一次事件派发中先认领的驱动合并过：先把临时核心的属性赋值钩子并入现核心，再切到现核心。
+    lookedUp.core.mergeAttributeHooks(core)
     host.key = lookedUp.core.pageKey !== '' ? lookedUp.core.pageKey : realKey
     if (identity.instance !== null) host.instance = identity.instance
     host.deferredIdentity = false
@@ -299,6 +300,9 @@ export function bindPageLifecycleIdentity(
       canonical.pageInstance = identity.instance
       state.byInstance.set(identity.instance, canonical)
     }
+    // 合并属性赋值钩子：已有核心已设置的键优先，临时核心只补未设置的键；
+    // 合并后的 show 在微任务里执行，早于重渲染，不迁移会漏掉纯属性赋值写法的 onShow。
+    canonical.core.mergeAttributeHooks(core)
     // 临时核心仍以临时 key 为 pageKey，dispose 只回收临时身份名下的资源，不会碰已有核心的页面资源。
     lookedUp.core.dispose()
     host.key = canonical.core.pageKey !== '' ? canonical.core.pageKey : realKey

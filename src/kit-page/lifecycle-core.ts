@@ -32,6 +32,11 @@ import {
 
 const PAGE_LOG = '[mp-taro-kit/kit-page]'
 
+const PAGE_ATTRIBUTE_HOOK_KEYS = ['onLoad', 'onReady', 'onShow', 'onHide', 'onUnload', 'onLifecycleStop'] as const
+
+/** 补丁合并时跳过会触发原型链 setter / 污染原型的键。 */
+const UNSAFE_PARAM_PATCH_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export interface PageLifecycleOptions {
   /** 页面创建、路由参数到手；启动门完成前不调用。 */
   onLoad?(params: Record<string, unknown>): void | Promise<void>
@@ -76,6 +81,10 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
   /** 每次渲染调一次：把作用域按当前页身份登记，供子组件读取。 */
   publish(): void
   update(options: PageLifecycleOptions): void
+  /** 读取属性赋值来源的钩子快照（浅拷贝，供隐藏页核心合并用）。 */
+  readAttributeHooks(): Partial<PageLifecycleOptions>
+  /** 并入另一核心的属性赋值钩子：本核心已设置的键保持优先，只补本核心未设置的键。 */
+  mergeAttributeHooks(source: PageLifecycleCore): void
   load(params?: Record<string, unknown>): void
   ready(): void
   show(): void
@@ -327,6 +336,18 @@ export function createPageLifecycle(
       }
       Object.assign(mutableOptions, next)
     },
+    readAttributeHooks() {
+      return { ...attrHooks }
+    },
+    mergeAttributeHooks(source) {
+      const sourceHooks = source.readAttributeHooks() as Record<string, unknown>
+      const target = attrHooks as Record<string, unknown>
+      for (const key of PAGE_ATTRIBUTE_HOOK_KEYS) {
+        if (target[key] === undefined && sourceHooks[key] !== undefined) {
+          target[key] = sourceHooks[key]
+        }
+      }
+    },
     load(params) {
       if (deferred || loadStarted || loadSkipped || isGone()) return
       loadStarted = true
@@ -360,6 +381,8 @@ export function createPageLifecycle(
           // undefined 值 → delete（支持补丁删除原始系统参数，如 scene/_inviter）；其他正常覆盖
           for (const patch of patches) {
             for (const [k, v] of Object.entries(patch)) {
+              // 跳过 __proto__ / constructor / prototype，避免普通对象赋值触发原型 setter
+              if (UNSAFE_PARAM_PATCH_KEYS.has(k)) continue
               if (v === undefined) delete mutableParams[k]
               else mutableParams[k] = v
             }
