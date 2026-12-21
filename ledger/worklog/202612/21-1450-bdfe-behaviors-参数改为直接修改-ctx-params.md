@@ -1,7 +1,7 @@
 # 20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params: behaviors 参数改为直接修改 ctx.params
 
 - **Tags**: behaviors, 生命周期, 参数
-- **Status**: doing · 2026-12-21 14:59:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-21 15:01:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-21 14:50:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,12 +15,11 @@
 
 ## To Do
 
-- 待用户验收本次改动。
-- 尚未提交 commit / 推送 / 发版（等用户明确指令）。
+- 无（用户已验收，准备提交并打 tag 发布）。
 
 ## Next
 
-- 等用户验收；验收通过后按用户指令决定是否提交、推送或发版。
+- 提交本次代码与文档、推送 main、打 tag `v4.0.0` 并推送 tag。
 
 ## Process
 
@@ -32,7 +31,7 @@
 
 ## Conclusion
 
-已实现页面级 behaviors / 页面钩子直接修改 `ctx.params` 立即生效、`usePageParams()` 跟随后续相位更新、组件级只读、移除 return 补丁；页面 / 组件生命周期与 behaviors 统一收 `ctx`；文档与推荐代码已改为属性赋值写法。全量构建、测试、演示站编译、release guard、codelint 与文档自检通过，待用户验收。
+已实现页面级 behaviors / 页面钩子直接修改 `ctx.params` 立即生效、`usePageParams()` 跟随后续相位更新、组件级只读、移除 return 补丁；页面 / 组件生命周期与 behaviors 统一收 `ctx`；文档与推荐代码已改为属性赋值写法。全量构建、测试（866/866）、演示站编译、release guard、codelint 与文档自检通过；用户已验收，按破坏性变更升版 4.0.0 准备提交与打 tag。
 
 ## Execution Log
 
@@ -40,3 +39,4 @@
      Backfill with: progress log --id 20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params --note "...". -->
 - 2026-12-21 14:50:15 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created and claimed
 - 2026-12-21 14:59:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已完成：页面级 behaviors/页面钩子直接改 ctx.params 立即生效并移除 return 补丁，统一页面/组件钩子收 ctx，文档示例改属性赋值；build/test/demo/guard/codelint/docwriter check 全过，待用户验收
+- 2026-12-21 15:01:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户验收通过；文档与 worklog 已同步，升版 4.0.0，准备提交并打 tag v4.0.0
