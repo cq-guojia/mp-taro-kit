@@ -136,7 +136,7 @@ export default function Home() {
 
 `usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-返回值包含 `route`、`stop(payload?)`、`behaviors` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。钩子支持两种写法：入参写法 `usePageLifecycle({ onLoad() {} })`，或先取返回值再属性赋值 `const page = usePageLifecycle(); page.onLoad = () => {}`；两种写法可混用，属性赋值优先级高于入参，重新赋值立即生效（下一次相位用新闭包），`route` / `stop` / `behaviors` 保持只读。属性赋值同样遵循重复 hook 约定：仅首个认领的 hook 生效，非首个的赋值会被忽略并告警一次。返回值对象引用跨渲染保持稳定，可直接放进依赖数组或传给 memo 子组件；字段值始终反映当前页面核心（隐藏页身份认领后自动跟新核心走）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
+返回值包含 `route`、`stop(payload?)`、`behaviors` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。钩子支持两种写法：入参写法 `usePageLifecycle({ onLoad() {} })`，或先取返回值再属性赋值 `const page = usePageLifecycle(); page.onLoad = () => {}`；两种写法可混用，属性赋值优先级高于入参，重新赋值立即生效（下一次相位用新闭包），`route` / `stop` / `behaviors` 保持只读。属性赋值具有粘性：先用属性赋值后再改回入参写法，入参不会覆盖已设置的属性赋值钩子；要回退到入参钩子，需显式清除，例如 `page.onLoad = undefined`（其他钩子同理）。属性赋值同样遵循重复 hook 约定：仅首个认领的 hook 生效，非首个的赋值会被忽略并告警一次。返回值对象引用跨渲染保持稳定，可直接放进依赖数组或传给 memo 子组件；字段值始终反映当前页面核心（隐藏页身份认领后自动跟新核心走）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
 
 生命周期核心的边界：
 
@@ -166,7 +166,7 @@ export default function OrderPanel({ id }: { id: string }) {
 }
 ```
 
-`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }` 与四个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onLifecycleStop`），同样支持属性赋值写法（`const comp = useComponentLifecycle(); comp.onLoad = () => {}`，优先级高于入参）；组件内部按 `load → ready → show` 串行，`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。页面必须接生命周期（渲染 `<KitPage>` 或调用 `usePageLifecycle`），组件才能持续跟随页面显示；页面两者都没有时没有页面核心，组件 `onShow` 只会在挂载时补跑一次，后续页面显示不会再触发。
+`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }` 与四个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onLifecycleStop`），同样支持属性赋值写法（`const comp = useComponentLifecycle(); comp.onLoad = () => {}`，优先级高于入参，且同样具有粘性，需 `comp.onLoad = undefined` 才回退入参钩子）；组件内部按 `load → ready → show` 串行，`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。页面必须接生命周期（渲染 `<KitPage>` 或调用 `usePageLifecycle`），组件才能持续跟随页面显示；页面两者都没有时没有页面核心，组件 `onShow` 只会在挂载时补跑一次，后续页面显示不会再触发。
 
 相位与路由按页面身份归属：在 `<KitPage>` 子树内，组件从 `PageKeyContext` 读到本页 key，绑到本页的页面作用域——页面 A 被 B 盖住期间在 A 里动态挂载的组件仍跟随 A 的 `load` / `ready` / `show`，不会被 B 的显示误触发，拿到的也是 A 的路由；页面 key 晚到时重新绑定。只有拿到非空字符串 key 才绑本页作用域；`undefined`（未用 `<KitPage>`）或 `null` / 空串（`<KitPage>` 内身份未认领或无效）都按当前栈顶页取作用域（原有兜底）。库不强迫页面使用 `<KitPage>`，也不对外提供页面作用域 Provider。
 
@@ -557,3 +557,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 17:31:31：`usePageLifecycle` / `useComponentLifecycle` 返回值支持属性赋值写生命周期钩子（与入参写法可混用、属性赋值优先、重新赋值立即生效）；补 behaviors.onLoad 返回 params 补丁与 `usePageParams` 入口说明
 - 2026-12-21 21:10:34：修正：behaviors 参数补丁支持 undefined 删除键；usePageParams 无 context 时首帧按栈顶兜底、页面 onLoad 后按本页 key 纠正；usePageLifecycle 返回值引用跨渲染稳定
 - 2026-12-21 21:30:51：修正：重复 hook 属性赋值仅首个生效；usePageParams 无 context 首帧保持空对象不读上一页、PageParams 类型同出口导出
+- 2026-12-21 21:42:00：文档补充：属性赋值钩子具有粘性，改回入参写法不会自动覆盖，需显式 page.onLoad = undefined（组件同理 comp.onLoad = undefined）回退
