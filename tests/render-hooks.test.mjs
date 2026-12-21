@@ -76,7 +76,7 @@ const h = React.createElement
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { pageKeyOf } = await import('../dist/app/current-page.js')
 const { setPageKeyProvider, setPageRouteProvider, currentPageRoute } = await import('../dist/utils/page-route.js')
-const { KitPage, useComponentLifecycle, usePageLifecycle, usePageRoute } = await import(
+const { KitPage, useComponentLifecycle, usePageLifecycle, usePageParams, usePageRoute } = await import(
   '../dist/kit-page/index.js'
 )
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
@@ -665,6 +665,174 @@ test('晚挂载 KitPage：跳过错过的 onLoad / onReady，show 与子组件�
   await flush()
   assert.equal(calls.includes('behavior:load'), false, '晚到的 load 不再补跑')
   view.unmount()
+  await flush()
+})
+
+test('behaviors.onLoad 返回 params 补丁：合并进最终快照、宿主 onLoad 与 PageScope 统一读', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad(context) {
+        calls.push(['behavior:load', context.params])
+        // 返回 plain object 作为 params 补丁：二维码参数 + 业务注入字段
+        return { qrcode: 'QR_12345', extra: 'behavior_injected' }
+      },
+    },
+  })
+  let hostParams
+  function Page() {
+    usePageLifecycle({
+      onLoad(params) {
+        hostParams = params
+      },
+    })
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 123, name: 'origin' })
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  // behaviors.onLoad 拿到原始 params（Taro 传入的冻结快照），其他 behaviors 补丁不会提前可见
+  assert.deepEqual(calls[0][1], { id: 123, name: 'origin' }, 'behavior 读原始 params，不能看到自己补丁')
+  // 宿主 onLoad 读合并后的最终快照
+  const merged = { id: 123, name: 'origin', qrcode: 'QR_12345', extra: 'behavior_injected' }
+  assert.deepEqual(hostParams, merged, '宿主 onLoad 读合并后快照')
+  // PageScope.readParams() 也读同一最终快照（与宿主 onLoad 同一份 paramsSnapshot 闭包）
+  const pageKey = pageKeyOf(globalThis.__mptkDomPage ?? makePage('pages/test/index'))
+  const scope = getPageScope(pageKey)
+  assert.deepEqual(scope.readParams(), merged, 'PageScope.readParams() 与宿主 onLoad 同一快照')
+  // 确认快照已冻结：不能原地改
+  assert.throws(() => {
+    scope.readParams().newField = 'should_fail'
+  }, TypeError, '最终快照冻结，不能原地增字段')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('usePageParams：load 兑现后读到行为补丁合并后的本页参数快照', async () => {
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        return { qrcode: 'QR_12345' }
+      },
+    },
+  })
+  let seen
+  function Child() {
+    seen = usePageParams()
+    return null
+  }
+  function Page() {
+    usePageLifecycle()
+    return h(KitPage, null, h(Child))
+  }
+  const view = mount(h(Page))
+  assert.deepEqual(seen, {}, 'load 前是空对象')
+  fireTaroHook('useLoad', { id: 123, name: 'origin' })
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  assert.deepEqual(seen, { id: 123, name: 'origin', qrcode: 'QR_12345' }, '读到合并后的最终快照')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('属性赋值写法：usePageLifecycle() 返回值的 onLoad/onShow 可直接赋值，相位执行读最新值', async () => {
+  const calls = []
+  let pageHandle
+  function Page() {
+    const page = usePageLifecycle()
+    pageHandle = page
+    // 属性赋值：不传入参 options，直接写 handle 字段
+    page.onLoad = (params) => calls.push('attr:load', params.id)
+    page.onShow = () => calls.push('attr:show')
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 999 })
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['attr:load', 999, 'attr:show'], '属性赋值的 onLoad/onShow 正常触发')
+  // 后续重新赋值拿到最新闭包：属性赋值直接写核心，无需重渲染
+  calls.length = 0
+  pageHandle.onShow = () => calls.push('attr:show_v2')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['attr:show_v2'], '属性重新赋值后拿到最新闭包')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('属性赋值优先级高于入参：同时传 options 和属性赋值时属性值生效', async () => {
+  const calls = []
+  function Page({ useAttr }) {
+    const page = usePageLifecycle({
+      onLoad: () => calls.push('arg:load'),
+      onShow: () => calls.push('arg:show'),
+    })
+    if (useAttr) {
+      // 属性赋值覆盖入参——优先级更高
+      page.onShow = () => calls.push('attr:show_overrides')
+    }
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page, { useAttr: false }))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['arg:load', 'arg:show'], '只传 options：走入参写法')
+  calls.length = 0
+  // 切到属性赋值模式：onLoad 仍走入参，onShow 被覆盖
+  view.rerender(h(Page, { useAttr: true }))
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['attr:show_overrides'], '属性赋值覆盖入参 onShow；onLoad 没传属性所以入参保留')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('属性赋值写法：useComponentLifecycle() 返回值的钩子可直接赋值并随相位触发', async () => {
+  const calls = []
+  let childHandle
+  function Child() {
+    const comp = useComponentLifecycle()
+    childHandle = comp
+    comp.onLoad = () => calls.push('comp:load')
+    comp.onShow = () => calls.push('comp:show')
+    return null
+  }
+  function Page() {
+    return h(KitPage, null, h(Child))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['comp:load', 'comp:show'], '组件属性赋值钩子随页面相位触发')
+  // 后续重新赋值：属性赋值直接写核心，下一次显示用新闭包
+  calls.length = 0
+  childHandle.onShow = () => calls.push('comp:show_v2')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['comp:show_v2'], '组件属性重新赋值拿到最新闭包')
+  view.unmount()
+  await flush()
   await flush()
 })
 

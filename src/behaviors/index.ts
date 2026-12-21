@@ -33,11 +33,14 @@ export interface KitBehaviorPageContext {
 }
 
 /**
- * 行为生命周期钩子的返回值：不写（void）= 继续；返回 `false` = 停止该宿主后续钩子与相位。
+ * 行为生命周期钩子的返回值：
+ * - 不写（void）= 继续；
+ * - `false` = 停止该宿主后续钩子与相位；
+ * - `Partial<Record<string, unknown>>`（plain object）= 仅 load 相位生效，作为 params 补丁合并进本页最终快照。
  * 已兑现的相位门照常兑现，等门的子组件不会悬挂。
  */
 // biome-ignore lint/suspicious/noConfusingVoidType: 钩子允许不写 return（void 表示继续）
-export type KitBehaviorHookResult = boolean | void
+export type KitBehaviorHookResult = boolean | void | Partial<Record<string, unknown>>
 
 /**
  * 行为生命周期钩子。第一个参数是固定快照 `{ route, params }`，所有相位都拿得到；

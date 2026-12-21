@@ -26,10 +26,10 @@ import type {
 export type KitBehaviorHostKind = 'page' | 'component'
 
 export interface KitBehaviorRunner {
-  /** 行为 `on*`；宿主回调之前调用。 */
-  before(phase: KitBehaviorPhase): Promise<void>
-  /** 行为 `after*`；宿主回调之后调用。 */
-  after(phase: KitBehaviorPhase): Promise<void>
+  /** 行为 `on*`；宿主回调之前调用。返回行为钩子收集的 params 补丁数组（仅 load 相位有意义）。 */
+  before(phase: KitBehaviorPhase): Promise<Partial<Record<string, unknown>>[]>
+  /** 行为 `after*`；宿主回调之后调用。返回行为钩子收集的 params 补丁数组（调用方通常忽略）。 */
+  after(phase: KitBehaviorPhase): Promise<Partial<Record<string, unknown>>[]>
   /** 方法句柄：单套平铺，多套按分组挂；没配 methods 时是空对象。 */
   handles(): KitBehaviorHandles
   /** 是否已被行为中止（返回过 false）。 */
@@ -80,6 +80,9 @@ export function createBehaviorRunner(
   let halted = false
   let resolvedHandles: KitBehaviorHandles | null = null
   const warned = new Set<string>()
+  // 记录已执行的 `${phase}:${timing}` key，避免同一相位在宿主回调和补丁收集两条路径重复跑。
+  // reset() 时清空：页面 restart / hidden page merge 后相位需要重新来。
+  const executedPhases = new Set<string>()
 
   function warn(tag: string, message: string): void {
     if (warned.has(tag)) return
@@ -184,24 +187,39 @@ export function createBehaviorRunner(
     return out as KitBehaviorHandles
   }
 
-  async function run(phase: KitBehaviorPhase, timing: 'on' | 'after'): Promise<void> {
-    if (halted) return
+  async function run(phase: KitBehaviorPhase, timing: 'on' | 'after'): Promise<Partial<Record<string, unknown>>[]> {
+    // 只有 load 相位需要防重复：load 既要在 lifecycle-core 外层预跑拿 params 补丁，
+    // 又要在 runHostPhase 内层调一次，两个路径指向同一个相位时机。
+    // show/hide/ready/unload 是可重复触发的相位（每次页面显示都调），不能防。
+    if (phase === 'load') {
+      const phaseKey = `${phase}:${timing}`
+      if (executedPhases.has(phaseKey)) return []
+      executedPhases.add(phaseKey)
+    }
+    if (halted) return []
     const resolution = resolve()
     const hookName = timing === 'on' ? ON_HOOK[phase] : AFTER_HOOK[phase]
     const context = Object.freeze({ ...readContext() })
+    const patches: Partial<Record<string, unknown>>[] = []
     for (const entry of resolution.entries) {
-      if (halted) return
+      if (halted) return patches
       const hook = entry.config[hookName] as
         | ((context: KitBehaviorPageContext, params: unknown) => unknown)
         | undefined
       if (typeof hook !== 'function') continue
       try {
         const result = await hook(context, entry.params)
-        if (result === false) halted = true
+        if (result === false) {
+          halted = true
+        } else if (isPlainObject(result)) {
+          // plain object 返回值：load 相位时作为 params 补丁合并，其他相位返回但调用方忽略。
+          patches.push(result)
+        }
       } catch (error) {
         console.error(`[mp-taro-kit/behaviors] ${entry.name} ${hookName}`, error)
       }
     }
+    return patches
   }
 
   return {
@@ -218,6 +236,7 @@ export function createBehaviorRunner(
     },
     reset: () => {
       halted = false
+      executedPhases.clear()
     },
   }
 }

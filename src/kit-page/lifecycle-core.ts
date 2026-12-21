@@ -56,6 +56,16 @@ export interface PageLifecycleHandle {
   stop(payload?: unknown): void
   /** 行为方法句柄；没注册行为时是空对象。 */
   readonly behaviors: KitBehaviorHandles
+  /**
+   * 六个生命周期钩子字段可写：支持先 `const page = usePageLifecycle()` 再属性赋值。
+   * 入参写法 `usePageLifecycle({ onLoad() {} })` 继续有效，两种写法可混合（属性赋值覆盖入参）。
+   */
+  onLoad?(params: Record<string, unknown>): void | Promise<void>
+  onReady?(): void | Promise<void>
+  onShow?(): void | Promise<void>
+  onHide?(): void | Promise<void>
+  onUnload?(): void | Promise<void>
+  onLifecycleStop?(payload: unknown): unknown
 }
 
 export interface PageLifecycleCore extends PageLifecycleHandle {
@@ -70,10 +80,8 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
   ready(): void
   show(): void
   hide(): void
-  /**
-   * 晚挂载兜底：跳过尚未启动的 load；`readyPassed` 明确表示页面已过 onReady 时才一并跳过 ready。
-   * 正常小程序顺序是 onLoad → onShow → onReady，onShow 先到不能据此跳过 ready。
-   */
+  /** 晚挂载兜底：跳过尚未启动的 load；`readyPassed` 明确表示页面已过 onReady 时才一并跳过 ready。
+   *  正常小程序顺序是 onLoad → onShow → onReady，onShow 先到不能据此跳过 ready。 */
   settleMissedPhases(readyPassed?: boolean): void
   /** 隐藏页晚挂载回到前台时认领当前页身份，把临时作用域迁到真实页面 key（可显式传入已解析的真实 key）。 */
   adoptCurrentPageKey(key?: string): string
@@ -97,6 +105,14 @@ export interface ComponentLifecycleOptions {
 export interface ComponentLifecycleHandle {
   stop(payload?: unknown): void
   readonly behaviors: KitBehaviorHandles
+  /**
+   * 四个组件生命周期钩子字段可写：支持先 `const comp = useComponentLifecycle()` 再属性赋值。
+   * 入参写法继续有效，两种写法可混合。
+   */
+  onLoad?(): void | Promise<void>
+  onReady?(): void | Promise<void>
+  onShow?(): void | Promise<void>
+  onLifecycleStop?(payload: unknown): unknown
 }
 
 export interface ComponentLifecycleCore extends ComponentLifecycleHandle {
@@ -128,7 +144,16 @@ export function createPageLifecycle(
   initialPageKey?: string,
   deferredIdentity = false,
 ): PageLifecycleCore {
-  let current = options
+  // 可变 options 对象：入参写法 update 时合并，phase 执行时读它拿最新闭包。
+  const mutableOptions: PageLifecycleOptions = { ...options }
+  // 属性赋值写法写入的钩子独立存放：update(options) 只替换入参来源，不会把属性赋值冲掉。
+  const attrHooks: Partial<PageLifecycleOptions> = {}
+  const readOnLoad = () => attrHooks.onLoad ?? mutableOptions.onLoad
+  const readOnReady = () => attrHooks.onReady ?? mutableOptions.onReady
+  const readOnShow = () => attrHooks.onShow ?? mutableOptions.onShow
+  const readOnHide = () => attrHooks.onHide ?? mutableOptions.onHide
+  const readOnUnload = () => attrHooks.onUnload ?? mutableOptions.onUnload
+  const readOnLifecycleStop = () => attrHooks.onLifecycleStop ?? mutableOptions.onLifecycleStop
   let stopped = false
   let disposed = false
   let startupFailed = false
@@ -150,7 +175,7 @@ export function createPageLifecycle(
   let eventQueue: Promise<void> = Promise.resolve()
   const showListeners = new Set<() => void>()
   const runner = createBehaviorRunner(
-    () => current.behaviors,
+    () => mutableOptions.behaviors,
     'page',
     () => ({ route: routeSnapshot, params: paramsSnapshot }),
   )
@@ -278,11 +303,29 @@ export function createPageLifecycle(
     get behaviors() {
       return runner.handles()
     },
+    // 六个生命周期钩子：getter 先看属性赋值（优先），再退回入参 options；setter 写入属性赋值来源。
+    get onLoad() { return readOnLoad() },
+    set onLoad(v) { attrHooks.onLoad = v },
+    get onReady() { return readOnReady() },
+    set onReady(v) { attrHooks.onReady = v },
+    get onShow() { return readOnShow() },
+    set onShow(v) { attrHooks.onShow = v },
+    get onHide() { return readOnHide() },
+    set onHide(v) { attrHooks.onHide = v },
+    get onUnload() { return readOnUnload() },
+    set onUnload(v) { attrHooks.onUnload = v },
+    get onLifecycleStop() { return readOnLifecycleStop() },
+    set onLifecycleStop(v) { attrHooks.onLifecycleStop = v },
     publish() {
       publishTo(false)
     },
     update(next) {
-      current = next
+      // 完全替换语义：先删 mutableOptions 里 next 不包含的键，再 assign。
+      // 只作用于入参来源；属性赋值来源独立存放在 attrHooks，不会被这里冲掉。
+      for (const key of Object.keys(mutableOptions)) {
+        if (!(key in next)) delete mutableOptions[key as keyof PageLifecycleOptions]
+      }
+      Object.assign(mutableOptions, next)
     },
     load(params) {
       if (deferred || loadStarted || loadSkipped || isGone()) return
@@ -290,7 +333,7 @@ export function createPageLifecycle(
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
       captureRoute()
-      paramsSnapshot = Object.freeze({ ...(params ?? {}) })
+      const mutableParams: Record<string, unknown> = { ...(params ?? {}) }
       void (async () => {
         try {
           await getStartupReady()
@@ -308,7 +351,18 @@ export function createPageLifecycle(
           return
         }
         try {
-          await runHostPhase(runner, 'load', () => current.onLoad?.(params ?? {}), PAGE_LOG, isActive)
+          // 启动门通过后先冻结原始 params 的**拷贝**给 scope —— getStartupReady 之后到 merge 之前的窗口期，
+          // scope.readParams() 读到的至少是 Taro 原始 params，不是空对象。
+          // 必须 freeze 拷贝、不动 mutableParams 本身，否则后面 Object.assign 它会炸。
+          paramsSnapshot = Object.freeze({ ...mutableParams })
+          // 跑 behaviors.onLoad，收集返回的 params 补丁（plain object）
+          const patches = await runner.before('load')
+          for (const patch of patches) Object.assign(mutableParams, patch)
+          // freeze 最终快照：所有补丁合并后的只读值，宿主 onLoad 与后续 scope.readParams() 统一读它
+          paramsSnapshot = Object.freeze(mutableParams)
+          await runHostPhase(runner, 'load', () => {
+            readOnLoad()?.(paramsSnapshot)
+          }, PAGE_LOG, isActive)
         } finally {
           loadGate.resolve()
         }
@@ -324,7 +378,7 @@ export function createPageLifecycle(
           return
         }
         try {
-          await runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'ready', () => readOnReady()?.(), PAGE_LOG, isActive)
         } finally {
           readyGate.resolve()
         }
@@ -342,7 +396,7 @@ export function createPageLifecycle(
             await readyGate.promise
             if (isGone()) return
             if (!runner.halted()) {
-              await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
+              await runHostPhase(runner, 'show', () => readOnShow()?.(), PAGE_LOG, isActive)
             }
             if (isGone()) return
             pendingShows -= 1
@@ -368,7 +422,7 @@ export function createPageLifecycle(
           await readyGate.promise
           visible = false
           if (!isActive()) return
-          await runHostPhase(runner, 'hide', () => current.onHide?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'hide', () => readOnHide()?.(), PAGE_LOG, isActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} hide`, error)
@@ -402,7 +456,7 @@ export function createPageLifecycle(
       eventQueue = eventQueue
         .then(async () => {
           if (!isUnloadActive()) return
-          await runHostPhase(runner, 'unload', () => current.onUnload?.(), PAGE_LOG, isUnloadActive)
+          await runHostPhase(runner, 'unload', () => readOnUnload()?.(), PAGE_LOG, isUnloadActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} unload`, error)
@@ -423,7 +477,7 @@ export function createPageLifecycle(
       clearShares()
       void (async () => {
         let result: unknown
-        const hook = current.onLifecycleStop
+        const hook = readOnLifecycleStop()
         if (typeof hook === 'function') {
           try {
             result = await hook(payload)
@@ -464,8 +518,14 @@ export function createComponentLifecycle(
   options: ComponentLifecycleOptions,
   readContext: () => KitBehaviorPageContext = () => ({ route: '', params: EMPTY_PAGE_PARAMS }),
 ): ComponentLifecycleCore {
-  let current = options
-  const runner = createBehaviorRunner(() => current.behaviors, 'component', readContext)
+  const mutableOptions: ComponentLifecycleOptions = { ...options }
+  // 属性赋值写法写入的钩子独立存放：update(options) 只替换入参来源，不会把属性赋值冲掉。
+  const attrHooks: Partial<ComponentLifecycleOptions> = {}
+  const readOnLoad = () => attrHooks.onLoad ?? mutableOptions.onLoad
+  const readOnReady = () => attrHooks.onReady ?? mutableOptions.onReady
+  const readOnShow = () => attrHooks.onShow ?? mutableOptions.onShow
+  const readOnLifecycleStop = () => attrHooks.onLifecycleStop ?? mutableOptions.onLifecycleStop
+  const runner = createBehaviorRunner(() => mutableOptions.behaviors, 'component', readContext)
   let stopped = false
   let disposed = false
   let loadStarted = false
@@ -484,15 +544,28 @@ export function createComponentLifecycle(
     get behaviors() {
       return runner.handles()
     },
+    // 四个组件生命周期钩子：getter 先看属性赋值（优先），再退回入参 options；setter 写入属性赋值来源。
+    get onLoad() { return readOnLoad() },
+    set onLoad(v) { attrHooks.onLoad = v },
+    get onReady() { return readOnReady() },
+    set onReady(v) { attrHooks.onReady = v },
+    get onShow() { return readOnShow() },
+    set onShow(v) { attrHooks.onShow = v },
+    get onLifecycleStop() { return readOnLifecycleStop() },
+    set onLifecycleStop(v) { attrHooks.onLifecycleStop = v },
     update(next) {
-      current = next
+      // 完全替换语义：同页面生命周期 update，只作用于入参来源。
+      for (const key of Object.keys(mutableOptions)) {
+        if (!(key in next)) delete mutableOptions[key as keyof ComponentLifecycleOptions]
+      }
+      Object.assign(mutableOptions, next)
     },
     load() {
       if (!isActive() || loadStarted) return
       loadStarted = true
       void (async () => {
         try {
-          await runHostPhase(runner, 'load', () => current.onLoad?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'load', () => readOnLoad()?.(), PAGE_LOG, isActive)
         } finally {
           loadGate.resolve()
         }
@@ -505,7 +578,7 @@ export function createComponentLifecycle(
         try {
           if (loadStarted) await loadGate.promise
           if (!isActive()) return
-          await runHostPhase(runner, 'ready', () => current.onReady?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'ready', () => readOnReady()?.(), PAGE_LOG, isActive)
         } finally {
           readyGate.resolve()
         }
@@ -518,7 +591,7 @@ export function createComponentLifecycle(
           if (loadStarted) await loadGate.promise
           if (readyStarted) await readyGate.promise
           if (!isActive()) return
-          await runHostPhase(runner, 'show', () => current.onShow?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'show', () => readOnShow()?.(), PAGE_LOG, isActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} show`, error)
@@ -530,7 +603,7 @@ export function createComponentLifecycle(
       settleGates()
       runner.halt()
       void (async () => {
-        const hook = current.onLifecycleStop
+        const hook = readOnLifecycleStop()
         if (typeof hook !== 'function') return
         try {
           await hook(payload)
