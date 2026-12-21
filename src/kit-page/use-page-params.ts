@@ -1,7 +1,8 @@
 /**
- * 本页路由参数快照：`load` 相位兑现（含行为 `onLoad` 返回的参数补丁合并）后返回。
+ * 本页路由参数快照：`load` 相位兑现（页面级行为 / 页面钩子直接修改后的结果）后返回。
  * `<KitPage>` 子树内按 context 的页面 key 只读该页 `PageScope` 快照；无 context 由页面 `onLoad`
  * 按本页 key 纠正，load 前保持空对象（不先读当前栈顶，避免首帧闪一帧上一页参数）。
+ * 后续相位再改参数时通过 `subscribeParams` 拿到最新冻结快照。
  */
 import { useEffect, useRef, useState } from 'react'
 import { useLoad, useUnload } from '@tarojs/taro'
@@ -13,11 +14,14 @@ export function usePageParams(): PageParams {
   const key = scopeKeyOf(usePageKey())
   const [params, setParams] = useState<PageParams>(EMPTY_PAGE_PARAMS)
   const aliveRef = useRef(true)
+  const paramsOffRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     aliveRef.current = true
     return () => {
       aliveRef.current = false
+      paramsOffRef.current?.()
+      paramsOffRef.current = null
     }
   }, [])
 
@@ -32,11 +36,15 @@ export function usePageParams(): PageParams {
     let live = true
     const scope = getPageScope(key)
     setParams(scope.readParams())
+    const off = scope.subscribeParams(() => {
+      if (live) setParams(scope.readParams())
+    })
     void scope.load.then(() => {
       if (live) setParams(scope.readParams())
     })
     return () => {
       live = false
+      off()
     }
   }, [key])
 
@@ -51,6 +59,10 @@ export function usePageParams(): PageParams {
       await scope.load
       if (!aliveRef.current) return
       setParams(scope.readParams())
+      paramsOffRef.current?.()
+      paramsOffRef.current = scope.subscribeParams(() => {
+        if (aliveRef.current) setParams(scope.readParams())
+      })
     })
   })
 

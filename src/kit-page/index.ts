@@ -19,6 +19,6 @@ export { useComponentLifecycle } from './use-component-lifecycle.js'
 export type { ComponentLifecycleHandle, ComponentLifecycleOptions } from './use-component-lifecycle.js'
 // 本页路由快照。
 export { usePageRoute } from './use-page-route.js'
-// 本页路由参数快照（含行为 onLoad 返回的参数补丁）。
+// 本页路由参数快照（页面级行为 / 页面钩子直接修改后的结果）。
 export { usePageParams } from './use-page-params.js'
 export type { PageParams } from './page-scope.js'

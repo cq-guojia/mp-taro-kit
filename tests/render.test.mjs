@@ -1739,7 +1739,7 @@ test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销页面作
 
   function Page() {
     handle = usePageLifecycle({
-      onLoad: (params) => order.push(['load', params]),
+      onLoad: (ctx) => order.push(['load', ctx.route, ctx.params]),
       onReady: () => order.push('ready'),
       onShow: () => order.push('show'),
     })
@@ -1758,7 +1758,7 @@ test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销页面作
   globalThis.__mptkShowHooks.at(-1)()
   await tick()
   await tick()
-  assert.deepEqual(order, [['load', { id: 7 }], 'ready', 'show'])
+  assert.deepEqual(order, [['load', 'pages/live/index', { id: 7 }], 'ready', 'show'])
   assert.equal(handle.route, 'pages/live/index', 'onLoad 后返回的 route 是本页路由')
 
   globalThis.__mptkUnloadHooks.at(-1)()

@@ -60,17 +60,16 @@ import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
 import { router } from 'mp-taro-kit/router'
 
 export default function Detail() {
-  const lifecycle = usePageLifecycle({
-    onLoad(params) {
-      if (!canEnter(params)) {
-        lifecycle.stop({ reason: 'no-auth' })
-      }
-    },
-    async onLifecycleStop(payload) {
-      // 跳转由页面自己负责；库不判断是否退出
-      await router.redirectTo('/pages/no-auth/index')
-    },
-  })
+  const page = usePageLifecycle()
+  page.onLoad = (ctx) => {
+    if (!canEnter(ctx.params)) {
+      page.stop({ reason: 'no-auth' })
+    }
+  }
+  page.onLifecycleStop = async () => {
+    // 跳转由页面自己负责；库不判断是否退出
+    await router.redirectTo('/pages/no-auth/index')
+  }
 
   return <KitPage>{/* ... */}</KitPage>
 }
@@ -95,12 +94,11 @@ createKitApp(App, {
 自行接管，连全局也不跑：
 
 ```tsx
-const lifecycle = usePageLifecycle({
-  async onLifecycleStop() {
-    await router.navigateBack()
-    return false
-  },
-})
+const page = usePageLifecycle()
+page.onLifecycleStop = async () => {
+  await router.navigateBack()
+  return false
+}
 ```
 
 组件：
@@ -110,14 +108,13 @@ import { View } from '@tarojs/components'
 import { useComponentLifecycle } from 'mp-taro-kit/kit-page'
 
 export default function Panel({ enabled }: { enabled: boolean }) {
-  const lifecycle = useComponentLifecycle({
-    onLoad() {
-      if (!enabled) lifecycle.stop({ reason: 'disabled' })
-    },
-    onLifecycleStop(payload) {
-      report('panel_stopped', payload)
-    },
-  })
+  const comp = useComponentLifecycle()
+  comp.onLoad = () => {
+    if (!enabled) comp.stop({ reason: 'disabled' })
+  }
+  comp.onLifecycleStop = (payload) => {
+    report('panel_stopped', payload)
+  }
 
   return <View />
 }
@@ -147,3 +144,4 @@ export default function Panel({ enabled }: { enabled: boolean }) {
 - 2026-12-17：补明停止/卸载同步注销分享登记，以及组件卸载后异步相位不再执行 `after*`
 - 2026-12-17：停止时沿用 onLoad 固定的路由快照并清 `show` 订阅，善后跳转不影响全局兜底拿到的 `route`
 - 2026-12-21 12:00:00：启动失败边界补启动层回收无页面归属 loading；页面核心只清本页名下的句柄，不碰空 scope 桶
+- 2026-12-21 22:55:18：示例改为属性赋值写法；页面 / 组件钩子统一接收 `ctx`（页面 `ctx.params` 可写，组件只读）

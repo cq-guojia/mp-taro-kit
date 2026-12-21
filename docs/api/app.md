@@ -110,18 +110,18 @@ import { fetchList, refreshBadge } from './services'
 export default function Home() {
   const [list, setList] = useState<string[]>([])
   const [badge, setBadge] = useState(0)
+  const page = usePageLifecycle()
 
-  usePageLifecycle({
-    async onLoad(params) {
-      // 启动门完成后进入；路由参数在 params 里
-    },
-    async onReady() {
-      setList(await fetchList())
-    },
-    async onShow() {
-      setBadge(await refreshBadge())
-    },
-  })
+  page.onLoad = async (ctx) => {
+    // 启动门完成后进入；ctx = { route, params }，页面级 ctx.params 可直接改
+    ctx.params.fromPage = 'yes'
+  }
+  page.onReady = async () => {
+    setList(await fetchList())
+  }
+  page.onShow = async () => {
+    setBadge(await refreshBadge())
+  }
 
   return (
     <KitPage>
@@ -136,7 +136,7 @@ export default function Home() {
 
 `usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
-返回值包含 `route`、`stop(payload?)`、`behaviors` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。钩子支持两种写法：入参写法 `usePageLifecycle({ onLoad() {} })`，或先取返回值再属性赋值 `const page = usePageLifecycle(); page.onLoad = () => {}`；两种写法可混用，属性赋值优先级高于入参，重新赋值立即生效（下一次相位用新闭包），`route` / `stop` / `behaviors` 保持只读。属性赋值具有粘性：先用属性赋值后再改回入参写法，入参不会覆盖已设置的属性赋值钩子；要回退到入参钩子，需显式清除，例如 `page.onLoad = undefined`（其他钩子同理）。属性赋值同样遵循重复 hook 约定：仅首个认领的 hook 生效，非首个的赋值会被忽略并告警一次。返回值对象引用跨渲染保持稳定，可直接放进依赖数组或传给 memo 子组件；字段值始终反映当前页面核心（隐藏页身份认领后自动跟新核心走）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
+返回值包含 `route`、`stop(payload?)`、`behaviors` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。生命周期钩子统一接收 `ctx = { route, params }`，页面级 `ctx.params` 可直接改并立即生效，`ctx` 外壳与 `ctx.route` 只读；钩子支持两种写法：入参写法 `usePageLifecycle({ onLoad() {} })`，或先取返回值再属性赋值 `const page = usePageLifecycle(); page.onLoad = (ctx) => {}`（推荐写法）；两种写法可混用，属性赋值优先级高于入参，重新赋值立即生效（下一次相位用新闭包），`route` / `stop` / `behaviors` 保持只读。属性赋值具有粘性：先用属性赋值后再改回入参写法，入参不会覆盖已设置的属性赋值钩子；要回退到入参钩子，需显式清除，例如 `page.onLoad = undefined`（其他钩子同理）。属性赋值同样遵循重复 hook 约定：仅首个认领的 hook 生效，非首个的赋值会被忽略并告警一次。返回值对象引用跨渲染保持稳定，可直接放进依赖数组或传给 memo 子组件；字段值始终反映当前页面核心（隐藏页身份认领后自动跟新核心走）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
 
 生命周期核心的边界：
 
@@ -153,26 +153,28 @@ import { View } from '@tarojs/components'
 import { useComponentLifecycle } from 'mp-taro-kit/kit-page'
 
 export default function OrderPanel({ id }: { id: string }) {
-  const { stop } = useComponentLifecycle({
-    onLoad() {},
-    onReady() {},
-    onShow() {},
-    onLifecycleStop(payload) {
-      // 只影响本组件：不通知页面、不执行全局兜底
-    },
-  })
+  const comp = useComponentLifecycle()
 
-  return <View onClick={() => stop({ reason: 'disabled' })}>{id}</View>
+  comp.onLoad = (ctx) => {
+    // ctx = { route, params }；组件级 ctx.params 是冻结只读快照
+  }
+  comp.onReady = () => {}
+  comp.onShow = () => {}
+  comp.onLifecycleStop = (payload) => {
+    // 只影响本组件：不通知页面、不执行全局兜底
+  }
+
+  return <View onClick={() => comp.stop({ reason: 'disabled' })}>{id}</View>
 }
 ```
 
-`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }` 与四个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onLifecycleStop`），同样支持属性赋值写法（`const comp = useComponentLifecycle(); comp.onLoad = () => {}`，优先级高于入参，且同样具有粘性，需 `comp.onLoad = undefined` 才回退入参钩子）；组件内部按 `load → ready → show` 串行，`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。页面必须接生命周期（渲染 `<KitPage>` 或调用 `usePageLifecycle`），组件才能持续跟随页面显示；页面两者都没有时没有页面核心，组件 `onShow` 只会在挂载时补跑一次，后续页面显示不会再触发。
+`useComponentLifecycle({ onLoad, onReady, onShow, onLifecycleStop, behaviors })` 返回 `{ stop, behaviors }` 与四个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onLifecycleStop`），推荐属性赋值写法 `const comp = useComponentLifecycle(); comp.onLoad = (ctx) => {}`；优先级高于入参，且同样具有粘性，需 `comp.onLoad = undefined` 才回退入参钩子。组件钩子同样接收 `ctx = { route, params }`，但 `ctx.params` 是所属页面的冻结只读快照，不能改页面参数。组件内部按 `load → ready → show` 串行，`onLoad` / `onReady` 只跑一次，`onShow` 跟随页面每次显示触发，页面已显示过后挂载的组件补跑一次首次 `onShow`；停止只停组件自己。页面必须接生命周期（渲染 `<KitPage>` 或调用 `usePageLifecycle`），组件才能持续跟随页面显示；页面两者都没有时没有页面核心，组件 `onShow` 只会在挂载时补跑一次，后续页面显示不会再触发。
 
 相位与路由按页面身份归属：在 `<KitPage>` 子树内，组件从 `PageKeyContext` 读到本页 key，绑到本页的页面作用域——页面 A 被 B 盖住期间在 A 里动态挂载的组件仍跟随 A 的 `load` / `ready` / `show`，不会被 B 的显示误触发，拿到的也是 A 的路由；页面 key 晚到时重新绑定。只有拿到非空字符串 key 才绑本页作用域；`undefined`（未用 `<KitPage>`）或 `null` / 空串（`<KitPage>` 内身份未认领或无效）都按当前栈顶页取作用域（原有兜底）。库不强迫页面使用 `<KitPage>`，也不对外提供页面作用域 Provider。
 
-要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。要拿本页路由参数用 `usePageParams()`：`load` 相位兑现（含行为 `onLoad` 返回的参数补丁合并）后返回本页参数快照，`load` 前为空对象；同样按页面 key 只读本页作用域，无 context 时首帧保持空对象（不读栈顶，避免闪一帧上一页参数），页面 `onLoad` 后按本页 key 读取本页作用域快照；返回类型 `PageParams` 从同一出口导出。
+要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。要拿本页路由参数用 `usePageParams()`：`load` 相位兑现（页面级行为 / 页面钩子直接修改后的结果）后返回本页参数快照，`load` 前为空对象；后续相位再改参数时通过参数订阅拿到最新冻结快照；同样按页面 key 只读本页作用域，无 context 时首帧保持空对象（不读栈顶，避免闪一帧上一页参数），页面 `onLoad` 后按本页 key 读取本页作用域快照；返回类型 `PageParams` 从同一出口导出。
 
-业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），多套默认调度写在 `kitPage.behaviorsDefault`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到固定快照 `{ route, params }`，不绑定宿主；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
+业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），多套默认调度写在 `kitPage.behaviorsDefault`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到 `{ route, params }`，不绑定宿主；页面级行为的 `params` 可直接改并立即生效，组件级行为的 `params` 是冻结只读快照；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
 
 页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在 `kitPage.onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
 
@@ -558,3 +560,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 21:10:34：修正：behaviors 参数补丁支持 undefined 删除键；usePageParams 无 context 时首帧按栈顶兜底、页面 onLoad 后按本页 key 纠正；usePageLifecycle 返回值引用跨渲染稳定
 - 2026-12-21 21:30:51：修正：重复 hook 属性赋值仅首个生效；usePageParams 无 context 首帧保持空对象不读上一页、PageParams 类型同出口导出
 - 2026-12-21 21:42:00：文档补充：属性赋值钩子具有粘性，改回入参写法不会自动覆盖，需显式 page.onLoad = undefined（组件同理 comp.onLoad = undefined）回退
+- 2026-12-21 22:55:18：behaviors 参数改为直接修改 `ctx.params` 生效、移除 return 补丁；页面 / 组件生命周期钩子统一接收 `ctx = { route, params }`（页面可写、组件只读）；推荐示例改用属性赋值写法；`usePageParams` 跟随后续相位修改更新

@@ -12,8 +12,8 @@
 |---|---|
 | `KitBehaviorConfig` | 一套行为：生命周期钩子 + `scope` + 方法表 |
 | `KitBehaviorHooks` | 十个钩子的签名，参数是 `(context, params)` |
-| `KitBehaviorPageContext` | 钩子第一个参数：固定快照 `{ route, params }` |
-| `KitBehaviorHookResult` | 钩子返回值：`void` / `boolean` / Promise；`onLoad` 还可返回普通对象作为参数补丁 |
+| `KitBehaviorPageContext` | 钩子第一个参数：`{ route, params }`；页面级 `params` 可写，组件级 `params` 只读 |
+| `KitBehaviorHookResult` | 钩子返回值：`void` / `boolean` / Promise；返回 `false` 中止后续相位 |
 | `KitBehaviorMethodTable` | 方法表；调用时 `this` 不是宿主 |
 | `KitBehaviorScope` | `page` / `component` / `both`（默认 `both`） |
 | `KitBehaviorPhase` | `load` / `ready` / `show` / `hide` / `unload` |
@@ -44,11 +44,14 @@
 |---|---|---|---|---|
 | `scope` | `KitBehaviorScope` | 否 | `page` / `component` / `both` | 不写即 `both`：单套会同时作用于页面与组件；只给页面用的全局钩子**必须显式写 `page`** |
 | `methods` | `KitBehaviorMethodTable` | 否 | 值必须是函数 | 随 hook 返回值给出：单套平铺成 `behaviors.<方法>()`，多套挂成 `behaviors.<分组>.<方法>()` |
-| `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise；`onLoad` 还可返回普通对象作为参数补丁（值为 `undefined` 的键表示删除） | 宿主同名钩子**之前**调用 |
+| `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise；返回 `false` 中止后续相位 | 宿主同名钩子**之前**调用 |
 | `afterLoad` / `afterReady` / `afterShow` / `afterHide` / `afterUnload` | 函数 | 否 | 同上 | 宿主同名钩子**之后**调用 |
 
-- 行为 `onLoad` 返回普通对象（plain object）时，该对象作为参数补丁合并进本页参数快照：多个行为按调度顺序依次合并，后写的覆盖先写的；补丁里值为 `undefined` 的键表示**删除**该键（用于从最终快照里剔除 `scene` / `_inviter` / `_source` / `$taroTimestamp` 等原始系统参数，其他值照常覆盖或新增）；补丁里的 `__proto__` / `constructor` / `prototype` 键会被跳过（防止原型链污染）；宿主 `onLoad(params)` 与 `PageScope.readParams()` 读到的都是合并后的同一份冻结快照（`behaviors.onLoad` 自己拿到的仍是 Taro 原始参数，看不到补丁）。返回 `false` 仍表示中止后续相位，其他返回值忽略。
-- 参数补丁只在 `onLoad` 相位生效；其他相位钩子的普通对象返回值不做任何处理。
+- 页面级行为的所有相位共享同一个可写 `ctx.params`：直接 `ctx.params.x = y` 或 `delete ctx.params.scene` 立即写入本页参数源，并同步刷新冻结快照；多个行为按调度顺序执行，后写覆盖先写，后面的行为能看到前面行为的修改；把 `ctx` 或 `ctx.params` 传给 helper 也是同一个引用，helper 里修改同样生效。
+- 页面生命周期钩子、`usePageParams()` 与 `PageScope.readParams()` 读到的都是修改后的冻结快照；`usePageParams()` 会订阅后续相位（如 `onShow`）的修改并更新。
+- 组件级行为拿到的 `ctx.params` 是冻结只读快照，不能改页面参数；`ctx` 外壳与 `ctx.route` 始终只读，不能整体替换 `ctx.params`。
+- 危险键 `__proto__` / `constructor` / `prototype` 的写入与删除会被跳过，原始参数拷入参数源时也跳过这些键，防止原型链污染。
+- 返回普通对象不再作为参数补丁合并；除 `false` 外的返回值一律忽略。
 
 多套的默认调度清单：
 
@@ -127,8 +130,8 @@ hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（�
 
 每个行为钩子的签名是 `(context, params)`：
 
-- `context` 是固定快照 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，`params` 是完整路由参数快照；后续相位（包括 `onHide` / `onUnload`）拿到的都是同一份，不随页面栈顶漂移。每次相位传入的 `context` 对象本身与 `context.params` 顶层都用 `Object.freeze` 浅冻结，行为不能改写（嵌套对象不深冻结）；宿主若需要在进入行为前原地改参数，请先自行拷贝，例如 `{ ...context.params }`。
-- `params` 是宿主为该分组解析后的参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值；注册表写入时对默认参数普通对象 / 数组做浅拷贝并冻结，行为里改不动。单套没有参数，`params` 为 `undefined`。
+- `context` 是 `{ route, params }`：`route` 是 `onLoad` 认领本页身份时固定的路由，后续相位（包括 `onHide` / `onUnload`）不随页面栈顶漂移；`context` 外壳与 `context.route` 只读。页面级行为的 `context.params` 是同一个可写参数对象，直接改立即生效并刷新冻结快照；组件级行为的 `context.params` 是冻结只读快照。
+- 第二个 `params` 是宿主为该分组解析后的选择参数，**每个相位重新读取**：页面在自己的钩子里改了选择参数，后面的 `after*` 能看到新值；注册表写入时对默认参数普通对象 / 数组做浅拷贝并冻结，行为里改不动。单套没有参数，`params` 为 `undefined`。
 
 钩子与 `methods` 里的函数**不绑定 `this`**：函数里的 `this` 不是宿主，也不是任何库对象。需要在钩子里用宿主数据时，把数据当作参数传进去；箭头函数与普通函数在这一点上没有区别。
 
@@ -144,12 +147,14 @@ export default createKitApp(App, {
   kitPage: {
     behaviors: {
       scope: 'page', // 只给页面用必须写 page；不写默认 both，组件也会执行
-      onLoad({ route, params }) {
-        // route / params 是本页 onLoad 时的固定快照
+      onLoad(ctx) {
+        // 页面级 ctx.params 可写：直接改立即生效
+        ctx.params.qrcode = 'QR_123'
+        delete ctx.params.scene
       },
-      onShow({ route, params }) {},
-      onHide({ route, params }) {},
-      onUnload({ route, params }) {},
+      onShow(ctx) {},
+      onHide(ctx) {},
+      onUnload(ctx) {},
       methods: {
         track(name: string) {
           return name
@@ -175,12 +180,10 @@ export default function Home() {
 import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
 
 export default function SpecialPage() {
-  const lifecycle = usePageLifecycle({
-    behaviors: null, // 跳过全部行为
-    onShow() {
-      lifecycle.behaviors.track('home') // 跳过时句柄为空
-    },
-  })
+  const page = usePageLifecycle({ behaviors: null }) // 跳过全部行为
+  page.onShow = () => {
+    page.behaviors.track('home') // 跳过时句柄为空
+  }
   return <KitPage>{/* ... */}</KitPage>
 }
 ```
@@ -227,12 +230,10 @@ export default createKitApp(App, {
 ```tsx
 // 页面只覆盖 permission 的参数，order / track 仍按默认调度执行
 export default function Order() {
-  const lifecycle = usePageLifecycle({
-    behaviors: { permission: { rule: 'order' } },
-    onLoad() {
-      if (!lifecycle.behaviors.order.can('edit')) return
-    },
-  })
+  const page = usePageLifecycle({ behaviors: { permission: { rule: 'order' } } })
+  page.onLoad = () => {
+    if (!page.behaviors.order.can('edit')) return
+  }
   return <KitPage>{/* ... */}</KitPage>
 }
 
@@ -322,3 +323,4 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-21 17:31:31：behaviors `onLoad` 返回普通对象作为参数补丁合并进本页参数快照，宿主 onLoad 与 PageScope.readParams() 读合并后冻结快照
 - 2026-12-21 21:10:34：参数补丁支持删除语义：补丁里值为 undefined 的键从最终快照中删除（用于剔除原始系统参数），KitBehaviorHookResult 说明补普通对象
 - 2026-12-21 21:30:51：参数补丁跳过 `__proto__` / `constructor` / `prototype` 键，防原型链污染
+- 2026-12-21 22:55:18：参数改为直接修改 `ctx.params` 立即生效（页面级可写、组件级只读），移除 return 补丁与 undefined 删除语义；页面 / 组件钩子统一收 `ctx`；示例改用属性赋值写法

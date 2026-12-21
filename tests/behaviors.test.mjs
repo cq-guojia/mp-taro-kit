@@ -77,7 +77,7 @@ test('单套：行为 on* → 宿主回调 → after*，钩子拿路由上下文
     },
   })
   const page = createPageLifecycle({
-    onLoad: (params) => calls.push(['host:load', params]),
+    onLoad: (ctx) => calls.push(['host:load', ctx]),
     onShow: () => calls.push('host:show'),
   })
   assert.equal(typeof page.behaviors.ping, 'function', '句柄在相位前就可用')
@@ -90,7 +90,7 @@ test('单套：行为 on* → 宿主回调 → after*，钩子拿路由上下文
   const context = { route: 'pages/demo/index', params: { id: 1 } }
   assert.deepEqual(calls, [
     ['behavior:load', context, undefined],
-    ['host:load', { id: 1 }],
+    ['host:load', context],
     ['behavior:afterLoad', 'pages/demo/index'],
     ['behavior:show', context, undefined],
     'host:show',
@@ -625,36 +625,60 @@ test('路由上下文：onLoad 固定 route / params 快照，后续 show / hide
   ])
 })
 
-test('路由上下文：params 顶层浅冻结，行为改不动且不受原始入参后续变化影响', async () => {
+test('路由上下文：页面行为共享同一个可写 params，直接改立即生效且不受原始入参后续变化影响', async () => {
   setup()
   const seen = []
   setBehaviorRegistry({
     behaviors: {
       first: {
         onLoad(context) {
-          assert.equal(Object.isFrozen(context.params), true, 'params 必须冻结')
-          try {
-            context.params.id = 99
-          } catch {
-            // 严格模式下写冻结对象抛 TypeError，这里只验证最终快照没变。
-          }
+          assert.equal(Object.isFrozen(context.params), false, '页面行为 params 可写')
+          context.params.id = 99
+          context.params.qrcode = 'QR_1'
+          delete context.params.scene
         },
       },
       second: {
         onLoad(context) {
-          seen.push(context.params.id)
+          seen.push([context.params.id, context.params.qrcode, 'scene' in context.params])
         },
       },
     },
     behaviorsDefault: ['first', 'second'],
   })
-  const input = { id: 1 }
+  const input = { id: 1, scene: 'qr' }
   const page = createPageLifecycle({})
   page.publish()
   page.load(input)
   input.id = 2
   await settle(1)
-  assert.deepEqual(seen, [1])
+  assert.deepEqual(seen, [[99, 'QR_1', false]], '后一个行为看到前一个的直接修改')
+})
+
+test('路由上下文：组件行为 params 保持冻结只读，不能改页面参数', async () => {
+  setup()
+  const seen = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'component',
+      onLoad(context) {
+        assert.equal(Object.isFrozen(context.params), true, '组件行为 params 必须冻结')
+        try {
+          context.params.id = 99
+        } catch {
+          // 严格模式下写冻结对象抛 TypeError
+        }
+        seen.push(context.params.id)
+      },
+    },
+  })
+  const component = createComponentLifecycle({}, () => ({
+    route: 'pages/demo/index',
+    params: Object.freeze({ id: 7 }),
+  }))
+  component.load()
+  await settle(1)
+  assert.deepEqual(seen, [7], '组件行为写不进去')
 })
 
 test('生命周期相位：onHide / onUnload 按 行为 on* → 宿主回调 → after* 顺序执行', async () => {

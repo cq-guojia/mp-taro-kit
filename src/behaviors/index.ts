@@ -26,24 +26,28 @@ export type KitBehaviorScope = 'page' | 'component' | 'both'
 /** 生命周期相位；`on*` 在宿主回调前，`after*` 在宿主回调后。 */
 export type KitBehaviorPhase = 'load' | 'ready' | 'show' | 'hide' | 'unload'
 
-/** 行为钩子的页面上下文：`route` 是 `onLoad` 时固定的本页路由快照，`params` 是完整路由参数快照。 */
+/**
+ * 行为 / 生命周期钩子的上下文：`route` 是 `onLoad` 时固定的本页路由快照；
+ * `params` 在页面级回调里是同一个可写参数对象（直接改立即生效），
+ * 在组件级回调里是冻结只读快照。
+ */
 export interface KitBehaviorPageContext {
   readonly route: string
-  readonly params: Readonly<Record<string, unknown>>
+  readonly params: Record<string, unknown>
 }
 
 /**
  * 行为生命周期钩子的返回值：
  * - 不写（void）= 继续；
- * - `false` = 停止该宿主后续钩子与相位；
- * - `Partial<Record<string, unknown>>`（plain object）= 仅 load 相位生效，作为 params 补丁合并进本页最终快照。
- * 已兑现的相位门照常兑现，等门的子组件不会悬挂。
+ * - `false` = 停止该宿主后续钩子与相位。
+ * 已兑现的相位门照常兑现，等门的子组件不会悬挂；其他返回值忽略。
  */
 // biome-ignore lint/suspicious/noConfusingVoidType: 钩子允许不写 return（void 表示继续）
-export type KitBehaviorHookResult = boolean | void | Partial<Record<string, unknown>>
+export type KitBehaviorHookResult = boolean | void
 
 /**
- * 行为生命周期钩子。第一个参数是固定快照 `{ route, params }`，所有相位都拿得到；
+ * 行为生命周期钩子。第一个参数是 `{ route, params }` 上下文，所有相位都拿得到；
+ * 页面级行为的 `params` 可直接修改，组件级行为只读；
  * 第二个参数是宿主为该分组传的选择参数，每个相位重新读取，单套 / 默认未传时为 `undefined`。
  * 钩子不绑定宿主，需要宿主数据请用参数传入。
  */

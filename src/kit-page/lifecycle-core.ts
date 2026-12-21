@@ -34,20 +34,20 @@ const PAGE_LOG = '[mp-taro-kit/kit-page]'
 
 const PAGE_ATTRIBUTE_HOOK_KEYS = ['onLoad', 'onReady', 'onShow', 'onHide', 'onUnload', 'onLifecycleStop'] as const
 
-/** 补丁合并时跳过会触发原型链 setter / 污染原型的键。 */
-const UNSAFE_PARAM_PATCH_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+/** 参数写入时跳过会触发原型链 setter / 污染原型的键。 */
+const UNSAFE_PARAM_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 export interface PageLifecycleOptions {
-  /** 页面创建、路由参数到手；启动门完成前不调用。 */
-  onLoad?(params: Record<string, unknown>): void | Promise<void>
-  /** 首帧渲染完成。 */
-  onReady?(): void | Promise<void>
-  /** 每次显示；首次显示会等 `onReady` 结束。 */
-  onShow?(): void | Promise<void>
-  /** 页面隐藏。 */
-  onHide?(): void | Promise<void>
-  /** 页面卸载；正常卸载时执行，停止后的清理不触发。 */
-  onUnload?(): void | Promise<void>
+  /** 页面创建、路由参数到手；启动门完成前不调用。`ctx.params` 可写，直接改立即生效。 */
+  onLoad?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 首帧渲染完成。`ctx.params` 可写。 */
+  onReady?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 每次显示；首次显示会等 `onReady` 结束。`ctx.params` 可写。 */
+  onShow?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 页面隐藏。`ctx.params` 可写。 */
+  onHide?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 页面卸载；正常卸载时执行，停止后的清理不触发。`ctx.params` 可写。 */
+  onUnload?(ctx: KitBehaviorPageContext): void | Promise<void>
   /** 停止后的善后：返回 `false` 表示自行接管，不再执行全局兜底。 */
   onLifecycleStop?(payload: unknown): unknown
   /** 行为调度：不写走默认；`null` 跳过全部；数组完整调度；对象只覆盖默认调度参数。 */
@@ -63,13 +63,13 @@ export interface PageLifecycleHandle {
   readonly behaviors: KitBehaviorHandles
   /**
    * 六个生命周期钩子字段可写：支持先 `const page = usePageLifecycle()` 再属性赋值。
-   * 入参写法 `usePageLifecycle({ onLoad() {} })` 继续有效，两种写法可混合（属性赋值覆盖入参）。
+   * 入参写法继续有效，两种写法可混合（属性赋值覆盖入参）。
    */
-  onLoad?(params: Record<string, unknown>): void | Promise<void>
-  onReady?(): void | Promise<void>
-  onShow?(): void | Promise<void>
-  onHide?(): void | Promise<void>
-  onUnload?(): void | Promise<void>
+  onLoad?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onReady?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onShow?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onHide?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onUnload?(ctx: KitBehaviorPageContext): void | Promise<void>
   onLifecycleStop?(payload: unknown): unknown
 }
 
@@ -100,12 +100,12 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
 }
 
 export interface ComponentLifecycleOptions {
-  /** 页面对应相位兑现后调用；组件没有路由参数。 */
-  onLoad?(): void | Promise<void>
-  /** 页面对应相位兑现后调用。 */
-  onReady?(): void | Promise<void>
-  /** 页面每次显示后调用。 */
-  onShow?(): void | Promise<void>
+  /** 页面对应相位兑现后调用；`ctx.params` 是所属页面的冻结只读快照。 */
+  onLoad?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 页面对应相位兑现后调用；`ctx.params` 只读。 */
+  onReady?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 页面每次显示后调用；`ctx.params` 只读。 */
+  onShow?(ctx: KitBehaviorPageContext): void | Promise<void>
   /** 停止后的善后；只影响本组件。 */
   onLifecycleStop?(payload: unknown): unknown
   behaviors?: KitBehaviorSelection
@@ -118,9 +118,9 @@ export interface ComponentLifecycleHandle {
    * 四个组件生命周期钩子字段可写：支持先 `const comp = useComponentLifecycle()` 再属性赋值。
    * 入参写法继续有效，两种写法可混合。
    */
-  onLoad?(): void | Promise<void>
-  onReady?(): void | Promise<void>
-  onShow?(): void | Promise<void>
+  onLoad?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onReady?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onShow?(ctx: KitBehaviorPageContext): void | Promise<void>
   onLifecycleStop?(payload: unknown): unknown
 }
 
@@ -180,13 +180,45 @@ export function createPageLifecycle(
   const publishedKeys = new Set<string>()
   let routeSnapshot = ''
   let paramsSnapshot: PageParams = EMPTY_PAGE_PARAMS
+  // 页面参数唯一可变源：页面级 behavior / 页面钩子通过 paramsView 直接改，
+  // 读接口拿每次变更后重新生成的冻结快照。
+  const paramsSource: Record<string, unknown> = {}
+  const paramListeners = new Set<() => void>()
+  const paramsView: Record<string, unknown> = new Proxy(paramsSource, {
+    set(target, key, value) {
+      if (typeof key !== 'string') return Reflect.set(target, key, value)
+      if (UNSAFE_PARAM_KEYS.has(key)) return true
+      if (Object.getOwnPropertyDescriptor(target, key) !== undefined && target[key] === value) return true
+      target[key] = value
+      refreshParamsSnapshot()
+      return true
+    },
+    deleteProperty(target, key) {
+      if (typeof key !== 'string') return Reflect.deleteProperty(target, key)
+      if (UNSAFE_PARAM_KEYS.has(key)) return true
+      if (Object.getOwnPropertyDescriptor(target, key) === undefined) return true
+      delete target[key]
+      refreshParamsSnapshot()
+      return true
+    },
+    defineProperty(target, key, descriptor) {
+      if (typeof key !== 'string') return Reflect.defineProperty(target, key, descriptor)
+      if (UNSAFE_PARAM_KEYS.has(key)) return true
+      const ok = Reflect.defineProperty(target, key, descriptor)
+      if (ok) refreshParamsSnapshot()
+      return ok
+    },
+    setPrototypeOf() {
+      return true
+    },
+  })
   let pendingShows = 0
   let eventQueue: Promise<void> = Promise.resolve()
   const showListeners = new Set<() => void>()
   const runner = createBehaviorRunner(
     () => mutableOptions.behaviors,
     'page',
-    () => ({ route: routeSnapshot, params: paramsSnapshot }),
+    () => ({ route: routeSnapshot, params: paramsView }),
   )
   const loadGate = gate()
   const readyGate = gate()
@@ -206,6 +238,13 @@ export function createPageLifecycle(
       showListeners.add(listener)
       return () => {
         showListeners.delete(listener)
+      }
+    },
+    subscribeParams(listener) {
+      if (stopped || startupFailed || disposed || unloading) return () => {}
+      paramListeners.add(listener)
+      return () => {
+        paramListeners.delete(listener)
       }
     },
     stopped: () => stopped || startupFailed || disposed || unloading,
@@ -245,6 +284,35 @@ export function createPageLifecycle(
 
   function clearShowListeners(): void {
     showListeners.clear()
+  }
+
+  function clearParamListeners(): void {
+    paramListeners.clear()
+  }
+
+  /** 参数源变更后立即刷新冻结快照，并通知所有读取方。 */
+  function refreshParamsSnapshot(): void {
+    paramsSnapshot = Object.freeze({ ...paramsSource })
+    for (const listener of [...paramListeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error(`${PAGE_LOG} params listener`, error)
+      }
+    }
+  }
+
+  /** 把 Taro 原始参数拷进可变源：不走 Object.assign，避免 `__proto__` 触发原型 setter。 */
+  function replaceParamsSource(raw: Record<string, unknown>): void {
+    for (const key of Object.keys(paramsSource)) delete paramsSource[key]
+    for (const key of Object.keys(raw)) {
+      if (UNSAFE_PARAM_KEYS.has(key)) continue
+      paramsSource[key] = raw[key]
+    }
+  }
+
+  function createPageContext(): KitBehaviorPageContext {
+    return Object.freeze({ route: routeSnapshot, params: paramsView })
   }
 
   /** onLoad 时本页在栈顶：同步固定本页路由，之后所有读取使用同一快照。 */
@@ -354,7 +422,7 @@ export function createPageLifecycle(
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
       captureRoute()
-      const mutableParams: Record<string, unknown> = { ...(params ?? {}) }
+      replaceParamsSource(params ?? {})
       void (async () => {
         try {
           await getStartupReady()
@@ -363,6 +431,7 @@ export function createPageLifecycle(
           startupFailed = true
           settle()
           clearShowListeners()
+          clearParamListeners()
           clearShares()
           clearLoading()
           return
@@ -372,25 +441,10 @@ export function createPageLifecycle(
           return
         }
         try {
-          // 启动门通过后先冻结原始 params 的**拷贝**给 scope —— getStartupReady 之后到 merge 之前的窗口期，
-          // scope.readParams() 读到的至少是 Taro 原始 params，不是空对象。
-          // 必须 freeze 拷贝、不动 mutableParams 本身，否则后面 Object.assign 它会炸。
-          paramsSnapshot = Object.freeze({ ...mutableParams })
-          // 跑 behaviors.onLoad，收集返回的 params 补丁（plain object）
-          const patches = await runner.before('load')
-          // undefined 值 → delete（支持补丁删除原始系统参数，如 scene/_inviter）；其他正常覆盖
-          for (const patch of patches) {
-            for (const [k, v] of Object.entries(patch)) {
-              // 跳过 __proto__ / constructor / prototype，避免普通对象赋值触发原型 setter
-              if (UNSAFE_PARAM_PATCH_KEYS.has(k)) continue
-              if (v === undefined) delete mutableParams[k]
-              else mutableParams[k] = v
-            }
-          }
-          // freeze 最终快照：所有补丁合并后的只读值，宿主 onLoad 与后续 scope.readParams() 统一读它
-          paramsSnapshot = Object.freeze(mutableParams)
+          // 启动门通过后先给 scope 一份原始参数快照；后续行为直接改 paramsView，每次变更立即刷新快照。
+          refreshParamsSnapshot()
           await runHostPhase(runner, 'load', () => {
-            readOnLoad()?.(paramsSnapshot)
+            readOnLoad()?.(createPageContext())
           }, PAGE_LOG, isActive)
         } finally {
           loadGate.resolve()
@@ -407,7 +461,7 @@ export function createPageLifecycle(
           return
         }
         try {
-          await runHostPhase(runner, 'ready', () => readOnReady()?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'ready', () => readOnReady()?.(createPageContext()), PAGE_LOG, isActive)
         } finally {
           readyGate.resolve()
         }
@@ -425,7 +479,7 @@ export function createPageLifecycle(
             await readyGate.promise
             if (isGone()) return
             if (!runner.halted()) {
-              await runHostPhase(runner, 'show', () => readOnShow()?.(), PAGE_LOG, isActive)
+              await runHostPhase(runner, 'show', () => readOnShow()?.(createPageContext()), PAGE_LOG, isActive)
             }
             if (isGone()) return
             pendingShows -= 1
@@ -451,7 +505,7 @@ export function createPageLifecycle(
           await readyGate.promise
           visible = false
           if (!isActive()) return
-          await runHostPhase(runner, 'hide', () => readOnHide()?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'hide', () => readOnHide()?.(createPageContext()), PAGE_LOG, isActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} hide`, error)
@@ -482,10 +536,11 @@ export function createPageLifecycle(
       clearLoading()
       clearShares()
       clearShowListeners()
+      clearParamListeners()
       eventQueue = eventQueue
         .then(async () => {
           if (!isUnloadActive()) return
-          await runHostPhase(runner, 'unload', () => readOnUnload()?.(), PAGE_LOG, isUnloadActive)
+          await runHostPhase(runner, 'unload', () => readOnUnload()?.(createPageContext()), PAGE_LOG, isUnloadActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} unload`, error)
@@ -503,6 +558,7 @@ export function createPageLifecycle(
       runner.halt()
       clearLoading()
       clearShowListeners()
+      clearParamListeners()
       clearShares()
       void (async () => {
         let result: unknown
@@ -536,6 +592,7 @@ export function createPageLifecycle(
       runner.halt()
       clearLoading()
       clearShowListeners()
+      clearParamListeners()
       clearShares()
     },
   }
@@ -555,6 +612,7 @@ export function createComponentLifecycle(
   const readOnShow = () => attrHooks.onShow ?? mutableOptions.onShow
   const readOnLifecycleStop = () => attrHooks.onLifecycleStop ?? mutableOptions.onLifecycleStop
   const runner = createBehaviorRunner(() => mutableOptions.behaviors, 'component', readContext)
+  const createComponentContext = (): KitBehaviorPageContext => Object.freeze({ ...readContext() })
   let stopped = false
   let disposed = false
   let loadStarted = false
@@ -594,7 +652,7 @@ export function createComponentLifecycle(
       loadStarted = true
       void (async () => {
         try {
-          await runHostPhase(runner, 'load', () => readOnLoad()?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'load', () => readOnLoad()?.(createComponentContext()), PAGE_LOG, isActive)
         } finally {
           loadGate.resolve()
         }
@@ -607,7 +665,7 @@ export function createComponentLifecycle(
         try {
           if (loadStarted) await loadGate.promise
           if (!isActive()) return
-          await runHostPhase(runner, 'ready', () => readOnReady()?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'ready', () => readOnReady()?.(createComponentContext()), PAGE_LOG, isActive)
         } finally {
           readyGate.resolve()
         }
@@ -620,7 +678,7 @@ export function createComponentLifecycle(
           if (loadStarted) await loadGate.promise
           if (readyStarted) await readyGate.promise
           if (!isActive()) return
-          await runHostPhase(runner, 'show', () => readOnShow()?.(), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'show', () => readOnShow()?.(createComponentContext()), PAGE_LOG, isActive)
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} show`, error)

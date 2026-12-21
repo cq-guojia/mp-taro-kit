@@ -668,41 +668,58 @@ test('晚挂载 KitPage：跳过错过的 onLoad / onReady，show 与子组件�
   await flush()
 })
 
-test('behaviors.onLoad 返回 params 补丁：合并进最终快照、宿主 onLoad 与 PageScope 统一读', async () => {
+test('behaviors.onLoad 直接修改 ctx.params：传 ctx 给 helper 也生效，页面 onLoad 与 PageScope 统一读', async () => {
   const calls = []
+  const resolveEntryParams = (ctx) => {
+    // helper 拿到同一个 ctx 引用，直接改 ctx.params 立即生效
+    ctx.params.qrcode = 'QR_12345'
+    ctx.params.extra = 'behavior_injected'
+    delete ctx.params.scene
+  }
   setBehaviorRegistry({
     behaviors: {
-      scope: 'page',
-      onLoad(context) {
-        calls.push(['behavior:load', context.params])
-        // 返回 plain object 作为 params 补丁：二维码参数 + 业务注入字段
-        return { qrcode: 'QR_12345', extra: 'behavior_injected' }
+      entry: {
+        scope: 'page',
+        onLoad(ctx) {
+          calls.push(['entry:load', { ...ctx.params }])
+          resolveEntryParams(ctx)
+          return { ignored: true } // 普通对象返回值不再作为补丁
+        },
+      },
+      audit: {
+        scope: 'page',
+        onLoad(ctx) {
+          calls.push(['audit:load', ctx.params.qrcode, 'scene' in ctx.params])
+        },
       },
     },
+    behaviorsDefault: ['entry', 'audit'],
   })
-  let hostParams
+  let hostCtx
   function Page() {
-    usePageLifecycle({
-      onLoad(params) {
-        hostParams = params
-      },
-    })
+    const page = usePageLifecycle()
+    page.onLoad = (ctx) => {
+      hostCtx = ctx
+    }
     return h(KitPage, null, h('mptk-view', null, 'page'))
   }
   const view = mount(h(Page))
-  fireTaroHook('useLoad', { id: 123, name: 'origin' })
+  fireTaroHook('useLoad', { id: 123, name: 'origin', scene: 'qr' })
   fireTaroHook('useReady')
   await flush()
   await flush()
-  // behaviors.onLoad 拿到原始 params（Taro 传入的冻结快照），其他 behaviors 补丁不会提前可见
-  assert.deepEqual(calls[0][1], { id: 123, name: 'origin' }, 'behavior 读原始 params，不能看到自己补丁')
-  // 宿主 onLoad 读合并后的最终快照
+  assert.deepEqual(calls[0][1], { id: 123, name: 'origin', scene: 'qr' }, 'entry 看到原始参数')
+  assert.deepEqual(calls[1], ['audit:load', 'QR_12345', false], '后一个行为直接看到前一个行为的修改')
   const merged = { id: 123, name: 'origin', qrcode: 'QR_12345', extra: 'behavior_injected' }
-  assert.deepEqual(hostParams, merged, '宿主 onLoad 读合并后快照')
-  // PageScope.readParams() 也读同一最终快照（与宿主 onLoad 同一份 paramsSnapshot 闭包）
+  assert.equal(hostCtx.route, 'pages/a/index', '页面 onLoad 拿到 ctx.route')
+  assert.deepEqual(hostCtx.params, merged, '页面 onLoad 读直接修改后的参数')
+  assert.equal('ignored' in hostCtx.params, false, '返回普通对象不再合并')
+  assert.equal(Object.isFrozen(hostCtx), true, 'ctx 外壳冻结')
+  assert.equal(Object.isFrozen(hostCtx.params), false, '页面级 ctx.params 可写')
+  // PageScope.readParams() 也读同一最终快照
   const pageKey = pageKeyOf(globalThis.__mptkDomPage ?? makePage('pages/test/index'))
   const scope = getPageScope(pageKey)
-  assert.deepEqual(scope.readParams(), merged, 'PageScope.readParams() 与宿主 onLoad 同一快照')
+  assert.deepEqual(scope.readParams(), merged, 'PageScope.readParams() 与页面 onLoad 同一快照')
   // 确认快照已冻结：不能原地改
   assert.throws(() => {
     scope.readParams().newField = 'should_fail'
@@ -712,12 +729,12 @@ test('behaviors.onLoad 返回 params 补丁：合并进最终快照、宿主 onL
   await flush()
 })
 
-test('usePageParams：load 兑现后读到行为补丁合并后的本页参数快照', async () => {
+test('usePageParams：load 兑现后读到行为直接修改后的本页参数快照', async () => {
   setBehaviorRegistry({
     behaviors: {
       scope: 'page',
-      onLoad() {
-        return { qrcode: 'QR_12345' }
+      onLoad(ctx) {
+        ctx.params.qrcode = 'QR_12345'
       },
     },
   })
@@ -736,7 +753,40 @@ test('usePageParams：load 兑现后读到行为补丁合并后的本页参数�
   fireTaroHook('useReady')
   await flush()
   await flush()
-  assert.deepEqual(seen, { id: 123, name: 'origin', qrcode: 'QR_12345' }, '读到合并后的最终快照')
+  assert.deepEqual(seen, { id: 123, name: 'origin', qrcode: 'QR_12345' }, '读到直接修改后的最终快照')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('usePageParams：行为在 onShow 后续相位改参数，页面与子组件同步拿到新快照', async () => {
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow(ctx) {
+        ctx.params.fromShow = 'yes'
+      },
+    },
+  })
+  let seen
+  function Child() {
+    seen = usePageParams()
+    return null
+  }
+  function Page() {
+    usePageLifecycle()
+    return h(KitPage, null, h(Child))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 1 })
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  assert.deepEqual(seen, { id: 1 }, 'show 前只有 load 参数')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(seen, { id: 1, fromShow: 'yes' }, 'onShow 直接改后 usePageParams 同步更新')
   view.unmount()
   await flush()
   await flush()
@@ -748,8 +798,8 @@ test('属性赋值写法：usePageLifecycle() 返回值的 onLoad/onShow 可直�
   function Page() {
     const page = usePageLifecycle()
     pageHandle = page
-    // 属性赋值：不传入参 options，直接写 handle 字段
-    page.onLoad = (params) => calls.push('attr:load', params.id)
+    // 属性赋值：不传入参 options，直接写 handle 字段；第一个参数是 ctx
+    page.onLoad = (ctx) => calls.push('attr:load', ctx.params.id)
     page.onShow = () => calls.push('attr:show')
     return h(KitPage, null, h('mptk-view', null, 'page'))
   }
@@ -831,6 +881,101 @@ test('属性赋值写法：useComponentLifecycle() 返回值的钩子可直接�
   await flush()
   await flush()
   assert.deepEqual(calls, ['comp:show_v2'], '组件属性重新赋值拿到最新闭包')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('页面所有生命周期钩子都收 ctx 且可直接改 params（属性赋值写法）', async () => {
+  const seen = []
+  let pageHandle
+  function Page() {
+    const page = usePageLifecycle()
+    pageHandle = page
+    page.onLoad = (ctx) => {
+      ctx.params.load = 'yes'
+      seen.push(['load', ctx.route, ctx.params.load])
+    }
+    page.onReady = (ctx) => {
+      ctx.params.ready = 'yes'
+      seen.push(['ready', ctx.params.load, ctx.params.ready])
+    }
+    page.onShow = (ctx) => {
+      ctx.params.show = (ctx.params.show ?? 0) + 1
+      seen.push(['show', ctx.params.ready, ctx.params.show])
+    }
+    page.onHide = (ctx) => {
+      ctx.params.hide = 'yes'
+      seen.push(['hide', ctx.params.hide])
+    }
+    page.onUnload = (ctx) => {
+      ctx.params.unload = 'yes'
+      seen.push(['unload', ctx.params.hide, ctx.params.unload])
+    }
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 1 })
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  fireTaroHook('useDidHide')
+  await flush()
+  await flush()
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  fireTaroHook('useUnload')
+  await flush()
+  await flush()
+  assert.deepEqual(seen, [
+    ['load', 'pages/a/index', 'yes'],
+    ['ready', 'yes', 'yes'],
+    ['show', 'yes', 1],
+    ['hide', 'yes'],
+    ['show', 'yes', 2],
+    ['unload', 'yes', 'yes'],
+  ])
+  assert.equal(pageHandle.route, 'pages/a/index')
+  view.unmount()
+  await flush()
+  await flush()
+})
+
+test('组件宿主钩子收只读 ctx，params 冻结不可改', async () => {
+  const seen = []
+  function Child() {
+    const comp = useComponentLifecycle()
+    comp.onLoad = (ctx) => {
+      seen.push(['load', ctx.route, ctx.params.id, Object.isFrozen(ctx.params)])
+      try {
+        ctx.params.id = 99
+      } catch {
+        // 严格模式下写冻结对象抛 TypeError
+      }
+      seen.push(['after', ctx.params.id])
+    }
+    comp.onShow = (ctx) => {
+      seen.push(['show', ctx.route, ctx.params.id])
+    }
+    return null
+  }
+  function Page() {
+    usePageLifecycle()
+    return h(KitPage, null, h(Child))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 5 })
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(seen, [
+    ['load', 'pages/a/index', 5, true],
+    ['after', 5],
+    ['show', 'pages/a/index', 5],
+  ])
   view.unmount()
   await flush()
   await flush()
@@ -1455,23 +1600,24 @@ test('可见页晚挂子组件补跑一次 onShow，后续显示再跑一次', a
 
 // ── 问题 1：behaviors.onLoad patch 里值为 undefined 的键 → 从最终快照 delete ──
 
-test('behaviors.onLoad patch undefined 值 → delete 原始系统参数键', async () => {
+test('behaviors.onLoad 直接 delete 原始系统参数键，页面 onLoad 读到最终结果', async () => {
   setBehaviorRegistry({
     behaviors: {
       scope: 'page',
-      onLoad() {
-        // scene/_inviter 是 Taro 系统参数，业务 behaviors 要能从最终快照里剔除
-        return { scene: undefined, _inviter: undefined, qrcode: 'QR_456' }
+      onLoad(ctx) {
+        // scene/_inviter 是 Taro 系统参数，业务 behaviors 直接 delete 剔除
+        delete ctx.params.scene
+        delete ctx.params._inviter
+        ctx.params.qrcode = 'QR_456'
       },
     },
   })
   let hostParams
   function Page() {
-    usePageLifecycle({
-      onLoad(params) {
-        hostParams = params
-      },
-    })
+    const page = usePageLifecycle()
+    page.onLoad = (ctx) => {
+      hostParams = ctx.params
+    }
     return h(KitPage, null, h('mptk-view', null, 'page'))
   }
   const view = mount(h(Page))
@@ -1479,8 +1625,7 @@ test('behaviors.onLoad patch undefined 值 → delete 原始系统参数键', as
   fireTaroHook('useReady')
   await flush()
   await flush()
-  // scene 和 _inviter 应该被 delete 掉，id 保留，qrcode 新增
-  assert.deepEqual(hostParams, { id: 42, qrcode: 'QR_456' }, 'undefined 键被 delete，其他正常')
+  assert.deepEqual(hostParams, { id: 42, qrcode: 'QR_456' }, 'scene/_inviter 被删除，其他正常')
   assert.equal('scene' in hostParams, false, 'scene 键已不存在')
   assert.equal('_inviter' in hostParams, false, '_inviter 键已不存在')
   view.unmount()
@@ -1576,12 +1721,12 @@ test('同页多个 usePageLifecycle：非首个 hook 的属性赋值不生效', 
   }
 })
 
-test('usePageParams：无 context 首帧不读上一页参数，页面 useLoad 后读本页合并快照', async () => {
+test('usePageParams：无 context 首帧不读上一页参数，页面 useLoad 后读本页修改后的快照', async () => {
   setBehaviorRegistry({
     behaviors: {
       scope: 'page',
-      onLoad() {
-        return { qrcode: 'QR_789' }
+      onLoad(ctx) {
+        ctx.params.qrcode = 'QR_789'
       },
     },
   })
@@ -1598,6 +1743,7 @@ test('usePageParams：无 context 首帧不读上一页参数，页面 useLoad �
       isVisible: () => false,
       isShowPending: () => false,
       subscribeShow: () => () => {},
+      subscribeParams: () => () => {},
       stopped: () => false,
     },
     prevKey,
@@ -1628,24 +1774,24 @@ test('usePageParams：无 context 首帧不读上一页参数，页面 useLoad �
   await flush()
 })
 
-test('behaviors.onLoad patch 含 __proto__：不污染原型、不写入危险键', async () => {
+test('behaviors.onLoad 直接写入危险键：不污染原型、不写入 __proto__/constructor/prototype', async () => {
   setBehaviorRegistry({
     behaviors: {
       scope: 'page',
-      onLoad() {
-        return JSON.parse(
-          '{"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":"bad","qrcode":"QR_789"}',
+      onLoad(ctx) {
+        Object.assign(
+          ctx.params,
+          JSON.parse('{"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":"bad","qrcode":"QR_789"}'),
         )
       },
     },
   })
   let hostParams
   function Page() {
-    usePageLifecycle({
-      onLoad(params) {
-        hostParams = params
-      },
-    })
+    const page = usePageLifecycle()
+    page.onLoad = (ctx) => {
+      hostParams = ctx.params
+    }
     return h(KitPage, null, h('mptk-view', null, 'page'))
   }
   const view = mount(h(Page))
@@ -1658,7 +1804,7 @@ test('behaviors.onLoad patch 含 __proto__：不污染原型、不写入危险�
   assert.equal(Object.hasOwn(hostParams, 'constructor'), false, 'constructor 被跳过')
   assert.equal(Object.hasOwn(hostParams, 'prototype'), false, 'prototype 被跳过')
   assert.equal(hostParams.polluted, undefined, '没有原型污染残留')
-  assert.deepEqual(hostParams, { id: 9, qrcode: 'QR_789' }, '正常字段照常合并')
+  assert.deepEqual(hostParams, { id: 9, qrcode: 'QR_789' }, '正常字段照常写入')
   view.unmount()
   await flush()
 })
