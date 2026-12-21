@@ -12,6 +12,7 @@ import { getPageScope, scopeKeyOf } from './page-scope.js'
 export function usePageRoute(): string {
   const [route, setRoute] = useState('')
   const aliveRef = useRef(true)
+  const prevKeyRef = useRef<string | undefined>(undefined)
   const key = scopeKeyOf(usePageKey())
 
   useEffect(() => {
@@ -24,10 +25,17 @@ export function usePageRoute(): string {
   // 有 context key：只读该页作用域的不可变快照，load 前保持空串，不回退当前栈顶路由。
   useEffect(() => {
     if (key === undefined) return
-    // key 从无到有 / 从 A 换到 B 时先清掉上一作用域的路由，load 未兑现前保持空串。
-    setRoute('')
     let live = true
     const scope = getPageScope(key)
+    // 切到不同 scope 才清空；同 scope 的身份认领（隐藏页临时 key → 真实 key）
+    // scope 是同一个对象（publishScopeKey 迁登记），清空只会闪一帧空路由。
+    if (prevKeyRef.current !== undefined && prevKeyRef.current !== key) {
+      const prevScope = getPageScope(prevKeyRef.current)
+      if (prevScope !== scope) setRoute('')
+    } else if (prevKeyRef.current === undefined) {
+      setRoute('')
+    }
+    prevKeyRef.current = key
     void scope.load.then(() => {
       if (live) setRoute(scope.readRoute())
     })

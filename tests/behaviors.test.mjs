@@ -536,7 +536,7 @@ test('多套：调度数组完整替换默认，未写参数沿用该组默认�
   assert.equal(page.behaviors.C, undefined, 'C 不在调度里，不执行也不返回句柄')
 })
 
-test('多套：调度数组里的非法项、未知组、重复组告警一次并跳过，合法项照跑', async () => {
+test('多套：调度数组里的非法项、未知组、重复组各告警一次并跳过，合法项照跑', async () => {
   setup()
   const calls = []
   await withWarnings(async (warnings) => {
@@ -550,7 +550,8 @@ test('多套：调度数组里的非法项、未知组、重复组告警一次�
       behaviors: ['A', ['A'], { group: 'B' }, ['missing'], ['B']],
     })
     assert.deepEqual(calls, ['A', 'B'])
-    assert.equal(warnings.length, 1, '一次选择内只告警一次')
+    // 每种告警类型只告警一次（tag 维度去重），本用例覆盖 duplicate-group / invalid-schedule / unknown-group
+    assert.equal(warnings.length, 3, '三种告警类型各一次，不同类型互不吞')
   })
 })
 

@@ -300,6 +300,7 @@ export function createPageLifecycle(
           settle()
           clearShowListeners()
           clearShares()
+          clearLoading()
           return
         }
         if (!isActive()) {

@@ -79,11 +79,11 @@ export function createBehaviorRunner(
 ): KitBehaviorRunner {
   let halted = false
   let resolvedHandles: KitBehaviorHandles | null = null
-  let warned = false
+  const warned = new Set<string>()
 
-  function warn(message: string): void {
-    if (warned) return
-    warned = true
+  function warn(tag: string, message: string): void {
+    if (warned.has(tag)) return
+    warned.add(tag)
     console.warn(message)
   }
 
@@ -120,17 +120,17 @@ export function createBehaviorRunner(
         try {
           item = normalizeScheduleEntry(raw, 'behaviors')
         } catch (error) {
-          warn(error instanceof Error ? error.message : '[mp-taro-kit/behaviors] behaviors 调度项非法，已跳过')
+          warn('invalid-schedule', error instanceof Error ? error.message : '[mp-taro-kit/behaviors] behaviors 调度项非法，已跳过')
           continue
         }
         if (seen.has(item.group)) {
-          warn(`[mp-taro-kit/behaviors] behaviors 里分组 ${item.group} 重复，已跳过重复项`)
+          warn('duplicate-group', `[mp-taro-kit/behaviors] behaviors 里分组 ${item.group} 重复，已跳过重复项`)
           continue
         }
         seen.add(item.group)
         const config = registry.named.get(item.group)
         if (config === undefined) {
-          warn(`[mp-taro-kit/behaviors] behaviors 引用了未注册的分组 ${item.group}，已跳过`)
+          warn('unknown-group', `[mp-taro-kit/behaviors] behaviors 引用了未注册的分组 ${item.group}，已跳过`)
           continue
         }
         if (!scopeMatches(config.scope, kind)) continue
@@ -147,7 +147,7 @@ export function createBehaviorRunner(
       const knownDefault = new Set(defaultEntries.map((entry) => entry.group))
       for (const key of Object.keys(selection)) {
         if (!knownDefault.has(key)) {
-          warn(`[mp-taro-kit/behaviors] behaviors 覆盖参数引用了不在 behaviorsDefault 里的分组 ${key}，已忽略`)
+          warn('override-default', `[mp-taro-kit/behaviors] behaviors 覆盖参数引用了不在 behaviorsDefault 里的分组 ${key}，已忽略`)
           break
         }
       }
@@ -165,7 +165,7 @@ export function createBehaviorRunner(
       return { single: false, entries }
     }
 
-    warn('[mp-taro-kit/behaviors] behaviors 必须是 null、调度数组或覆盖参数对象，已按不执行任何行为处理')
+    warn('invalid-type', '[mp-taro-kit/behaviors] behaviors 必须是 null、调度数组或覆盖参数对象，已按不执行任何行为处理')
     return { single: false, entries: [] }
   }
 
