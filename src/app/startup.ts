@@ -9,6 +9,7 @@
  */
 import { createSingleton, deleteSingleton } from '../utils/singleton.js'
 import { isThenable } from '../utils/thenable.js'
+import { sharedLoadingSlot } from '../loading/state.js'
 
 export interface StartupHooks {
   /** 必须全部完成才放行页面生命周期；抛错则页面停在启动页。 */
@@ -62,6 +63,9 @@ export function startStartup(hooks: StartupHooks | undefined): void {
     },
     (error) => {
       // init 失败：不启动 background。启动层记一次；页面层只停下相位，不重复打日志。
+      // 启动阶段页面栈为空时开的 loading 记在无页面归属的空 scope 桶里，页面核心按约定不回收空桶；
+      // 由启动层在失败时统一回收，避免全局等待态常亮。
+      sharedLoadingSlot().clear('')
       console.error('[startup] init 失败，页面生命周期不继续', error)
     },
   )

@@ -94,7 +94,7 @@ export default createKitApp(App, {
 })
 ```
 
-`init` / `background` 写在 `createKitApp` 的 `startup` 选项里。`init` 用 `await` 串行完成初始化步骤，完成后页面生命周期才继续；网络请求按使用方的 `createHttp` 实例设置超时。`background` 在 `init` 成功后启动，进度展示、失败重试和资源下载由业务在这个函数里实现；失败会记录日志，页面流程继续。`session` 由 app 入口的闭包持有，`init` 写入后 `background` 与页面按需读取。未配置 `startup` 时页面直接进入自身生命周期。
+`init` / `background` 写在 `createKitApp` 的 `startup` 选项里。`init` 用 `await` 串行完成初始化步骤，完成后页面生命周期才继续；网络请求按使用方的 `createHttp` 实例设置超时。`background` 在 `init` 成功后启动，进度展示、失败重试和资源下载由业务在这个函数里实现；失败会记录日志，页面流程继续。`init` 失败时启动层会回收启动阶段打开的无页面归属 loading 句柄（页面自己的句柄由页面核心清理），避免全局等待态常亮。`session` 由 app 入口的闭包持有，`init` 写入后 `background` 与页面按需读取。未配置 `startup` 时页面直接进入自身生命周期。
 
 页面侧用 `usePageLifecycle` 接管页面生命周期（`load` / `ready` / `show` / `hide` / `unload`），调用时机由它串成一条链；页面只写 `<KitPage>` 不调它时，公共行为仍由 `<KitPage>` 自动驱动：
 
@@ -143,7 +143,7 @@ export default function Home() {
 - **晚挂载**：`<KitPage>` 或 `usePageLifecycle` 在 `onLoad` / `onReady` 之后才首次挂载时，直接跳过已经错过的 `onLoad` / `onReady`，不抛错也不卡在门上；本次已经发生的 `onShow` 不会补跑（Taro 不重放），下一次页面显示时 `show` 与子组件继续执行。少掉的相位不会补跑，`route` 可能保持空串；需要完整相位必须首帧挂载。
 - **提前卸载**：页面仍存活时卸载 `<KitPage>` 且没有其他驱动（`usePageLifecycle` 或另一个 `<KitPage>`）时，最后一个驱动卸载后延迟一拍执行核心 `unload` 并释放本页作用域；提前卸载视为该页生命周期结束，再次挂载按新驱动处理。loading 由页面核心统一回收，`KitPage` 不再单独清。
 - **重复 hook**：同一页多个 `usePageLifecycle` 共享同一核心，只有渲染顺序最早的那个认领驱动并生效其选项；其余调用不覆盖选项、不重复驱动事件，运行期告警一次、不抛错。页面生命周期 hook 只应写在页面组件顶层，子组件请用 `useComponentLifecycle`。
-- **隐藏页晚挂载**：被其他页盖住但仍保留渲染的页面里，位于已有 `<KitPage>` 子树内的驱动 / 子组件按 `PageKeyContext` 归属本页，不会把作用域写到栈顶活跃页的 key 下；回到前台显示时再认领真实页面 key（`PageKeyContext`、命令宿主、内置 loading 与分享桥接一起切到真实 key），子组件也不会在隐藏期间提前补跑 `onShow`。任何不在已有 `<KitPage>` 子树内的顶层晚挂 `<KitPage>` / `usePageLifecycle` 在隐藏页里都不支持（包括页面只调了 `usePageLifecycle`、隐藏后才首次挂载 `<KitPage>`）：Taro 当前实例指向活跃页，无法识别本页身份；请在首帧挂载或放在已有 `<KitPage>` 子树内。
+- **隐藏页晚挂载**：被其他页盖住但仍保留渲染的页面里，位于已有 `<KitPage>` 子树内的驱动 / 子组件按 `PageKeyContext` 归属本页，不会把作用域写到栈顶活跃页的 key 下；回到前台显示时再认领真实页面 key（`PageKeyContext`、命令宿主、内置 loading 与分享桥接一起切到真实 key），子组件也不会在隐藏期间提前补跑 `onShow`。拿不到本页实例（实例为 `null`）且多页栈时，顶层晚挂的 `<KitPage>` / `usePageLifecycle` 先各自用唯一临时身份隔离，不按栈路由快照猜同一张页（同路由多实例也互不共享）；同一张隐藏页上的多个顶层驱动在回到前台 `show` 时按真实页面身份合并到同一核心，页面行为只跑一次，临时 key 作为作用域别名保留到页面卸载一并撤销；未回到前台就被销毁的隐藏页无法识别同页身份，各临时驱动按各自核心收口。仍不支持的是 Taro 当前实例指向活跃页时的顶层晚挂：无法识别本页身份，请首帧挂载或放在已有 `<KitPage>` 子树内。
 
 子组件用 `useComponentLifecycle`：它的三个相位自动跟随页面（页面 ready 之后才轮到自己 ready），同时能跑自己的行为、单独停止，**不要求页面用 `<KitPage>` 把 children 包一层**：
 
@@ -255,7 +255,7 @@ Loading 有两种写法，按「谁来保证关掉」选：
 | `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
 | `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
-句柄记在发起页名下，页面核心卸载时统一回收本页（不单独由 `KitPage` 清）；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
+句柄记在发起页名下，页面核心卸载时统一回收本页（不单独由 `KitPage` 清）；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。启动阶段（页面栈为空）打开的句柄就在这个空桶里，`startup.init` 失败时由启动层统一回收；页面核心的清理仍不碰空桶，避免误伤 app 级 loading。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
 **请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
 
@@ -553,3 +553,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 01:03:09：消费方反馈修正：补生命周期核心边界（晚挂载、提前卸载、重复 hook、隐藏页晚挂、无壳页面组件 onShow 仅挂载补跑一次）、组件相位串行；createKitApp 的 startStartup 移到 hosts/身份/分享/行为/停止/导航装配之后
 - 2026-12-21 01:17:12：审查修正：隐藏页晚挂按已有 KitPage 子树归属本页并写清无驱动顶层晚挂不支持；认领后 Context / 命令宿主 / loading / 分享切真实 key；晚挂本次 onShow 不补跑；loading 回收口径统一为页面核心
 - 2026-12-21 01:21:56：复核修正：隐藏页晚挂限制写清为任何不在已有 KitPage 子树内的顶层晚挂都不支持（含已有首帧 hook、隐藏后才挂 KitPage）；KitPage 身份统一取 host key
+- 2026-12-21 12:00:00：复核修正：隐藏页临时身份不再按栈 route 快照缓存（同路由多实例互不共享），同页多个顶层驱动回到前台 show 时按真实身份合并到同一核心只跑一次页面行为、临时作用域作别名随卸载撤销；startup.init 失败回收无页面归属 loading（空 scope 桶），页面核心仍不误清空桶

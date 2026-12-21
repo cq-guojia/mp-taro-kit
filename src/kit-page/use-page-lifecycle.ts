@@ -9,23 +9,23 @@
  * 解构会立刻求值成空串，之后不会更新。
  * 内部模块，不单独作为公开子路径。
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
 import { usePageKey } from '../hooks/use-page-context.js'
 import { nextGlobalSeq } from '../utils/singleton.js'
-import type { PageLifecycleHandle, PageLifecycleOptions } from './lifecycle-core.js'
+import type { PageLifecycleCore, PageLifecycleHandle, PageLifecycleOptions } from './lifecycle-core.js'
 import { createPageLifecycle } from './lifecycle-core.js'
-import { hasPageReadyPassed, resolvePageLifecycleHost } from './page-lifecycle-host.js'
+import { hasPageReadyPassed, resolveCurrentPageIdentity, resolvePageLifecycleHost } from './page-lifecycle-host.js'
 import {
+  bindPageLifecycleIdentity,
   createPageLifecycleEntry,
   getPageLifecycleEntry,
   isPageLifecycleHookOwner,
-  notifyPageLifecycleIdentityChange,
   ownsPageLifecycleDriver,
   registerPageLifecycleHookDriver,
   releasePageLifecycleEntry,
-  rekeyPageLifecycleEntry,
   setPageLifecycleEntry,
+  subscribePageLifecycleOwner,
   unregisterPageLifecycleDriver,
   type PageLifecycleHost,
 } from './page-lifecycle-slot.js'
@@ -52,7 +52,7 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   const token = tokenRef.current
   const optionsRef = useRef(options)
   optionsRef.current = options
-  const coreRef = useRef<ReturnType<typeof createPageLifecycle> | null>(null)
+  const coreRef = useRef<PageLifecycleCore | null>(null)
   if (coreRef.current === null) {
     const existing = getPageLifecycleEntry(host)
     if (existing !== undefined) {
@@ -75,10 +75,23 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   const core = coreRef.current
   if (isPageLifecycleHookOwner(host, core, token)) core.update(options)
   core.publish()
+  const [, setCoreVersion] = useState(0)
+
+  // 隐藏页多个临时驱动合并时，本驱动可能被并入别的核心：订阅后切到现核心并重渲染。
+  useEffect(() => {
+    if (!host.deferredIdentity) return
+    return subscribePageLifecycleOwner(host, core, () => {
+      const latest = getPageLifecycleEntry(host)
+      if (latest === undefined || latest.core === coreRef.current) return
+      coreRef.current = latest.core
+      setCoreVersion((value) => value + 1)
+    })
+  }, [host, core])
 
   useEffect(() => {
     registerPageLifecycleHookDriver(host, core, token, token.order, () => {
-      core.update(optionsRef.current)
+      const active = coreRef.current
+      if (active !== null) active.update(optionsRef.current)
     })
     return () => {
       unregisterPageLifecycleDriver(host, core, token, 'hook')
@@ -89,42 +102,93 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   // 正常小程序顺序 onLoad → onShow → onReady，不能因 onShow 先到就跳过 ready。
   useEffect(() => {
     const timer = setTimeout(() => {
-      core.settleMissedPhases(hasPageReadyPassed(host))
+      const active = coreRef.current
+      if (active !== null) active.settleMissedPhases(hasPageReadyPassed(host))
     }, 0)
     return () => {
       clearTimeout(timer)
     }
-  }, [core, host])
+  }, [host])
 
-  const owns = (): boolean => ownsPageLifecycleDriver(host, core, token, 'hook')
-  const adoptIdentity = (): void => {
-    if (!host.deferredIdentity) return
-    const key = core.adoptCurrentPageKey()
-    rekeyPageLifecycleEntry(host, core, key)
-    notifyPageLifecycleIdentityChange(host, core)
+  const owns = (): boolean => {
+    const active = coreRef.current
+    return active !== null && ownsPageLifecycleDriver(host, active, token, 'hook')
+  }
+  const adoptIdentity = (): PageLifecycleCore | null => {
+    if (!host.deferredIdentity) return null
+    const active = coreRef.current
+    if (active === null) return null
+    const binding = bindPageLifecycleIdentity(host, active, resolveCurrentPageIdentity())
+    if (binding === null) return null
+    if (binding.core !== active) {
+      coreRef.current = binding.core
+      setCoreVersion((value) => value + 1)
+    }
+    registerPageLifecycleHookDriver(host, binding.core, token, token.order, () => {
+      const current = coreRef.current
+      if (current !== null) current.update(optionsRef.current)
+    })
+    return binding.core
   }
   useLoad((params) => {
-    if (owns()) core.load(params)
+    if (!owns()) return
+    coreRef.current?.load(params)
   })
   useReady(() => {
-    if (owns()) core.ready()
+    if (!owns()) return
+    coreRef.current?.ready()
   })
   useDidShow(() => {
+    if (host.deferredIdentity) {
+      const adopted = adoptIdentity()
+      if (adopted !== null) {
+        // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
+        // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
+        void Promise.resolve().then(() => {
+          if (!owns()) return
+          const active = coreRef.current
+          if (active === null) return
+          active.settleMissedPhases(hasPageReadyPassed(host))
+          active.show()
+        })
+        return
+      }
+    }
     if (!owns()) return
-    adoptIdentity()
-    core.settleMissedPhases(hasPageReadyPassed(host))
-    core.show()
+    const active = coreRef.current
+    if (active === null) return
+    active.settleMissedPhases(hasPageReadyPassed(host))
+    active.show()
   })
   useDidHide(() => {
     if (!owns()) return
-    adoptIdentity()
-    core.settleMissedPhases(hasPageReadyPassed(host))
-    core.hide()
+    const active = coreRef.current
+    if (active === null) return
+    active.settleMissedPhases(hasPageReadyPassed(host))
+    active.hide()
   })
   useUnload(() => {
     if (!owns()) return
-    core.unload()
-    releasePageLifecycleEntry(host, core)
+    const active = coreRef.current
+    if (active === null) return
+    active.unload()
+    releasePageLifecycleEntry(host, active)
   })
-  return core
+
+  // 返回值保持同一对象：隐藏页合并核心时内部委托到新核心，外部持有的句柄不失效。
+  const handleRef = useRef<PageLifecycleHandle | null>(null)
+  if (handleRef.current === null) {
+    handleRef.current = {
+      get route() {
+        return coreRef.current?.route ?? ''
+      },
+      stop(payload?: unknown) {
+        coreRef.current?.stop(payload)
+      },
+      get behaviors() {
+        return coreRef.current?.behaviors ?? ({} as PageLifecycleHandle['behaviors'])
+      },
+    }
+  }
+  return handleRef.current
 }

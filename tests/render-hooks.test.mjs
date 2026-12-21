@@ -83,6 +83,7 @@ const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 const { getPageScope, OPEN_PAGE_SCOPE } = await import('../dist/kit-page/page-scope.js')
 const { createPageLifecycle } = await import('../dist/kit-page/lifecycle-core.js')
+const { capturePageLifecycleHost } = await import('../dist/kit-page/page-lifecycle-host.js')
 const { usePageKey } = await import('../dist/hooks/use-page-context.js')
 
 function makePage(route) {
@@ -1008,6 +1009,107 @@ test('隐藏页实例缺失时按临时身份隔离；回前台认领真实 key 
   await flush()
   assert.equal(getPageScope(realKey), OPEN_PAGE_SCOPE)
   assert.equal(getPageScope(tempKey), OPEN_PAGE_SCOPE)
+})
+
+test('隐藏页临时身份不按栈 route 快照复用：同路由多实例拿到不同临时 key', async () => {
+  const pageA = makePage('pages/a/index')
+  const detail1 = makePage('pages/detail/index')
+  const detail2 = makePage('pages/detail/index')
+  const detail3 = makePage('pages/detail/index')
+  setStack([pageA, detail1, detail2, detail3])
+  globalThis.__mptkDomPage = null
+  const first = capturePageLifecycleHost()
+  const second = capturePageLifecycleHost()
+  assert.equal(first.deferredIdentity, true)
+  assert.equal(second.deferredIdentity, true)
+  assert.ok(first.key.startsWith('__mptk_hidden_page_'))
+  assert.ok(second.key.startsWith('__mptk_hidden_page_'))
+  assert.notEqual(first.key, second.key, '同栈同路由快照的两次捕获不能复用同一临时 key，否则不同隐藏页会错共享核心')
+})
+
+test('隐藏页顶层两个 KitPage 各自临时身份，回前台 show 合并为同一核心只跑一次', async () => {
+  const calls = []
+  const seen = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  function Probe({ label }) {
+    seen.push([label, usePageKey()])
+    return null
+  }
+  function HiddenPage() {
+    return h(
+      React.Fragment,
+      null,
+      h(KitPage, null, h(Probe, { label: 'one' })),
+      h(KitPage, null, h(Probe, { label: 'two' })),
+    )
+  }
+  const pageA = makePage('pages/a/index')
+  const pageB = makePage('pages/b/index')
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = null
+  const view = mount(h(HiddenPage))
+  await flush()
+  const lastKey = (label) => seen.filter(([name]) => name === label).at(-1)?.[1]
+  const oneTemp = lastKey('one')
+  const twoTemp = lastKey('two')
+  assert.ok(oneTemp?.startsWith('__mptk_hidden_page_'))
+  assert.ok(twoTemp?.startsWith('__mptk_hidden_page_'))
+  assert.notEqual(oneTemp, twoTemp, '挂载期两个顶层驱动先各自隔离，不凭栈快照合并')
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  const realKey = pageKeyOf(pageA)
+  assert.equal(lastKey('one'), realKey, '第一个驱动认领真实 key')
+  assert.equal(lastKey('two'), realKey, '第二个驱动并入同一核心后 Context 同步真实 key')
+  assert.deepEqual(calls, ['behavior:show'], '同页两个顶层驱动合并后只跑一次页面行为')
+  assert.equal(getPageScope(oneTemp), getPageScope(realKey), '临时 key 作用域保留为同一作用域别名')
+  assert.equal(getPageScope(twoTemp), getPageScope(realKey), '被并入的临时 key 作用域也指向合并后的作用域')
+  view.unmount()
+  await flush()
+  await flush()
+  assert.equal(getPageScope(realKey), OPEN_PAGE_SCOPE)
+  assert.equal(getPageScope(oneTemp), OPEN_PAGE_SCOPE)
+  assert.equal(getPageScope(twoTemp), OPEN_PAGE_SCOPE, '合并进来的临时 key 别名随页面卸载一并撤销')
+})
+
+test('隐藏页顶层 usePageLifecycle 加 KitPage 合并为同一核心，show 一次且 hook 选项生效', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+    },
+  })
+  function HiddenPage() {
+    usePageLifecycle({ onShow: () => calls.push('hook:show') })
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const pageA = makePage('pages/a/index')
+  const pageB = makePage('pages/b/index')
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = null
+  const view = mount(h(HiddenPage))
+  await flush()
+  setStack([pageA])
+  globalThis.__mptkDomPage = pageA
+  fireTaroHook('useDidShow')
+  await flush()
+  await flush()
+  assert.deepEqual(calls, ['behavior:show', 'hook:show'], '合并后只跑一次，且 hook 选项不会被 KitPage 吞掉')
+  view.unmount()
+  await flush()
+  await flush()
 })
 
 test('hook 卸载同拍挂载 KitPage：owner 立刻切回 kit-page，后续 show 正常驱动', async () => {

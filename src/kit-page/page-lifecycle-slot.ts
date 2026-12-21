@@ -13,6 +13,7 @@
 import { createSingleton } from '../utils/singleton.js'
 import type { PageLifecycleCore } from './lifecycle-core.js'
 import type { PageLifecycleHost } from './page-lifecycle-host.js'
+import { publishPageScope, withdrawPageScope } from './page-scope.js'
 
 export type { PageLifecycleHost } from './page-lifecycle-host.js'
 
@@ -43,6 +44,8 @@ export interface PageLifecycleEntry {
   /** 原始页面实例与登记 key：供按别名 key 释放时一并清掉索引。 */
   pageInstance: object | null
   slotKeys: Set<string>
+  /** 并入本核心的临时身份 key：其作用域别名指向本核心，释放时一并撤销。 */
+  scopeAliases: Set<string>
 }
 
 export function createPageLifecycleEntry(core: PageLifecycleCore, owner: PageLifecycleOwner): PageLifecycleEntry {
@@ -58,6 +61,7 @@ export function createPageLifecycleEntry(core: PageLifecycleCore, owner: PageLif
     ownerListeners: new Set<() => void>(),
     pageInstance: null,
     slotKeys: new Set<string>(),
+    scopeAliases: new Set<string>(),
   }
 }
 
@@ -240,20 +244,83 @@ export function unregisterPageLifecycleDriver(
   }, 0)
 }
 
-/** 隐藏页认领真实页面 key 后，把真实 key 也登记到共享槽，后续按真实实例 / key 仍能找到同一核心。 */
-export function rekeyPageLifecycleEntry(host: PageLifecycleHost, core: PageLifecycleCore, key: string): void {
-  if (key === '') return
-  const entry = getPageLifecycleEntry(host)
-  if (entry === undefined || entry.core !== core) return
-  entry.slotKeys.add(key)
-  slot().byKey.set(key, entry)
+export interface PageLifecycleIdentityBinding {
+  readonly entry: PageLifecycleEntry
+  readonly core: PageLifecycleCore
+  /** true 表示原临时核心已并入该身份已有的核心，调用方应切到返回的 entry/core。 */
+  readonly merged: boolean
 }
 
-/** 身份认领后通知已挂载的宿主（KitPage 需要切 PageKeyContext / 分享桥接到真实 key）。 */
-export function notifyPageLifecycleIdentityChange(host: PageLifecycleHost, core: PageLifecycleCore): void {
-  const entry = getPageLifecycleEntry(host)
-  if (entry === undefined || entry.core !== core) return
-  notifyOwnerChange(entry)
+/**
+ * 隐藏页临时身份认领真实页面身份。
+ *
+ * 渲染中的隐藏页无法从公开 API 识别，同一张隐藏页上的多个顶层驱动在挂载期各自持有独立临时核心；
+ * 等页面回到前台触发 show 时，Taro 按页面实例派发事件，此时 Current.page 就是本页，
+ * 在这里按真实实例 / key 统一：
+ * - 该身份尚无核心：把当前临时核心绑定到真实 key，临时 key 继续作为作用域别名；
+ * - 该身份已有核心（先前挂载的真实驱动，或同一拍先认领的临时驱动）：把当前临时核心并入它，
+ *   临时 key 的索引与作用域都指向已有核心，停掉临时核心并通知其上的组件重渲染切换。
+ *
+ * 返回 null 表示身份信息不可用（实例与 key 都拿不到），调用方保持临时身份。
+ */
+export function bindPageLifecycleIdentity(
+  host: PageLifecycleHost,
+  core: PageLifecycleCore,
+  identity: { instance: object | null; key: string },
+): PageLifecycleIdentityBinding | null {
+  const realKey = identity.key
+  if (realKey === '' && identity.instance === null) return null
+  const state = slot()
+  const lookedUp = getPageLifecycleEntry(host)
+  if (lookedUp === undefined) return null
+  if (lookedUp.core !== core) {
+    // 已被同一次事件派发中先认领的驱动合并过：直接切到现核心。
+    host.key = lookedUp.core.pageKey !== '' ? lookedUp.core.pageKey : realKey
+    if (identity.instance !== null) host.instance = identity.instance
+    host.deferredIdentity = false
+    return { entry: lookedUp, core: lookedUp.core, merged: true }
+  }
+  const canonical =
+    (identity.instance !== null ? state.byInstance.get(identity.instance) : undefined) ??
+    (realKey !== '' ? state.byKey.get(realKey) : undefined)
+  if (canonical !== undefined && canonical !== lookedUp) {
+    const provisionalKey = host.key
+    if (provisionalKey !== '') {
+      state.byKey.set(provisionalKey, canonical)
+      canonical.slotKeys.add(provisionalKey)
+      publishPageScope(canonical.core.scope, provisionalKey)
+      canonical.scopeAliases.add(provisionalKey)
+    }
+    if (realKey !== '') {
+      state.byKey.set(realKey, canonical)
+      canonical.slotKeys.add(realKey)
+    }
+    if (identity.instance !== null && canonical.pageInstance === null) {
+      canonical.pageInstance = identity.instance
+      state.byInstance.set(identity.instance, canonical)
+    }
+    // 临时核心仍以临时 key 为 pageKey，dispose 只回收临时身份名下的资源，不会碰已有核心的页面资源。
+    lookedUp.core.dispose()
+    host.key = canonical.core.pageKey !== '' ? canonical.core.pageKey : realKey
+    if (identity.instance !== null) host.instance = identity.instance
+    host.deferredIdentity = false
+    notifyOwnerChange(lookedUp)
+    return { entry: canonical, core: canonical.core, merged: true }
+  }
+  const boundKey = core.adoptCurrentPageKey(realKey)
+  if (boundKey !== '') {
+    lookedUp.slotKeys.add(boundKey)
+    state.byKey.set(boundKey, lookedUp)
+  }
+  if (identity.instance !== null) {
+    lookedUp.pageInstance = identity.instance
+    state.byInstance.set(identity.instance, lookedUp)
+  }
+  if (realKey !== '') host.key = realKey
+  if (identity.instance !== null) host.instance = identity.instance
+  host.deferredIdentity = false
+  notifyOwnerChange(lookedUp)
+  return { entry: lookedUp, core, merged: false }
 }
 
 /** 当前 hook 是否已认领选项与事件驱动权。 */
@@ -308,6 +375,8 @@ export function releasePageLifecycleEntry(host: PageLifecycleHost, core: PageLif
   clearTimers(entry)
   if (entry.pageInstance !== null) state.byInstance.delete(entry.pageInstance)
   for (const key of entry.slotKeys) state.byKey.delete(key)
+  for (const key of entry.scopeAliases) withdrawPageScope(key, entry.core.scope)
+  entry.scopeAliases.clear()
   if (state.fallback === entry) state.fallback = null
 }
 

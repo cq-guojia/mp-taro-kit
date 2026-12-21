@@ -75,8 +75,8 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
    * 正常小程序顺序是 onLoad → onShow → onReady，onShow 先到不能据此跳过 ready。
    */
   settleMissedPhases(readyPassed?: boolean): void
-  /** 隐藏页晚挂载回到前台时认领当前页身份，把临时作用域迁到真实页面 key。 */
-  adoptCurrentPageKey(): string
+  /** 隐藏页晚挂载回到前台时认领当前页身份，把临时作用域迁到真实页面 key（可显式传入已解析的真实 key）。 */
+  adoptCurrentPageKey(key?: string): string
   /** 页面卸载：先同步清本页资源并停止后续相位，再异步执行 onUnload 相位后收口。 */
   unload(): void
   dispose(): void
@@ -375,11 +375,11 @@ export function createPageLifecycle(
         })
     },
     settleMissedPhases,
-    adoptCurrentPageKey() {
+    adoptCurrentPageKey(nextKey?: string) {
       if (!deferred) return pageKey
       deferred = false
       pinnedKey = undefined
-      const key = currentPageKey()
+      const key = nextKey !== undefined && nextKey !== '' ? nextKey : currentPageKey()
       // 保留隐藏期的临时 key 作为别名：KitPage 子树的 PageKeyContext 仍指向同一张作用域对象，
       // 避免认领身份时子组件重订阅造成同一次 show 补跑两遍；真实页 key 同步登记给页面级消费者。
       if (!published || key !== pageKey) publishScopeKey(key)

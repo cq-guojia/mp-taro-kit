@@ -64,10 +64,10 @@ pnpm pack --dry-run
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属（含 ImagePopupHost）、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
-| `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底；KitPage 自动驱动 behaviors（不调 hook 也跑单套 / `behaviorsDefault`、`hide` / `unload` 相位、同页多个 KitPage 只驱动一次、与 `usePageLifecycle` 共存不重复、`behaviors: null` 跳过、子组件拿所属页面路由上下文）；多 `usePageLifecycle` 去重告警、KitPage 存活期卸载最后驱动延迟收口、晚挂载跳过与 Taro 真实顺序 `onLoad → onShow → onReady`、隐藏页临时身份共享核心且不覆盖主作用域、handover 窗口内不执行旧 hook、整页卸载保留 hook `onUnload`、隐藏 / 可见页晚挂子组件 `onShow` |
+| `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底；KitPage 自动驱动 behaviors（不调 hook 也跑单套 / `behaviorsDefault`、`hide` / `unload` 相位、同页多个 KitPage 只驱动一次、与 `usePageLifecycle` 共存不重复、`behaviors: null` 跳过、子组件拿所属页面路由上下文）；多 `usePageLifecycle` 去重告警、KitPage 存活期卸载最后驱动延迟收口、晚挂载跳过与 Taro 真实顺序 `onLoad → onShow → onReady`、隐藏页临时身份共享核心且不覆盖主作用域、同路由多实例临时 key 不碰撞、隐藏页顶层多驱动回前台 show 合并只跑一次且临时作用域别名随卸载撤销、handover 窗口内不执行旧 hook、整页卸载保留 hook `onUnload`、隐藏 / 可见页晚挂子组件 `onShow` |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
 | `tests/spinner.test.mjs` | 自绘 Spinner、禁止图标字体转圈、关键帧不写 `var()` |
-| `tests/startup.test.mjs` | 应用启动：`startStartup` 在 hosts / 页面身份 / 分享 URL / 行为 / 停止回调 / 导航栏策略全部装配之后最后调用、`init` 先于 `background`、background 不阻塞页面且失败只记日志、页面三相位挂在 APP init 之后、跨副本只跑一轮 |
+| `tests/startup.test.mjs` | 应用启动：`startStartup` 在 hosts / 页面身份 / 分享 URL / 行为 / 停止回调 / 导航栏策略全部装配之后最后调用、`init` 先于 `background`、background 不阻塞页面且失败只记日志、页面三相位挂在 APP init 之后、跨副本只跑一轮、init 失败回收空 scope 的无页面归属 loading 且不误清页面句柄 |
 | `tests/storage.test.mjs` | 存储底座：命名空间与前缀域隔离（同 namespace 不同 prefix 互不误删）、TTL 信封与非法 TTL、Result 四态、批量读写单条失败、编码抛错折成 Result、不可序列化值报 `encode`、driver 晚注册与显式 driver 不被覆盖、Date 标记不吞普通对象、批量平台失败保留单条错误码、批量读取单条非法 key 隔离、邻域键不被 `keys`/`clear` 认领、`__proto__` 自有键往返不丢字段、公开出口不带测试钩子 |
 | `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter / 读失败告警与 `onRehydrateStorage`、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
@@ -143,3 +143,4 @@ pnpm pack --dry-run
 - 2026-12-20 21:58:01：测试表同步 behaviors 默认调度/覆盖/相位/路由上下文与 render-hooks 自动驱动覆盖
 - 2026-12-20 22:37:54：测试表同步：params 冻结、分组未知字段校验、多 KitPage 去重与卸载接管、首帧身份不重试
 - 2026-12-21 01:03:10：测试表同步：behaviors 注册原子/冻结/错误分类，lifecycle-stop 组件串行/晚挂载/停止保护，render-hooks 多 hook 去重/隐藏页共享核心/handover 窗口，app 与 startup 装配顺序断言
+- 2026-12-21 12:00:00：测试表同步：render-hooks 补同路由多实例临时 key 不碰撞、隐藏页顶层多驱动回前台合并只跑一次与临时作用域别名回收；startup 补 init 失败回收空 scope loading 且不误清页面句柄

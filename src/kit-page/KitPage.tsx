@@ -25,15 +25,14 @@ import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
 import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js'
-import { hasPageReadyPassed, resolvePageLifecycleHost } from './page-lifecycle-host.js'
+import { hasPageReadyPassed, resolveCurrentPageIdentity, resolvePageLifecycleHost } from './page-lifecycle-host.js'
 import {
+  bindPageLifecycleIdentity,
   createPageLifecycleEntry,
   getPageLifecycleEntry,
-  notifyPageLifecycleIdentityChange,
   ownsPageLifecycleDriver,
   registerPageLifecycleKitPageDriver,
   releasePageLifecycleEntry,
-  rekeyPageLifecycleEntry,
   setPageLifecycleEntry,
   subscribePageLifecycleOwner,
   unregisterPageLifecycleDriver,
@@ -134,54 +133,83 @@ function shouldBridgePageShare(shareKey: string): boolean {
  * 页面调了 hook 则 hook 是 owner，本驱动不挂载，避免同一页跑两套相位。
  */
 function PageLifecycleDriver({
-  core,
   host,
   token,
 }: {
-  core: PageLifecycleCore
   host: PageLifecycleHost
   token: object
 }): null {
+  // 每次事件都按 host 现查核心：隐藏页认领身份 / 并入已有核心后 host 已切到真实身份，
+  // 不能用渲染闭包里旧的核心引用，否则会驱动已停掉的临时核心。
+  const readCore = (): PageLifecycleCore | null => getPageLifecycleEntry(host)?.core ?? null
   // 同一页可能有多个 KitPage：事件到来时无人认领则由当前实例接管，已认领则只有认领者生效；
   // 认领者卸载后释放 token，剩余实例在下一次页面事件自然接管。
-  const owns = (): boolean => ownsPageLifecycleDriver(host, core, token, 'kit-page')
-  const adoptIdentity = (): void => {
-    if (!host.deferredIdentity) return
-    const key = core.adoptCurrentPageKey()
-    rekeyPageLifecycleEntry(host, core, key)
-    notifyPageLifecycleIdentityChange(host, core)
+  const owns = (): boolean => {
+    const current = readCore()
+    return current !== null && ownsPageLifecycleDriver(host, current, token, 'kit-page')
+  }
+  const adoptIdentity = (): PageLifecycleCore | null => {
+    if (!host.deferredIdentity) return null
+    const current = readCore()
+    if (current === null) return null
+    const binding = bindPageLifecycleIdentity(host, current, resolveCurrentPageIdentity())
+    if (binding === null) return null
+    registerPageLifecycleKitPageDriver(host, binding.core, token)
+    return binding.core
   }
   // 晚挂载兜底：下一拍仍未收到 onLoad 时跳过 load；页面已过 onReady 才一并跳过 ready。
   useEffect(() => {
     const timer = setTimeout(() => {
-      core.settleMissedPhases(hasPageReadyPassed(host))
+      const current = readCore()
+      if (current !== null) current.settleMissedPhases(hasPageReadyPassed(host))
     }, 0)
     return () => {
       clearTimeout(timer)
     }
-  }, [core, host])
+  }, [host])
   useLoad((params) => {
-    if (owns()) core.load(params)
+    if (!owns()) return
+    readCore()?.load(params)
   })
   useReady(() => {
-    if (owns()) core.ready()
+    if (!owns()) return
+    readCore()?.ready()
   })
   useDidShow(() => {
+    if (host.deferredIdentity) {
+      const adopted = adoptIdentity()
+      if (adopted !== null) {
+        // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
+        // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
+        void Promise.resolve().then(() => {
+          if (!owns()) return
+          const current = readCore()
+          if (current === null) return
+          current.settleMissedPhases(hasPageReadyPassed(host))
+          current.show()
+        })
+        return
+      }
+    }
     if (!owns()) return
-    adoptIdentity()
-    core.settleMissedPhases(hasPageReadyPassed(host))
-    core.show()
+    const current = readCore()
+    if (current === null) return
+    current.settleMissedPhases(hasPageReadyPassed(host))
+    current.show()
   })
   useDidHide(() => {
     if (!owns()) return
-    adoptIdentity()
-    core.settleMissedPhases(hasPageReadyPassed(host))
-    core.hide()
+    const current = readCore()
+    if (current === null) return
+    current.settleMissedPhases(hasPageReadyPassed(host))
+    current.hide()
   })
   useUnload(() => {
     if (!owns()) return
-    core.unload()
-    releasePageLifecycleEntry(host, core)
+    const current = readCore()
+    if (current === null) return
+    current.unload()
+    releasePageLifecycleEntry(host, current)
   })
   return null
 }
@@ -302,10 +330,10 @@ export function KitPage({
     const entry = getPageLifecycleEntry(lifecycleHost)
     if (entry === undefined || entry.core !== lifecycleEntry.core) return
     return subscribePageLifecycleOwner(lifecycleHost, lifecycleEntry.core, () => {
-      if (lifecycleHost.deferredIdentity) {
-        const key = lifecycleEntry.core.pageKey
-        if (key !== '' && key !== pageKey) setAdoptedPageKey(key)
-      }
+      // 身份认领 / 并入已有核心后，host 或当前核心可能已切到真实 key：按当前核心更新 Context。
+      const current = getPageLifecycleEntry(lifecycleHost)
+      const key = current?.core.pageKey ?? lifecycleEntry.core.pageKey
+      if (key !== '' && key !== pageKey) setAdoptedPageKey(key)
       setLifecycleOwnerVersion((value) => value + 1)
     })
   }, [lifecycleHost, lifecycleEntry, pageKey])
@@ -337,7 +365,7 @@ export function KitPage({
          */}
         <PageKeyContext.Provider value={contextPageKey}>
           {ownsLifecycle ? (
-            <PageLifecycleDriver core={lifecycleEntry.core} host={lifecycleHost} token={lifecycleToken} />
+            <PageLifecycleDriver host={lifecycleHost} token={lifecycleToken} />
           ) : null}
           {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}

@@ -20,6 +20,8 @@ const { waitPagePhase, getPageScope, OPEN_PAGE_SCOPE } = await import(
   '../dist/kit-page/page-scope.js'
 )
 const { setPageKeyProvider } = await import('../dist/utils/page-route.js')
+const { beginLoading } = await import('../dist/loading/commands.js')
+const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -93,6 +95,32 @@ test('background 抛错只打日志，不影响启动门与页面', async () => 
     await getStartupReady()
     await tick()
     assert.ok(errors.some((args) => args.some((a) => String(a).includes('bg-boom'))))
+  } finally {
+    console.error = original
+    resetKitForTests()
+  }
+})
+
+test('init 失败回收无页面归属的 loading，页面 scope 句柄不受影响', async () => {
+  resetKitForTests()
+  setPageKeyProvider(() => '')
+  const original = console.error
+  console.error = () => {}
+  try {
+    const slot = sharedLoadingSlot()
+    const appHandle = beginLoading()
+    slot.show('mptk-page-x')
+    assert.equal(slot.getSnapshot().active, true)
+    assert.equal(slot.getScopeSnapshot('').count, 1, '页面栈为空时 loading 记在空 scope 桶')
+    startStartup({
+      init: () => Promise.reject(new Error('init-fail')),
+    })
+    await assert.rejects(getStartupReady(), /init-fail/)
+    await tick()
+    assert.equal(slot.getScopeSnapshot('').count, 0, '启动失败回收无页面归属 loading')
+    assert.equal(slot.getSnapshot().active, true, '页面自己的句柄不被启动层误清')
+    assert.equal(slot.getScopeSnapshot('mptk-page-x').count, 1)
+    assert.equal(appHandle.close(), false, '被回收的句柄再关是幂等的')
   } finally {
     console.error = original
     resetKitForTests()

@@ -5,69 +5,49 @@
 import Taro from '@tarojs/taro'
 import { pageKeyOf } from '../app/current-page.js'
 import { currentPageKey } from '../utils/page-route.js'
-import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
+import { nextGlobalSeq } from '../utils/singleton.js'
 
 type TaroWithStack = typeof Taro & {
   getCurrentPages?: () => unknown[]
 }
 
-/**
- * 隐藏页临时 key 复用缓存：按「当前栈长度 + 所有页面 route 组合」做 cacheKey，
- * 同一隐藏页上多个顶层驱动（无外层 PageKeyContext）在同一渲染帧拿到同一个临时 key，
- * 不会各自建 entry/core、show/hide 重复执行。栈变化（导航）后新 cacheKey 自然分配新 key。
- */
-const hiddenHostKeyCache = createSingleton('hidden-host-key-cache', () => new Map<string, string>())
-
-function buildHiddenPageTempKey(): string {
-  const taro = Taro as TaroWithStack
-  const stack = typeof taro.getCurrentPages === 'function' ? taro.getCurrentPages() : []
-  if (stack.length <= 1) {
-    // 单页栈没有"隐藏页保留渲染"的场景，直接自增即可。
-    return `__mptk_hidden_page_${String(nextGlobalSeq('page-lifecycle-hidden-host'))}`
-  }
-  const routes = stack
-    .map((p) => {
-      const any = p as { route?: string; __route__?: string; $taroPath?: string }
-      return any.route ?? any.__route__ ?? any.$taroPath ?? ''
-    })
-    .join('|')
-  const cacheKey = `${stack.length}:${routes}`
-  let cached = hiddenHostKeyCache.get(cacheKey)
-  if (cached === undefined) {
-    cached = `__mptk_hidden_page_${String(nextGlobalSeq('page-lifecycle-hidden-host'))}`
-    hiddenHostKeyCache.set(cacheKey, cached)
-  }
-  return cached
-}
-
 export interface PageLifecycleHost {
-  readonly instance: object | null
-  readonly key: string
+  instance: object | null
+  key: string
   /**
    * 隐藏页保留渲染时可能拿不到本页实例（实例为 null，或当前实例指向活跃页且外层没有
    * PageKeyContext）：先用唯一临时 key 隔离作用域与核心，等该页回到前台触发 show 时再认领真实身份。
    */
-  readonly deferredIdentity: boolean
+  deferredIdentity: boolean
+}
+
+/** 读取当前页的真实身份：优先当前页实例（show 时 Taro 已把 Current.page 设为该页），否则退回栈顶 key。 */
+export function resolveCurrentPageIdentity(): { instance: object | null; key: string } {
+  const raw = Taro.getCurrentInstance()?.page
+  const instance = typeof raw === 'object' && raw !== null ? raw : null
+  if (instance !== null) return { instance, key: pageKeyOf(instance) ?? '' }
+  return { instance: null, key: currentPageKey() }
 }
 
 export function capturePageLifecycleHost(): PageLifecycleHost {
-  const raw = Taro.getCurrentInstance()?.page
-  const instance = typeof raw === 'object' && raw !== null ? raw : null
+  const { instance, key } = resolveCurrentPageIdentity()
   if (instance !== null) {
-    return { instance, key: pageKeyOf(instance) ?? '', deferredIdentity: false }
+    return { instance, key, deferredIdentity: false }
   }
   // 拿不到当前页实例（H5 / 非页面子树）且多页栈：不能退回栈顶 key，
   // 否则晚挂载会把隐藏页作用域写到活跃页 key 下，覆盖活跃页已发布的作用域。
+  // 临时 key 每次独立生成：渲染中的隐藏页无法从公开 API 识别，不能按栈快照猜同一张页；
+  // 同页多个临时驱动在页面回到前台 show 时按真实身份合并（见 page-lifecycle-slot）。
   const taro = Taro as TaroWithStack
   const stack = typeof taro.getCurrentPages === 'function' ? taro.getCurrentPages() : []
   if (stack.length > 1) {
     return {
       instance: null,
-      key: buildHiddenPageTempKey(),
+      key: `__mptk_hidden_page_${String(nextGlobalSeq('page-lifecycle-hidden-host'))}`,
       deferredIdentity: true,
     }
   }
-  return { instance: null, key: currentPageKey(), deferredIdentity: false }
+  return { instance: null, key, deferredIdentity: false }
 }
 
 /**

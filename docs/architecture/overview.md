@@ -146,3 +146,4 @@
 - 2026-12-20 22:37:54：behaviors 补 params 浅冻结与未知字段校验；kit-page 补多 KitPage driver token 去重
 - 2026-12-21 01:03:09：消费方反馈修正：behaviors 注册原子失败与配置/methods/调度/参数/context 冻结、错误分类；kit-page 组件串行、晚挂载跳过、最后驱动延迟收口、多 hook 去重告警、隐藏页临时身份共享核心与真实 key 分享桥接；startStartup 最后装配；loading 句柄由页面核心统一回收
 - 2026-12-21 01:17:12：审查修正：隐藏页晚挂优先按 PageKeyContext 归属本页、认领真实 key 后 Context / 命令宿主 / loading / 分享统一切真实 key 并重登记共享槽
+- 2026-12-21 12:00:00：复核修正：隐藏页临时身份取消栈 route 快照缓存，改为同页多驱动在回前台 show 时按真实身份合并、临时作用域作别名随卸载撤销；startup.init 失败由启动层回收无页面归属 loading
