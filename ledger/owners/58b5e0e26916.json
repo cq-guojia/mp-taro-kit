@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261220-1233-4776-全局页面生命周期钩子与自动驱动": {"category": "功能新增", "created": "2026-12-20 12:33:39", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-20 12:33:39", "status": "doing", "tags": ["生命周期", "全局钩子", "KitPage"], "title": "全局页面生命周期钩子与自动驱动", "updated": "2026-12-21 03:23:10", "worklog": "worklog/202612/20-1233-4776-全局页面生命周期钩子与自动驱动.md"}
+    "20261220-1233-4776-全局页面生命周期钩子与自动驱动": {"category": "功能新增", "created": "2026-12-20 12:33:39", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-20 12:33:39", "status": "doing", "tags": ["生命周期", "全局钩子", "KitPage"], "title": "全局页面生命周期钩子与自动驱动", "updated": "2026-12-21 03:58:30", "worklog": "worklog/202612/20-1233-4776-全局页面生命周期钩子与自动驱动.md"}
   },
   "version": "20261022000000"
 }
