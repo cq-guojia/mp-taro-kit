@@ -2,18 +2,30 @@
  * 本页路由参数快照：`load` 相位兑现（含行为 `onLoad` 返回的参数补丁合并）后返回。
  * `<KitPage>` 子树内按 context 的页面 key 只读该页 `PageScope` 快照；无 context 按当前栈顶兜底。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLoad, useUnload } from '@tarojs/taro'
 import { usePageKey } from '../hooks/use-page-context.js'
+import { currentPageKey } from '../utils/page-route.js'
 import { EMPTY_PAGE_PARAMS, getPageScope, scopeKeyOf, type PageParams } from './page-scope.js'
 
 export function usePageParams(): PageParams {
   const key = scopeKeyOf(usePageKey())
   const [params, setParams] = useState<PageParams>(EMPTY_PAGE_PARAMS)
+  const aliveRef = useRef(true)
 
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  // 有 context key：只读该页作用域的不可变快照，load 前保持空对象，不回退当前栈顶。
+  // 无 context 时 effect 只会跑一次（key 恒 undefined），首帧可能读到上一页 scope，
+  // 交给下面的 useLoad 段纠正。
   useEffect(() => {
     let live = true
     const scope = getPageScope(key)
-    // 切换 scope 时先同步当前快照（load 前是空对象），再等 load 兑现后取最终快照。
     setParams(scope.readParams())
     void scope.load.then(() => {
       if (live) setParams(scope.readParams())
@@ -22,6 +34,25 @@ export function usePageParams(): PageParams {
       live = false
     }
   }, [key])
+
+  // 无 context：页面自身调用时不在 KitPage 子树内，首帧栈顶可能还是上一页。
+  // 本页 useLoad 回调里栈顶就是本页，按 currentPageKey() 取本页 scope，等 load 兑现后纠正参数。
+  useLoad(() => {
+    if (key !== undefined) return
+    const pageKey = currentPageKey()
+    void Promise.resolve().then(async () => {
+      if (!aliveRef.current) return
+      const scope = getPageScope(pageKey)
+      await scope.load
+      if (!aliveRef.current) return
+      setParams(scope.readParams())
+    })
+  })
+
+  // 页面 onUnload 先于 React effect cleanup：提前关掉存活标记，避免卸载中 setState。
+  useUnload(() => {
+    aliveRef.current = false
+  })
 
   return params
 }

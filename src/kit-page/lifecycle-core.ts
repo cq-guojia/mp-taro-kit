@@ -357,7 +357,13 @@ export function createPageLifecycle(
           paramsSnapshot = Object.freeze({ ...mutableParams })
           // 跑 behaviors.onLoad，收集返回的 params 补丁（plain object）
           const patches = await runner.before('load')
-          for (const patch of patches) Object.assign(mutableParams, patch)
+          // undefined 值 → delete（支持补丁删除原始系统参数，如 scene/_inviter）；其他正常覆盖
+          for (const patch of patches) {
+            for (const [k, v] of Object.entries(patch)) {
+              if (v === undefined) delete mutableParams[k]
+              else mutableParams[k] = v
+            }
+          }
           // freeze 最终快照：所有补丁合并后的只读值，宿主 onLoad 与后续 scope.readParams() 统一读它
           paramsSnapshot = Object.freeze(mutableParams)
           await runHostPhase(runner, 'load', () => {

@@ -13,7 +13,7 @@
 | `KitBehaviorConfig` | 一套行为：生命周期钩子 + `scope` + 方法表 |
 | `KitBehaviorHooks` | 十个钩子的签名，参数是 `(context, params)` |
 | `KitBehaviorPageContext` | 钩子第一个参数：固定快照 `{ route, params }` |
-| `KitBehaviorHookResult` | 钩子返回值：`void` / `boolean` / Promise |
+| `KitBehaviorHookResult` | 钩子返回值：`void` / `boolean` / Promise；`onLoad` 还可返回普通对象作为参数补丁 |
 | `KitBehaviorMethodTable` | 方法表；调用时 `this` 不是宿主 |
 | `KitBehaviorScope` | `page` / `component` / `both`（默认 `both`） |
 | `KitBehaviorPhase` | `load` / `ready` / `show` / `hide` / `unload` |
@@ -44,10 +44,10 @@
 |---|---|---|---|---|
 | `scope` | `KitBehaviorScope` | 否 | `page` / `component` / `both` | 不写即 `both`：单套会同时作用于页面与组件；只给页面用的全局钩子**必须显式写 `page`** |
 | `methods` | `KitBehaviorMethodTable` | 否 | 值必须是函数 | 随 hook 返回值给出：单套平铺成 `behaviors.<方法>()`，多套挂成 `behaviors.<分组>.<方法>()` |
-| `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise；`onLoad` 还可返回普通对象作为参数补丁 | 宿主同名钩子**之前**调用 |
+| `onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` | 函数 | 否 | 返回 `void` / `boolean` / Promise；`onLoad` 还可返回普通对象作为参数补丁（值为 `undefined` 的键表示删除） | 宿主同名钩子**之前**调用 |
 | `afterLoad` / `afterReady` / `afterShow` / `afterHide` / `afterUnload` | 函数 | 否 | 同上 | 宿主同名钩子**之后**调用 |
 
-- 行为 `onLoad` 返回普通对象（plain object）时，该对象作为参数补丁合并进本页参数快照：多个行为按调度顺序依次合并，后写的覆盖先写的；宿主 `onLoad(params)` 与 `PageScope.readParams()` 读到的都是合并后的同一份冻结快照（`behaviors.onLoad` 自己拿到的仍是 Taro 原始参数，看不到补丁）。返回 `false` 仍表示中止后续相位，其他返回值忽略。
+- 行为 `onLoad` 返回普通对象（plain object）时，该对象作为参数补丁合并进本页参数快照：多个行为按调度顺序依次合并，后写的覆盖先写的；补丁里值为 `undefined` 的键表示**删除**该键（用于从最终快照里剔除 `scene` / `_inviter` / `_source` / `$taroTimestamp` 等原始系统参数，其他值照常覆盖或新增）；宿主 `onLoad(params)` 与 `PageScope.readParams()` 读到的都是合并后的同一份冻结快照（`behaviors.onLoad` 自己拿到的仍是 Taro 原始参数，看不到补丁）。返回 `false` 仍表示中止后续相位，其他返回值忽略。
 - 参数补丁只在 `onLoad` 相位生效；其他相位钩子的普通对象返回值不做任何处理。
 
 多套的默认调度清单：
@@ -320,3 +320,4 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-21 01:21:56：复核修正：限制写清为任何不在已有 KitPage 子树内的顶层晚挂都不支持（含已有首帧 hook、隐藏后才挂 KitPage）；隐藏页晚挂身份以 host/PageKeyContext 为准
 - 2026-12-21 12:00:00：复核修正：隐藏页临时身份取消栈 route 快照缓存（同路由多实例互不共享），同页多个顶层驱动在回前台 show 时按真实身份合并到同一核心、页面行为只跑一次，临时作用域别名随卸载撤销；startup.init 失败回收空 scope 的无页面归属 loading
 - 2026-12-21 17:31:31：behaviors `onLoad` 返回普通对象作为参数补丁合并进本页参数快照，宿主 onLoad 与 PageScope.readParams() 读合并后冻结快照
+- 2026-12-21 21:10:34：参数补丁支持删除语义：补丁里值为 undefined 的键从最终快照中删除（用于剔除原始系统参数），KitBehaviorHookResult 说明补普通对象

@@ -1452,3 +1452,63 @@ test('可见页晚挂子组件补跑一次 onShow，后续显示再跑一次', a
   view.unmount()
   await flush()
 })
+
+// ── 问题 1：behaviors.onLoad patch 里值为 undefined 的键 → 从最终快照 delete ──
+
+test('behaviors.onLoad patch undefined 值 → delete 原始系统参数键', async () => {
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onLoad() {
+        // scene/_inviter 是 Taro 系统参数，业务 behaviors 要能从最终快照里剔除
+        return { scene: undefined, _inviter: undefined, qrcode: 'QR_456' }
+      },
+    },
+  })
+  let hostParams
+  function Page() {
+    usePageLifecycle({
+      onLoad(params) {
+        hostParams = params
+      },
+    })
+    return h(KitPage, null, h('mptk-view', null, 'page'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', { id: 42, scene: 'qrcode', _inviter: 'u999' })
+  fireTaroHook('useReady')
+  await flush()
+  await flush()
+  // scene 和 _inviter 应该被 delete 掉，id 保留，qrcode 新增
+  assert.deepEqual(hostParams, { id: 42, qrcode: 'QR_456' }, 'undefined 键被 delete，其他正常')
+  assert.equal('scene' in hostParams, false, 'scene 键已不存在')
+  assert.equal('_inviter' in hostParams, false, '_inviter 键已不存在')
+  view.unmount()
+  await flush()
+})
+
+// ── 问题 3：usePageLifecycle handle 引用在多次 render 间保持稳定 ──
+
+test('usePageLifecycle 返回值引用在多次 render 间保持稳定', async () => {
+  let handle1
+  let handle2
+  let rerenderFn
+  function Page() {
+    const [tick, setTick] = React.useState(0)
+    rerenderFn = () => setTick((t) => t + 1)
+    const page = usePageLifecycle()
+    if (tick === 0) handle1 = page
+    if (tick === 1) handle2 = page
+    return h(KitPage, null, h('mptk-view', null, tick))
+  }
+  const view = mount(h(Page))
+  await flush()
+  assert.notEqual(handle1, undefined, '首次 render 拿到 handle')
+  // 触发一次重渲染
+  React.act(() => rerenderFn())
+  await flush()
+  assert.notEqual(handle2, undefined, '二次 render 拿到 handle')
+  assert.equal(handle1, handle2, '跨 render 引用同一个 handle 对象')
+  view.unmount()
+  await flush()
+})

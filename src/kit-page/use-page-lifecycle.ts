@@ -53,6 +53,9 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   const optionsRef = useRef(options)
   optionsRef.current = options
   const coreRef = useRef<PageLifecycleCore | null>(null)
+  // handleRef：缓存同一个 handle 对象跨 render，保持引用稳定。
+  // handle 里所有 getter/setter 都读 coreRef.current，所以 hidden page 合并时 coreRef 变了也自动跟新 core 走。
+  const handleRef = useRef<PageLifecycleHandle | null>(null)
   if (coreRef.current === null) {
     const existing = getPageLifecycleEntry(host)
     if (existing !== undefined) {
@@ -72,31 +75,33 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
       setPageLifecycleEntry(host, createPageLifecycleEntry(core, 'hook'))
     }
   }
-  // 每次 render 都创建新的 handle 对象（轻量）。
-  // 六钩子 getter/setter 直接读/写 coreRef.current——core 自身就有六钩子 getter/setter，直接改 mutableOptions！
-  // 不走 getPageLifecycleEntry(host) 避免 host.key 不匹配的问题。
-  const handle: PageLifecycleHandle = {
-    get route() {
-      return coreRef.current?.route ?? ''
-    },
-    stop(payload?: unknown) {
-      coreRef.current?.stop(payload)
-    },
-    get behaviors() {
-      return coreRef.current?.behaviors ?? ({} as PageLifecycleHandle['behaviors'])
-    },
-    get onLoad() { return coreRef.current?.onLoad },
-    set onLoad(v) { if (coreRef.current) coreRef.current.onLoad = v },
-    get onReady() { return coreRef.current?.onReady },
-    set onReady(v) { if (coreRef.current) coreRef.current.onReady = v },
-    get onShow() { return coreRef.current?.onShow },
-    set onShow(v) { if (coreRef.current) coreRef.current.onShow = v },
-    get onHide() { return coreRef.current?.onHide },
-    set onHide(v) { if (coreRef.current) coreRef.current.onHide = v },
-    get onUnload() { return coreRef.current?.onUnload },
-    set onUnload(v) { if (coreRef.current) coreRef.current.onUnload = v },
-    get onLifecycleStop() { return coreRef.current?.onLifecycleStop },
-    set onLifecycleStop(v) { if (coreRef.current) coreRef.current.onLifecycleStop = v },
+  // handle 缓存进 handleRef，跨 render 保持引用稳定。
+  // getter/setter 都走 coreRef.current（不是闭包到某个 core 变量），
+  // 这样 hidden page 合并 / 身份认领时 coreRef.current 被换掉，handle 仍能自动跟新 core 走。
+  if (handleRef.current === null) {
+    handleRef.current = {
+      get route() {
+        return coreRef.current?.route ?? ''
+      },
+      stop(payload?: unknown) {
+        coreRef.current?.stop(payload)
+      },
+      get behaviors() {
+        return coreRef.current?.behaviors ?? ({} as PageLifecycleHandle['behaviors'])
+      },
+      get onLoad() { return coreRef.current?.onLoad },
+      set onLoad(v) { if (coreRef.current) coreRef.current.onLoad = v },
+      get onReady() { return coreRef.current?.onReady },
+      set onReady(v) { if (coreRef.current) coreRef.current.onReady = v },
+      get onShow() { return coreRef.current?.onShow },
+      set onShow(v) { if (coreRef.current) coreRef.current.onShow = v },
+      get onHide() { return coreRef.current?.onHide },
+      set onHide(v) { if (coreRef.current) coreRef.current.onHide = v },
+      get onUnload() { return coreRef.current?.onUnload },
+      set onUnload(v) { if (coreRef.current) coreRef.current.onUnload = v },
+      get onLifecycleStop() { return coreRef.current?.onLifecycleStop },
+      set onLifecycleStop(v) { if (coreRef.current) coreRef.current.onLifecycleStop = v },
+    }
   }
   const core = coreRef.current
   // 只有认领者把入参选项同步到核心；属性赋值走 handle setter 直接写 attrHooks，不受这里影响。
@@ -217,5 +222,5 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
     releasePageLifecycleEntry(host, active)
   })
 
-  return handle
+  return handleRef.current!
 }
