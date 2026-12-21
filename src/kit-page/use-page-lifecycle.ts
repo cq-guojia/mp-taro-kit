@@ -130,6 +130,9 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
     })
     return binding.core
   }
+  // 隐藏页合并 show 被延后到微任务期间，同拍紧接的 hide 必须同样延后，
+  // 否则 hide() 同步调用会先于延后的 show() 入队，相位顺序颠倒。
+  const pendingMergedShowRef = useRef(false)
   useLoad((params) => {
     if (!owns()) return
     coreRef.current?.load(params)
@@ -144,7 +147,10 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
       if (adopted !== null) {
         // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
         // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
+        // 标记 pendingMergedShow：hide 分支据此决定是否需要延后一拍。
+        pendingMergedShowRef.current = true
         void Promise.resolve().then(() => {
+          pendingMergedShowRef.current = false
           if (!owns()) return
           const active = coreRef.current
           if (active === null) return
@@ -162,10 +168,19 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
   })
   useDidHide(() => {
     if (!owns()) return
-    const active = coreRef.current
-    if (active === null) return
-    active.settleMissedPhases(hasPageReadyPassed(host))
-    active.hide()
+    const run = () => {
+      const active = coreRef.current
+      if (active === null) return
+      active.settleMissedPhases(hasPageReadyPassed(host))
+      active.hide()
+    }
+    // 隐藏页合并 show 仍在微任务队列中时，hide 必须等它执行完再入队，
+    // 否则 hide() 同步先入队、show() 后入队，相位顺序颠倒。
+    if (pendingMergedShowRef.current) {
+      void Promise.resolve().then(run)
+      return
+    }
+    run()
   })
   useUnload(() => {
     if (!owns()) return

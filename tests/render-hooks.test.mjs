@@ -1112,6 +1112,40 @@ test('隐藏页顶层 usePageLifecycle 加 KitPage 合并为同一核心，show 
   await flush()
 })
 
+test('隐藏页合并 show 延后微任务期间同拍 hide：hide 同样延后保证 show 先入队', async () => {
+  const calls = []
+  setBehaviorRegistry({
+    behaviors: {
+      scope: 'page',
+      onShow() {
+        calls.push('behavior:show')
+      },
+      onHide() {
+        calls.push('behavior:hide')
+      },
+    },
+  })
+  function HiddenPage() {
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const pageA = makePage('pages/a/index')
+  const pageB = makePage('pages/b/index')
+  setStack([pageA, pageB])
+  globalThis.__mptkDomPage = null
+  const view = mount(h(HiddenPage))
+  await flush()
+  // 同一次 tick 里先派发 useDidShow、紧接着派发 useDidHide——模拟运行时极端时序
+  fireTaroHook('useDidShow')
+  fireTaroHook('useDidHide')
+  await flush()
+  await flush()
+  // show 必须先于 hide 入队执行；旧实现 hide 同步调用会先入队导致顺序颠倒
+  assert.deepEqual(calls, ['behavior:show', 'behavior:hide'])
+  view.unmount()
+  await flush()
+  await flush()
+})
+
 test('hook 卸载同拍挂载 KitPage：owner 立刻切回 kit-page，后续 show 正常驱动', async () => {
   const calls = []
   setBehaviorRegistry({
