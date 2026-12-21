@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params": {"category": "建设", "created": "2026-12-21 14:50:15", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-21 14:50:15", "status": "doing", "tags": ["behaviors", "生命周期", "参数"], "title": "behaviors 参数改为直接修改 ctx.params", "updated": "2026-12-21 14:50:15", "worklog": "worklog/202612/21-1450-bdfe-behaviors-参数改为直接修改-ctx-params.md"}
+    "20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params": {"category": "建设", "created": "2026-12-21 14:50:15", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-21 14:50:15", "status": "doing", "tags": ["behaviors", "生命周期", "参数"], "title": "behaviors 参数改为直接修改 ctx.params", "updated": "2026-12-21 14:59:17", "worklog": "worklog/202612/21-1450-bdfe-behaviors-参数改为直接修改-ctx-params.md"}
   },
   "version": "20261022000000"
 }
