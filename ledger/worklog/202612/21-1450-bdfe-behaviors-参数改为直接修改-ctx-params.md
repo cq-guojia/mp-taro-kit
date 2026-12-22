@@ -1,7 +1,7 @@
 # 20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params: behaviors 参数改为直接修改 ctx.params
 
 - **Tags**: behaviors, 生命周期, 参数
-- **Status**: doing · 2026-12-21 15:02:39 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-22 09:30:10 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-21 14:50:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -15,11 +15,11 @@
 
 ## To Do
 
-- 无（用户已验收，准备提交并打 tag 发布）。
+- 无（用户已验收，已提交并发布 4.0.0）。
 
 ## Next
 
-- 已提交 commit `9e471df`、推送 main 与 tag `v4.0.0`；等待 CI 发布结果。
+- 无；任务结案。
 
 ## Process
 
@@ -41,3 +41,4 @@
 - 2026-12-21 14:59:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已完成：页面级 behaviors/页面钩子直接改 ctx.params 立即生效并移除 return 补丁，统一页面/组件钩子收 ctx，文档示例改属性赋值；build/test/demo/guard/codelint/docwriter check 全过，待用户验收
 - 2026-12-21 15:01:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户验收通过；文档与 worklog 已同步，升版 4.0.0，准备提交并打 tag v4.0.0
 - 2026-12-21 15:02:39 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已提交 9e471df 并推送 main 与 tag v4.0.0，触发 CI 发布；文档与 worklog 已同步
+- 2026-12-22 09:30:10 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 核对提交 9e471df 与 tag v4.0.0、构建产物与 866 项测试结论，任务已完成并验收，正文收尾后结案
