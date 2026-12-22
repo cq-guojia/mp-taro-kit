@@ -1,8 +1,9 @@
 # 20261221-1450-bdfe-behaviors-参数改为直接修改-ctx-params: behaviors 参数改为直接修改 ctx.params
 
 - **Tags**: behaviors, 生命周期, 参数
-- **Status**: doing · 2026-12-22 09:30:10 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-22 09:30:14 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-21 14:50:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-22 09:30:14 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -42,3 +43,4 @@
 - 2026-12-21 15:01:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户验收通过；文档与 worklog 已同步，升版 4.0.0，准备提交并打 tag v4.0.0
 - 2026-12-21 15:02:39 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已提交 9e471df 并推送 main 与 tag v4.0.0，触发 CI 发布；文档与 worklog 已同步
 - 2026-12-22 09:30:10 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 核对提交 9e471df 与 tag v4.0.0、构建产物与 866 项测试结论，任务已完成并验收，正文收尾后结案
+- 2026-12-22 09:30:14 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: behaviors/页面钩子改为直接修改 ctx.params、统一 ctx 回调与文档更新均已完成，用户验收通过，commit 9e471df、tag v4.0.0 已发布
