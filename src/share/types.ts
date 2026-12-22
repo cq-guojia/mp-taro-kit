@@ -52,7 +52,7 @@ export interface KitShareResult {
   path?: string
 }
 
-/** 分享后置钩子的入参：内置字段结果、合并后的字段（含自定义扩充字段）与点击上下文。 */
+/** 分享后置钩子的入参：内置字段结果、各层按第一层命中的原始字段（含自定义扩充字段）与点击上下文。 */
 export interface KitShareTransformContext {
   /** 内置字段求值后的结果（已完成 path 归一化与 params 拼接）。 */
   result: KitShareResult
