@@ -61,7 +61,7 @@ export interface KitShareResult {
 export interface KitShareTransformContext {
   /** 内置字段求值后的结果（已完成 path 归一化与 params 拼接）。 */
   result: KitShareResult
-  /** 各层求值后按字段命中的原始值（含宿主透传的 meta 与自定义字段）。 */
+  /** 各层求值后按字段命中的原始值（含宿主透传的 meta）。 */
   fields: KitShareFields
   /** 点击分享那一刻的上下文。 */
   context: KitShareContext
