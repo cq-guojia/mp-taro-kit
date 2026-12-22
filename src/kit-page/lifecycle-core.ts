@@ -20,6 +20,7 @@ import type {
 } from '../behaviors/index.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { releasePageShares } from '../share/registry.js'
+import { takePendingParams } from '../router/channel.js'
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { runHostPhase } from './behavior-phase.js'
 import {
@@ -422,7 +423,9 @@ export function createPageLifecycle(
       // onLoad 时本页已在栈顶：按当前身份强制认领，纠正首帧可能认错的身份。
       publishTo(true)
       captureRoute()
-      replaceParamsSource(params ?? {})
+      // switchTab 平台 URL 不带 query：本次导航参数来自路由信道，整份替换页面参数。
+      const pending = takePendingParams(routeSnapshot)
+      replaceParamsSource(pending ?? params ?? {})
       void (async () => {
         try {
           await getStartupReady()
@@ -478,6 +481,12 @@ export function createPageLifecycle(
             await loadGate.promise
             await readyGate.promise
             if (isGone()) return
+            // 已加载的 tab 页再次 switchTab 只触发 show：带参时整份替换本页参数并通知订阅方。
+            const pending = takePendingParams(routeSnapshot)
+            if (pending !== null) {
+              replaceParamsSource(pending)
+              refreshParamsSnapshot()
+            }
             if (!runner.halted()) {
               await runHostPhase(runner, 'show', () => readOnShow()?.(createPageContext()), PAGE_LOG, isActive)
             }

@@ -58,7 +58,7 @@ const {
   registerPageShare,
   registerComponentShare,
   releaseShare,
-  setGlobalShareDefaults,
+  setGlobalShare,
   dispatchShare,
 } = await import('../dist/share/registry.js')
 const { setShareCurrentPagePathProvider } = await import('../dist/share/platform.js')
@@ -80,7 +80,7 @@ function button(trigger, dataset = {}) {
 
 test('总配置只是默认值：没登记分享的页面不启用分享', () => {
   reset()
-  setGlobalShareDefaults({ title: '全局', imageUrl: '/global.png', path: '/pages/global/index' })
+  setGlobalShare({ defaults: { title: '全局', imageUrl: '/global.png', path: '/pages/global/index' } })
   assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined)
   assert.equal(dispatchShare(PAGE_KEY, button('invite')), undefined, '按钮触发也不能靠总配置打开分享')
 })
@@ -89,9 +89,11 @@ test('总配置函数形态：点击时求值一次，只补页面没写的字�
   reset()
   let calls = 0
   let title = '全局甲'
-  setGlobalShareDefaults(() => {
-    calls += 1
-    return { title, imageUrl: '/global.png' }
+  setGlobalShare({
+    defaults: () => {
+      calls += 1
+      return { title, imageUrl: '/global.png' }
+    },
   })
 
   // 页面没打开分享：默认值函数不该被调用，也不产出结果
@@ -115,12 +117,14 @@ test('总配置函数返回 null 或抛错：当没有默认值，页面自身�
   const originalError = console.error
   console.error = (...args) => errors.push(args)
   try {
-    setGlobalShareDefaults(() => null)
+    setGlobalShare({ defaults: () => null })
     registerPageShare(PAGE_KEY, () => ({ imageUrl: '/page.png' }))
     assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { imageUrl: '/page.png', path: CURRENT_URL })
 
-    setGlobalShareDefaults(() => {
-      throw new Error('默认值炸了')
+    setGlobalShare({
+      defaults: () => {
+        throw new Error('默认值炸了')
+      },
     })
     assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { imageUrl: '/page.png', path: CURRENT_URL })
     assert.equal(errors.length, 1, '默认值函数抛错要落日志')
@@ -178,11 +182,13 @@ test('平台默认：标题/图片不传走微信兜底，path 用当前页完�
 
 test('字段逐级继承与 false 回平台默认；path/params 正确拼接编码', () => {
   reset()
-  setGlobalShareDefaults({
-    title: '全局标题',
-    imageUrl: '/global.png',
-    path: '/pages/global/index',
-    params: { from: 'global', page: '1' },
+  setGlobalShare({
+    defaults: {
+      title: '全局标题',
+      imageUrl: '/global.png',
+      path: '/pages/global/index',
+      params: { from: 'global', page: '1' },
+    },
   })
   registerPageShare(PAGE_KEY, () => ({
     title: '页面标题',
@@ -199,11 +205,122 @@ test('字段逐级继承与 false 回平台默认；path/params 正确拼接编�
   assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
     title: '全局标题',
     imageUrl: '/global.png',
-    path: '/pages/custom/index?id=7&name=a%20b',
-  }, '未配置字段继承总配置，path 补前导斜杠并追加 params')
+    path: '/pages/custom/index?id=7&name=a%20b&from=global&page=1',
+  }, '未配置字段继承总配置，上层 params 合并在下层之上，path 补前导斜杠并追加 params')
 
   registerPageShare(PAGE_KEY, () => true)
   assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' })?.path, '/pages/global/index?from=global&page=1')
+})
+
+test('params 跨层合并：同名覆盖、undefined/null 单键删除、false 截断与 paramsReplace 整体替换', () => {
+  reset()
+  setGlobalShare({
+    defaults: { path: '/pages/global/index', params: { invite: 'u-1', channel: 'global', keep: 'yes' } },
+  })
+  registerPageShare(PAGE_KEY, () => ({
+    params: { invite: null, from: 'page', channel: undefined },
+    triggers: {
+      button: { params: { invite: 'u-2', extra: 1 } },
+      replace: { paramsReplace: true, params: { only: 'button' } },
+      cut: { params: false },
+      replaceEmpty: { paramsReplace: true },
+    },
+  }))
+
+  // trigger → 页面：同名键上层覆盖，null/undefined 占领并让最终拼接跳过
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+    path: '/pages/global/index?from=page&keep=yes',
+  }, '页面 params 合并到默认值之上，null/undefined 删除下层同名键')
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('button')), {
+    path: '/pages/global/index?invite=u-2&extra=1&from=page&keep=yes',
+  }, 'trigger 层与页面 / 默认值按层合并，上层同名键覆盖')
+
+  // paramsReplace 只截断它下面的层，不能推翻更高层 trigger 的参数
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('replace')), {
+    path: '/pages/global/index?only=button',
+  }, 'paramsReplace 丢弃更低层 params，只用本层对象')
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('cut')), {
+    path: '/pages/global/index',
+  }, 'trigger 的 params:false 截断页面与默认值，不追加任何参数')
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('replaceEmpty')), {
+    path: '/pages/global/index?from=page&keep=yes',
+  }, '没有同层 params 对象时 paramsReplace 忽略，继续按普通合并')
+
+  // 页面写 paramsReplace：丢弃 defaults，但页面自己的 params 生效
+  registerPageShare(PAGE_KEY, () => ({ paramsReplace: true, params: { fresh: 1 } }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+    path: '/pages/global/index?fresh=1',
+  })
+
+  // 页面 params:false：不追加任何参数
+  registerPageShare(PAGE_KEY, () => ({ params: false }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), { path: '/pages/global/index' })
+})
+
+test('share transform：求值结果后置改写、自定义字段可见、异常与空返回降级', () => {
+  reset()
+  const errors = []
+  const originalError = console.error
+  console.error = (...args) => errors.push(args)
+  try {
+    let mode = 'wrap'
+    setGlobalShare({
+      defaults: { title: '全局' },
+      transform: ({ result, fields, context }) => {
+        if (mode === 'throw') throw new Error('transform 炸了')
+        if (mode === 'empty') return
+        return {
+          ...result,
+          title: `${fields.fromPage === 'yes' ? '页面' : '默认'}-${result.title}`,
+          path: `/pages/main/init?_to=${encodeURIComponent(`${result.path ?? ''}|${context.from}`)}`,
+        }
+      },
+    })
+    registerPageShare(PAGE_KEY, () => ({ title: '详情', path: '/pages/detail/index', viaInit: true, fromPage: 'yes' }))
+
+    assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+      title: '页面-详情',
+      path: `/pages/main/init?_to=${encodeURIComponent(`/pages/detail/index|menu`)}`,
+    }, 'transform 能读到合并后的自定义字段并改写结果')
+
+    mode = 'throw'
+    assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+      title: '详情',
+      path: '/pages/detail/index',
+    }, 'transform 抛错降级为原结果')
+    assert.equal(errors.length, 1, 'transform 抛错落日志')
+
+    mode = 'empty'
+    assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+      title: '详情',
+      path: '/pages/detail/index',
+    }, 'transform 不返回结果时保留原结果')
+
+    mode = 'wrap'
+    const registration = registerComponentShare(PAGE_KEY, () => ({
+      triggers: { panel: { title: '组件', path: 'pages/panel/index', viaInit: true } },
+    }))
+    assert.deepEqual(dispatchShare(PAGE_KEY, button('panel')), {
+      title: '页面-组件',
+      path: `/pages/main/init?_to=${encodeURIComponent(`/pages/panel/index|button`)}`,
+    }, '组件 trigger 分享同样走后置钩子')
+    releaseShare(registration)
+  } finally {
+    console.error = originalError
+  }
+
+  // 页面未打开分享时 transform 不调用：默认值与 transform 都不能替页面打开分享
+  reset()
+  let called = 0
+  setGlobalShare({
+    defaults: { title: '全局' },
+    transform: ({ result }) => {
+      called += 1
+      return result
+    },
+  })
+  assert.equal(dispatchShare(PAGE_KEY, { from: 'menu' }), undefined)
+  assert.equal(called, 0)
 })
 
 test('triggers 按钮覆盖、函数点击时求值并收到上下文；菜单走页面顶层', () => {
@@ -271,7 +388,7 @@ test('Promise / 非普通对象不被当作分享配置，不启用页面分享'
 
 test('组件配置只按 trigger key 服务组件按钮：继承 trigger→组件顶层→页面顶层→总配置→平台默认', () => {
   reset()
-  setGlobalShareDefaults({ title: '全局', imageUrl: '/global.png', path: '/pages/global/index' })
+  setGlobalShare({ defaults: { title: '全局', imageUrl: '/global.png', path: '/pages/global/index' } })
   registerPageShare(PAGE_KEY, () => ({
     title: '页面',
     path: '/pages/page/index',
@@ -444,8 +561,8 @@ test('公开出口与唯一 hook owner：share 细出口、useShare、KitPage �
   }
   const app = read('src/app/create-kit-app.tsx')
   assert.match(app, /kitPage\?: KitPageDefaults/, 'CreateKitAppOptions 缺 kitPage 容器')
-  assert.match(app, /share\?: KitShareDefaults/, 'KitPageDefaults 缺 share')
-  assert.match(app, /setGlobalShareDefaults\(options\.kitPage\?\.share\)/, 'createKitApp 没写入总配置默认值')
+  assert.match(app, /share\?: KitShareOptions/, 'KitPageDefaults 缺 share')
+  assert.match(app, /setGlobalShare\(options\.kitPage\?\.share\)/, 'createKitApp 没写入总配置')
   assert.match(app, /setShareCurrentPagePathProvider\(currentPageUrlFromTaro\)/, 'createKitApp 没注入当前页 URL 读取')
   assert.match(read('src/testing/reset.ts'), /resetShareForTests\(\)/, '测试复位没清分享注册表')
   assert.match(read('src/testing/reset.ts'), /deleteSingleton\('share'\)/, '测试复位没删分享单例')

@@ -8,8 +8,17 @@ export interface KitShareFields {
   imageUrl?: string | false
   /** 转发路径；不传 / false 用当前页完整 URL（含当前参数）兜底。 */
   path?: string | false
-  /** 追加到转发路径的参数；不传 / false 不追加。 */
+  /**
+   * 追加到转发路径的参数：跨层按层合并，上层同名键覆盖下层；
+   * 上层写成 `undefined` / `null` 表示删除下层同名键，最终不拼接。
+   * 本层写 `false` 截止向下继承且不追加参数。
+   */
   params?: KitShareParams | false
+  /**
+   * 与同层 `params` 对象配合：`true` 时丢弃更低层的 `params`，只用本层与更高层已合并的参数。
+   * 同层 `params: false` 优先；本层没有 `params` 对象时该标记忽略。
+   */
+  paramsReplace?: boolean
 }
 
 /** 点击分享那一刻的上下文；函数形态在此时求值，因此能读到最新 state 与按钮 dataset。 */
@@ -41,4 +50,25 @@ export interface KitShareResult {
   title?: string
   imageUrl?: string
   path?: string
+}
+
+/** 分享后置钩子的入参：内置字段结果、合并后的字段（含自定义扩充字段）与点击上下文。 */
+export interface KitShareTransformContext {
+  /** 内置字段求值后的结果（已完成 path 归一化与 params 拼接）。 */
+  result: KitShareResult
+  /** 各层求值后按字段命中的原始值（含宿主通过 declare module 扩充的自定义字段）。 */
+  fields: KitShareFields
+  /** 点击分享那一刻的上下文。 */
+  context: KitShareContext
+}
+
+/** 求值出结果后的后置改写；返回新结果替换，返回 null / undefined 保留原结果。 */
+export type KitShareTransform = (input: KitShareTransformContext) => KitShareResult | null | undefined
+
+/** `createKitApp({ kitPage: { share } })` 的应用级分享配置。 */
+export interface KitShareOptions {
+  /** 全局默认值：只补页面 / 组件没写的字段，不打开任何分享。 */
+  defaults?: KitShareDefaults
+  /** 求值出结果后的后置改写；只在页面 / 组件确实打开分享时调用。 */
+  transform?: KitShareTransform
 }

@@ -29,11 +29,15 @@ function createShareHandler(pageKey?: string): (payload: unknown) => KitShareRes
 | `KitShareConfig.title` | `string \| false` | 否 | 字符串或 `false` | 转发标题；`false` 跳过所有下层默认值，强制走平台默认 |
 | `KitShareConfig.imageUrl` | `string \| false` | 否 | 字符串或 `false` | 转发图片；`false` 同上 |
 | `KitShareConfig.path` | `string \| false` | 否 | 字符串或 `false` | 转发路径，相对路径自动补前导 `/`；`false` 强制走当前页完整 URL |
-| `KitShareConfig.params` | `KitShareParams \| false` | 否 | 字符串键对象或 `false` | 追加到转发路径的参数；值为 `null` / `undefined` 或非字符串 / 数字 / 布尔的项忽略；`false` 不追加 |
+| `KitShareConfig.params` | `KitShareParams \| false` | 否 | 字符串键对象或 `false` | 追加到转发路径的参数；跨层按层合并，上层同名键覆盖下层，`null` / `undefined` 删除下层同名键，非字符串 / 数字 / 布尔的项忽略；`false` 截止继承且不追加 |
+| `KitShareConfig.paramsReplace` | `boolean` | 否 | 与同层 `params` 对象配合 | `true` 时丢弃更低层 `params`，只用本层与更高层已合并参数；同层 `params: false` 优先；本层无 `params` 对象时忽略 |
 | `KitShareConfig.triggers` | `Record<string, KitShareTrigger>` | 否 | 键对应按钮 `data-share-key` | 按 trigger 名覆盖字段；菜单分享不匹配 `triggers` |
 | `KitShareTrigger` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| undefined)` | — | 同步函数 | 点击时求值，返回字段覆盖项；返回 `null` / `undefined` 表示该层不覆盖 |
 | `KitShareResolver` | `(context: KitShareContext) => KitShareConfig \| boolean \| null \| undefined` | — | 同步函数 | 页面 / 组件级动态配置，点击时求值；返回 `false` / `null` / `undefined` 表示不参与 |
-| `KitShareDefaults` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| false \| undefined)` | 否 | 同步函数 | `createKitApp({ kitPage: { share } })` 的默认值；函数形态点击时求值，只补默认字段、不打开分享 |
+| `KitShareDefaults` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| false \| undefined)` | 否 | 同步函数 | `createKitApp({ kitPage: { share: { defaults } } })` 的默认值；函数形态点击时求值，只补默认字段、不打开分享 |
+| `KitShareOptions` | `{ defaults?: KitShareDefaults; transform?: KitShareTransform }` | 否 | — | `createKitApp({ kitPage: { share } })` 的应用级分享配置 |
+| `KitShareTransform` | `(input: KitShareTransformContext) => KitShareResult \| null \| undefined` | 否 | 同步函数 | 分享结果后置钩子；返回新结果替换，`null` / `undefined` 保留原结果，抛错降级为原结果 |
+| `KitShareTransformContext` | `{ result: KitShareResult; fields: KitShareFields; context: KitShareContext }` | — | — | `result` 为内置字段结果，`fields` 为各层按字段命中的原始值（含宿主扩充字段），`context` 为点击上下文 |
 | `KitShareContext.from` | `'menu' \| 'button'` | — | 枚举 | 菜单分享为 `menu`，按钮分享为 `button` |
 | `KitShareContext.trigger` | `string` | — | 按钮 `data-share-key`；菜单为空串 | 当前命中的 trigger 名 |
 | `KitShareContext.dataset` | `Readonly<Record<string, unknown>>` | — | 按钮 `target.dataset` | 菜单分享为空对象 |
@@ -48,15 +52,49 @@ function createShareHandler(pageKey?: string): (payload: unknown) => KitShareRes
 
 | 场景 | 继承顺序（高 → 低） |
 |---|---|
-| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `createKitApp({ kitPage: { share } })` 总配置 → 平台默认 |
-| 组件按钮 | 匹配组件的 `triggers[key]` → 组件顶层 → 页面顶层 → 总配置 → 平台默认 |
+| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `createKitApp({ kitPage: { share: { defaults } } })` → 平台默认 |
+| 组件按钮 | 匹配组件的 `triggers[key]` → 组件顶层 → 页面顶层 → `defaults` → 平台默认 |
 
 - 组件配置必须写在组件内部；只有组件声明了匹配当前按钮 `data-share-key` 的 trigger 时，该按钮才命中这个组件。没有任何组件匹配（或按钮没有 `data-share-key`）时落回页面配置；组件的配置不会接管页面菜单或其他组件。
 - 同一页有多个组件命中同一个 trigger 名时，后登记（后挂载）的组件优先。
 - 页面与组件都没有打开分享、且没有组件 trigger 命中时，不返回分享结果，保持微信原生不可分享行为。
-- `createKitApp({ kitPage: { share } })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己调 `useShare(...)`。
-- 总配置可写字段对象，也可写 `(context) => KitShareFields | null | false | undefined` 的函数，点击时求值一次再参与上面的继承；返回 `false` / `null` / `undefined` 表示本次没有默认值，函数抛错只记日志。页面 / 组件都没有来源时默认值函数**不会**被调用（默认值不能打开分享）。
+- `createKitApp({ kitPage: { share: { defaults } } })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己调 `useShare(...)`。
+- `defaults` 可写字段对象，也可写 `(context) => KitShareFields | null | false | undefined` 的函数，点击时求值一次再参与上面的继承；返回 `false` / `null` / `undefined` 表示本次没有默认值，函数抛错只记日志。页面 / 组件都没有来源时默认值函数**不会**被调用（默认值不能打开分享）。
 - 总配置计入 `createKitApp` 的配置指纹，HMR / 重建后会重放。
+
+#### `params` 合并
+
+`params` 与其他字段不同：其他字段是「上层命中即覆盖整项」，`params` 按层合并，让全局默认（如邀请人）与页面业务参数能同时生效：
+
+| 写法 | 行为 |
+|---|---|
+| 某层 `params: { a: 1 }` | 合并进结果；上层同名键覆盖下层 |
+| 某层 `params: { a: undefined \| null }` | 上层占领该键并让最终拼接跳过，等效删除下层同名键 |
+| 某层 `params: false` | 截止到本层，不再向下继承；本层与更低层不追加参数，更高层已合并的保留 |
+| 某层 `paramsReplace: true` 且同层有 `params` 对象 | 丢弃所有更低层 `params`，只保留更高层已合并结果 + 本层对象 |
+| 同层同时写 `paramsReplace: true` 与 `params: false` | `params: false` 优先，不追加参数 |
+| 某层 `paramsReplace: true` 但同层没有 `params` 对象 | 标记忽略，继续按普通合并 |
+
+trigger 层、组件顶层、页面顶层、`defaults` 走同一套规则；`paramsReplace` 只截断它下面的层，不推翻更高层（例如 trigger 自己）已合并的参数。
+
+#### 后置钩子（`transform`）
+
+`kitPage.share.transform` 在页面 / 组件确实打开分享并求值出 `KitShareResult` 后调用，用来统一改写最终结果（例如把分享链接包一层中转页）。页面没有声明分享时不产出结果、也不会调用 transform。
+
+- 入参为 `{ result, fields, context }`：`result` 是已做完 path 归一化与 `params` 拼接的结果，`context` 是点击上下文，`fields` 是各层按第一层命中的原始字段值（含宿主通过 `declare module 'mp-taro-kit/share'` 扩充的自定义字段）。
+- 页面 / 组件配置里的自定义字段只用于 `transform` 读取，不参与内置字段解析；类型扩充写法：
+
+```ts
+declare module 'mp-taro-kit/share' {
+  interface KitShareFields {
+    viaInit?: boolean
+  }
+}
+```
+
+- 返回新的 `KitShareResult` 替换最终结果；返回 `null` / `undefined` 保留原结果；返回非普通对象按保留原结果处理。返回的 `path` 仍会补前导 `/`，非字符串的 `title` / `imageUrl` / `path` 会被过滤。
+- 同步抛错捕获后 `console.error`，降级使用原结果；不连累分享。
+- 页面分享与组件 trigger 分享走同一个全局 transform；计入 `createKitApp` 配置指纹，变更或 HMR 整体重放；同一分享事件只求值一次（transform 结果一并缓存）。
 
 平台默认值：
 
@@ -91,23 +129,58 @@ import { getSession } from './services/session'
 export default createKitApp(App, {
   kitPage: {
     share: {
-      imageUrl: '/assets/share-default.png',
+      defaults: {
+        imageUrl: '/assets/share-default.png',
+        params: { _inviter: getInviterId() },
+      },
     },
   },
 })
 ```
 
-默认值需要现算时写成函数（点击那一刻求值，全站一处定义）：
+默认值需要现算时：`defaults` 内写成函数（点击那一刻求值，全站一处定义）：
 
 ```tsx
 export default createKitApp(App, {
   kitPage: {
-    share: () => ({
-      title: `某某应用 - ${getSession().user.name}`,
-      imageUrl: getSession().user.vip ? '/assets/vip.png' : '/assets/normal.png',
-    }),
+    share: {
+      defaults: () => ({
+        title: `某某应用 - ${getSession().user.name}`,
+        imageUrl: getSession().user.vip ? '/assets/vip.png' : '/assets/normal.png',
+      }),
+    },
   },
 })
+```
+
+页面用自定义字段声明需要走中转页，其余分享仍由全局 `transform` 统一包一层：
+
+```tsx
+// app.tsx
+import type { KitShareFields } from 'mp-taro-kit/share'
+
+declare module 'mp-taro-kit/share' {
+  interface KitShareFields {
+    viaInit?: boolean
+  }
+}
+
+export default createKitApp(App, {
+  kitPage: {
+    share: {
+      defaults: { imageUrl: '/assets/share-default.png' },
+      transform: ({ result, fields }) =>
+        fields.viaInit && result.path
+          ? { ...result, path: `/pages/main/init?_to=${encodeURIComponent(result.path)}` }
+          : result,
+    },
+  },
+})
+```
+
+```tsx
+// pages/detail.tsx
+useShare({ title: '查看详情', path: '/pages/detail/index', viaInit: true })
 ```
 
 不用 `<KitPage>` 壳的函数页面，自己补一次回调：
@@ -238,8 +311,9 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 | 场景 | 行为 |
 |---|---|
 | 配置函数 / trigger 函数 / 默认值函数同步抛错 | 捕获后 `console.error` 并忽略该层配置，不向页面抛出 |
+| `transform` 同步抛错 | 捕获后 `console.error`，降级使用未改写的原结果 |
 | 配置函数返回非普通对象 / Promise | 忽略，不等待、不抛错 |
-| `params` 含 `null` / `undefined` / 对象等不支持的值 | 忽略该项，不报错 |
+| `params` 含对象 / 数组等不支持的值 | 忽略该项，不报错；`null` / `undefined` 会使最终拼接跳过，并覆盖下层同名键（单键删除） |
 | 未调用 `createKitApp` 注入当前页 URL | 路径兜底为空，标题 / 图片等配置字段仍可用 |
 | 普通配置错误 | 不抛错，按字段回退到平台默认 |
 
@@ -259,3 +333,4 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 - 2026-12-17：页面停止 / 启动失败时同步注销本页与子组件分享登记，回调返回空
 - 2026-12-17 22:40:27：公开出口补 dispatchShare / hasPageShare / createShareHandler，自定义分享接入示例与返回说明同步
 - 2026-12-17 22:52:12：自定义接入示例回调返回类型改用显式字段断言，避免 as never
+- 2026-12-22：`params` 改为跨层合并（上层覆盖同名键、`undefined` / `null` 单键删除、`params: false` 截止继承），新增 `paramsReplace: true` 整体替换；`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套，新增结果后置钩子 `transform`（可读合并字段与宿主扩充的自定义字段，异常降级原结果）

@@ -6,9 +6,12 @@ export type {
   KitShareContext,
   KitShareDefaults,
   KitShareFields,
+  KitShareOptions,
   KitShareParams,
   KitShareResolver,
   KitShareResult,
   KitShareSource,
+  KitShareTransform,
+  KitShareTransformContext,
   KitShareTrigger,
 } from './types.js'

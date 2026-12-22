@@ -22,7 +22,7 @@ export default createKitApp(App, {
 3. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
 4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色，颜色来自 `config.platform.weapp.window`。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；重刷覆盖这一帧。该行为固定开启，无开关。
 5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
-6. `setGlobalShareDefaults(options.kitPage?.share)` —— 写入分享全局默认值（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；计入配置指纹，变更或 HMR 整体重放。
+6. `setGlobalShare(options.kitPage?.share)` —— 写入应用级分享配置 `{ defaults?, transform? }`：`defaults` 提供默认字段（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；`transform` 在页面 / 组件打开分享并求值后改写结果。计入配置指纹，变更或 HMR 整体重放。
 7. 装配应用级命名 http 实例表：`configureHttp(options.http)`，仅传了 `http` 时执行，独立指纹去重，让启动阶段就能按名取实例，见[应用级 http 实例](#应用级-http-实例)。
 8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
 9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
@@ -54,7 +54,7 @@ export default createKitApp(App, {
 
 | 子项 | 含义 |
 |---|---|
-| `share` | 分享全局默认值（`title` / `imageUrl` / `path` / `params`，或点击时求值的函数），只作为页面 / 组件默认来源，**不打开任何页面分享**；计入配置指纹 |
+| `share` | 应用级分享配置 `{ defaults?, transform? }`：`defaults` 为默认字段（字段对象或点击时求值的函数），只作为页面 / 组件默认来源，**不打开任何页面分享**；`transform` 为求值结果的后置改写钩子，见[分享配置与透传](share.md#后置钩子transform)；计入配置指纹 |
 | `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
 | `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）对页面与组件全局生效、方法随 hook 返回平铺成 `behaviors.<方法>()`；分组字典（键为分组名）由页面用数组调度分组、用对象覆盖默认调度参数，方法挂 `behaviors.<分组>.<方法>()`。页面渲染 `<KitPage>` 即自动执行默认行为；形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
 | `behaviorsDefault` | 多套行为的默认调度清单：页面 / 组件不写 `behaviors` 时按顺序执行；条目可写组名字符串或 `[组名, 参数?]` 元组并混写。只与多套 `behaviors` 同用，引用未注册分组 / 重复分组当场抛。见[业务行为](behaviors.md) |
@@ -214,11 +214,11 @@ export default createKitApp(App, {
 
 ## 分享配置
 
-页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型、`useShare` 与点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）统一承载，字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share } })` 提供全局默认值（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
+页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型、`useShare` 与点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）统一承载，`params` 跨层合并、字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share: { defaults, transform } } })` 提供全局默认值与结果后置钩子（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
 
 - 页面与组件都用 `mp-taro-kit/share` 的 `useShare(...)` 登记；页面内组件须在 `<KitPage>` 子树中才按组件登记。
 - 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。自定义接入（自己接平台回调）用 `createShareHandler()` 取求值结果，见[分享配置与透传](share.md)。
-- 全局默认值可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）。
+- `share.defaults` 可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）；`share.transform` 在求值出结果后改写最终结果，可读取页面扩充的自定义字段，见[分享配置与透传](share.md#后置钩子transform)。
 - `<KitPage>` 的分享桥接按登记条件挂载：页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
 ## 用哪个挂哪个（按能力）
@@ -356,8 +356,8 @@ createKitApp(App, {
       home: '/pages/home/index',
       // 以下都是逃生口，不写就按默认
       resolveHome: (route) => route.startsWith('pages/game/') ? '/pages/game/index' : undefined,
-      // 首页是 tabBar 页时改用 switchTab（它不接受参数）
-      onHome: ({ target }) => { void router.switchTab(target.path) },
+      // 首页是 tabBar 页时改用 switchTab（参数经底座信道送达目标页）
+      onHome: ({ target }) => { void router.switchTab(target.path, target.params) },
       isRoot: (route) => route === 'pages/splash/index' ? true : undefined,
       homeIcon: <Icon name="common.base:home" />,
     },
@@ -561,3 +561,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 21:30:51：修正：重复 hook 属性赋值仅首个生效；usePageParams 无 context 首帧保持空对象不读上一页、PageParams 类型同出口导出
 - 2026-12-21 21:42:00：文档补充：属性赋值钩子具有粘性，改回入参写法不会自动覆盖，需显式 page.onLoad = undefined（组件同理 comp.onLoad = undefined）回退
 - 2026-12-21 22:55:18：behaviors 参数改为直接修改 `ctx.params` 生效、移除 return 补丁；页面 / 组件生命周期钩子统一接收 `ctx = { route, params }`（页面可写、组件只读）；推荐示例改用属性赋值写法；`usePageParams` 跟随后续相位修改更新
+- 2026-12-22：`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套配置（移除字段对象 / 函数直接写法）；`defaults` 的 `params` 跨层合并；新增 `transform` 结果后置钩子；导航栏 `onHome` 示例改用带参 `router.switchTab`

@@ -19,9 +19,9 @@ import { setDefaultPersistStorage } from '../store/index.js'
 import { setNavBarHomePolicy, type NavBarHomePolicy } from '../nav-bar/home.js'
 import { readTaroAppConfig } from './taro-app-config.js'
 import { startStartup, type StartupHooks } from './startup.js'
-import { setGlobalShareDefaults } from '../share/registry.js'
+import { setGlobalShare } from '../share/registry.js'
 import { setShareCurrentPagePathProvider } from '../share/platform.js'
-import type { KitShareDefaults } from '../share/types.js'
+import type { KitShareOptions } from '../share/types.js'
 import { setBehaviorRegistry } from '../behaviors/registry.js'
 import type { KitBehaviorsOption, KitBehaviorSchedule } from '../behaviors/index.js'
 import { setLifecycleStopHandler, type LifecycleStopHandler } from './lifecycle-stop.js'
@@ -37,10 +37,11 @@ export type { StartupHooks } from './startup.js'
  */
 export interface KitPageDefaults {
   /**
-   * 分享全局默认值（title / imageUrl / path / params）。只作为各页面的默认来源，
-   * 本身不打开任何页面分享；页面 / 组件仍需写自己的 share / useShare。
+   * 应用级分享配置：`defaults` 全局默认值（title / imageUrl / path / params），
+   * 只作为各页面的默认来源，本身不打开任何页面分享；`transform` 在页面 / 组件打开分享并求值后改写最终结果。
+   * 页面 / 组件仍需写自己的分享配置（useShare）。
    */
-  share?: KitShareDefaults
+  share?: KitShareOptions
   /**
    * 导航栏回首页策略：全局默认首页 + 整体接管。
    * 不传也能用——注册首页（entryPagePath / pages[0]）与 tabBar 清单自动从 app 配置读；
@@ -239,7 +240,7 @@ export function createKitApp<P extends { children?: ReactNode }>(
         userOnThemeChange?.(dark)
       },
     })
-    setGlobalShareDefaults(options.kitPage?.share)
+    setGlobalShare(options.kitPage?.share)
     state.fingerprint = fingerprint
   }
 

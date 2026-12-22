@@ -1,6 +1,6 @@
 # 路由操作
 
-`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有导航状态机与 URL 拼装、没有查重、信道与守卫，且与高层共用状态机、不提供跳过开关；页面代码使用本模块。高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`：成功 `data` 带跳转结果，失败 `error.kind` 区分 `busy` / `depth` / `cancelled` / `guard` / `platform`，不抛平台错误。
+`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有导航状态机与 URL 拼装、没有查重与守卫（`switchTab` 带参同样经参数信道送达目标页），且与高层共用状态机、不提供跳过开关；页面代码使用本模块。高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`：成功 `data` 带跳转结果，失败 `error.kind` 区分 `busy` / `depth` / `cancelled` / `guard` / `platform`，不抛平台错误。
 
 ## 接口 / 导出
 
@@ -10,7 +10,7 @@ import { router, navigateTo, redirectTo, switchTab, reLaunch, navigateBack } fro
 router.to(path, params?, options?): Promise<Result<RouteOutcome>>
 router.replace(path, params?, options?): Promise<Result<RouteOutcome>>
 router.reLaunch(path, params?, { meta }?): Promise<Result<RouteOutcome>>
-router.switchTab(path, { meta }?): Promise<Result<RouteOutcome>>
+router.switchTab(path, params?, { meta }?): Promise<Result<RouteOutcome>>
 router.back(delta?, params?, { meta }?): Promise<Result<RouteOutcome>>
 router.navigate(target): Promise<Result<RouteOutcome>>
 router.consumeParams(): RouteParams | null
@@ -34,7 +34,7 @@ navigateBack(delta?): Promise<Result<RouteOutcome>>
 | 参数 | 类型 | 必填 | 约束 | 说明 |
 |---|---|---|---|---|
 | `path` | `string` | 是 | 宿主页路径 | 内核统一补前导斜杠，查询串由 `params` 生成 |
-| `params` | `RouteParams` | 否 | 值为 `string \| number \| boolean \| undefined` | `undefined` 键丢弃；`switchTab` 不支持 |
+| `params` | `RouteParams` | 否 | 值为 `string \| number \| boolean \| undefined` | `undefined` 键丢弃；`switchTab` 的参数经参数信道送达目标页，不进平台 URL |
 | `options.meta` | `RouteMeta` | 否 | 默认 `{}` | 传给前后置钩子的元数据；不进 URL、不进目标页参数 |
 | `options.force` | `boolean` | 否 | 默认 `false` | 跳过查重，强制新开实例 |
 | `options.skipBefore` | `boolean` | 否 | 默认 `false` | 跳过全部前置守卫，后置仍执行 |
@@ -53,7 +53,7 @@ navigateBack(delta?): Promise<Result<RouteOutcome>>
 |---|---|---|---|
 | `action` | `push \| replace \| reLaunch \| switchTab \| back` | 全部 | 缺省 `push`；取值即等价方法的动作名 |
 | `path` | `string` | 除 `back` 外 | 纯页面路径，**不能带 `?` / `#`**，参数一律放 `params` |
-| `params` | `RouteParams` | 除 `switchTab` 外 | `switchTab` 平台不支持参数，类型与运行时都禁止 |
+| `params` | `RouteParams` | 全部 | `switchTab` 的参数同样经参数信道送达目标页，不进平台 URL |
 | `meta` | `RouteMeta` | 全部 | 传给前后置钩子，不进 URL 与页面参数 |
 | `force` | `boolean` | 仅 `push` / `replace` | 跳过查重；`reLaunch` 传了告警但不生效，`switchTab` / `back` 静默忽略 |
 | `delta` | `number` | 仅 `back` | 正整数，默认 `1`；回退层数 |
@@ -62,7 +62,7 @@ navigateBack(delta?): Promise<Result<RouteOutcome>>
 // 接口/配置下发什么就直接喂什么
 await router.navigate({ path: 'pages/order/detail/index', params: { id: 42 } })
 await router.navigate({ action: 'replace', path: 'pages/login/index' })
-await router.navigate({ action: 'switchTab', path: 'pages/home/index' })
+await router.navigate({ action: 'switchTab', path: 'pages/home/index', params: { from: 'login' } })
 await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 ```
 
@@ -98,13 +98,16 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | `to` | 先查重：命中栈内既有页则回栈复用、新参经参数信道送达；命中当前页则 `redirectTo` 重开本页；未命中则压栈；栈满 10 层时降级 `replace` 并开发态告警 |
 | `replace` | 查重逻辑同 `to`；命中则回栈复用并更参；未命中或命中当前页则 `redirectTo` 替换栈顶 |
 | `reLaunch` | 销毁全部页面后以目标页单页重开 |
-| `switchTab` | 切换 tab 页，不支持参数 |
+| `switchTab` | 切换 tab 页；平台 URL 不能带 query，`params` 按目标路径暂存，交给目标页 `load` / 下次 `show` 读取 |
 | `back` | 回退 `delta` 层，可经参数信道给目标页送参；栈仅剩一页时拒绝（`success: false`、`error.kind: 'cancelled'`），开发态告警 |
 | `navigate` | 按 `target.action` 转调上表对应方法，语义与该方法完全一致，不另做查重或降级 |
 
 查重键为去前导斜杠与查询串后的页面路径。`to` 命中当前页、`replace` 未命中、`replace` 命中当前页与 `reLaunch` 都会销毁重建对应页面，只有“命中栈内下方既有页”这一路复用实例。
 
-参数信道以页面对象为键存一次性参数：回栈前同步写入，目标页 `onShow` 调 `consumeParams()` 消费；回退失败时撤销已写入的参数。页面不消费则参数不会被其它实例误读，也不会自动进 `onLoad` 的 URL 参数。
+参数信道分两种载体：
+
+- **回栈复用（`to` / `replace` 命中栈内既存页、`back`）**：以页面对象为键存一次性参数，回栈前同步写入，目标页 `onShow` 调 `consumeParams()` 消费；回退失败时撤销已写入的参数。页面不消费则参数不会被其它实例误读，也不会自动进 `onLoad` 的 URL 参数。
+- **`switchTab` 带参**：目标页对象调用时可能还不存在，参数按规范化路径暂存；平台调用失败立即清除，不传 / 空 `params` 时清掉该路径旧待取项，成功后被目标页生命周期核心一次性取走。目标页是**首次加载**时，在 `load` 相位用这份参数整份替换本页 `ctx.params`；目标页**已经加载过**（微信回到已存在的 tab 页只触发 `show` 不重走 `load`）时，在下一次 `show` 相位整份替换本页 `ctx.params`，随后 `onShow` 钩子、behaviors 与 `usePageParams()` 都读到新参数。不带参数的 `switchTab` 不改变目标页已有参数。待取参数不做定时过期，靠消费即删与同路径再次 `switchTab` 覆盖 / 空参清除收口。
 
 全站共用一个导航状态机：同一时刻只有一个 active 导航，分 `guarding`（前置守卫执行中）与 `dispatching`（平台路由调用在飞）两段相位。新导航到来时按当前相位裁决：
 
@@ -198,7 +201,7 @@ const params = router.consumeParams()
 |---|---|
 | 未初始化 `createKitApp` 或 `configure` | 抛带修复指引的 Error（在取导航票之前抛，不会被当成失败 Result 吞掉） |
 | `extend` 覆盖核心方法名 | 当场抛错 |
-| `navigate` 指令非法（未知 `action`、空 `path`、`path` 带查询串、`switchTab` 带参、`delta` 非正整数） | 抛 `TypeError`，在调用一等方法之前抛，不占导航票、不发平台调用 |
+| `navigate` 指令非法（未知 `action`、空 `path`、`path` 带查询串、`delta` 非正整数） | 抛 `TypeError`，在调用一等方法之前抛，不占导航票、不发平台调用 |
 | 平台路由调用失败 | 返回失败 `Result`，`error.kind: 'platform'`，`error.cause` 为原始错误，不抛错 |
 | `dispatching` 阶段并发调用被丢弃 | 返回失败 `Result`，`error.kind: 'busy'`，按项目告警通道提示，`after` 钩子不执行 |
 | 守卫内跳转嵌套超过 10 层 | 取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次失败 `error.kind: 'depth'` |
@@ -210,7 +213,8 @@ const params = router.consumeParams()
 ### 边界与限制
 
 - 页面栈上限为微信官方硬上限 10 层，不做配置项。
-- tab 页各自独立页面栈，跨 tab 查重不可行。
+- tab 页各自独立页面栈，跨 tab 查重不可行；回到已加载的 tab 页只触发 `show`，带参 `switchTab` 的整份替换在下次 `show` 生效。
+- `switchTab` 参数需目标页接入 `<KitPage>` 或 `usePageLifecycle` 才会被自动取走；不走页面生命周期的页面不会消费待取参数。
 - 系统返回与侧滑无法拦截；需要自定义返回行为时使用自定义导航栏。
 - H5 端页面栈为 Taro 模拟结构，跨端前需单独回归；React Native 不支持。
 - 不使用 `routeType` 或自定义转场：Skyline 下存在黑屏问题。
@@ -235,3 +239,4 @@ const params = router.consumeParams()
 - 2026-12-17：B8 守卫内再导航：布尔在途锁改为导航状态机（`guarding` → `dispatching`），守卫阶段新导航取消旧导航并完整重跑（上限 10 层）、平台在飞仍丢弃告警；守卫内 `router.*` 与低层统一接入，redirect-return 协议与公开 API 不变
 - 2026-12-17：补口径：10 层上限只约束守卫链，低层出口在 `guarding` 阶段直接取代并发送、不进入守卫链，不受该上限约束
 - 2026-12-18：高低层导航统一改返回 `Result<RouteOutcome>`：成功 `data` 为 `{ action, to, from, meta }`；失败 `error.kind` 分 `busy` / `depth` / `cancelled` / `guard` / `platform`（最后两类抛错时 `cause` 保留原始错误）；`RouteResult.error` 归一为 `ResultError`；开发者契约错误（未 `configure()`、`navigate()` 指令非法）照抛
+- 2026-12-22：`router.switchTab` 签名改为 `(path, params?, options?)`，`navigate` 的 `switchTab` 分支与低层 `switchTab` 同步支持 `params`；参数不进平台 URL，按路径暂存并由页面生命周期在首次 `load` 或已加载页下次 `show` 整份替换 `ctx.params`；失败 / 空参清理待取参数

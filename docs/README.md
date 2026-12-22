@@ -33,9 +33,9 @@ docs/                                               # 项目文档库入口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片/多图与命令式弹窗
-│   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费、页面栈治理、守卫钩子与业务方法扩展
+│   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费与 switchTab 带参信道、页面栈治理、守卫钩子与业务方法扩展
 │   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
-│   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、组件归属与微信桥接、插件 sharePages 白名单
+│   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、params 跨层合并与 paramsReplace、transform 后置钩子、组件归属与微信桥接、插件 sharePages 白名单
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
 │   └── toast.md                                    # Toast 命令式轻提示：可序列化载荷、scope 交接、平铺与折叠堆叠、多按钮逐配外观与事件
@@ -140,3 +140,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-19 23:47:34：popup.md 索引说明补命令式图片弹窗
 - 2026-12-20 21:58:01：behaviors 索引说明同步默认调度、页面覆盖/跳过、路由上下文与五个相位
 - 2026-12-20 22:03:40：app.md 索引说明补 KitPage 自动驱动、usePageLifecycle 可选与 hide / unload 相位
+- 2026-12-22：share.md 索引说明补 params 跨层合并 / paramsReplace / transform 后置钩子；router.md 索引说明补 switchTab 带参信道；同步 app.md / exports.md / build-and-test.md

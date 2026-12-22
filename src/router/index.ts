@@ -2,7 +2,7 @@ import type { Result, ResultError } from 'js-utils-depot/result'
 import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { PageStackEntry } from '../platform/faces.js'
-import { clearParams, setParams, takeParams } from './channel.js'
+import { clearParams, clearPendingParams, setParams, setPendingParams, takeParams } from './channel.js'
 import {
   beginGuardedNavigation,
   CANCELLED,
@@ -75,7 +75,11 @@ export interface RouterCore {
   to(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>>
   replace(path: string, params?: RouteParams, options?: RouteToOptions): Promise<Result<RouteOutcome>>
   reLaunch(path: string, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
-  switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
+  switchTab(
+    path: string,
+    params?: RouteParams,
+    options?: Pick<RouteToOptions, 'meta'>,
+  ): Promise<Result<RouteOutcome>>
   back(delta?: number, params?: RouteParams, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>>
   navigate(target: RouteTarget): Promise<Result<RouteOutcome>>
   consumeParams(): RouteParams | null
@@ -105,12 +109,27 @@ function asRedirect(decision: BeforeResult): RouteRedirect | null {
 }
 
 async function callFaces(
-  kind: 'navigateTo' | 'redirectTo' | 'reLaunch' | 'switchTab',
+  kind: 'navigateTo' | 'redirectTo' | 'reLaunch',
   path: string,
   params?: RouteParams,
 ): Promise<boolean> {
   await getFaces()[kind]({ url: absolutePath(path, params) })
   return true
+}
+
+/**
+ * switchTab 的平台 URL 不能带 query：参数按目标路径暂存，目标页 load / show 时取走。
+ * 写入放在平台调用前、失败立即清掉；成功且不带参数时也会清掉该路径旧待取项。
+ */
+async function callSwitchTab(path: string, params?: RouteParams): Promise<boolean> {
+  setPendingParams(path, params)
+  try {
+    await getFaces().switchTab({ url: absolutePath(path) })
+    return true
+  } catch (error) {
+    clearPendingParams(path)
+    throw error
+  }
 }
 
 async function backBy(step: number, target?: PageStackEntry, params?: RouteParams): Promise<boolean> {
@@ -184,7 +203,7 @@ async function dispatch(
   if (action === 'push') return { success: await dispatchPush(path, params, options.force === true) }
   if (action === 'replace') return { success: await dispatchReplace(path, params, options.force === true) }
   if (action === 'reLaunch') return { success: await callFaces('reLaunch', path, params) }
-  return { success: await callFaces('switchTab', path) }
+  return { success: await callSwitchTab(path, params) }
 }
 
 async function runAfter(result: RouteResult, extra: AfterHook | AfterHook[] = []): Promise<void> {
@@ -304,8 +323,12 @@ function relaunch(
   return run('reLaunch', path, params, { meta: options?.meta })
 }
 
-function switchTab(path: string, options?: Pick<RouteToOptions, 'meta'>): Promise<Result<RouteOutcome>> {
-  return run('switchTab', path, undefined, { meta: options?.meta })
+function switchTab(
+  path: string,
+  params?: RouteParams,
+  options?: Pick<RouteToOptions, 'meta'>,
+): Promise<Result<RouteOutcome>> {
+  return run('switchTab', path, params, { meta: options?.meta })
 }
 
 function back(
@@ -330,7 +353,7 @@ const NAV_ACTIONS: readonly RouteAction[] = ['push', 'replace', 'reLaunch', 'swi
 
 /**
  * 把数据驱动的指令校验成一次调用的参数。
- * 配置写错（action 不认识、path 为空或带查询串、switchTab 带参、delta 非正整数）
+ * 配置写错（action 不认识、path 为空或带查询串、delta 非正整数）
  * 当场抛 TypeError：既不能混进 `false`，也不能被 run() 的 catch 吞掉。
  */
 function planOf(input: RouteTarget): NavPlan {
@@ -367,10 +390,7 @@ function planOf(input: RouteTarget): NavPlan {
     throw new TypeError(`[mp-taro-kit/router] path 不能带查询串或 hash（会被归一化剥掉）：${path}；参数请放 params`)
   }
   if (action === 'switchTab') {
-    if (params !== undefined && Object.keys(params).length > 0) {
-      throw new TypeError('[mp-taro-kit/router] switchTab 不支持参数，请去掉 params')
-    }
-    return { action, path, meta: raw.meta }
+    return { action, path, params, meta: raw.meta }
   }
   return { action, path, params, meta: raw.meta, force: raw.force === true }
 }
@@ -385,7 +405,7 @@ async function navigate(target: RouteTarget): Promise<Result<RouteOutcome>> {
     warn(`force 只对 push / replace 生效，${plan.action} 已忽略`)
   }
   if (plan.action === 'back') return back(plan.delta, plan.params, { meta: plan.meta })
-  if (plan.action === 'switchTab') return switchTab(plan.path, { meta: plan.meta })
+  if (plan.action === 'switchTab') return switchTab(plan.path, plan.params, { meta: plan.meta })
   if (plan.action === 'reLaunch') return relaunch(plan.path, plan.params, { meta: plan.meta })
   const options: RouteToOptions = { meta: plan.meta, force: plan.force }
   return plan.action === 'replace' ? replace(plan.path, plan.params, options) : to(plan.path, plan.params, options)

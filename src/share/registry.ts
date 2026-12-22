@@ -11,7 +11,7 @@ import { currentPageKey } from '../utils/page-route.js'
 import { shareContextFromPayload } from './context.js'
 import { currentSharePagePath } from './platform.js'
 import { resolveShareContent } from './resolve.js'
-import type { KitShareDefaults, KitShareResult, KitShareSource } from './types.js'
+import type { KitShareOptions, KitShareResult, KitShareSource } from './types.js'
 
 export type ShareScope = 'page' | 'component'
 
@@ -34,7 +34,7 @@ interface ComponentShareEntry {
 interface ShareSlot {
   pages: Map<string, PageShareEntry>
   components: Map<string, ComponentShareEntry[]>
-  globalDefaults: KitShareDefaults | undefined
+  globalShare: KitShareOptions | undefined
   memo: WeakMap<object, { path: string; result: KitShareResult | undefined }>
   pageListeners: Set<() => void>
 }
@@ -43,7 +43,7 @@ function slot(): ShareSlot {
   return createSingleton<ShareSlot>('share', () => ({
     pages: new Map<string, PageShareEntry>(),
     components: new Map<string, ComponentShareEntry[]>(),
-    globalDefaults: undefined,
+    globalShare: undefined,
     memo: new WeakMap<object, { path: string; result: KitShareResult | undefined }>(),
     pageListeners: new Set<() => void>(),
   }))
@@ -118,9 +118,12 @@ export function releasePageShares(key: string): void {
   if (hadPage || hadComponents) notifyPageShare()
 }
 
-/** app 级总配置：只是默认值，不注册页面/组件，不会单独打开任何分享。 */
-export function setGlobalShareDefaults(defaults: KitShareDefaults | undefined): void {
-  slot().globalDefaults = defaults
+/** app 级分享配置：`defaults` 只是默认值，`transform` 是结果后置钩子；都不打开任何分享。 */
+export function setGlobalShare(config: KitShareOptions | undefined): void {
+  const state = slot()
+  state.globalShare = config
+  // 配置更换后旧事件的缓存结果可能还带旧 transform，直接丢弃。
+  state.memo = new WeakMap<object, { path: string; result: KitShareResult | undefined }>()
 }
 
 /** 该页是否登记了页面级分享。 */
@@ -160,7 +163,8 @@ export function dispatchShare(pageKey: string, payload: unknown): KitShareResult
   }
   const result = resolveShareContent({
     context: shareContextFromPayload(payload),
-    globalDefaults: state.globalDefaults,
+    globalDefaults: state.globalShare?.defaults,
+    globalTransform: state.globalShare?.transform,
     pageSource: readSafely(pageEntry?.read),
     componentSources,
     currentPagePath: path,
@@ -189,7 +193,7 @@ export function resetShareForTests(): void {
   const state = slot()
   state.pages.clear()
   state.components.clear()
-  state.globalDefaults = undefined
+  state.globalShare = undefined
   state.memo = new WeakMap<object, { path: string; result: KitShareResult | undefined }>()
   state.pageListeners.clear()
 }

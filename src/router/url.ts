@@ -1,6 +1,12 @@
 import type { NavigateOptions } from '../platform/faces.js'
 import type { RouteParams } from './types.js'
 
+/** 页面路径归一化：去查询串与 hash、去首尾斜杠；参数信道与页面栈共用同一口径。 */
+export function normalizePath(value: string): string {
+  const head = value.split(/[?#]/, 1)[0] ?? ''
+  return head.replace(/^\/+/, '').replace(/\/+$/, '')
+}
+
 export function buildUrl(url: string, params?: NavigateOptions['params']): string {
   if (params === undefined) return url
   const query = Object.keys(params)

@@ -15,6 +15,7 @@ import type {
   KitShareFields,
   KitShareResult,
   KitShareSource,
+  KitShareTransform,
   KitShareTrigger,
 } from './types.js'
 
@@ -26,6 +27,7 @@ interface EvaluatedSource {
 export interface ResolveShareInput {
   context: KitShareContext
   globalDefaults?: KitShareDefaults
+  globalTransform?: KitShareTransform
   pageSource?: KitShareSource
   /** 按登记先后传入；解析时后登记的优先（后注册的组件匹配同一个 key 时覆盖）。 */
   componentSources?: readonly KitShareSource[]
@@ -119,20 +121,67 @@ function hasOwn(record: object, key: string): boolean {
 
 function pickField(
   layers: readonly (KitShareFields | null | undefined)[],
-  key: keyof KitShareFields,
+  key: 'title' | 'imageUrl' | 'path',
 ): unknown {
   for (const layer of layers) {
     if (!isPlainObject(layer) || !hasOwn(layer, key)) continue
     const value = layer[key]
     if (value === undefined) continue
     if (value === false) return false
-    if (key === 'params') {
-      if (isPlainObject(value)) return value
-      continue
-    }
     if (typeof value === 'string') return value
   }
   return undefined
+}
+
+/**
+ * 各层 `params` 合并：自上而下取键，上层同名键占领后下层不再覆盖；
+ * 上层显式写 `undefined` / `null` 也占领（最终拼接跳过，等效删除下层同名键）。
+ * 本层 `params: false` 或带对象的 `paramsReplace: true` 截止向下继承。
+ */
+function resolveParams(layers: readonly (KitShareFields | null | undefined)[]): Record<string, unknown> | undefined {
+  const entries = new Map<string, unknown>()
+  for (const layer of layers) {
+    if (!isPlainObject(layer) || !hasOwn(layer, 'params')) continue
+    const value = layer.params
+    if (value === false) break
+    if (!isPlainObject(value)) continue
+    for (const key of Object.keys(value)) {
+      if (entries.has(key)) continue
+      entries.set(key, value[key])
+    }
+    if (layer.paramsReplace === true) break
+  }
+  return entries.size === 0 ? undefined : Object.fromEntries(entries)
+}
+
+/** 各层字段按第一层命中汇总（保留原始值），供后置钩子读取宿主自定义字段。 */
+function mergeFields(layers: readonly (KitShareFields | null | undefined)[]): KitShareFields {
+  const seen = new Set<string>()
+  const entries: [string, unknown][] = []
+  for (const layer of layers) {
+    if (!isPlainObject(layer)) continue
+    for (const key of Object.keys(layer)) {
+      if (seen.has(key)) continue
+      const value = layer[key]
+      if (value === undefined) continue
+      seen.add(key)
+      entries.push([key, value])
+    }
+  }
+  return Object.fromEntries(entries) as KitShareFields
+}
+
+/** 规范化后置钩子返回的结果；非普通对象返回 null 表示沿用原结果。 */
+function normalizeResult(value: unknown): KitShareResult | null {
+  if (!isPlainObject(value)) return null
+  const out: KitShareResult = {}
+  if (typeof value.title === 'string') out.title = value.title
+  if (typeof value.imageUrl === 'string') out.imageUrl = value.imageUrl
+  if (typeof value.path === 'string') {
+    const path = withLeadingSlash(value.path)
+    if (path !== '') out.path = path
+  }
+  return out
 }
 
 function findComponentConfig(
@@ -161,7 +210,7 @@ function findComponentConfig(
 }
 
 export function resolveShareContent(input: ResolveShareInput): KitShareResult | undefined {
-  const { context, globalDefaults, pageSource, componentSources = [], currentPagePath } = input
+  const { context, globalDefaults, globalTransform, pageSource, componentSources = [], currentPagePath } = input
   const trigger = context.from === 'button' ? context.trigger : ''
 
   const page = evaluateSource(pageSource, context)
@@ -185,16 +234,25 @@ export function resolveShareContent(input: ResolveShareInput): KitShareResult | 
   const title = pickField(layers, 'title')
   const imageUrl = pickField(layers, 'imageUrl')
   const pathValue = pickField(layers, 'path')
-  const paramsValue = pickField(layers, 'params')
+  const paramsValue = resolveParams(layers)
 
   const result: KitShareResult = {}
   if (typeof title === 'string') result.title = title
   if (typeof imageUrl === 'string') result.imageUrl = imageUrl
   let path = withLeadingSlash(typeof pathValue === 'string' ? pathValue : currentPagePath)
-  if (isPlainObject(paramsValue)) path = appendParams(path, paramsValue)
+  if (paramsValue !== undefined) path = appendParams(path, paramsValue)
   path = withLeadingSlash(path)
   if (path !== '') result.path = path
-  return result
+
+  if (globalTransform === undefined) return result
+  try {
+    const output = globalTransform({ result, fields: mergeFields(layers), context })
+    if (output === undefined || output === null) return result
+    return normalizeResult(output) ?? result
+  } catch (error) {
+    console.error('[mp-taro-kit/share] 分享后置钩子执行失败', error)
+    return result
+  }
 }
 
 export { appendParams as appendShareParams }

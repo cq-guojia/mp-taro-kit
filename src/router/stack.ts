@@ -1,10 +1,8 @@
 import { getFaces } from '../platform/configure.js'
 import type { PageStackEntry } from '../platform/faces.js'
+import { normalizePath } from './url.js'
 
-export function normalizePath(value: string): string {
-  const head = value.split(/[?#]/, 1)[0] ?? ''
-  return head.replace(/^\/+/, '').replace(/\/+$/, '')
-}
+export { normalizePath }
 
 export function pagePath(entry: PageStackEntry): string {
   return normalizePath(entry.route ?? entry.path ?? '')

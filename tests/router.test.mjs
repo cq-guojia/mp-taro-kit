@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configure } from '../dist/platform/index.js'
 import { setKitConfig } from '../dist/config/kit-config.js'
-import { buildUrl, navigateBack, navigateTo, reLaunch, router } from '../dist/router/index.js'
+import { buildUrl, navigateBack, navigateTo, reLaunch, switchTab as lowSwitchTab, router } from '../dist/router/index.js'
 import { resetKitForTests } from '../dist/testing/index.js'
+import { createPageLifecycle } from '../dist/kit-page/lifecycle-core.js'
+import { setPageKeyProvider, setPageRouteProvider } from '../dist/utils/page-route.js'
 
 function routeOf(url) {
   return url.split(/[?#]/, 1)[0].replace(/^\/+/, '')
@@ -150,13 +152,102 @@ test('back()：带参回退、超深收敛、仅剩一页拒绝，后置钩子�
   assert.equal(shallow.calls.length, 0)
 })
 
-test('switchTab()/reLaunch()：走原生动作，前者不带参', async () => {
+test('switchTab()/reLaunch()：走原生动作；switchTab 的参数不进 URL，reLaunch 进查询串', async () => {
   resetKitForTests()
   const h = setup()
   assertOk(await router.switchTab('pages/index/index'))
   assert.deepEqual(h.calls[0], ['switchTab', '/pages/index/index'])
+  assertOk(await router.switchTab('pages/index/index', { id: 9 }))
+  assert.deepEqual(h.calls[1], ['switchTab', '/pages/index/index'])
   assertOk(await router.reLaunch('/pages/index/index', { a: 1 }))
-  assert.deepEqual(h.calls[1], ['reLaunch', '/pages/index/index?a=1'])
+  assert.deepEqual(h.calls[2], ['reLaunch', '/pages/index/index?a=1'])
+})
+
+test('switchTab 带参：首次 load 整份投递、目标页已加载时下次 show 整份替换、不串页、失败与空参清理', async () => {
+  resetKitForTests()
+  const h = setup()
+  const settle = async () => {
+    for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  const originalSwitch = h.faces.switchTab
+
+  // 平台失败：待取参数立即清掉，不让目标页读到
+  h.faces.switchTab = async () => {
+    throw new Error('switchTab 失败')
+  }
+  assertFail(await router.switchTab('pages/fail/index', { bad: 1 }), 'platform')
+  h.faces.switchTab = originalSwitch
+  setPageKeyProvider(() => 'page-fail')
+  setPageRouteProvider(() => 'pages/fail/index')
+  const failedLoaded = []
+  const failedPage = createPageLifecycle({ onLoad(ctx) { failedLoaded.push({ ...ctx.params }) } })
+  failedPage.publish()
+  failedPage.load({ clean: true })
+  await settle()
+  assert.deepEqual(failedLoaded[0], { clean: true }, '失败调用不能留下待取参数')
+
+  // 成功带参：按路径暂存，不消费的其他页读不到；目标页首次 load 整份替换 Taro 参数
+  setPageKeyProvider(() => 'page-tab')
+  setPageRouteProvider(() => 'pages/tab/index')
+  assertOk(await router.switchTab('/pages/tab/index', { from: 'init', id: 1 }))
+  assert.deepEqual(h.calls.at(-1), ['switchTab', '/pages/tab/index'])
+
+  setPageKeyProvider(() => 'page-other')
+  setPageRouteProvider(() => 'pages/other/index')
+  const otherLoaded = []
+  const other = createPageLifecycle({ onLoad(ctx) { otherLoaded.push({ ...ctx.params }) } })
+  other.publish()
+  other.load({ keep: 'other' })
+  await settle()
+  assert.deepEqual(otherLoaded[0], { keep: 'other' }, '不同路径互不串参')
+
+  setPageKeyProvider(() => 'page-tab')
+  setPageRouteProvider(() => 'pages/tab/index')
+  const loaded = []
+  const shown = []
+  const target = createPageLifecycle({
+    onLoad(ctx) { loaded.push({ ...ctx.params }) },
+    onShow(ctx) { shown.push({ ...ctx.params }) },
+  })
+  target.publish()
+  target.load({ fromQuery: 'ignored' })
+  target.ready()
+  target.show()
+  await settle()
+  assert.deepEqual(loaded[0], { from: 'init', id: 1 }, '首次 load 拿到 switchTab 参数并整份替换')
+  assert.deepEqual(shown[0], { from: 'init', id: 1 })
+
+  // 目标 tab 页已经加载过，再次带参 show 时整份替换 ctx.params
+  assertOk(await router.switchTab('/pages/tab/index', { iso: 2 }))
+  target.show()
+  await settle()
+  assert.deepEqual(shown.at(-1), { iso: 2 }, '已加载页下次 show 整份替换，旧键不残留')
+
+  // 通过 navigate 指令再次带参：整份替换，旧键不残留，参数与 meta 不串
+  assertOk(await router.navigate({ action: 'switchTab', path: 'pages/tab/index', params: { b: 2, meta: 'x' } }))
+  target.show()
+  await settle()
+  assert.deepEqual(shown.at(-1), { b: 2, meta: 'x' }, 'navigate 的 switchTab 带参同样生效')
+
+  // 不带参：目标页已有参数不变
+  assertOk(await router.switchTab('/pages/tab/index'))
+  target.show()
+  await settle()
+  assert.deepEqual(shown.at(-1), { b: 2, meta: 'x' }, '不带参数不做任何替换')
+
+  // 上次带参未被消费时，不带参 switchTab 会清掉旧待取，不误投递
+  assertOk(await router.switchTab('/pages/tab/index', { stale: 1 }))
+  assertOk(await router.switchTab('/pages/tab/index'))
+  target.show()
+  await settle()
+  assert.deepEqual(shown.at(-1), { b: 2, meta: 'x' }, '空参 switchTab 清除上次未消费的待取参数')
+
+  // 低层 switchTab 同样把参数走信道、URL 不带 query
+  assertOk(await lowSwitchTab({ url: '/pages/tab/index', params: { low: 5 } }))
+  assert.deepEqual(h.calls.at(-1), ['switchTab', '/pages/tab/index'])
+  target.show()
+  await settle()
+  assert.deepEqual(shown.at(-1), { low: 5 }, '低层 switchTab 参数同样送达目标页')
 })
 
 test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并跑后置', async () => {
@@ -390,16 +481,16 @@ test('meta：replace/switchTab/back 也透传，且不与 params 串键', async 
   resetKitForTests()
   const h = setup(['pages/a/index', 'pages/b/index'])
   const seen = []
-  router.beforeEach((ctx) => { seen.push([ctx.action, ctx.meta.k]); return true })
+  router.beforeEach((ctx) => { seen.push([ctx.action, ctx.meta.k, ctx.params?.id]); return true })
   router.afterEach((result) => { if (result.meta.k !== undefined) seen.push(['after', result.meta.k]) })
   assertOk(await router.replace('pages/r/index', { id: '42' }, { meta: { k: 'replace' } }))
   assertOk(await router.back(1, { ret: 'ok' }, { meta: { k: 'back' } }))
   assert.deepEqual(router.consumeParams(), { ret: 'ok' })
-  assertOk(await router.switchTab('pages/t/index', { meta: { k: 'tab' } }))
+  assertOk(await router.switchTab('pages/t/index', { id: '9' }, { meta: { k: 'tab' } }))
   assert.deepEqual(seen, [
-    ['replace', 'replace'], ['after', 'replace'],
-    ['back', 'back'], ['after', 'back'],
-    ['switchTab', 'tab'], ['after', 'tab'],
+    ['replace', 'replace', '42'], ['after', 'replace'],
+    ['back', 'back', undefined], ['after', 'back'],
+    ['switchTab', 'tab', '9'], ['after', 'tab'],
   ])
   assert.deepEqual(h.calls[0], ['redirectTo', '/pages/r/index?id=42'])
 })
@@ -454,12 +545,12 @@ test('navigate()：replace 命中回栈更参、未命中替换栈顶', async ()
   assert.deepEqual(calls[1], ['redirectTo', '/pages/z/index'])
 })
 
-test('navigate()：reLaunch 带参进 URL，switchTab 不带参', async () => {
+test('navigate()：reLaunch 带参进 URL，switchTab 带参走信道且 URL 不带 query', async () => {
   resetKitForTests()
   const { calls } = setup()
   assertOk(await router.navigate({ action: 'reLaunch', path: 'pages/home/index', params: { tab: 1 } }))
   assert.deepEqual(calls[0], ['reLaunch', '/pages/home/index?tab=1'])
-  assertOk(await router.navigate({ action: 'switchTab', path: 'pages/tab/index' }))
+  assertOk(await router.navigate({ action: 'switchTab', path: 'pages/tab/index', params: { id: '7' } }))
   assert.deepEqual(calls[1], ['switchTab', '/pages/tab/index'])
 })
 
@@ -480,7 +571,6 @@ test('navigate()：配置写错当场抛 TypeError，不发平台调用、不占
     { path: '' },
     { path: '   ' },
     { path: 'pages/b/index?id=1' },
-    { action: 'switchTab', path: 'pages/tab/index', params: { a: 1 } },
     { action: 'back', delta: 0 },
     { action: 'back', delta: 1.5 },
     { action: 'back', delta: Number.NaN },

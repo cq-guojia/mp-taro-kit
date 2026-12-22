@@ -1,5 +1,6 @@
 import type { Result } from 'js-utils-depot/result'
 import { getFaces } from '../platform/configure.js'
+import { clearPendingParams, setPendingParams } from './channel.js'
 import { beginDirectNavigation, finishNavigation } from './navigation.js'
 import { messageOf, routeError, routeFailure, routeSuccess } from './outcome.js'
 import { normalizePath, pagePath } from './stack.js'
@@ -22,13 +23,17 @@ async function go(kind: RouteKind, options: RouteOptions): Promise<Result<RouteO
   if (ticket === null) {
     return routeFailure(routeError('busy', '已有跳转在途，本次调用被丢弃'))
   }
+  const isSwitchTab = kind === 'switchTab'
+  if (isSwitchTab) setPendingParams(options.url, options.params)
   try {
     const stack = faces.getPageStack() ?? []
     const current = stack[stack.length - 1]
     const from = current === undefined ? '' : pagePath(current)
-    await faces[kind]({ url: buildUrl(options.url, options.params) })
+    // switchTab 的平台 URL 不能带 query，参数经参数信道送达目标页。
+    await faces[kind]({ url: isSwitchTab ? options.url : buildUrl(options.url, options.params) })
     return routeSuccess(ROUTE_ACTION[kind], to, from, {})
   } catch (error) {
+    if (isSwitchTab) clearPendingParams(options.url)
     return routeFailure(routeError('platform', messageOf(error), error))
   } finally {
     finishNavigation(ticket)
