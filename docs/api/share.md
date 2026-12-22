@@ -31,13 +31,14 @@ function createShareHandler(pageKey?: string): (payload: unknown) => KitShareRes
 | `KitShareConfig.path` | `string \| false` | 否 | 字符串或 `false` | 转发路径，相对路径自动补前导 `/`；`false` 强制走当前页完整 URL |
 | `KitShareConfig.params` | `KitShareParams \| false` | 否 | 字符串键对象或 `false` | 追加到转发路径的参数；跨层按层合并，上层同名键覆盖下层，`null` / `undefined` 删除下层同名键，非字符串 / 数字 / 布尔的项忽略；`false` 截止继承且不追加 |
 | `KitShareConfig.paramsReplace` | `boolean` | 否 | 与同层 `params` 对象配合 | `true` 时丢弃更低层 `params`，只用本层与更高层已合并参数；同层 `params: false` 优先；本层无 `params` 对象时忽略 |
+| `KitShareConfig.meta` | `Record<string, unknown>` | 否 | 原样透传 | 宿主透传字段；不参与内置字段解析，各层按第一层命中的值生效（不跨层合并对象内部键），只在 `transform` 的 `fields.meta` 可读 |
 | `KitShareConfig.triggers` | `Record<string, KitShareTrigger>` | 否 | 键对应按钮 `data-share-key` | 按 trigger 名覆盖字段；菜单分享不匹配 `triggers` |
 | `KitShareTrigger` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| undefined)` | — | 同步函数 | 点击时求值，返回字段覆盖项；返回 `null` / `undefined` 表示该层不覆盖 |
 | `KitShareResolver` | `(context: KitShareContext) => KitShareConfig \| boolean \| null \| undefined` | — | 同步函数 | 页面 / 组件级动态配置，点击时求值；返回 `false` / `null` / `undefined` 表示不参与 |
 | `KitShareDefaults` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| false \| undefined)` | 否 | 同步函数 | `createKitApp({ kitPage: { share: { defaults } } })` 的默认值；函数形态点击时求值，只补默认字段、不打开分享 |
 | `KitShareOptions` | `{ defaults?: KitShareDefaults; transform?: KitShareTransform }` | 否 | — | `createKitApp({ kitPage: { share } })` 的应用级分享配置 |
 | `KitShareTransform` | `(input: KitShareTransformContext) => KitShareResult \| null \| undefined` | 否 | 同步函数 | 分享结果后置钩子；返回新结果替换，`null` / `undefined` 保留原结果，抛错降级为原结果 |
-| `KitShareTransformContext` | `{ result: KitShareResult; fields: KitShareFields; context: KitShareContext }` | — | — | `result` 为内置字段结果，`fields` 为各层按字段命中的原始值（含宿主扩充字段），`context` 为点击上下文 |
+| `KitShareTransformContext` | `{ result: KitShareResult; fields: KitShareFields; context: KitShareContext }` | — | — | `result` 为内置字段结果，`fields` 为各层按字段命中的原始值（含 `meta` 透传），`context` 为点击上下文 |
 | `KitShareContext.from` | `'menu' \| 'button'` | — | 枚举 | 菜单分享为 `menu`，按钮分享为 `button` |
 | `KitShareContext.trigger` | `string` | — | 按钮 `data-share-key`；菜单为空串 | 当前命中的 trigger 名 |
 | `KitShareContext.dataset` | `Readonly<Record<string, unknown>>` | — | 按钮 `target.dataset` | 菜单分享为空对象 |
@@ -81,17 +82,8 @@ trigger 层、组件顶层、页面顶层、`defaults` 走同一套规则；`par
 
 `kitPage.share.transform` 在页面 / 组件确实打开分享并求值出 `KitShareResult` 后调用，用来统一改写最终结果（例如把分享链接包一层中转页）。页面没有声明分享时不产出结果、也不会调用 transform。
 
-- 入参为 `{ result, fields, context }`：`result` 是已做完 path 归一化与 `params` 拼接的结果，`context` 是点击上下文，`fields` 是各层按第一层命中的原始字段值（含宿主通过 `declare module 'mp-taro-kit/share'` 扩充的自定义字段）。
-- 页面 / 组件配置里的自定义字段只用于 `transform` 读取，不参与内置字段解析；类型扩充写法：
-
-```ts
-declare module 'mp-taro-kit/share' {
-  interface KitShareFields {
-    viaInit?: boolean
-  }
-}
-```
-
+- 入参为 `{ result, fields, context }`：`result` 是已做完 path 归一化与 `params` 拼接的结果，`context` 是点击上下文，`fields` 是各层按第一层命中的原始字段值（含 `meta` 透传字段）。
+- `meta` 是开放给宿主的透传字段：不参与内置字段解析，各层合并规则与其他字段一致，按第一层命中的值生效（不跨层合并对象内部键），在 `fields.meta` 中按写入的原值可读。宿主无需通过 `declare module 'mp-taro-kit/share'` 扩充 `KitShareFields`。
 - 返回新的 `KitShareResult` 替换最终结果；返回 `null` / `undefined` 保留原结果；返回非普通对象按保留原结果处理。返回的 `path` 仍会补前导 `/`，非字符串的 `title` / `imageUrl` / `path` 会被过滤。
 - 同步抛错捕获后 `console.error`，降级使用原结果；不连累分享。
 - 页面分享与组件 trigger 分享走同一个全局 transform；计入 `createKitApp` 配置指纹，变更或 HMR 整体重放；同一分享事件只求值一次（transform 结果一并缓存）。
@@ -153,24 +145,16 @@ export default createKitApp(App, {
 })
 ```
 
-页面用自定义字段声明需要走中转页，其余分享仍由全局 `transform` 统一包一层：
+页面通过 `meta` 声明需要走中转页，其余分享仍由全局 `transform` 统一包一层：
 
 ```tsx
 // app.tsx
-import type { KitShareFields } from 'mp-taro-kit/share'
-
-declare module 'mp-taro-kit/share' {
-  interface KitShareFields {
-    viaInit?: boolean
-  }
-}
-
 export default createKitApp(App, {
   kitPage: {
     share: {
       defaults: { imageUrl: '/assets/share-default.png' },
       transform: ({ result, fields }) =>
-        fields.viaInit && result.path
+        fields.meta?.viaInit === true && result.path
           ? { ...result, path: `/pages/main/init?_to=${encodeURIComponent(result.path)}` }
           : result,
     },
@@ -180,7 +164,7 @@ export default createKitApp(App, {
 
 ```tsx
 // pages/detail.tsx
-useShare({ title: '查看详情', path: '/pages/detail/index', viaInit: true })
+useShare({ path: false, meta: { viaInit: true } })
 ```
 
 不用 `<KitPage>` 壳的函数页面，自己补一次回调：
@@ -334,3 +318,4 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 - 2026-12-17 22:40:27：公开出口补 dispatchShare / hasPageShare / createShareHandler，自定义分享接入示例与返回说明同步
 - 2026-12-17 22:52:12：自定义接入示例回调返回类型改用显式字段断言，避免 as never
 - 2026-12-22：`params` 改为跨层合并（上层覆盖同名键、`undefined` / `null` 单键删除、`params: false` 截止继承），新增 `paramsReplace: true` 整体替换；`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套，新增结果后置钩子 `transform`（可读合并字段与宿主扩充的自定义字段，异常降级原结果）
+- 2026-12-22：`KitShareFields` 新增开放透传字段 `meta`（不参与内置解析，按第一层命中原样进入 `transform` 的 `fields.meta`），示例与说明改为 `meta`，不再需要 `declare module` 扩充 `KitShareFields`

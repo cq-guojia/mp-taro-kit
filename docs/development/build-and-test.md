@@ -49,7 +49,7 @@ pnpm pack --dry-run
 | `tests/router.test.mjs` | 五跳转派发、查重与 `force`、参数信道与消费、守卫槽位与 `meta`、守卫注销函数（只摘自己那份）、高低层导航统一返回 `Result<RouteOutcome>`（成功 `data`、五类失败分类、`RouteResult.error` 归一）、回退 `to` 回填、页面栈治理与 `router.extend`；导航状态机（同票并发丢弃、守卫阶段最新胜出、发送阶段在飞丢弃、守卫链 10 层上限、低层五出口统一接入、未 configure 不占票）、守卫内导航取代与后置 `afterEach` 仍可导航、`redirect-return` 协议、取消哨兵幂等与复位取消在飞票；`switchTab` 带参按路径暂存、首次 `load` 与已加载页下次 `show` 整份替换 `ctx.params`、路径隔离、失败 / 空参清理、`navigate` 与低层 `switchTab` 带参 |
 | `tests/http-registry.test.mjs` | 应用级命名实例：出口无门面 / 散函数、未配名报错列可用名、按名取用与请求 / 上传 / 进度 / 失效、各实例去重 / 鉴权 / 缓存隔离、失效只清目标、原子替换与非法 options / 容器保留旧表、旧实例在飞不污染新表、跨副本共享、复位清空、`baseURL` 非字符串 TypeError |
 | `tests/http-registry-app.test.mjs` | `createKitApp` 顶层 `http` 的运行语义（Taro / React 桩）：独立指纹（同配置与主题变化不重建、http 变化整体重建、不传不碰注册表）、`startup.init` 里即可按名取用 |
-| `tests/share.test.mjs` | 分享配置：总配置不启用页面、默认值函数（点击求值一次、返回 null / 抛错降级、不替页面打开分享）、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`params` 跨层合并（同名覆盖、`undefined` / `null` 单键删除、`params: false` 截断、`paramsReplace` 整层替换、trigger 层参与）、`transform` 后置改写（自定义字段、异常 / 空返回降级、组件 trigger）、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、公开出口求值与自定义接入（`dispatchShare` / `hasPageShare` / `createShareHandler`）、`usePageShare` 桥接与唯一 hook、插件按页面声明注入 |
+| `tests/share.test.mjs` | 分享配置：总配置不启用页面、默认值函数（点击求值一次、返回 null / 抛错降级、不替页面打开分享）、平台默认与当前页 URL、字段继承与 `false` 回平台默认、`params` 跨层合并（同名覆盖、`undefined` / `null` 单键删除、`params: false` 截断、`paramsReplace` 整层替换、trigger 层参与）、`transform` 后置改写（`meta` 透传、自定义字段、异常 / 空返回降级、组件 trigger）、`triggers` 按钮归属与组件隔离、点击时求值、按页隔离与 token 回收、公开出口求值与自定义接入（`dispatchShare` / `hasPageShare` / `createShareHandler`）、`usePageShare` 桥接与唯一 hook、插件按页面声明注入 |
 | `tests/behaviors.test.mjs` | 业务行为：单套/多套、`behaviorsDefault` 三种条目写法与默认调度、页面覆盖对象浅合并、调度数组完整替换、`null` 跳过、`params` 每相位重读、固定 `{ route, params }` 快照与每相位 `context` / `params` 顶层浅冻结、`scope`、`on*` / `after*` 中止、`hide` / `unload` 相位、行为抛错降级、注册校验（多套分组未知字段拒绝、单套拼错钩子名与混用分组名区分、失败原子保留旧表）、配置 / `methods` / 调度条目 / 默认参数浅拷贝冻结、无 `methods` 分组为 `undefined` 与复位、`createKitApp` 接线 |
 | `tests/lifecycle-stop.test.mjs` | 生命周期停止：load / ready / show 三处停止、行为 `on*` 内停止、页面回调与全局回调时序及 `false` 覆盖、回调抛错降级、回调内卸载、组件卸载停行为执行器与复挂恢复、组件相位串行与模拟卸载复挂门重置、晚挂载跳过已错过相位、停止后 `load()` 保护、`PageScope` 可见状态、组件隔离、loading 清理、停止后卸载不跑卸载相位 |
 | `tests/demo-settings-storage.test.mjs` | 设置缓存脏值 / 缺失 / 字符串解析、入口与开关的持久化接线 |
@@ -148,3 +148,4 @@ pnpm pack --dry-run
 - 2026-12-21 21:30:51：测试表同步：隐藏页合并属性赋值、重复 hook 非首个属性赋值、usePageParams 无 context 首帧、参数补丁危险键
 - 2026-12-21 22:55:18：测试表同步：behaviors 直接修改 ctx.params / helper 传引用、页面与组件钩子统一收 ctx、组件只读边界、usePageParams 跟随后续相位修改、直接写入危险键
 - 2026-12-22：测试表同步：share 补 `params` 跨层合并 / `paramsReplace` / `transform` 后置钩子覆盖；router 补 `switchTab` 带参暂存、首次 load 与已加载页 show 整份替换、路径隔离、失败 / 空参清理、`navigate` 与低层带参覆盖
+- 2026-12-22：测试表 share 覆盖补 `meta` 透传到 `transform` 的用例

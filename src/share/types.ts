@@ -19,6 +19,11 @@ export interface KitShareFields {
    * 同层 `params: false` 优先；本层没有 `params` 对象时该标记忽略。
    */
   paramsReplace?: boolean
+  /**
+   * 宿主透传字段：不参与内置字段解析，只在 `transform` 的 `fields.meta` 原样可读。
+   * 合并规则同其他字段，各层按第一层命中的值生效，不跨层合并对象内部键。
+   */
+  meta?: Record<string, unknown>
 }
 
 /** 点击分享那一刻的上下文；函数形态在此时求值，因此能读到最新 state 与按钮 dataset。 */
@@ -52,11 +57,11 @@ export interface KitShareResult {
   path?: string
 }
 
-/** 分享后置钩子的入参：内置字段结果、各层按第一层命中的原始字段（含自定义扩充字段）与点击上下文。 */
+/** 分享后置钩子的入参：内置字段结果、各层按第一层命中的原始字段（含 meta 透传）与点击上下文。 */
 export interface KitShareTransformContext {
   /** 内置字段求值后的结果（已完成 path 归一化与 params 拼接）。 */
   result: KitShareResult
-  /** 各层求值后按字段命中的原始值（含宿主通过 declare module 扩充的自定义字段）。 */
+  /** 各层求值后按字段命中的原始值（含宿主透传的 meta 与自定义字段）。 */
   fields: KitShareFields
   /** 点击分享那一刻的上下文。 */
   context: KitShareContext

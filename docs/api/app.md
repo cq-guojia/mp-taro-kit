@@ -218,7 +218,7 @@ export default createKitApp(App, {
 
 - 页面与组件都用 `mp-taro-kit/share` 的 `useShare(...)` 登记；页面内组件须在 `<KitPage>` 子树中才按组件登记。
 - 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。自定义接入（自己接平台回调）用 `createShareHandler()` 取求值结果，见[分享配置与透传](share.md)。
-- `share.defaults` 可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）；`share.transform` 在求值出结果后改写最终结果，可读取页面扩充的自定义字段，见[分享配置与透传](share.md#后置钩子transform)。
+- `share.defaults` 可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）；`share.transform` 在求值出结果后改写最终结果，可读取 `meta` 透传字段，见[分享配置与透传](share.md#后置钩子transform)。
 - `<KitPage>` 的分享桥接按登记条件挂载：页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
 ## 用哪个挂哪个（按能力）

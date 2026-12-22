@@ -154,7 +154,7 @@ function resolveParams(layers: readonly (KitShareFields | null | undefined)[]): 
   return entries.size === 0 ? undefined : Object.fromEntries(entries)
 }
 
-/** 各层字段按第一层命中汇总（保留原始值），供后置钩子读取宿主自定义字段。 */
+/** 各层字段按第一层命中汇总（保留原始值），供后置钩子读取 meta 等透传字段。 */
 function mergeFields(layers: readonly (KitShareFields | null | undefined)[]): KitShareFields {
   const seen = new Set<string>()
   const entries: [string, unknown][] = []

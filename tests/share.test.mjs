@@ -323,6 +323,48 @@ test('share transform：求值结果后置改写、自定义字段可见、异�
   assert.equal(called, 0)
 })
 
+test('meta 透传：不参与内置字段解析，按第一层命中原样进入 transform 的 fields.meta', () => {
+  reset()
+  let seenMeta
+  let seenResult
+  setGlobalShare({
+    defaults: { meta: { viaInit: true, from: 'defaults' } },
+    transform: ({ result, fields }) => {
+      seenMeta = fields.meta
+      seenResult = result
+      return result
+    },
+  })
+  registerPageShare(PAGE_KEY, () => ({
+    title: '详情',
+    path: false,
+    meta: { viaInit: true, from: 'page' },
+    triggers: {
+      poster: { meta: { viaInit: false } },
+    },
+  }))
+
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+    title: '详情',
+    path: CURRENT_URL,
+  }, 'meta 不参与内置结果，path: false 仍回当前页 URL')
+  assert.deepEqual(seenResult, { title: '详情', path: CURRENT_URL }, '内置结果不包含 meta')
+  assert.deepEqual(seenMeta, { viaInit: true, from: 'page' }, '页面层 meta 覆盖默认值 meta，不跨层合并对象内部键')
+
+  assert.deepEqual(dispatchShare(PAGE_KEY, button('poster')), {
+    title: '详情',
+    path: CURRENT_URL,
+  })
+  assert.deepEqual(seenMeta, { viaInit: false }, 'trigger 层 meta 整对象覆盖页面层')
+
+  registerPageShare(PAGE_KEY, () => ({ title: '无透传' }))
+  assert.deepEqual(dispatchShare(PAGE_KEY, { from: 'menu' }), {
+    title: '无透传',
+    path: CURRENT_URL,
+  })
+  assert.deepEqual(seenMeta, { viaInit: true, from: 'defaults' }, '页面不写 meta 时继承默认值的 meta')
+})
+
 test('triggers 按钮覆盖、函数点击时求值并收到上下文；菜单走页面顶层', () => {
   reset()
   let poster = 'poster-v1'
