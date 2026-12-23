@@ -586,7 +586,7 @@ export function createPageLifecycle(
         try {
           await global(payload, { route: snapshotRoute })
         } catch (error) {
-          console.error(`${PAGE_LOG} kitPage.onLifecycleStop`, error)
+          console.error(`${PAGE_LOG} onLifecycleStop`, error)
         }
       })()
     },
@@ -624,6 +624,7 @@ export function createComponentLifecycle(
   const createComponentContext = (): KitBehaviorPageContext => Object.freeze({ ...readContext() })
   let stopped = false
   let disposed = false
+  let generation = 0
   let loadStarted = false
   let readyStarted = false
   let showQueue: Promise<void> = Promise.resolve()
@@ -631,6 +632,7 @@ export function createComponentLifecycle(
   let readyGate = gate()
 
   const isActive = (): boolean => !stopped && !disposed && !runner.halted()
+  const isActiveFor = (runId: number): boolean => generation === runId && isActive()
   const settleGates = (): void => {
     loadGate.resolve()
     readyGate.resolve()
@@ -659,35 +661,44 @@ export function createComponentLifecycle(
     load() {
       if (!isActive() || loadStarted) return
       loadStarted = true
+      const runId = generation
+      const currentLoadGate = loadGate
       void (async () => {
         try {
-          await runHostPhase(runner, 'load', () => readOnLoad()?.(createComponentContext()), PAGE_LOG, isActive)
+          await runHostPhase(runner, 'load', () => readOnLoad()?.(createComponentContext()), PAGE_LOG, () => isActiveFor(runId))
         } finally {
-          loadGate.resolve()
+          currentLoadGate.resolve()
         }
       })()
     },
     ready() {
       if (!isActive() || readyStarted) return
       readyStarted = true
+      const runId = generation
+      const currentLoadGate = loadGate
+      const currentReadyGate = readyGate
       void (async () => {
         try {
-          if (loadStarted) await loadGate.promise
-          if (!isActive()) return
-          await runHostPhase(runner, 'ready', () => readOnReady()?.(createComponentContext()), PAGE_LOG, isActive)
+          if (loadStarted) await currentLoadGate.promise
+          if (!isActiveFor(runId)) return
+          await runHostPhase(runner, 'ready', () => readOnReady()?.(createComponentContext()), PAGE_LOG, () => isActiveFor(runId))
         } finally {
-          readyGate.resolve()
+          currentReadyGate.resolve()
         }
       })()
     },
     show() {
       if (!isActive()) return
+      const runId = generation
+      const currentLoadGate = loadGate
+      const currentReadyGate = readyGate
       showQueue = showQueue
         .then(async () => {
-          if (loadStarted) await loadGate.promise
-          if (readyStarted) await readyGate.promise
-          if (!isActive()) return
-          await runHostPhase(runner, 'show', () => readOnShow()?.(createComponentContext()), PAGE_LOG, isActive)
+          if (!isActiveFor(runId)) return
+          if (loadStarted) await currentLoadGate.promise
+          if (readyStarted) await currentReadyGate.promise
+          if (!isActiveFor(runId)) return
+          await runHostPhase(runner, 'show', () => readOnShow()?.(createComponentContext()), PAGE_LOG, () => isActiveFor(runId))
         })
         .catch((error) => {
           console.error(`${PAGE_LOG} show`, error)
@@ -710,12 +721,14 @@ export function createComponentLifecycle(
     },
     dispose() {
       disposed = true
+      generation += 1
       settleGates()
       runner.halt()
     },
     activate() {
       if (stopped || !disposed) return
       disposed = false
+      generation += 1
       loadStarted = false
       readyStarted = false
       loadGate = gate()

@@ -1,12 +1,12 @@
 # 业务行为
 
-在 `createKitApp` 的 `kitPage.behaviors` 一个选项里注册业务行为，按对象形状分单套 / 多套；多套的默认调度清单写在 `kitPage.behaviorsDefault`。页面渲染 `<KitPage>` 就自动驱动默认行为，不需要每页调用 `usePageLifecycle`；页面需要自己的钩子、跳过行为或调度分组时，再在 `usePageLifecycle` 的 `behaviors` 选项里声明。权限判断只是示例，这套机制面向任意业务注入（埋点、登录态、白名单、活动配置等）。
+在 `app.createKitApp` 的 `behaviors: withBehaviors(groups, schedule?)` 一个选项里注册业务行为，按对象形状分单套 / 多套；多套的默认调度清单写在第二个参数 `{ default: [...] }`。页面渲染 `<KitPage>` 就自动驱动默认行为，不需要每页调用 `usePageLifecycle`；页面需要自己的钩子、跳过行为或调度分组时，再在 `usePageLifecycle` 的 `behaviors` 选项里声明。权限判断只是示例，这套机制面向任意业务注入（埋点、登录态、白名单、活动配置等）。
 
 三件事分开写：**注册**在 app 入口、**调度 / 覆盖**在页面或组件、**取句柄**从 hook 返回值拿。
 
 ## 导出
 
-`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `kitPage.behaviors` / `behaviorsDefault`，调度与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费。
+`mp-taro-kit/behaviors`（零 Taro、零 React）**只出类型**：注册走 `createKitApp` 的 `behaviors: withBehaviors(...)`，调度与句柄由 `mp-taro-kit/kit-page` 的生命周期 hook 消费。
 
 | 导出 | 说明 |
 |---|---|
@@ -18,10 +18,10 @@
 | `KitBehaviorScope` | `page` / `component` / `both`（默认 `both`） |
 | `KitBehaviorPhase` | `load` / `ready` / `show` / `hide` / `unload` |
 | `KitBehaviorScheduleEntry` | 调度项：组名字符串或 `[组名, 参数?]` 元组 |
-| `KitBehaviorSchedule` | 调度清单：`behaviorsDefault` 与页面调度数组共用 |
+| `KitBehaviorSchedule` | 调度清单：`default` 调度 与页面调度数组共用 |
 | `KitBehaviorSelection` | hook `behaviors` 选项的类型：`null` / 调度数组 / 覆盖参数对象 |
 | `KitBehaviorHandles` | hook 返回的 `behaviors` 类型：单套是方法表本身，多套是「分组名 → 方法表」 |
-| `KitBehaviorsOption` | `createKitApp` 的 `kitPage.behaviors` 选项类型：一套配置或分组字典 |
+| `KitBehaviorsOption` | `withBehaviors` 的 groups 选项类型：一套配置或分组字典 |
 | `KitBehaviorsConfig` | 多套分组字典；键受 `KitBehaviorsMap` 约束 |
 | `KitBehaviorGroups` | 多套命名空间类型：`behaviors.<分组>` 上就是该分组的方法表 |
 | `KitBehaviorsMap` | 扩展目标：多套分组与参数声明 |
@@ -29,7 +29,7 @@
 
 ### 注册
 
-`createKitApp(App, { kitPage: { behaviors, behaviorsDefault } })` 里只有一个 `behaviors`，**同一个键、两种形状**：
+`app.createKitApp(App, { behaviors: withBehaviors(groups, { default }) })` 里只有一个 `behaviors` 集成，**同一个键、两种形状**：
 
 | 形状 | 类型 | 判别 | 说明 |
 |---|---|---|---|
@@ -57,20 +57,20 @@
 
 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `kitPage.behaviorsDefault` | `KitBehaviorSchedule` | 否 | 宿主不写 `behaviors` 时按数组顺序执行；条目可混写 `'A'`、`['A']`、`['A', { ... }]` |
+| `withBehaviors` 第二个参数的 `default` | `KitBehaviorSchedule` | 否 | 宿主不写 `behaviors` 时按数组顺序执行；条目可混写 `'A'`、`['A']`、`['A', { ... }]` |
 
-- `behaviorsDefault` 只与多套 `behaviors` 一起使用；单套配置同时写它，或没有多套 `behaviors` 却写它，当场抛错。
+- `default` 调度 只与多套 `behaviors` 一起使用；单套配置同时写它，或没有多套 `behaviors` 却写它，当场抛错。
 - 清单里引用未注册分组、同一组重复、条目不是字符串或合法元组，当场抛错。
-- 多套没写 `behaviorsDefault` 时，不写选择的页面 / 组件不执行任何行为，也不告警。
+- 多套没写 `default` 调度 时，不写选择的页面 / 组件不执行任何行为，也不告警。
 
 ### 页面自动驱动
 
-- 页面渲染 `<KitPage>` 时，由 `KitPage` 自动驱动页面生命周期核心：页面不调用 `usePageLifecycle` 也会执行单套行为或多套的 `behaviorsDefault`。
+- 页面渲染 `<KitPage>` 时，由 `KitPage` 自动驱动页面生命周期核心：页面不调用 `usePageLifecycle` 也会执行单套行为或多套的 `default` 调度。
 - `<KitPage>` 必须在页面首帧就挂载：先渲染 loading 壳、之后才条件渲染 `<KitPage>` 的页面会跳过错过的 `onLoad` / `onReady`（不抛错、不卡死，下一次显示时 `show` 与子组件继续执行；本次已发生的 `onShow` 不会补跑），但少掉的相位不会补跑，`route` 可能保持空串；需要完整相位请首帧常驻 `<KitPage>`，或在页面组件顶层调用 `usePageLifecycle`。
 - 同一页渲染多个 `<KitPage>` 时只有一份驱动生效，`show` / `hide` / `unload` 不会重复触发；页面仍存活时卸载最后一个驱动（所有 `<KitPage>` 与 `usePageLifecycle` 都卸载）会延迟一拍执行核心 `unload` 并释放本页作用域，提前卸载视为该页生命周期结束，loading 由核心统一回收。
 - 页面同时调用 `usePageLifecycle` 时，两者共用同一核心，相位只跑一次；`usePageLifecycle` 优先作为驱动者，`KitPage` 不再挂第二份驱动。`usePageLifecycle` 必须在页面组件顶层调用，并先于 `<KitPage>` 渲染（正常写法即如此）；放到晚挂载子组件里会错过首轮相位。
 - 同一页调用多个 `usePageLifecycle` 时共享同一核心：只有渲染顺序最早的那个认领驱动，其选项生效；其余调用不覆盖选项、不重复驱动事件，运行期告警一次、不抛错。页面生命周期 hook 只应写在页面组件顶层，子组件请用 `useComponentLifecycle`。
-- 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `behaviorsDefault`；组件内部按 `load → ready → show` 串行，`onShow` 只在页面显示时触发（隐藏页晚挂载的组件不会在隐藏期间提前补跑）。
+- 组件仍通过 `useComponentLifecycle` 接入；不写选择时同样走单套 / `default` 调度；组件内部按 `load → ready → show` 串行，`onShow` 只在页面显示时触发（隐藏页晚挂载的组件不会在隐藏期间提前补跑）。
 - 页面必须接生命周期：既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有页面核心，页面行为不会执行；子组件 `useComponentLifecycle` 的 `onShow` 只在挂载时补跑一次，之后页面显示不会再触发。
 - 隐藏页（被其他页盖住但保留渲染）里，已有 `<KitPage>` 子树内晚挂载的驱动或组件按 `PageKeyContext` 归属本页，不会把作用域写到栈顶活跃页下，也不会覆盖已有主核心的作用域；回到前台显示时认领真实页面 key，Context、命令宿主、内置 loading 与分享桥接一起切到真实 key。拿不到本页实例（实例为 `null`）且多页栈时，顶层晚挂的驱动先各自用唯一临时身份隔离，不按栈路由快照猜同一张页（同路由多实例互不共享）；同一张隐藏页上的多个顶层驱动在回到前台 `show` 时按真实身份合并到同一核心，页面行为只跑一次，临时 key 作为作用域别名随页面卸载一并撤销；未回到前台就被销毁的隐藏页无法识别同页身份，各临时驱动按各自核心收口。Taro 当前实例指向活跃页时的顶层晚挂仍无法识别本页身份，不支持。
 
@@ -80,10 +80,10 @@
 
 | 写法 | 调度哪些组 | 参数 |
 |---|---|---|
-| 不写 | 单套执行单套；多套按 `behaviorsDefault` | 各组默认参数 |
+| 不写 | 单套执行单套；多套按 `default` 调度 | 各组默认参数 |
 | `null` | 一组都不执行 | 无 |
 | 数组（多套） | 按数组顺序完整替换默认调度 | 每组默认参数与数组项参数浅合并；不写参数沿用默认 |
-| 对象（多套） | 沿用 `behaviorsDefault` 的组和顺序 | 对应组浅合并覆盖；没写的组用默认参数 |
+| 对象（多套） | 沿用 `default` 调度 的组和顺序 | 对应组浅合并覆盖；没写的组用默认参数 |
 
 ```tsx
 // 多套：只覆盖默认调度里 A、B 的参数，组与顺序不变
@@ -121,7 +121,7 @@ usePageLifecycle({ behaviors: null })
 
 ### 返回 / 输出
 
-hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（组件），行为相关只有 `behaviors`。运行时按下面的顺序调用：
+hook 返回页面 `{ route, stop, behaviors }` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）；组件返回 `{ stop, behaviors }` 与四个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onLifecycleStop`）。行为相关只有 `behaviors`。运行时按下面的顺序调用：
 
 1. 行为 `on*`：按调度数组顺序逐个调用；单套只有一套，按它自己的 `on*` 顺序。
 2. 宿主自己的同名钩子（`usePageLifecycle` / `useComponentLifecycle` 里写的那个；`KitPage` 自动驱动时没有宿主钩子）。
@@ -141,11 +141,10 @@ hook 返回 `{ route, stop, behaviors }`（页面）/ `{ stop, behaviors }`（�
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app, { withBehaviors } from 'mp-taro-kit/app'
 
-export default createKitApp(App, {
-  kitPage: {
-    behaviors: {
+export default app.createKitApp(App, {
+  behaviors: withBehaviors({
       scope: 'page', // 只给页面用必须写 page；不写默认 both，组件也会执行
       onLoad(ctx) {
         // 页面级 ctx.params 可写：直接改立即生效
@@ -160,8 +159,7 @@ export default createKitApp(App, {
           return name
         },
       },
-    },
-  },
+    }),
 })
 ```
 
@@ -192,11 +190,10 @@ export default function SpecialPage() {
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app, { withBehaviors } from 'mp-taro-kit/app'
 
-export default createKitApp(App, {
-  kitPage: {
-    behaviors: {
+export default app.createKitApp(App, {
+  behaviors: withBehaviors({
       order: {
         onLoad({ route, params }, selection) {
           // selection 是页面 / 默认调度为该组传的参数
@@ -217,13 +214,14 @@ export default createKitApp(App, {
         onShow({ route, params }) {},
       },
     },
-    // 页面不写 behaviors 时按顺序执行 order → permission → track
-    behaviorsDefault: [
-      ['order', { editable: false }],
-      ['permission', { rule: 'default' }],
-      ['track'],
-    ],
-  },
+    }, {
+      // 页面不写 behaviors 时按顺序执行 order → permission → track
+      default: [
+        ['order', { editable: false }],
+        ['permission', { rule: 'default' }],
+        ['track'],
+      ],
+    }),
 })
 ```
 
@@ -272,11 +270,11 @@ declare module 'mp-taro-kit/behaviors' {
 | 单套配置出现未识别字段（如拼错 `onload`）或混入分组名 | 当场抛并区分提示：疑似拼错的钩子名提示拼写，混用分组名提示形状混用；不静默忽略 |
 | 多套分组配置出现未识别字段（如拼错 `onload`） | 当场抛，不静默忽略 |
 | 钩子或方法不是函数 | 当场抛 |
-| `behaviorsDefault` 与单套 / 无多套同用，或条目非法、引用未注册分组、重复分组 | 当场抛 |
+| `default` 调度 与单套 / 无多套同用，或条目非法、引用未注册分组、重复分组 | 当场抛 |
 | 注册表校验失败（任一条抛错） | 原子失败：旧注册表保持原样，不会写入半套配置；配置 / `methods` / 调度条目 / 默认参数写入时浅拷贝并冻结 |
 | 钩子执行抛错 | 记录带分组名的日志，不影响其他行为与宿主钩子 |
 | 多套调度数组写了非法项 / 未知组 / 重复组 | 每个宿主告警一次并跳过该项；合法项照跑；`scope` 不匹配同样跳过 |
-| 多套覆盖对象写了不在 `behaviorsDefault` 里的组 | 每个宿主告警一次并忽略 |
+| 多套覆盖对象写了不在 `default` 调度 里的组 | 每个宿主告警一次并忽略 |
 | 多套已注册、hook 的 `behaviors` 既不是 `null`、数组也不是普通对象 | 按不执行任何行为处理，每个宿主告警一次 |
 | 单套注册了、hook 又写了非 `null` 的 `behaviors` | 不抛；单套优先，选择被忽略 |
 
@@ -297,7 +295,7 @@ declare module 'mp-taro-kit/behaviors' {
 - `usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；`<KitPage>` 必须首帧挂载。晚挂载会跳过已经错过的 `onLoad` / `onReady`（不抛错、不卡死，下一次显示时 `show` 与子组件继续，但本次已发生的 `onShow` 不补跑、少掉的相位不补跑、`route` 可能为空）；页面存活期提前卸载最后一个驱动视为该页生命周期结束并释放作用域。
 - 同一页多个 `usePageLifecycle` 只认渲染顺序最早的认领者，其余调用共享核心、不覆盖选项、不重复驱动事件并告警一次；页面 hook 写错位置到子组件不会接管页面生命周期。
 - 页面既不用 `<KitPage>` 也不调 `usePageLifecycle` 时没有页面核心：页面行为不执行，子组件 `onShow` 只在挂载时补跑一次，之后页面显示不再触发。
-- `context` 对象与 `context.params` 只做顶层浅冻结：顶层字段改不动，嵌套对象仍是原引用；宿主需要原地改参数时先自行拷贝。
+- 页面级 `context` 外壳只读、`context.params` 可写并立即生效（每次变更刷新冻结快照）；组件级 `context` 与 `params` 冻结只读。两层都只做顶层冻结，嵌套对象仍是原引用；宿主需要原地改嵌套值或读侧改参数时先自行拷贝。
 - 多套里没配 `methods` 的分组，`behaviors.<分组>` 为 `undefined`；单套没配 `methods` 或跳过行为时 `behaviors` 为空对象。
 
 ### 相关
@@ -324,3 +322,6 @@ declare module 'mp-taro-kit/behaviors' {
 - 2026-12-21 21:10:34：参数补丁支持删除语义：补丁里值为 undefined 的键从最终快照中删除（用于剔除原始系统参数），KitBehaviorHookResult 说明补普通对象
 - 2026-12-21 21:30:51：参数补丁跳过 `__proto__` / `constructor` / `prototype` 键，防原型链污染
 - 2026-12-21 22:55:18：参数改为直接修改 `ctx.params` 立即生效（页面级可写、组件级只读），移除 return 补丁与 undefined 删除语义；页面 / 组件钩子统一收 `ctx`；示例改用属性赋值写法
+- 2026-12-23 12:46:52：注册改为 withBehaviors，默认调度改为第二个参数 default
+- 2026-12-23 15:36:08：修正 context 冻结口径：页面级 params 可写并立即生效，组件级冻结只读
+- 2026-12-23 17:15:07：补全返回值说明：页面含六个可写生命周期钩子，组件含四个

@@ -328,14 +328,14 @@ test('KitPage 自动驱动：页面不调 usePageLifecycle，behaviors 仍按页
   await flush()
 })
 
-test('KitPage 自动驱动多套：不写选择时按 behaviorsDefault 执行', async () => {
+test('KitPage 自动驱动多套：不写选择时按默认调度执行', async () => {
   const calls = []
   setBehaviorRegistry({
     behaviors: {
       A: { onLoad(context, params) { calls.push(['A', context.route, params]) } },
       B: { onLoad(context, params) { calls.push(['B', context.route, params]) } },
     },
-    behaviorsDefault: ['A', ['B', { level: 2 }]],
+    schedule: ['A', ['B', { level: 2 }]],
   })
   function Page() {
     return h(KitPage, null, h('mptk-view', null, 'A'))
@@ -484,7 +484,7 @@ test('KitPage 内子组件行为拿所属页面路由上下文', async () => {
         },
       },
     },
-    behaviorsDefault: [['probe', { level: 1 }]],
+    schedule: [['probe', { level: 1 }]],
   })
   function Child() {
     useComponentLifecycle()
@@ -694,7 +694,7 @@ test('behaviors.onLoad 直接修改 ctx.params：传 ctx 给 helper 也生效，
         },
       },
     },
-    behaviorsDefault: ['entry', 'audit'],
+    schedule: ['entry', 'audit'],
   })
   let hostCtx
   function Page() {

@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configure } from '../dist/platform/index.js'
+import platform from '../dist/platform/index.js'
+const { configure } = platform
 import { setKitConfig } from '../dist/config/kit-config.js'
-import { buildUrl, navigateBack, navigateTo, reLaunch, switchTab as lowSwitchTab, router } from '../dist/router/index.js'
+import router from '../dist/router/index.js'
+import { buildUrl } from '../dist/router/url.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 import { createPageLifecycle } from '../dist/kit-page/lifecycle-core.js'
 import { setPageKeyProvider, setPageRouteProvider } from '../dist/utils/page-route.js'
@@ -59,6 +61,17 @@ function setup(routes = ['pages/a/index']) {
   configure(faces)
   return { pages, calls, faces }
 }
+
+test('router 默认对象包含全部高层成员，出口不具名导出运行时值', async () => {
+  const mod = await import('../dist/router/index.js')
+  assert.deepEqual(Object.keys(mod), ['default'], 'router 出口只允许默认导出')
+  for (const name of [
+    'to', 'replace', 'reLaunch', 'switchTab', 'back', 'navigate',
+    'consumeParams', 'depth', 'stack', 'beforeEach', 'afterEach', 'extend',
+  ]) {
+    assert.equal(typeof mod.default[name], 'function', `router 默认对象缺 ${name}`)
+  }
+})
 
 test('buildUrl：过滤 undefined、编码查询串、兼容已有 query', () => {
   assert.equal(buildUrl('/pages/a', { id: 7, q: 'a b', skip: undefined }), '/pages/a?id=7&q=a%20b')
@@ -242,12 +255,12 @@ test('switchTab 带参：首次 load 整份投递、目标页已加载时下次 
   await settle()
   assert.deepEqual(shown.at(-1), { b: 2, meta: 'x' }, '空参 switchTab 清除上次未消费的待取参数')
 
-  // 低层 switchTab 同样把参数走信道、URL 不带 query
-  assertOk(await lowSwitchTab({ url: '/pages/tab/index', params: { low: 5 } }))
+  // 再次带参 switchTab 同样把参数走信道、URL 不带 query
+  assertOk(await router.switchTab('/pages/tab/index', { low: 5 }))
   assert.deepEqual(h.calls.at(-1), ['switchTab', '/pages/tab/index'])
   target.show()
   await settle()
-  assert.deepEqual(shown.at(-1), { low: 5 }, '低层 switchTab 参数同样送达目标页')
+  assert.deepEqual(shown.at(-1), { low: 5 }, '带参 switchTab 参数同样送达目标页')
 })
 
 test('前置守卫：false 取消跳转且不跑后置，返回目标改跳并跑后置', async () => {
@@ -437,6 +450,36 @@ test('meta：改跳与平台失败时 result.meta 保留，特殊键值不丢', 
   assert.deepEqual(failed[0].meta, { k: 'v' })
 })
 
+test('back()：delta 必须是正整数，非法值当场抛 TypeError', () => {
+  resetKitForTests()
+  for (const delta of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '2']) {
+    assert.throws(
+      () => router.back(delta),
+      /back 的 delta 必须是正整数/,
+      `非法 delta ${String(delta)} 应在调用前抛错`,
+    )
+  }
+})
+
+test('extend()：业务方法跨 router 模块副本共享，复位统一清空', async () => {
+  resetKitForTests()
+  const second = (await import(new URL('../dist/router/index.js?copy=extend-test', import.meta.url).href)).default
+  assert.notEqual(second, router)
+  try {
+    router.extend({ toOrderDetail: (id) => router.to('/pages/order/detail', { id }) })
+    assert.equal(typeof second.toOrderDetail, 'function', '副本 A 注册的业务方法副本 B 也要能读到')
+    second.extend({ toAuth: () => router.to('/pages/auth/index') })
+    assert.equal(typeof router.toAuth, 'function', '副本 B 注册的业务方法副本 A 也要能读到')
+    assert.equal(Object.hasOwn(router, 'toAuth'), true)
+    resetKitForTests()
+    assert.equal(router.toOrderDetail, undefined)
+    assert.equal(second.toOrderDetail, undefined, '复位后另一个副本的扩展方法也不能残留')
+    assert.equal(second.toAuth, undefined)
+  } finally {
+    resetKitForTests()
+  }
+})
+
 test('extend()：业务方法可用、禁止覆盖核心方法、复位后不残留', async () => {
   resetKitForTests()
   const { calls } = setup()
@@ -446,6 +489,24 @@ test('extend()：业务方法可用、禁止覆盖核心方法、复位后不残
   assert.throws(() => router.extend({ to: () => false }), /不允许覆盖/)
   resetKitForTests()
   assert.equal(router.toOrderDetail, undefined)
+})
+
+test('extend()：拒绝 __proto__ / constructor / prototype 且不污染原型', () => {
+  resetKitForTests()
+  const before = Object.getPrototypeOf(router)
+  const polluted = {}
+  assert.throws(
+    () => router.extend(JSON.parse('{"__proto__": {"polluted": true}}')),
+    /不允许注册保留键 __proto__/,
+  )
+  assert.equal(({}).polluted, undefined, 'Object.prototype 不能被 __proto__ 赋值污染')
+  assert.equal(polluted.polluted, undefined)
+  assert.equal(Object.getPrototypeOf(router), before, 'router 自身原型不能被改写')
+  assert.throws(() => router.extend({ constructor: () => false }), /不允许注册保留键 constructor/)
+  assert.throws(() => router.extend({ prototype: {} }), /不允许注册保留键 prototype/)
+  assert.equal('__proto__' in router, true, '__proto__ 是原型访问器，不是可注册方法')
+  assert.equal(Object.hasOwn(router, '__proto__'), false)
+  resetKitForTests()
 })
 
 test('meta 传给前后置钩子，且不进 URL、不进目标页参数', async () => {
@@ -506,13 +567,13 @@ test('导航状态机：同一次跳转未 settle 时丢弃后续调用', async 
   assertOk(await first)
 })
 
-test('低层 navigateTo 无跳过锁开关：额外传 force 仍丢弃并发调用', async () => {
+test('force 只跳过查重，仍遵守并发锁：额外传 force 也丢弃在飞调用', async () => {
   resetKitForTests()
   const h = setup()
   let settle
   h.faces.navigateTo = () => new Promise((resolve) => { settle = resolve })
-  const first = navigateTo({ url: '/pages/b/index', force: true })
-  assertFail(await navigateTo({ url: '/pages/c/index' }), 'busy')
+  const first = router.to('/pages/b/index', undefined, { force: true })
+  assertFail(await router.to('/pages/c/index'), 'busy')
   settle()
   assertOk(await first)
   assert.equal(h.calls.length, 0)
@@ -561,6 +622,29 @@ test('navigate()：back 按 delta 回退并经参数信道送参', async () => {
   assert.deepEqual(data, { action: 'back', to: 'pages/a/index', from: 'pages/c/index', meta: {} })
   assert.deepEqual(calls[0], ['navigateBack', 2])
   assert.deepEqual(router.consumeParams(), { refresh: true })
+})
+
+test('navigate()：force 只对 push / replace 生效，back / switchTab / reLaunch 忽略时告警', async () => {
+  resetKitForTests()
+  const h = setup(['pages/a/index', 'pages/b/index'])
+  const { warnings, restore } = captureRouterWarnings()
+  try {
+    assertOk(await router.navigate({ action: 'back', force: true }))
+    assertOk(await router.navigate({ action: 'switchTab', path: 'pages/tab/index', force: true }))
+    assertOk(await router.navigate({ action: 'reLaunch', path: 'pages/home/index', force: true }))
+    assert.deepEqual(h.calls, [
+      ['navigateBack', 1],
+      ['switchTab', '/pages/tab/index'],
+      ['reLaunch', '/pages/home/index'],
+    ])
+    assert.deepEqual(warnings.map((line) => /force 只对 push \/ replace 生效，(\w+) 已忽略/.exec(line)?.[1]), [
+      'back',
+      'switchTab',
+      'reLaunch',
+    ])
+  } finally {
+    restore()
+  }
 })
 
 test('navigate()：配置写错当场抛 TypeError，不发平台调用、不占导航票', async () => {
@@ -839,7 +923,7 @@ test('守卫等待期间被取代：旧守卫之后 reject 不产生 dispatch �
   }
 })
 
-test('发送阶段并发仍丢弃：高层在飞丢低层、低层在飞丢高层且告警', async () => {
+test('发送阶段并发仍丢弃：在飞期间后续跳转一律 busy 并告警', async () => {
   resetKitForTests()
   const highH = setup()
   let settleHigh
@@ -848,32 +932,32 @@ test('发送阶段并发仍丢弃：高层在飞丢低层、低层在飞丢高�
     return new Promise((resolve) => { settleHigh = resolve })
   }
   const high = router.to('/pages/b/index')
-  assertFail(await navigateTo({ url: '/pages/low/index' }), 'busy')
+  assertFail(await router.to('/pages/low/index'), 'busy')
   settleHigh()
   assertOk(await high)
   assert.deepEqual(highH.calls, [['navigateTo', '/pages/b/index']])
 
   resetKitForTests()
-  const lowH = setup()
+  const secondH = setup()
   const { warnings, restore } = captureRouterWarnings()
   try {
-    let settleLow
-    lowH.faces.navigateTo = (options) => {
-      lowH.calls.push(['navigateTo', options.url])
-      return new Promise((resolve) => { settleLow = resolve })
+    let settleSecond
+    secondH.faces.navigateTo = (options) => {
+      secondH.calls.push(['navigateTo', options.url])
+      return new Promise((resolve) => { settleSecond = resolve })
     }
-    const low = navigateTo({ url: '/pages/low/index' })
+    const second = router.to('/pages/low/index')
     assertFail(await router.to('/pages/high/index'), 'busy')
     assert.ok(warnings.some((w) => /已有跳转在途，本次调用被丢弃/.test(w)), warnings.join(' | '))
-    settleLow()
-    assertOk(await low)
-    assert.deepEqual(lowH.calls, [['navigateTo', '/pages/low/index']])
+    settleSecond()
+    assertOk(await second)
+    assert.deepEqual(secondH.calls, [['navigateTo', '/pages/low/index']])
   } finally {
     restore()
   }
 })
 
-test('守卫内低层 navigateTo：取代当前导航并直接发送', async () => {
+test('守卫内高层导航：取代当前导航并发送', async () => {
   resetKitForTests()
   const h = setup()
   let first = true
@@ -881,7 +965,7 @@ test('守卫内低层 navigateTo：取代当前导航并直接发送', async () 
   router.beforeEach(() => {
     if (first) {
       first = false
-      inner = navigateTo({ url: '/pages/low/index' })
+      inner = router.navigate({ path: '/pages/low/index' })
     }
     return true
   })
@@ -983,7 +1067,7 @@ test('redirect-return 字符串形态：改目标、不重跑守卫、afterEach 
   assert.deepEqual(after, ['pages/login/index'])
 })
 
-test('守卫内低层 reLaunch / navigateBack：五个低层出口统一取代', async () => {
+test('守卫内高层 reLaunch / back：统一取代当前导航', async () => {
   resetKitForTests()
   const launchH = setup()
   let firstLaunch = true
@@ -991,7 +1075,7 @@ test('守卫内低层 reLaunch / navigateBack：五个低层出口统一取代',
   router.beforeEach(() => {
     if (firstLaunch) {
       firstLaunch = false
-      launchInner = reLaunch({ url: '/pages/root/index' })
+      launchInner = router.reLaunch('/pages/root/index')
     }
     return true
   })
@@ -1006,7 +1090,7 @@ test('守卫内低层 reLaunch / navigateBack：五个低层出口统一取代',
   router.beforeEach(() => {
     if (firstBack) {
       firstBack = false
-      backInner = navigateBack(1)
+      backInner = router.back(1)
     }
     return true
   })

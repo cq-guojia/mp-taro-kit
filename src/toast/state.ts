@@ -1,6 +1,6 @@
 import { createSingleton } from '../utils/singleton.js'
 import { DEFAULT_KIT_CONFIG, getKitConfig } from '../config/kit-config.js'
-import { createKitStore } from '../store/index.js'
+import store from '../store/index.js'
 import type { KitStore } from '../store/index.js'
 import { createOverlayStack } from '../overlay/overlay-stack.js'
 import { createOverlayLifecycle } from '../overlay/overlay-lifecycle.js'
@@ -85,7 +85,7 @@ export function toastState(): ToastState {
       timers: new Map<number, readonly ReturnType<typeof setTimeout>[]>(),
       finishTimers: new Map<number, ReturnType<typeof setTimeout>>(),
       callbacks: new Map<number, (key: string) => void>(),
-      expansion: createKitStore<ToastExpansionSnapshot>(
+      expansion: store.createKitStore<ToastExpansionSnapshot>(
         () => ({
           expanded: false,
           expandedScope: null,

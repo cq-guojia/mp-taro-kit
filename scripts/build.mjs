@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import ts from '@typescript/typescript6'
 import * as sass from 'sass'
 import { pxToRpx } from './lib/css-units.mjs'
-import { writeDistManifest } from './lib/dist-freshness.mjs'
+import { isManifestArtifact, writeDistManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = path.join(root, 'src')
@@ -174,14 +174,6 @@ await cp(path.join(root, 'scripts/plugin/index.cjs'), path.join(pluginOut, 'inde
 await cp(path.join(root, 'scripts/plugin/index.d.ts'), path.join(pluginOut, 'index.d.ts'))
 write(path.join(pluginOut, 'index.mjs'), "import plugin from './index.cjs'\nexport default plugin\n")
 
-let artifacts = 0
-async function collect(dir) {
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) await collect(full)
-    else if (/\.(js|cjs|d\.ts|css)$/.test(entry.name)) artifacts += 1
-  }
-}
-await collect(distDir)
 await writeDistManifest(root)
+const artifacts = (await walk(distDir)).filter((file) => !isManifestArtifact(path.relative(distDir, file))).length
 console.log(`[build] dist/ 产物 ${artifacts} 个`)

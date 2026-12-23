@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
-import { beginLoading, withLoading } from 'mp-taro-kit/loading'
-import { getKitConfig, setKitConfig } from 'mp-taro-kit/config'
+import loading from 'mp-taro-kit/loading'
+import config from 'mp-taro-kit/config'
 import type { LoaderVariant } from 'mp-taro-kit/loading'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
@@ -37,22 +37,22 @@ const COLORS: { value: string; label: string }[] = [
 export default function GlobalLoadingPage() {
   const { count } = useLoadingState(null)
   /* 首帧读运行时配置槽（演示站 app.tsx 已注入 HOST_KIT_CONFIG），不复制任何默认值。 */
-  const [defaultUi, setDefaultUi] = useState(() => getKitConfig().runtime.loading.defaultUi)
-  const [variant, setVariant] = useState<LoaderVariant>(() => getKitConfig().runtime.loading.variant)
-  const [color, setColor] = useState(() => getKitConfig().runtime.loading.color)
+  const [defaultUi, setDefaultUi] = useState(() => config.getKitConfig().runtime.loading.defaultUi)
+  const [variant, setVariant] = useState<LoaderVariant>(() => config.getKitConfig().runtime.loading.variant)
+  const [color, setColor] = useState(() => config.getKitConfig().runtime.loading.color)
 
   /* 三项直接写运行时配置槽；配置槽没有订阅，生效靠这里的 setState 触发重渲染。 */
   const changeDefaultUi = (next: boolean) => {
     setDefaultUi(next)
-    setKitConfig({ runtime: { loading: { defaultUi: next } } })
+    config.setKitConfig({ runtime: { loading: { defaultUi: next } } })
   }
   const changeVariant = (next: LoaderVariant) => {
     setVariant(next)
-    setKitConfig({ runtime: { loading: { variant: next } } })
+    config.setKitConfig({ runtime: { loading: { variant: next } } })
   }
   const changeColor = (next: string) => {
     setColor(next)
-    setKitConfig({ runtime: { loading: { color: next } } })
+    config.setKitConfig({ runtime: { loading: { color: next } } })
   }
 
   const render = (id: string) => {
@@ -86,13 +86,13 @@ export default function GlobalLoadingPage() {
         </CellGroup>
         <View className="demo-stack">
           <View className="demo-row">
-            <Button className="demo-item" onClick={() => void withLoading(() => wait(1200))}>
-              withLoading
+            <Button className="demo-item" onClick={() => void loading.withLoading(() => wait(1200))}>
+              loading.withLoading
             </Button>
             <Button
               className="demo-item"
               onClick={() => {
-                const handle = beginLoading({ key: 'demo' })
+                const handle = loading.beginLoading({ key: 'demo' })
                 setTimeout(handle.close, 1200)
               }}
             >

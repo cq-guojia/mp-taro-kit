@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from '@typescript/typescript6'
-import { configure, getFaces } from '../dist/platform/index.js'
+import platform from '../dist/platform/index.js'
+const { configure, getFaces } = platform
 import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
 import { joinUrl } from '../dist/http/url.js'
-import { navigateTo, navigateBack, buildUrl } from '../dist/router/index.js'
-import { weapp } from '../dist/native.js'
+import router from '../dist/router/index.js'
+import { buildUrl } from '../dist/router/url.js'
+import weapp from '../dist/native.js'
 import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -64,7 +66,7 @@ function makeFaces(overrides = {}) {
 test('未 configure() 时每个 core 能力都抛错，消息带修复指引', async () => {
   resetKitForTests()
   assert.throws(() => getFaces(), /configure/)
-  await assert.rejects(navigateTo({ url: '/a' }), /configure/)
+  await assert.rejects(router.to('/a'), /configure/)
   await assert.rejects(weapp.call('login'), /configure/)
   assert.throws(() => weapp.callSync('getStorageSync'), /configure/)
 })
@@ -90,54 +92,62 @@ test('configure() 只注入 faces；重复调用整体覆盖，默认值只来�
 })
 
 test('http 出口不再公开平台直通层与 joinUrl', async () => {
-  const http = await import('../dist/http/index.js')
+  const mod = await import('../dist/http/index.js')
+  assert.deepEqual(Object.keys(mod), ['default'], 'http 出口运行时只允许默认导出')
+  const http = mod.default
   for (const name of [
     'platformRequest', 'platformGet', 'platformPost', 'platformPut',
     'platformPatch', 'platformDelete', 'joinUrl',
+    'http', 'get', 'post', 'put', 'patch', 'remove', 'head', 'upload',
   ]) {
-    assert.equal(name in http, false, `http 出口不应再导出 ${name}`)
+    assert.equal(name in http, false, `http 默认门面不应再挂 ${name}`)
   }
   assert.equal(joinUrl('', '/plain'), '/plain')
 })
 
-test('router：低层导航返回 Result，参数序列化、dispatching 防连点、finally 释放、平台异常归 platform', async () => {
+test('router：参数序列化、dispatching 防连点、finally 释放、平台异常归 platform', async () => {
   resetKitForTests()
   const { faces, calls } = makeFaces()
   configure(faces)
   assert.equal(buildUrl('/pages/a', { id: 7, q: 'a b', skip: undefined }), '/pages/a?id=7&q=a%20b')
   assert.equal(buildUrl('/pages/a?x=1', { id: 2 }), '/pages/a?x=1&id=2')
   assert.equal(buildUrl('/pages/a'), '/pages/a')
-  const [first, second] = await Promise.all([navigateTo({ url: '/a' }), navigateTo({ url: '/b' })])
+  const [first, second] = await Promise.all([router.to('/a', { id: 7 }), router.to('/b')])
   assert.equal(first.success, true)
   assert.deepEqual(first.data, { action: 'push', to: 'a', from: '', meta: {} })
   assert.equal(second.success, false)
   assert.equal(second.error.kind, 'busy')
   assert.equal(calls.filter((call) => call.kind === 'navigateTo').length, 1)
-  const back = await navigateBack()
-  assert.equal(back.success, true)
-  assert.deepEqual(back.data, { action: 'back', to: '', from: '', meta: {} })
+  assert.equal((await router.to('/c', undefined, { force: true })).success, true, '导航票应在上次结束后释放')
+  assert.equal((await router.to('/d')).success, true, '失败结束后非 force 调用也可继续（导航票已释放）')
   const failing = makeFaces({
     navigateTo: async () => {
       throw new Error('route failed')
     },
   })
   configure(failing.faces)
-  const failed = await navigateTo({ url: '/x' })
+  const failed = await router.to('/x')
   assert.equal(failed.success, false)
   assert.equal(failed.error.kind, 'platform')
   assert.match(failed.error.message, /route failed/)
   assert.equal(failed.error.cause.message, 'route failed')
-  assert.equal((await navigateBack()).success, true)
   const badStack = makeFaces({
     getPageStack: () => {
       throw new Error('stack failed')
     },
   })
   configure(badStack.faces)
-  const stackFailed = await navigateTo({ url: '/s' })
+  const stackFailed = await router.to('/s')
   assert.equal(stackFailed.success, false)
   assert.equal(stackFailed.error.kind, 'platform')
   assert.equal(stackFailed.error.message, 'stack failed')
+
+  const empty = makeFaces({ getPageStack: () => [] })
+  configure(empty.faces)
+  const emptyBack = await router.back()
+  assert.equal(emptyBack.success, false, '空栈 back() 应取消')
+  assert.equal(emptyBack.error.kind, 'cancelled')
+  assert.equal(empty.calls.filter((call) => call.kind === 'navigateBack').length, 0, '空栈 back() 不该调用 navigateBack')
 })
 
 test('weapp：成功返回 Result，失败归一 ResultError 并保留原始 cause', async () => {
@@ -263,7 +273,7 @@ test('weapp 类型映射：不声明时 data 是 unknown，宿主 declare module
   const resultEntry = JSON.stringify(resolve(root, 'dist/js-utils/result'))
   const probe = resolve(root, 'src/__probe-weapp.ts')
 
-  const untyped = typeDiagnostics(probe, `import { weapp } from ${entry};
+  const untyped = typeDiagnostics(probe, `import weapp from ${entry};
 import type { Result } from ${resultEntry};
 export async function probe() {
   const r = await weapp.call('login');
@@ -276,7 +286,7 @@ export async function probe() {
 `)
   assert.deepEqual(untyped, [], '未声明 NativeMethods 时不应有任何诊断')
 
-  const declared = typeDiagnostics(probe, `import { weapp } from ${entry};
+  const declared = typeDiagnostics(probe, `import weapp from ${entry};
 declare module ${entry} {
   interface NativeMethods {
     login: { code: string };
@@ -297,7 +307,7 @@ export async function probe() {
   assert.deepEqual(declared, [], '声明后 call/callSync 应自动推断 data 类型')
 
   // 反证：探针本身真的在查类型，且类型来自 declare module 而非 any
-  const noInfer = typeDiagnostics(probe, `import { weapp } from ${entry};
+  const noInfer = typeDiagnostics(probe, `import weapp from ${entry};
 export async function probe() {
   const r = await weapp.call('login');
   const code: string = r.success ? r.data : '';
@@ -306,7 +316,7 @@ export async function probe() {
 `)
   assert.ok(noInfer.length > 0, '未声明时把 data 当 string 必须报错')
 
-  const wrongInfer = typeDiagnostics(probe, `import { weapp } from ${entry};
+  const wrongInfer = typeDiagnostics(probe, `import weapp from ${entry};
 declare module ${entry} {
   interface NativeMethods { login: { code: string } }
 }
@@ -350,7 +360,7 @@ test('resolveTaroMethod：只认自有函数，原型链成员与缺方法都抛
 
 test('weapp 类型映射：从聚合出口引 weapp 也能被 declare module 增强', () => {
   const probe = resolve(root, 'src/__probe-weapp-barrel.ts')
-  const diagnostics = typeDiagnostics(probe, `import { weapp } from 'mp-taro-kit/native';
+  const diagnostics = typeDiagnostics(probe, `import weapp from 'mp-taro-kit/native';
 declare module 'mp-taro-kit/native' {
   interface NativeMethods { login: { code: string } }
 }

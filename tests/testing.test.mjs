@@ -3,7 +3,8 @@ import test from 'node:test'
 
 import { resetKitForTests } from '../dist/testing/index.js'
 import { toastState } from '../dist/toast/state.js'
-import { createKitStore } from '../dist/store/index.js'
+import store from '../dist/store/index.js'
+const { createKitStore } = store
 import { setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.js'
 import { setPageKeyProvider, currentPageKey } from '../dist/utils/page-route.js'
 import { setKitHosts, kitHosts } from '../dist/app/kit-hosts.js'
@@ -72,7 +73,7 @@ test('复位后新建的 loading 槽是干净的，且与旧实例互不影响',
 test('testing 出口只暴露整包复位，storage 出口不带任何复位钩子', async () => {
   const testing = await import('../dist/testing/index.js')
   assert.deepEqual(Object.keys(testing).sort(), ['resetKitForTests'], '测试出口不该再拆出各域碎片')
-  const storage = await import('../dist/storage/index.js')
+  const storage = (await import('../dist/storage/index.js')).default
   for (const name of ['clearDefaultStorageDriver', 'setDriverForTesting', 'resetKitForTests']) {
     assert.equal(name in storage, false, `storage 公开出口不该出现 ${name}`)
   }

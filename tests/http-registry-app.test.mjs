@@ -58,11 +58,13 @@ registerHooks({
   },
 })
 
-const { createKitApp } = await import('../dist/app/create-kit-app.js')
-const { getHttp } = await import('../dist/http/index.js')
+const appEntry = await import('../dist/app/index.js')
+const { createKitApp } = appEntry.default
+const { withHttp } = appEntry
+const { getHttp } = (await import('../dist/http/index.js')).default
 const { resetKitForTests } = await import('../dist/testing/index.js')
 
-const configFor = (baseURL) => ({ http: { instances: { api: { baseURL } } } })
+const configFor = (baseURL) => ({ http: withHttp({ instances: { api: { baseURL } } }) })
 
 test('createKitApp 的 http 独立指纹：运行语义', () => {
   resetKitForTests()

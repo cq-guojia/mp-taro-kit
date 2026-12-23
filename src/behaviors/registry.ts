@@ -7,7 +7,7 @@
  *
  * 一台宿主的生命周期 hook 拿到自己的执行器，相位到达时按选择读注册表；
  * 宿主选择写在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里，
- * 多套不写选择时走 `behaviorsDefault` 的默认调度清单。
+ * 多套不写选择时走默认调度清单（`withBehaviors` 的第二个参数 `{ default }`）。
  */
 import { createSingleton } from '../utils/singleton.js'
 import type { KitBehaviorConfig, KitBehaviorScope } from './index.js'
@@ -89,7 +89,7 @@ export interface SetBehaviorRegistryOptions {
    */
   behaviors?: unknown
   /** 多套默认调度清单；只与多套 behaviors 一起使用，条目写组名或 `[组名, 参数?]`。 */
-  behaviorsDefault?: unknown
+  schedule?: unknown
 }
 
 function freezeConfig(config: KitBehaviorConfig): KitBehaviorConfig {
@@ -126,7 +126,7 @@ function freezeSchedule(entries: NormalizedBehaviorEntry[]): readonly Normalized
  */
 export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
   const behaviors = options.behaviors
-  const behaviorsDefault = options.behaviorsDefault
+  const schedule = options.schedule
   let nextSingle: KitBehaviorConfig | undefined
   const nextNamed = new Map<string, KitBehaviorConfig>()
   let nextDefault: readonly NormalizedBehaviorEntry[] = []
@@ -138,8 +138,8 @@ export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
     const keys = Object.keys(behaviors)
     const looksSingle = keys.some((key) => RESERVED_KEYS.has(key))
     if (looksSingle) {
-      if (behaviorsDefault !== undefined) {
-        throw new Error('[mp-taro-kit/behaviors] 单套 behaviors 不支持 behaviorsDefault')
+      if (schedule !== undefined) {
+        throw new Error('[mp-taro-kit/behaviors] 单套 behaviors 不支持默认调度')
       }
       const strays = keys.filter((key) => !RESERVED_KEYS.has(key))
       if (strays.length > 0) {
@@ -161,18 +161,18 @@ export function setBehaviorRegistry(options: SetBehaviorRegistryOptions): void {
         assertConfig(`behaviors.${group}`, config)
         nextNamed.set(group, freezeConfig(config))
       }
-      if (behaviorsDefault !== undefined) {
-        const entries = normalizeSchedule(behaviorsDefault, 'behaviorsDefault')
+      if (schedule !== undefined) {
+        const entries = normalizeSchedule(schedule, '默认调度')
         for (const entry of entries) {
           if (!nextNamed.has(entry.group)) {
-            throw new Error(`[mp-taro-kit/behaviors] behaviorsDefault 引用了未注册的分组 ${entry.group}`)
+            throw new Error(`[mp-taro-kit/behaviors] 默认调度引用了未注册的分组 ${entry.group}`)
           }
         }
         nextDefault = freezeSchedule(entries)
       }
     }
-  } else if (behaviorsDefault !== undefined) {
-    throw new Error('[mp-taro-kit/behaviors] behaviorsDefault 需要同时注册多套 behaviors')
+  } else if (schedule !== undefined) {
+    throw new Error('[mp-taro-kit/behaviors] 默认调度需要同时注册多套 behaviors')
   }
 
   const state = slot()

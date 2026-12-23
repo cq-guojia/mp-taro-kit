@@ -8,7 +8,7 @@
  *
  * 选择规则：
  * - 单套：不写执行单套，`null` 跳过，其余值忽略；
- * - 多套：不写走 `behaviorsDefault`，`null` 跳过，数组是完整调度，对象只覆盖默认调度参数。
+ * - 多套：不写走默认调度，`null` 跳过，数组是完整调度，对象只覆盖默认调度参数。
  *
  * 中止语义：任一钩子返回 `false` 即停止该宿主后续钩子与相位；相位门照常兑现，
  * 等门的子组件不会悬挂。每个行为单独 try/catch，一个抛错不影响其他行为。
@@ -26,10 +26,10 @@ import type {
 export type KitBehaviorHostKind = 'page' | 'component'
 
 export interface KitBehaviorRunner {
-  /** 行为 `on*`；宿主回调之前调用。 */
-  before(phase: KitBehaviorPhase): Promise<void>
+  /** 行为 `on*`；宿主回调之前调用。`isCancelled` 可在等待钩子期间复查外部失效条件。 */
+  before(phase: KitBehaviorPhase, isCancelled?: () => boolean): Promise<void>
   /** 行为 `after*`；宿主回调之后调用。 */
-  after(phase: KitBehaviorPhase): Promise<void>
+  after(phase: KitBehaviorPhase, isCancelled?: () => boolean): Promise<void>
   /** 方法句柄：单套平铺，多套按分组挂；没配 methods 时是空对象。 */
   handles(): KitBehaviorHandles
   /** 是否已被行为中止（返回过 false）。 */
@@ -147,7 +147,7 @@ export function createBehaviorRunner(
       const knownDefault = new Set(defaultEntries.map((entry) => entry.group))
       for (const key of Object.keys(selection)) {
         if (!knownDefault.has(key)) {
-          warn('override-default', `[mp-taro-kit/behaviors] behaviors 覆盖参数引用了不在 behaviorsDefault 里的分组 ${key}，已忽略`)
+          warn('override-default', `[mp-taro-kit/behaviors] behaviors 覆盖参数引用了不在默认调度里的分组 ${key}，已忽略`)
           break
         }
       }
@@ -184,38 +184,42 @@ export function createBehaviorRunner(
     return out as KitBehaviorHandles
   }
 
-  async function run(phase: KitBehaviorPhase, timing: 'on' | 'after'): Promise<void> {
-    if (halted) return
+  async function run(phase: KitBehaviorPhase, timing: 'on' | 'after', isCancelled?: () => boolean): Promise<void> {
+    const aborted = (): boolean => halted || Boolean(isCancelled?.())
+    if (aborted()) return
     const resolution = resolve()
     const hookName = timing === 'on' ? ON_HOOK[phase] : AFTER_HOOK[phase]
     const context = Object.freeze({ ...readContext() })
     for (const entry of resolution.entries) {
-      if (halted) return
+      if (aborted()) return
       const hook = entry.config[hookName] as
         | ((context: KitBehaviorPageContext, params: unknown) => unknown)
         | undefined
       if (typeof hook !== 'function') continue
       try {
         const result = await hook(context, entry.params)
-        if (result === false) halted = true
+        // 迟到的旧相位钩子在宿主卸载 / 换轮后返回 false 不能污染当前 generation 的共享中止位。
+        if (result === false && !aborted()) halt()
       } catch (error) {
         console.error(`[mp-taro-kit/behaviors] ${entry.name} ${hookName}`, error)
       }
     }
   }
 
+  const halt = (): void => {
+    halted = true
+  }
+
   return {
-    before: (phase) => run(phase, 'on'),
-    after: (phase) => run(phase, 'after'),
+    before: (phase, isCancelled) => run(phase, 'on', isCancelled),
+    after: (phase, isCancelled) => run(phase, 'after', isCancelled),
     handles: () => {
       // 句柄在第一个相位解析：此时页面/组件已经渲染过，注册表与选择都已就绪。
       if (resolvedHandles === null) resolvedHandles = buildHandles()
       return resolvedHandles
     },
     halted: () => halted,
-    halt: () => {
-      halted = true
-    },
+    halt,
     reset: () => {
       halted = false
     },

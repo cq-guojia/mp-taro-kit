@@ -8,29 +8,53 @@
  */
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
-const RGB_RE = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i
+const CHANNEL = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|\\d{1,2})'
+const ALPHA = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)%?'
+// 逗号式与空格式各自成套（CSS 函数写法不允许混用分隔符）；alpha 兼容小数与百分比。
+const RGB_RE = new RegExp(
+  `^rgba?\\(\\s*(?:(${CHANNEL})\\s*,\\s*(${CHANNEL})\\s*,\\s*(${CHANNEL})(?:\\s*,\\s*(${ALPHA}))?` +
+  `|(${CHANNEL})\\s+(${CHANNEL})\\s+(${CHANNEL})(?:\\s*\\/\\s*(${ALPHA}))?)\\s*\\)$`,
+  'i',
+)
 
-/** 解析 #rgb / #rrggbb / rgb() / rgba()；其他写法（var()、渐变色、色名）返回 undefined。 */
-export function channelsOf(color) {
+/**
+ * 解析 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`；其他写法（var()、渐变色、色名）返回 undefined。
+ * `opaque` 表示没有写 alpha 分量（`rgba(1, 2, 3)` 也算无 alpha），实底色只认这种写法。
+ */
+export function parseColorValue(color) {
   if (typeof color !== 'string') return undefined
   const text = color.trim()
   const hex = HEX.exec(text)
   if (hex !== null) {
     const body = text.slice(1)
     const full = body.length === 3 ? body.split('').map((char) => char + char).join('') : body
-    return [
-      Number.parseInt(full.slice(0, 2), 16),
-      Number.parseInt(full.slice(2, 4), 16),
-      Number.parseInt(full.slice(4, 6), 16),
-    ]
+    return {
+      rgb: [
+        Number.parseInt(full.slice(0, 2), 16),
+        Number.parseInt(full.slice(2, 4), 16),
+        Number.parseInt(full.slice(4, 6), 16),
+      ],
+      alpha: 1,
+      opaque: true,
+    }
   }
   const rgb = RGB_RE.exec(text)
   if (rgb === null) return undefined
-  const channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
-  // 带 alpha 的实底按「叠在页面上」算不准，直接拒绝，让作者改写成不透明色。
-  if (rgb[4] !== undefined) return undefined
-  if (channels.some((value) => value > 255)) return undefined
-  return channels
+  const comma = rgb[1] !== undefined
+  const channels = (comma ? [rgb[1], rgb[2], rgb[3]] : [rgb[5], rgb[6], rgb[7]]).map(Number)
+  const alphaText = comma ? rgb[4] : rgb[8]
+  let alpha = 1
+  if (alphaText !== undefined) {
+    alpha = alphaText.endsWith('%') ? Number(alphaText.slice(0, -1)) / 100 : Number(alphaText)
+    if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return undefined
+  }
+  return { rgb: channels, alpha, opaque: alphaText === undefined }
+}
+
+/** 解析不透明实底：只取 RGB 通道，带 alpha 或无法解析都返回 undefined（派生对比度用）。 */
+export function channelsOf(color) {
+  const parsed = parseColorValue(color)
+  return parsed?.opaque === true ? parsed.rgb : undefined
 }
 
 /** WCAG 相对亮度。 */

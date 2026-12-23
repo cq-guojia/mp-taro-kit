@@ -15,7 +15,7 @@ import { resetRouterForTests } from '../router/reset.js'
 import { resetHttpForTests } from '../http/client.js'
 import { resetHttpRegistryForTests } from '../http/registry.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
-import { setDefaultPersistStorage } from '../store/index.js'
+import store from '../store/index.js'
 import { resetStartupForTests } from '../app/startup.js'
 import { resetPageScopesForTests } from '../kit-page/page-scope.js'
 import { resetPageLifecycleSlotForTests } from '../kit-page/page-lifecycle-slot.js'
@@ -50,7 +50,7 @@ export function resetKitForTests(): void {
   resetBehaviorsForTests()
   resetLifecycleStopForTests()
   clearDefaultStorageDriver()
-  setDefaultPersistStorage(undefined)
+  store.setDefaultPersistStorage(undefined)
 
   deleteSingleton('toast')
   deleteSingleton('dialog')
@@ -65,6 +65,8 @@ export function resetKitForTests(): void {
   deleteSingleton('page-key')
   // 路由 provider 与页面身份同源注入，不复位会把上一个用例的读取器带进下一个。
   deleteSingleton('page-route')
+  deleteSingleton('page-url')
+  deleteSingleton('app-config')
   // 语言表与当前语言也挂在共享单例上，不复位会让上一个用例的语言串到下一个。
   deleteSingleton('i18n')
   // 页面身份表（page-keys）故意不删：KitPage 的 useState 已存下旧 id，

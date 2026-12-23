@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { View } from '@tarojs/components'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { useCountdown } from 'mp-taro-kit/countdown'
-import { showToast } from 'mp-taro-kit/toast'
+import toast from 'mp-taro-kit/toast'
 
 import { DemoPage } from '../../components/DemoBlock'
 
@@ -27,7 +27,7 @@ export default function CountdownPage() {
             <LoopCountdown
               key={round}
               onEnd={() => {
-                void showToast('倒计时结束')
+                void toast.showToast('倒计时结束')
                 setRound((value) => value + 1)
               }}
             />

@@ -1,11 +1,11 @@
 # 路由操作
 
-`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。`mp-taro-kit/router` 保留 `navigateTo` / `redirectTo` / `switchTab` / `reLaunch` / `navigateBack` 作为低层出口，只有导航状态机与 URL 拼装、没有查重与守卫（`switchTab` 带参同样经参数信道送达目标页），且与高层共用状态机、不提供跳过开关；页面代码使用本模块。高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`：成功 `data` 带跳转结果，失败 `error.kind` 区分 `busy` / `depth` / `cancelled` / `guard` / `platform`，不抛平台错误。
+`mp-taro-kit/router` 提供页面跳转、页面栈治理、回栈更参与守卫槽位。内核零 Taro 依赖，页面栈读取通过 `PlatformFaces` 注入，见[平台能力注入](platform.md)。默认导出 `router` 门面对象，只提供高层方法与守卫 / 扩展槽位；低层五函数与 `buildUrl` 不公开，完全不跑底座逻辑时直接用原生 Taro。导航统一返回 `Promise<Result<RouteOutcome>>`：成功 `data` 带跳转结果，失败 `error.kind` 区分 `busy` / `depth` / `cancelled` / `guard` / `platform`，不抛平台错误。
 
 ## 接口 / 导出
 
 ```ts
-import { router, navigateTo, redirectTo, switchTab, reLaunch, navigateBack } from 'mp-taro-kit/router'
+import router from 'mp-taro-kit/router'
 
 router.to(path, params?, options?): Promise<Result<RouteOutcome>>
 router.replace(path, params?, options?): Promise<Result<RouteOutcome>>
@@ -20,11 +20,6 @@ router.beforeEach(fn): () => void
 router.afterEach(fn): () => void
 router.extend(actions): void
 
-navigateTo(options): Promise<Result<RouteOutcome>>
-redirectTo(options): Promise<Result<RouteOutcome>>
-switchTab(options): Promise<Result<RouteOutcome>>
-reLaunch(options): Promise<Result<RouteOutcome>>
-navigateBack(delta?): Promise<Result<RouteOutcome>>
 ```
 
 `Result` / `ResultError` 来自 `mp-taro-kit/js-utils/result`，`RouteOutcome` 随本出口导出。
@@ -41,7 +36,7 @@ navigateBack(delta?): Promise<Result<RouteOutcome>>
 | `options.skipAfter` | `boolean` | 否 | 默认 `false` | 跳过全部后置守卫，前置不受影响 |
 | `options.before` | `BeforeHook \| BeforeHook[]` | 否 | 本次前置守卫，可传单个或数组 | 排在全局 `beforeEach` 之后 |
 | `options.after` | `AfterHook \| AfterHook[]` | 否 | 本次后置守卫，可传单个或数组 | 排在全局 `afterEach` 之后 |
-| `delta` | `number` | 否 | 默认 `1` | 超出栈深时收敛为退到栈底并开发态告警 |
+| `delta` | `number` | 否 | 正整数，默认 `1` | 非法值当场抛 `TypeError`；超出栈深时收敛为退到栈底 |
 | `fn` | `BeforeHook \| AfterHook` | 是 | 可 async | 钩子按注册顺序执行；返回值是注销函数 |
 | `options` | `RouteToOptions` | 否 | 仅 `to` / `replace` 支持全部字段 | `reLaunch` / `switchTab` / `back` 仅支持 `meta` |
 
@@ -76,7 +71,7 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 
 | 方法 | 返回 | 说明 |
 |---|---|---|
-| 六个高层跳转方法（含 `navigate`）与五个低层出口 | `Promise<Result<RouteOutcome>>` | 成功 `success: true`，`data` 为 `RouteOutcome`；失败 `success: false`，`error.kind` 见「错误 / 抛出」 |
+| 六个高层跳转方法（含 `navigate`） | `Promise<Result<RouteOutcome>>` | 成功 `success: true`，`data` 为 `RouteOutcome`；失败 `success: false`，`error.kind` 见「错误 / 抛出」 |
 | `consumeParams` | `RouteParams \| null` | 一次性取出传给当前页的新参，取走即清除 |
 | `depth` | `number` | 当前页面栈层数 |
 | `stack` | `readonly string[]` | 当前页面栈纯路径快照，栈底在前 |
@@ -86,10 +81,10 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 
 | 字段 | 说明 |
 |---|---|
-| `action` | 实际动作；低层出口按动作映射：`navigateTo` → `push`、`redirectTo` → `replace`、其余同名 |
+| `action` | 实际动作：`to` → `push`、`replace` / `reLaunch` / `switchTab` / `back` 同名 |
 | `to` | 归一化纯路径（无前导斜杠与查询串）；`back` 为实际退到的目标页，栈空或目标未知为空串 |
 | `from` | 跳转前栈顶页的归一化纯路径，栈空为空串 |
-| `meta` | 本次跳转的 `meta`；低层出口不接收 `meta`，恒为 `{}` |
+| `meta` | 本次跳转的 `meta`，未传恒为 `{}` |
 
 ### 跳转语义
 
@@ -114,7 +109,7 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 | 当前 active | 新导航行为 |
 |---|---|
 | 无 | 新建导航，进入 `guarding` |
-| `guarding` | 取消旧导航（旧调用立即失败、`error.kind: 'cancelled'`、不发送平台调用、不跑后置钩子），新导航继承深度 +1 并从守卫开头完整重跑；守卫链深度超过 10 层则取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次失败（`error.kind: 'depth'`）。低层出口不跑守卫、不进入守卫链，因此不受此上限约束 |
+| `guarding` | 取消旧导航（旧调用立即失败、`error.kind: 'cancelled'`、不发送平台调用、不跑后置钩子），新导航继承深度 +1 并从守卫开头完整重跑；守卫链深度超过 10 层则取消当前导航、告警「守卫内跳转嵌套超过上限 10 层，已中止本次跳转」，本次失败（`error.kind: 'depth'`） |
 | `dispatching` | 本次被丢弃，失败（`error.kind: 'busy'`）、开发态告警（防连点），不跑后置钩子 |
 
 任何出口（平台 settle、守卫返回 `false` / 抛错、被取消、改跳执行完毕）都按票对象身份清空 active，旧调用的收尾不会误清新导航；状态由真实路由事件与守卫 Promise 决定，不使用定时器防抖。
@@ -136,11 +131,11 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 
 前置钩子在 `guarding` 相位执行，此时调用 `router.to` / `replace` / `back` / `switchTab` / `reLaunch` / `navigate` 会取消当前导航并发起一次完整的新导航（重新走全部前置守卫，有自己的返回值与后置钩子），原调用失败（`error.kind: 'cancelled'`）且不跑后置钩子；不 `await` 也不会二次 dispatch。守卫等待期间来自弹窗等外部并发跳转同样按「最后意图为准」取代旧导航——被取代的守卫在 `await` 之后的业务代码仍会执行，只是结果被忽略，提示 / 弹窗等副作用需业务留意。无条件重定向的守卫可能由此形成循环，由 10 层上限兜底，建议对登录页放行或改用返回目标。
 
-需要改跳且不想重跑守卫时仍用上表的返回目标协议，该协议完全不变：同一次导航改目标、不重跑守卫、不重复取票、改跳执行完只跑一次后置钩子。低层出口不跑守卫：`guarding` 阶段直接取代当前导航并发送（不进入守卫链，不受 10 层守卫嵌套上限约束），`dispatching` 阶段静默失败（`error.kind: 'busy'`，不告警）。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
+需要改跳且不想重跑守卫时仍用上表的返回目标协议，该协议完全不变：同一次导航改目标、不重跑守卫、不重复取票、改跳执行完只跑一次后置钩子。需要弹窗拦截时，在钩子里 `await` 宿主弹窗，返回 `true` 或 `false`。系统返回、侧滑与直接调用 Taro 路由不经过守卫。
 
 `force` 只跳过查重；`skipBefore` 跳过全部前置（含全局与本次 `before`），`skipAfter` 跳过全部后置（含全局与本次 `after`），三者互不替代。
 
-守卫只做交互拦截，**不是权限闸门**：调用方可用 `skipBefore` 跳过、低层 `navigateTo` 与系统返回也不过守卫。权限校验必须在页面或服务端兜底，不能只依赖全局前置守卫。
+守卫只做交互拦截，**不是权限闸门**：调用方可用 `skipBefore` 跳过、系统返回也不过守卫。权限校验必须在页面或服务端兜底，不能只依赖全局前置守卫。
 
 ### 扩展业务方法
 
@@ -148,7 +143,7 @@ await router.navigate({ action: 'back', delta: 2, params: { refresh: true } })
 
 ```ts
 // src/router-actions.ts
-import { router } from 'mp-taro-kit/router'
+import router from 'mp-taro-kit/router'
 import { requireAuth } from './auth'
 
 declare module 'mp-taro-kit/router' {
@@ -240,3 +235,6 @@ const params = router.consumeParams()
 - 2026-12-17：补口径：10 层上限只约束守卫链，低层出口在 `guarding` 阶段直接取代并发送、不进入守卫链，不受该上限约束
 - 2026-12-18：高低层导航统一改返回 `Result<RouteOutcome>`：成功 `data` 为 `{ action, to, from, meta }`；失败 `error.kind` 分 `busy` / `depth` / `cancelled` / `guard` / `platform`（最后两类抛错时 `cause` 保留原始错误）；`RouteResult.error` 归一为 `ResultError`；开发者契约错误（未 `configure()`、`navigate()` 指令非法）照抛
 - 2026-12-22：`router.switchTab` 签名改为 `(path, params?, options?)`，`navigate` 的 `switchTab` 分支与低层 `switchTab` 同步支持 `params`；参数不进平台 URL，按路径暂存并由页面生命周期在首次 `load` 或已加载页下次 `show` 整份替换 `ctx.params`；失败 / 空参清理待取参数
+- 2026-12-23 12:46:53：router 改单默认高层门面，低层五函数与 buildUrl 移出公开出口
+- 2026-12-23 15:36:08：back 超出栈深收敛为退到栈底，删除不存在的开发态告警描述
+- 2026-12-23 16:02:05：back delta 明确为正整数且非法值当场抛 TypeError

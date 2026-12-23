@@ -113,7 +113,7 @@ function Swatches({ token }: { token: string }) {
 const EXPORT_ROWS = [
   { name: '固定明色', label: 'theme/light', value: '打包明色，不可切换' },
   { name: '固定暗色', label: 'theme/dark', value: '打包暗色，不可切换' },
-  { name: '跟随系统并可切换', label: 'theme/auto', value: '明暗打包，setThemeMode 三态' },
+  { name: '跟随系统并可切换', label: 'theme/auto', value: '明暗打包，theme.setThemeMode 三态' },
   { name: '局部反色', label: 'mptk-dark / mptk-light', value: '套在容器上颜色' },
   { name: '样式注入', label: 'app-origin', value: '插件按 theme 注入' },
 ]
@@ -191,7 +191,7 @@ export default function ThemeConfigPage() {
           <Card className="demo-card">
             <CardHead>
               <View className="mptk-card__title">主题接入与生效链路</View>
-              <View className="mptk-card__subtitle">编译期三选一：kit.config.mjs 的 theme 决定打包出口；固定单色构建会锁住运行时模式，切换 API（setThemeMode）在运行时底座页</View>
+              <View className="mptk-card__subtitle">编译期三选一：kit.config.mjs 的 theme 决定打包出口；固定单色构建会锁住运行时模式，切换 API（theme.setThemeMode）在运行时底座页</View>
             </CardHead>
             <CellGroup>
               {EXPORT_ROWS.map((row) => (

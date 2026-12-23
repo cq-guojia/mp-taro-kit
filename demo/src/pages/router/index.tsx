@@ -9,7 +9,7 @@ export default function RouterPage() {
       return (
         <>
           <CellGroup>
-            <Cell title="导入" value="import { router } from 'mp-taro-kit/router'" />
+            <Cell title="导入" value="import router from 'mp-taro-kit/router'" />
             <Cell title="to" value="router.to(path, params?, options?)" />
             <Cell title="replace" value="router.replace(path, params?, options?)" />
             <Cell title="back" value="router.back(delta?, params?)" />
@@ -52,7 +52,7 @@ export default function RouterPage() {
           <CellGroup>
             <Cell title="基本用法" value="同一路径再 to 一次就回栈复用，不新开实例" />
             <Cell title="查重键" value="去除前导斜杠与查询串后的路径" />
-            <Cell title="回栈命中" value="先写入页面实例参数，再 navigateBack" />
+            <Cell title="回栈命中" value="先写入页面实例参数，再 router.back" />
             <Cell title="取参" value="consumeParams() 在 onShow 一次性消费并清除" />
             <Cell title="栈深 / 快照" value="depth() / stack()，栈底在前" />
             <Cell title="栈深上限" value="平台上限 10 层，不可配置" />

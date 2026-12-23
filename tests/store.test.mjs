@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const mod = await import(pathToFileURL(join(root, 'dist/store/index.js')).href)
-const { createKitStore } = mod
+const { createKitStore, setDefaultPersistStorage } = mod.default
 const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/index.js')).href)
 
 function makeStorage(seed = {}) {
@@ -225,7 +225,7 @@ test('显式 storage 与默认落点是两种声明，同 id 混用报配置冲�
   resetKitForTests()
   const storage = makeStorage()
   createKitStore(() => ({ n: 0 }), { id: 'twice', persist: { name: 'x', storage } })
-  mod.setDefaultPersistStorage(storage)
+  setDefaultPersistStorage(storage)
   assert.throws(
     () => createKitStore(() => ({ n: 0 }), { id: 'twice', persist: { name: 'x' } }),
     /配置不一致/,
@@ -263,7 +263,7 @@ test('persist：默认落点可直接用，未注册默认时给明确错误', a
   )
 
   const storage = makeStorage()
-  mod.setDefaultPersistStorage(storage)
+  setDefaultPersistStorage(storage)
   const store = createKitStore(
     (set) => ({ n: 0, setN: (v) => set({ n: v }) }),
     { id: 'persisted-default', persist: { name: 'mptk.test' } },
@@ -288,8 +288,8 @@ test('跨副本：两个模块实例共享同一 registry', async () => {
   const url = pathToFileURL(join(root, 'dist/store/index.js')).href
   const first = await import(url)
   const second = await import(`${url}?copy=2`)
-  const a = first.createKitStore((set) => ({ n: 0, setN: (v) => set({ n: v }) }), { id: 'cross' })
-  const b = second.createKitStore((set) => ({ n: 0, setN: (v) => set({ n: v }) }), { id: 'cross' })
+  const a = first.default.createKitStore((set) => ({ n: 0, setN: (v) => set({ n: v }) }), { id: 'cross' })
+  const b = second.default.createKitStore((set) => ({ n: 0, setN: (v) => set({ n: v }) }), { id: 'cross' })
   assert.equal(a, b, '同一 id 跨模块副本应是同一实例')
   a.getState().setN(9)
   assert.equal(b.getState().n, 9)
@@ -298,11 +298,11 @@ test('跨副本：两个模块实例共享同一 registry', async () => {
 test('同 id store 命中共享注册表时，本副本没有默认存储也能复用', () => {
   resetKitForTests()
   const storage = makeStorage()
-  mod.setDefaultPersistStorage(storage)
+  setDefaultPersistStorage(storage)
   const init = () => ({ n: 0 })
   const first = createKitStore(init, { id: 'probe-shared-reuse', persist: { name: 'p' } })
   // 模拟分包副本：本副本没注册过落点，但主包已经建好同 id store。
-  mod.setDefaultPersistStorage(undefined)
+  setDefaultPersistStorage(undefined)
   const second = createKitStore(init, { id: 'probe-shared-reuse', persist: { name: 'p' } })
   assert.equal(first, second, '命中共享注册表时不该再要求本副本有存储')
 })

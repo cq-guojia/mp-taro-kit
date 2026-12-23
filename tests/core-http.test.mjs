@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configure } from '../dist/platform/index.js'
-import { createHttp as createHttpApi, bearerAuth, HttpError } from '../dist/http/index.js'
+import platform from '../dist/platform/index.js'
+const { configure } = platform
+import http from '../dist/http/index.js'
+const { createHttp: createHttpApi, bearerAuth, HttpError } = http
 import { createHttpCache } from '../dist/http/cache.js'
 import { sharedLoadingSlot } from '../dist/loading/state.js'
 import { resetKitForTests } from '../dist/testing/index.js'

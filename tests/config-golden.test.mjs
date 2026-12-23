@@ -365,6 +365,14 @@ test('只接受作者树：旧九组形状的配置当场报错，不静默按�
     /同时发射到 base mixin/,
     '跨组重复公共名必须报错，不能靠 CSS 后者覆盖前者',
   )
+  assert.throws(() => toCanonicalIR({ foundation: 'bad' }), /foundation 必须是对象/, '顶层块写错类型不能静默变空')
+  assert.throws(() => toCanonicalIR({ semantic: 'bad' }), /semantic 必须是对象/)
+  assert.throws(() => toCanonicalIR({ platform: 'bad' }), /platform 必须是对象/)
+  assert.throws(() => toCanonicalIR({ foundation: { typography: 'bad' } }), /foundation\.typography 必须是对象/,
+    '子块写错类型不能静默丢配置')
+  assert.throws(() => toCanonicalIR({ semantic: { light: { role: 'bad' } } }), /semantic\.light\.role 必须是对象/)
+  assert.throws(() => toCanonicalIR({ component: { button: { geometry: 'bad' } } }), /component\.button\.geometry 必须是对象/)
+  assert.throws(() => toCanonicalIR({ platform: { page: 'bad' } }), /platform\.page 必须是对象/)
 })
 
 test('色板项必须是字符串：写成对象要在校验期失败，不能把 [object Object] 写进 CSS', () => {
@@ -425,9 +433,19 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
     '圆角档位乱序没有报错',
   )
   assert.throws(
+    () => resolveConfig(bad((tree) => { tree.foundation.radius['--mptk-radius-md'] = '..px' })),
+    /radius 档位必须是 px 字面量/,
+    '畸形 px 字面量没有报错',
+  )
+  assert.throws(
     () => resolveConfig(bad((tree) => { tree.runtime.request.timeout = 0 })),
-    /runtime\.request\.timeout 必须 > 0/,
+    /runtime\.request\.timeout 必须是 > 0 的数值/,
     '超时 0 没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.request.timeout = Infinity })),
+    /runtime\.request\.timeout 必须是 > 0 的数值/,
+    '超时 Infinity 没有报错',
   )
   assert.throws(
     () => resolveConfig(bad((tree) => { tree.runtime.ui.toast.visibleToasts = 0 })),
@@ -451,6 +469,28 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
     })),
     '0.07s 换算必须量化到 70ms，不能被浮点误差误报',
   )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => {
+      tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '.5s'
+      tree.runtime.ui.toast.exitDuration = 500
+    })),
+    '.5s 省略整数位写法必须合法',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '.5' })),
+    /必须是 ms \/ s 时长字面量/,
+    '缺单位的时长没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.surface = { '--mptk-surface-base': 5 } })),
+    /surface\.--mptk-surface-base 必须是字符串值/,
+    'surface 非字符串没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light.bgColor = 5 })),
+    /window\.light\.bgColor 必须是字符串值/,
+    '窗口配置非字符串没有报错',
+  )
   assert.throws(
     () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light.bgTxtStyle = 'licht' })),
     /bgTxtStyle 必须是 light \/ dark/,
@@ -461,6 +501,123 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
     /navTxtStyle 必须是 black \/ white/,
     '导航栏文字样式枚举越界没有报错',
   )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.primitives.light = 5 })),
+    /primitives\.light 必须是对象/,
+    'primitives.light 非对象没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.buttonColor = 5 })),
+    /runtime\.buttonColor 必须是对象/,
+    'runtime.buttonColor 非对象没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.buttonColor.light = { tone: 1 } })),
+    /runtime\.buttonColor\.light 有未识别的键|runtime\.buttonColor\.light\.tone/,
+    'runtime.buttonColor 子块未知键没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.dialog = 'x' })),
+    /runtime\.dialog 必须是对象/,
+    'runtime.dialog 非对象没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light = 5 })),
+    /platform\.weapp\.window\.light 必须是对象/,
+    '窗口明暗子块非对象没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.foundation.radius['--mptk-radius-md'] = '24.px' })),
+    /radius 档位必须是 px 字面量/,
+    '24.px 悬挂小数点不是合法 px 字面量',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgb(999, 0, 0)' })),
+    /runtime\.loading\.color 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '通道超过 255 的颜色没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgba(0, 0, 0, 1.5)' })),
+    /runtime\.loading\.color 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    'alpha 超过 1 的颜色没有报错',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgba(0, 0, 0, .82)' })),
+    '合法 rgba 角标色必须放行',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.buttonColor.inkOnBrightAccent = 'rgb(999, 0, 0)' })),
+    /light\.--mptk-fg-on-business 派生字色失败：深字色 rgb\(999, 0, 0\) 不是可解析的色值/,
+    '派生用深字颜色通道越界在派生阶段报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.buttonColor.inkOnBrightAccent = null })),
+    /runtime\.buttonColor\.inkOnBrightAccent 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '派生阶段跳过空值后，配置校验仍要拦下不可解析的深字色',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light.bgColor = 'rgba(0, 0, 0, .5)' })),
+    /window\.light\.bgColor 解析后必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '窗口底色不能带 alpha',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => {
+      for (const [key, value] of [['--mptk-radius-xs', '-5px'], ['--mptk-radius-sm', '-4px'], ['--mptk-radius-md', '-3px'], ['--mptk-radius-lg', '-2px'], ['--mptk-radius-xl', '-1px']]) {
+        tree.foundation.radius[key] = value
+      }
+    })),
+    /radius 档位必须是 px 字面量/,
+    '档位即使全为负且递增也不能通过',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgb(1, 2 3)' })),
+    /runtime\.loading\.color 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '逗号与空格混用的颜色分隔符没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgb(1, 2, 3 / .5)' })),
+    /runtime\.loading\.color 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '逗号通道与斜杠 alpha 混用没有报错',
+  )
+  assert.throws(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgba(0, 0, 0, 150%)' })),
+    /runtime\.loading\.color 必须是可解析的 hex \/ rgb\(\) 颜色/,
+    '百分比 alpha 超过 100% 没有报错',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgba(0, 0, 0, 50%)' })),
+    '百分比 alpha 必须合法放行',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = 'rgb(0 0 0 / 50%)' })),
+    '空格通道 + 斜杠百分比 alpha 必须合法放行',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.runtime.loading.color = '  #123456  ' })),
+    '色值首尾空白应按 trim 后判定',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.platform.weapp.window.light.bgColor = 'rgba(1, 2, 3)' })),
+    '无 alpha 分量的 rgba(r, g, b) 与 rgb 等价，可作为实底',
+  )
+  assert.doesNotThrow(
+    () => resolveConfig(bad((tree) => { tree.runtime.buttonColor.inkOnBrightAccent = 'rgba(1, 2, 3)' })),
+    '深字色同样接受无 alpha 的 rgba(r, g, b)',
+  )
+})
+
+test('resolveAlias：模式前缀必须带冒号，@lightblue 不是 @light:blue', () => {
+  const config = {
+    primitives: {
+      light: { blue: '#0000ff', lightblue: '#87ceeb' },
+      dark: { blue: '#0000aa', lightblue: '#123456' },
+    },
+  }
+  assert.equal(resolveAlias('@lightblue', config, 'light'), '#87ceeb')
+  assert.equal(resolveAlias('@lightblue', config, 'dark'), '#123456')
+  assert.equal(resolveAlias('@light:blue', config, 'dark'), '#0000ff')
+  assert.equal(resolveAlias('@dark:blue', config, 'light'), '#0000aa')
+  assert.equal(resolveAlias('@lightblue:blue', config, 'light'), '@lightblue:blue', '未知模式按字面量处理')
 })
 
 test('已知色变量表只能引用配置真源里真实存在的公共名', () => {

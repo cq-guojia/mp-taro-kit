@@ -13,7 +13,7 @@
 | `stop(payload?)` / `route` | `usePageLifecycle` 的返回值（`mp-taro-kit/kit-page`） |
 | hook 选项 `onLifecycleStop(payload)` | `usePageLifecycle` / `useComponentLifecycle` 的选项 |
 | `stop(payload?)` | `useComponentLifecycle` 的返回值 |
-| `kitPage.onLifecycleStop` 配置 | `createKitApp` 的 `kitPage` 容器 |
+| `onLifecycleStop` 配置 | `createKitApp` 顶层选项 |
 | `LifecycleStopHandler` 类型 | `mp-taro-kit/app` |
 
 ## 参数 / 输入
@@ -22,7 +22,7 @@
 |---|---|---|
 | `stop(payload?)` | `unknown` | 原样交给页面 `onLifecycleStop` 与全局兜底。推荐传对象：页面可原地改字段，全局兜底看到改后的值 |
 | 页面 / 组件 `onLifecycleStop(payload)` | `unknown` | 页面返回 `false` 表示自行接管：跳过全局兜底；其他返回值忽略。组件的返回值忽略——组件停止本身没有“接管”语义 |
-| `kitPage.onLifecycleStop(payload, page)` | `LifecycleStopHandler` | 全局兜底，**只对页面生效**；`page.route` 是停止前固定的本页路由快照（`onLoad` 认领时取一次） |
+| `onLifecycleStop(payload, page)` | `LifecycleStopHandler` | 全局兜底，**只对页面生效**；`page.route` 是停止前固定的本页路由快照（`onLoad` 认领时取一次） |
 | 返回值 `route` | `string` | `onLoad` 认领本页身份时同步固定，之后不随导航漂移；`onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信） |
 
 `payload` 按引用直传。原始值（如 `1`）在页面里改形参不会传出去——要能在页面改完再给全局用，传对象即可。
@@ -32,7 +32,7 @@
 1. 置停止标记，兑现三个相位门（页面作用域保留，等相位的子组件不会悬挂），并复制 onLoad 已固定的本页路由快照；
 2. 停本宿主的行为链：当前相位的 `after*` 与后续相位都不再跑；清除本页 `show` 订阅，停止后不再派发显示事件；
 3. 页面停止时清本页 loading 句柄（空身份不清，避免误伤别页），并同步注销本页及子组件的分享登记，让本页分享回调不再产出内容；
-4. 调页面 `onLifecycleStop`（`await`、捕获异常）；未返回 `false` 且页面未卸载时，再 `await` 全局 `kitPage.onLifecycleStop`；全局兜底的 `page.route` 始终是 onLoad 固定的快照，善后回调里跳转也不影响它；
+4. 调页面 `onLifecycleStop`（`await`、捕获异常）；未返回 `false` 且页面未卸载时，再 `await` 全局 `onLifecycleStop`；全局兜底的 `page.route` 始终是 onLoad 固定的快照，善后回调里跳转也不影响它；
 5. 两个回调结束后库不再介入：页面是否退出、是否跳转，全部由业务负责。
 
 边界：
@@ -57,7 +57,7 @@
 ```tsx
 // pages/detail.tsx
 import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
-import { router } from 'mp-taro-kit/router'
+import router from 'mp-taro-kit/router'
 
 export default function Detail() {
   const page = usePageLifecycle()
@@ -68,7 +68,7 @@ export default function Detail() {
   }
   page.onLifecycleStop = async () => {
     // 跳转由页面自己负责；库不判断是否退出
-    await router.redirectTo('/pages/no-auth/index')
+    await router.replace('/pages/no-auth/index')
   }
 
   return <KitPage>{/* ... */}</KitPage>
@@ -78,13 +78,14 @@ export default function Detail() {
 全局兜底（只对页面）：
 
 ```ts
-createKitApp(App, {
-  kitPage: {
-    onLifecycleStop: async (payload, page) => {
-      const data = payload as { reason?: string } | undefined
-      track('page_stopped', { route: page.route, ...data })
-      if (data?.reason === 'no-auth') await router.redirectTo('/pages/login/index')
-    },
+import app from 'mp-taro-kit/app'
+import router from 'mp-taro-kit/router'
+
+app.createKitApp(App, {
+  onLifecycleStop: async (payload, page) => {
+    const data = payload as { reason?: string } | undefined
+    track('page_stopped', { route: page.route, ...data })
+    if (data?.reason === 'no-auth') await router.replace('/pages/login/index')
   },
 })
 ```
@@ -96,7 +97,7 @@ createKitApp(App, {
 ```tsx
 const page = usePageLifecycle()
 page.onLifecycleStop = async () => {
-  await router.navigateBack()
+  await router.back()
   return false
 }
 ```
@@ -131,7 +132,7 @@ export default function Panel({ enabled }: { enabled: boolean }) {
 
 ## 相关
 
-- [应用级接入](app.md)：`kitPage` 容器与 `usePageLifecycle` / `useComponentLifecycle` 的接入位置
+- [应用级接入](app.md)：顶层 `onLifecycleStop` 与 `usePageLifecycle` / `useComponentLifecycle` 的接入位置
 - [业务行为](behaviors.md)：停止不经过 behaviors 的相位钩子
 - [路由](router.md)：跳转用 `router`，不要直接调 Taro
 
@@ -145,3 +146,4 @@ export default function Panel({ enabled }: { enabled: boolean }) {
 - 2026-12-17：停止时沿用 onLoad 固定的路由快照并清 `show` 订阅，善后跳转不影响全局兜底拿到的 `route`
 - 2026-12-21 12:00:00：启动失败边界补启动层回收无页面归属 loading；页面核心只清本页名下的句柄，不碰空 scope 桶
 - 2026-12-21 22:55:18：示例改为属性赋值写法；页面 / 组件钩子统一接收 `ctx`（页面 `ctx.params` 可写，组件只读）
+- 2026-12-23 12:46:53：onLifecycleStop 提升为 createKitApp 顶层选项，示例改默认 router 点用

@@ -69,7 +69,7 @@ export default function LifecycleBasePage() {
           <CellGroup>
             <Cell title="stop(payload)" value="停后续相位；页面不自动消失，跳转由业务负责" />
             <Cell title="onLifecycleStop" value="善后回调，返回 false 时跳过全局兜底" />
-            <Cell title="kitPage.onLifecycleStop" value="没被 onLifecycleStop 接管时执行，带本页 route" />
+            <Cell title="全局 onLifecycleStop" value="页面回调没接管时执行，带本页 route" />
           </CellGroup>
         </>
       )

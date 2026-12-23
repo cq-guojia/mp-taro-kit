@@ -24,6 +24,7 @@ test('pxToRpx：1:1 换算，注释 / 引号串 / url() / 属性名 / 大写 PX 
     '  font-size: 28px;',
     '  margin: -8px .5px 0 12PX;',
     '  background: url(data:image/svg+xml,<svg width="16px"/>);',
+    '  background-image: url("a)10px.png");',
     '  content: "3px";',
     '}',
   ].join('\n')
@@ -33,6 +34,7 @@ test('pxToRpx：1:1 换算，注释 / 引号串 / url() / 属性名 / 大写 PX 
   assert.match(out, /margin: -8rpx \.5rpx 0 12PX;/, '负值 / 小数照换，大写 PX 是不换算逃逸')
   assert.match(out, /注释里的 28px 不换算/, '注释原样保留')
   assert.match(out, /width="16px"/, 'url() 里的图内尺寸不得换算')
+  assert.match(out, /url\("a\)10px\.png"\)/, 'url() 引号内的 ) 不提前结束保护段，图内尺寸原样保留')
   assert.match(out, /content: "3px";/, '引号串原样保留')
   assert.equal(pxToRpx(out), out, '换算必须幂等，重复构建不会把 rpx 再换一遍')
   assert.deepEqual(findPxUnits(out), [], '换算后不得再有小写 px 单位')
@@ -41,6 +43,13 @@ test('pxToRpx：1:1 换算，注释 / 引号串 / url() / 属性名 / 大写 PX 
 test('findPxUnits：只认值里的 px，不误报属性名与大写逃逸', () => {
   assert.deepEqual(findPxUnits('.a { --mptk-c-tag-px: 4; width: 12PX; }'), [])
   assert.deepEqual(findPxUnits('.a { width: 12px; padding: 8px 4px; }'), ['12px', '8px', '4px'])
+})
+
+test('pxToRpx / findPxUnits：类名与属性名里紧贴标识符的 px 不算长度', () => {
+  const css = '.grid-16px { padding: 16px; } .x-2px { margin: 2px; } [data-size="8px"] { gap: 4px; }'
+  const out = pxToRpx(css)
+  assert.equal(out, '.grid-16px { padding: 16rpx; } .x-2px { margin: 2rpx; } [data-size="8px"] { gap: 4rpx; }')
+  assert.deepEqual(findPxUnits(css), ['16px', '2px', '4px'], '类名里的 16px / 2px 不能算残留')
 })
 
 test('dist 主题注入变体：由主产物换算而来，且不残留 px', () => {
@@ -72,7 +81,16 @@ test('插件守卫：注入层出现 px 直接报错，不静默上线放大一�
   const { assertInjectRpx } = require('../dist/plugin/index.cjs')
   assert.equal(assertInjectRpx('page { --a: 28rpx; }', '主题'), 'page { --a: 28rpx; }')
   assert.doesNotThrow(() => assertInjectRpx('page { width: 12PX; }', '主题'), '大写 PX 是不换算逃逸，不算残留')
+  assert.doesNotThrow(
+    () => assertInjectRpx(
+      '/* 28px */ .a { content: "12px"; background: url(data:image/svg+xml,<svg width="16px"/>); }',
+      '主题',
+    ),
+    '注释、引号串与 url() 里的 px 不是注入层长度，不能误报',
+  )
+  assert.doesNotThrow(() => assertInjectRpx('.grid-16px { padding: 16rpx; }', '主题'), '类名里的 -16px 不是长度')
   assert.throws(() => assertInjectRpx('page { --a: 28px; }', '主题'), /必须写 rpx/)
+  assert.throws(() => assertInjectRpx('.a { gap: 4px; }', '主题'), /4px/,'错误信息要指出命中的长度')
 })
 
 test('演示站产物：注入层全是 rpx，没有漏网的 px', () => {

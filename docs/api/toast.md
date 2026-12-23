@@ -5,9 +5,9 @@
 ## 调用
 
 ```ts
-import { showToast, hideToast } from 'mp-taro-kit/toast'
+import toast from 'mp-taro-kit/toast'
 
-const id = showToast({
+const id = toast.showToast({
   title: '保存成功',
   description: '内容已同步到云端',
   tone: 'success',
@@ -23,10 +23,10 @@ const id = showToast({
   enableStacking: false,
   visibleToasts: 3,
 })
-hideToast(id)
+toast.hideToast(id)
 ```
 
-`showToast(string)` 等价于只传 `description`，其余取默认值。`enableStacking` / `visibleToasts` 是**全局配置**（sonner-native 的 Toaster 级 props），显式传就更新全局，之后所有 Toast 都按这份配置显示，不会"先平铺再收成堆叠"；也可直接调用 `setToastConfig({ enableStacking, visibleToasts })` 配置，`getToastConfig()` 读取。
+`toast.showToast(string)` 等价于只传 `description`，其余取默认值。`enableStacking` / `visibleToasts` 是**全局配置**（sonner-native 的 Toaster 级 props），显式传就更新全局，之后所有 Toast 都按这份配置显示，不会"先平铺再收成堆叠"；也可直接调用 `toast.setToastConfig({ enableStacking, visibleToasts })` 配置，`toast.getToastConfig()` 读取。
 
 `visibleToasts` 的裁剪范围是**每个位置一摞**，不是全屏总数：先按 `top` / `center` / `bottom` 分组，再对每摞取最近 `visibleToasts` 条。配置为 `3` 时，三个位置各最多 3 条，同屏最多 9 条；平铺态不裁剪。
 
@@ -38,8 +38,8 @@ hideToast(id)
 
 - 状态在模块级单例；`expiresAt` 是唯一时间真值，timer 只做及时触发。
 - scope 是**显示权**不是所有权：`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后，仍在有效期的 Toast 交给当前栈顶页宿主续显剩余时间；页面卸载不关闭条目。
-- 同一时刻只有当前页宿主渲染；只有到期、`closeToast` / `clearToasts` 才结束。`reLaunch` 等需要重置的场景由业务调 `clearToasts`。
-- 展开视图带显示权归属：只有当前显示页能展开；页面切走、切回平铺或宿主隐藏时自动收起。**展开只改视图，不冻结计时**——展开期间条目照样按各自的 `expiresAt` 到点消失。对应命令是 `setToastExpansion(next, scope)` / `releaseToastExpansion(scope)`（宿主内部调用，业务一般不需要直接调），读全局展开态用 `getToastExpansion()`。
+- 同一时刻只有当前页宿主渲染；只有到期、`toast.closeToast` / `toast.clearToasts` 才结束。`reLaunch` 等需要重置的场景由业务调 `toast.clearToasts`。
+- 展开视图带显示权归属：只有当前显示页能展开；页面切走、切回平铺或宿主隐藏时自动收起。**展开只改视图，不冻结计时**——展开期间条目照样按各自的 `expiresAt` 到点消失。对应命令是 `toast.setToastExpansion(next, scope)` / `toast.releaseToastExpansion(scope)`（宿主内部调用，业务一般不需要直接调），读全局展开态用 `toast.getToastExpansion()`。
 - 计时与形态无关：平铺 / 折叠 / 折叠展开三种呈现共用同一套按条计时，切形态、切页都不会延长或缩短寿命，也不会出现「收起时集体消失」。
 - 未挂载对应宿主就调用命令会同步抛错，错误点名 `ToastHost`。
 
@@ -79,10 +79,10 @@ hideToast(id)
 ## 装配
 
 ```tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 import { ToastHost } from 'mp-taro-kit/toast'
 
-export default createKitApp(App, { commandHosts: [ToastHost] })
+export default app.createKitApp(App, { commandHosts: [ToastHost] })
 ```
 
 `mp-taro-kit/toast` 出口自带 Toast 卡片及其 Button / 基础图标依赖，也带两件命令宿主共用的 `fixed` 层；**调用页不要再引任何 style**，没有 `toast/style` 子路径。演示站见 `demo/src/pages/toast/index.tsx`。
@@ -106,3 +106,5 @@ export default createKitApp(App, { commandHosts: [ToastHost] })
 - 2026-12-08 11:36:11：补 visibleToasts 至少 1 条的边界
 - 2026-12-10 16:03:40：组件出口自动带样式后，同步去掉消费方需显式引 style 的旧说法
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-23 12:46:53：Toast 命令改默认 toast 点用，app 入口改默认导入
+- 2026-12-23 13:19:06：同步单默认出口示例：命令与全局配置统一走 `toast.showToast` / `toast.setToastConfig` 等点用写法

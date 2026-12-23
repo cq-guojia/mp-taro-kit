@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
 import { exportPathOf, pathOf, validateRegistry } from './lib/icons-pack.mjs'
 import { findPxUnits, pxToRpx } from './lib/css-units.mjs'
-import { collectArtifactHashes, collectSourceHashes, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
+import { collectArtifactHashes, collectSourceHashes, isManifestArtifact, readDistManifest, staleDistReasonByManifest } from './lib/dist-freshness.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -48,18 +48,35 @@ for (const key of Object.keys(exportsMap)) {
 if ('./skyline' in exportsMap) errors.push('不应存在 ./skyline 出口')
 // store/registry.ts 与 testing 的内部模块只能通过相对路径被内部引用，不能成为公开子路径。
 // ./storage/testing 同理：复位只有一个出口（./testing），按业务域拆出的碎片出口会让人拼出半套复位。
-// hooks 与裸 utils 是跨出口共享的内部代码、没有 barrel：不能出现在 exports 里。
+// hooks 与 utils 是跨出口共享的内部代码、没有 barrel：不能出现在 exports 里（前缀一律拦）。
 // js-utils/* 已作为通用基础工具域开放，域内按用途细路径；裸 ./js-utils 聚合口仍禁止。
-for (const internal of [
-  './store/registry', './testing/reset', './storage/testing',
-  './utils', './js-utils', './hooks', './hooks/*',
-]) {
-  if (internal in exportsMap) errors.push(`不应存在 ${internal} 出口（内部模块或聚合口）`)
+for (const key of Object.keys(exportsMap)) {
+  if (
+    key === './store/registry'
+    || key === './testing/reset'
+    || key === './storage/testing'
+    || key === './js-utils'
+    || key === './utils'
+    || key.startsWith('./utils/')
+    || key === './hooks'
+    || key.startsWith('./hooks/')
+  ) {
+    errors.push(`不应存在 ${key} 出口（内部模块或聚合口）`)
+  }
 }
 
 const sideEffects = pkg.sideEffects
 if (!Array.isArray(sideEffects) || !sideEffects.some((pattern) => pattern.includes('.css'))) {
   errors.push('sideEffects 必须是包含 CSS 的白名单数组')
+} else {
+  for (const key of Object.keys(exportsMap)) {
+    if (!key.endsWith('/*')) continue
+    const spec = key.slice(2, -1)
+    for (const ext of ['js', 'cjs']) {
+      const pattern = `./dist/${spec}*.${ext}`
+      if (!sideEffects.includes(pattern)) errors.push(`sideEffects 缺少通配副作用 ${pattern}`)
+    }
+  }
 }
 
 for (const dep of ['@tarojs/taro', '@tarojs/components', 'react']) {
@@ -73,6 +90,9 @@ for (const dep of ['zustand', 'immer']) {
   if (pkg.peerDependencies?.[dep]) errors.push(`${dep} 不应放在 peerDependencies（会导致多版本并存）`)
 }
 
+const srcRoot = path.join(root, 'src')
+const distRoot = path.join(root, 'dist')
+
 for (const [key, value] of Object.entries(exportsMap)) {
   if (key === './package.json') continue
   const targets = typeof value === 'string'
@@ -81,15 +101,64 @@ for (const [key, value] of Object.entries(exportsMap)) {
   const distBuilt = existsSync(path.join(root, 'dist'))
   for (const target of targets) {
     if (!target.startsWith('./dist/')) errors.push(`exports ${key} 的目标 ${target} 不在 dist/ 下`)
-    // 通配出口由下面的顶层目录出口清单逐条核对；这里只查可直接落盘的静态目标。
-    if (distBuilt && !target.includes('*') && !existsSync(path.join(root, target))) {
-      errors.push(`exports ${key} 的目标 ${target} 在 dist/ 里不存在`)
+    if (!distBuilt) continue
+    if (target.includes('*')) {
+      // 通配出口不能跳过存在性检查：盘里至少要有匹配文件，且与源码同名文件一一对应。
+      const wildcardPath = path.join(root, target)
+      const wildcardDir = path.dirname(wildcardPath)
+      const targetName = path.basename(wildcardPath)
+      const wildcardParts = targetName.split('*')
+      const stem = wildcardParts[0] ?? ''
+      const suffix = wildcardParts[1] ?? ''
+      if (!existsSync(wildcardDir)) {
+        errors.push(`exports ${key} 的通配目录不存在：${path.relative(root, wildcardDir)}`)
+        continue
+      }
+      const files = await readdir(wildcardDir)
+      const matched = files.filter(
+        (file) => file.startsWith(stem) && file.endsWith(suffix) && file.length > stem.length + suffix.length,
+      )
+      if (matched.length === 0) {
+        errors.push(`exports ${key} 的通配目标 ${target} 在 dist 里没有任何匹配文件`)
+      }
+      if (key.endsWith('/*')) {
+        const srcSpecifier = key.slice(0, -1).replace(/^\.\//, '')
+        const srcDir = path.join(srcRoot, srcSpecifier)
+        const sourceBases = new Set()
+        if (existsSync(srcDir)) {
+          for (const source of await readdir(srcDir)) {
+            if (!/\.(?:ts|tsx)$/.test(source) || source.endsWith('.d.ts')) continue
+            const base = source.replace(/\.(?:ts|tsx)$/, '')
+            sourceBases.add(base)
+            const expected = target.replace('*', base)
+            if (!existsSync(path.join(root, expected))) {
+              errors.push(`exports ${key} 的源码 ${source} 在 dist 缺产物 ${expected}`)
+            }
+          }
+        }
+        // 反向查残留：源码已删或整个源码目录已删的旧产物同样会破坏一一对应。
+        for (const file of matched) {
+          const base = file.slice(stem.length, file.length - suffix.length)
+          if (!sourceBases.has(base)) {
+            errors.push(`exports ${key} 的产物 ${file} 没有对应源码`)
+          }
+        }
+      }
+    } else if (!existsSync(path.join(root, target))) {
+      errors.push(`exports ${key} 的目标 ${target} 在 dist 里不存在`)
     }
   }
   const cssTarget = typeof value === 'string' ? value : value.default
   const isCssExport = typeof cssTarget === 'string' && cssTarget.endsWith('.css')
   const hasTypes = typeof value === 'object' && Boolean(value.types)
-  if (!isCssExport && !hasTypes) errors.push(`exports ${key} 缺少 types 条件`)
+  if (!hasTypes) errors.push(`exports ${key} 缺少 types 条件`)
+  if (isCssExport && hasTypes) {
+    const typesTarget = value.types
+    const typesFile = path.join(root, typesTarget)
+    if (existsSync(typesFile) && readFileSync(typesFile, 'utf8').trim() !== 'export {}') {
+      errors.push(`exports ${key} 的 CSS 类型声明 ${typesTarget} 必须是空模块 export {}`)
+    }
+  }
   if (!isCssExport && typeof value === 'object' && (!value.import || !value.require)) {
     errors.push(`exports ${key} 缺少 import/require 条件`)
   }
@@ -97,8 +166,6 @@ for (const [key, value] of Object.entries(exportsMap)) {
 
 // 细出口没有通配可以兜底：每个顶层目录出口的 index.ts 与组件样式都要在 dist 里落地。
 // utils / hooks 是内部共享代码、本身不是出口，跳过；js-utils 域内细路径单独走 exports 白名单。
-const srcRoot = path.join(root, 'src')
-const distRoot = path.join(root, 'dist')
 async function collectFiles(dir, out = []) {
   if (!existsSync(dir)) return out
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -113,7 +180,10 @@ for (const entry of await readdir(srcRoot, { withFileTypes: true })) {
   if (entry.name === 'utils' || entry.name === 'hooks') continue
   const srcDir = path.join(srcRoot, entry.name)
   const distDirOfEntry = path.join(distRoot, entry.name)
-  if (existsSync(path.join(srcDir, 'index.ts'))) {
+  if (existsSync(path.join(srcDir, 'index.ts')) || existsSync(path.join(srcDir, 'index.tsx'))) {
+    if (!['utils', 'hooks', 'js-utils'].includes(entry.name) && !(`./${entry.name}` in exportsMap)) {
+      errors.push(`顶层入口目录 ${entry.name} 缺少 exports ./${entry.name}`)
+    }
     for (const name of ['index.js', 'index.cjs', 'index.d.ts']) {
       if (!existsSync(path.join(distDirOfEntry, name))) {
         errors.push(`出口 ${entry.name} 在 dist 里缺 ${name}`)
@@ -198,50 +268,54 @@ for (const pack of SOURCES) {
 
 // 主题出口自动校验：扫 src/theme/*.scss，逐条核对 exports 与 dist 产物。
 // 新增一个主题文件即自动纳入，漏配 export 或漏编译当场拦下，不维护模式清单。
-const themeSources = (await collectFiles(path.join(root, 'src', 'theme')))
-  .filter((file) => path.extname(file) === '.scss')
-for (const source of themeSources) {
-  const name = path.basename(source).replace(/\.scss$/, '')
-  const key = `./theme/${name}`
-  if (!(key in exportsMap)) errors.push(`主题文件 ${path.basename(source)} 缺 exports ${key}`)
-  if (!existsSync(path.join(root, 'dist', 'theme', `${name}.css`))) {
-    errors.push(`主题出口 ${key} 在 dist/theme 里缺 ${name}.css`)
+const themeRoot = path.join(root, 'src', 'theme')
+const themeSources = (await collectFiles(themeRoot))
+  .filter((file) => path.extname(file) === '.scss' && !path.basename(file).startsWith('_'))
+  .map((source) => ({
+    source,
+    relative: path.relative(themeRoot, source).split(path.sep).join('/').replace(/\.scss$/, ''),
+  }))
+for (const { source, relative } of themeSources) {
+  const key = `./theme/${relative}`
+  if (!(key in exportsMap)) errors.push(`主题文件 ${path.relative(themeRoot, source)} 缺 exports ${key}`)
+  if (!existsSync(path.join(themeRoot, '..', '..', 'dist', 'theme', `${relative}.css`))) {
+    errors.push(`主题出口 ${key} 在 dist/theme 里缺 ${relative}.css`)
   }
 }
 
 // 注入变体必须与主产物同源：插件把 theme/*.rpx.css 拼进 app-origin，那条路径晚于 Taro 的
 // pxtransform，留 px 会让整站按物理像素放大一倍。这里核对「rpx 变体 = 主产物换算」且无残留 px，
 // 既防漏构建，也防两边各改一份。
-for (const source of themeSources) {
-  const name = path.basename(source).replace(/\.scss$/, '')
-  const plain = path.join(root, 'dist', 'theme', `${name}.css`)
-  const injected = path.join(root, 'dist', 'theme', `${name}.rpx.css`)
+for (const { relative } of themeSources) {
+  const plain = path.join(root, 'dist', 'theme', `${relative}.css`)
+  const injected = path.join(root, 'dist', 'theme', `${relative}.rpx.css`)
   if (!existsSync(injected)) {
-    errors.push(`主题 ${name} 缺注入变体 dist/theme/${name}.rpx.css（插件拼 app-origin 用），请重新构建`)
+    errors.push(`主题 ${relative} 缺注入变体 dist/theme/${relative}.rpx.css（插件拼 app-origin 用），请重新构建`)
     continue
   }
   const injectedCss = readFileSync(injected, 'utf8')
   const leftover = findPxUnits(injectedCss)
   if (leftover.length > 0) {
-    errors.push(`theme/${name}.rpx.css 仍残留 ${leftover.length} 处 px（如 ${leftover[0]}），注入层必须全部 rpx`)
+    errors.push(`theme/${relative}.rpx.css 仍残留 ${leftover.length} 处 px（如 ${leftover[0]}），注入层必须全部 rpx`)
   }
   if (existsSync(plain) && injectedCss !== pxToRpx(readFileSync(plain, 'utf8'))) {
-    errors.push(`theme/${name}.rpx.css 与 theme/${name}.css 不同源：注入变体必须由主产物换算得到`)
+    errors.push(`theme/${relative}.rpx.css 与 theme/${relative}.css 不同源：注入变体必须由主产物换算得到`)
   }
 }
 
 // 主题产物分层：固定单色由 WXSS 自己画页面底色；auto（支持切换）交给微信官方窗口主题配置。
 // 防止把 background-color 重新塞回 page —— 那会让首帧白闪复发。
-for (const mode of ['light', 'dark', 'auto']) {
+for (const { relative } of themeSources) {
+  const mode = relative
   const target = path.join(root, 'dist', 'theme', `${mode}.css`)
   if (!existsSync(target)) continue // 产物缺失已由上一段报错
   const css = readFileSync(target, 'utf8')
-  const pageRule = /page\s*\{([^}]*)\}/.exec(css)
-  if (!pageRule) {
+  const pageBodies = [...css.matchAll(/(?:^|\n)\s*page\s*\{([^}]*)\}/g)].map((hit) => hit[1])
+  if (pageBodies.length === 0) {
     errors.push(`theme/${mode}.css 缺 page 规则`)
     continue
   }
-  const paints = /background-color/.test(pageRule[1])
+  const paints = pageBodies.some((body) => /background-color/.test(body))
   if (mode === 'auto' && paints) {
     errors.push('theme/auto.css 的 page 不得声明 background-color：页面底色须交给官方窗口主题配置')
   }
@@ -252,11 +326,12 @@ for (const mode of ['light', 'dark', 'auto']) {
 
 const distDir = path.join(root, 'dist')
 let artifacts = 0
-async function collect(dir) {
+async function collect(dir, relative = '') {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) await collect(full)
-    else if (/\.(js|cjs|d\.ts|css)$/.test(entry.name)) artifacts += 1
+    const nextRelative = relative === '' ? entry.name : path.join(relative, entry.name)
+    if (entry.isDirectory()) await collect(full, nextRelative)
+    else if (!isManifestArtifact(nextRelative)) artifacts += 1
   }
 }
 if (existsSync(distDir)) await collect(distDir)

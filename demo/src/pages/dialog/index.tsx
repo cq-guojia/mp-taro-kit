@@ -3,7 +3,7 @@ import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
-import { alert, confirm, type DialogOptions, type DialogType } from 'mp-taro-kit/dialog'
+import dialog, { type DialogOptions, type DialogType } from 'mp-taro-kit/dialog'
 
 import { catalogPages, pageTitleOf } from '../../catalog'
 import { DemoBlock } from '../../components/DemoBlock'
@@ -16,7 +16,7 @@ const TYPES: { value: DialogType; label: string }[] = [
   { value: 'info', label: '信息' },
 ]
 
-/* alert / confirm / 自定义按钮三块配置区共用的按钮形态：横排 / 竖线，默认横排。 */
+/* dialog.alert / dialog.confirm / 自定义按钮三块配置区共用的按钮形态：横排 / 竖线，默认横排。 */
 const BUTTON_LAYOUTS: { value: 'spaced' | 'joined'; label: string }[] = [
   { value: 'spaced', label: '横排按钮' },
   { value: 'joined', label: '竖线' },
@@ -65,14 +65,14 @@ export default function DialogPage() {
         : null),
     }
     if (kind === 'alert') {
-      void alert('标题、内容与 icon，底部只有完成，没有正确与不正确', { ...shared, confirmText: '完成' })
+      void dialog.alert('标题、内容与 icon，底部只有完成，没有正确与不正确', { ...shared, confirmText: '完成' })
       return
     }
     if (kind === 'confirm') {
-      void confirm('确认后会 resolve true，取消或点遮罩 resolve false', shared)
+      void dialog.confirm('确认后会 resolve true，取消或点遮罩 resolve false', shared)
       return
     }
-    void confirm('按钮文字与颜色可改，key 决定锁期间谁能点', {
+    void dialog.confirm('按钮文字与颜色可改，key 决定锁期间谁能点', {
       ...shared,
       title: '自定义按钮',
       actions: [
@@ -85,7 +85,7 @@ export default function DialogPage() {
   }
 
   const openBusy = () => {
-    void confirm('第一次模拟失败保持打开，第二次成功才关闭', {
+    void dialog.confirm('第一次模拟失败保持打开，第二次成功才关闭', {
       ...sharedOptions(),
       title: '异步',
       layout: 'stack',
@@ -101,7 +101,7 @@ export default function DialogPage() {
   }
 
   const openBusyBlock = () => {
-    void confirm('转圈期间确定 / 取消 / 右上叉 / 点遮罩全锁住，转完停在这儿不关闭', {
+    void dialog.confirm('转圈期间确定 / 取消 / 右上叉 / 点遮罩全锁住，转完停在这儿不关闭', {
       ...sharedOptions(),
       title: '异步屏蔽',
       closeable: true,
@@ -113,7 +113,7 @@ export default function DialogPage() {
   }
 
   const openBusyExempt = () => {
-    void confirm('先点「开始异步」：转圈期只有「仍可点」能点掉弹窗（按确认结算），右上叉 / 遮罩 / 开始异步全锁住', {
+    void dialog.confirm('先点「开始异步」：转圈期只有「仍可点」能点掉弹窗（按确认结算），右上叉 / 遮罩 / 开始异步全锁住', {
       ...sharedOptions(),
       title: '异步例外',
       closeable: true,

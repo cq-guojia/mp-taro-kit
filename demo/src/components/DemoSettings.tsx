@@ -3,7 +3,7 @@ import { View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { type ThemeMode } from 'mp-taro-kit/theme'
 import { useThemeSnapshot } from 'mp-taro-kit/theme'
-import { confirm } from 'mp-taro-kit/dialog'
+import dialog from 'mp-taro-kit/dialog'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
 import { Popup } from 'mp-taro-kit/popup'
@@ -64,7 +64,7 @@ export function DemoSettings({ open, onClose }: { open: boolean; onClose: () => 
 
   const changeRenderer = (next: RendererMode): void => {
     if (next === targetRenderer) return
-    void confirm(
+    void dialog.confirm(
       `从 ${CURRENT_RENDERER === 'skyline' ? 'Skyline' : 'WebView'} 切到 ${
         next === 'skyline' ? 'Skyline' : 'WebView'
       } 需要重启小程序；重启只重置运行环境，真正的引擎切换请用开发者工具「开发调试 → Switch Render」或修改 demo/app.config.ts 的 renderer 后重新编译。是否继续重启？`,

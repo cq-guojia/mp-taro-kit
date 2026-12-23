@@ -2,41 +2,41 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/http`
+`mp-taro-kit/http` 默认导出 `http` 门面对象（8 个运行时值：`createHttp` / `configureHttp` / `getHttp` / `bearerAuth` / `HttpError` / `normalizeError` / `isCancelled` / `RETRYABLE_METHODS`），类型继续具名。
 
-`createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `bearerAuth(getToken, isExpired?, { header?, scheme? })`。平台原生 HTTP 不另作封装，业务直接调 Taro。导出面与子路径见[导出总览](exports.md)。
+`http.createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `http.HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `http.bearerAuth(getToken, isExpired?, { header?, scheme? })`。平台原生 HTTP 不另作封装，业务直接调 Taro。导出面与子路径见[导出总览](exports.md)。
 
-一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `configure(faces)` 注入，库不 `import Taro`。
+一站点一实例：token、hooks、`onExhausted`、在飞去重表都归实例；平台能力由 `platform.configure(faces)` 注入，库不 `import Taro`。
 
 ### 应用级命名实例
 
 不用 `createKitApp` 的宿主也能在应用入口配一次命名实例表，任意模块按名取同一个 `HttpInstance`：
 
 ```ts
-import { configureHttp, getHttp, bearerAuth } from 'mp-taro-kit/http'
+import http from 'mp-taro-kit/http'
 
 // 应用入口（或在 createKitApp 的 http 选项里配，见[应用级接入](app.md)）
-configureHttp({
+http.configureHttp({
   instances: {
-    api: { baseURL: 'https://api.example.com', auth: bearerAuth(() => getToken()) },
+    api: { baseURL: 'https://api.example.com', auth: http.bearerAuth(() => getToken()) },
     file: { baseURL: 'https://file.example.com' },
   },
 })
 
 // 任意业务模块：拿到的是完整实例，request / get / post / upload / invalidateCache 全在
-await getHttp('api').get('/profile')
-await getHttp('file').upload('/up', { filePath, name: 'file' })
+await http.getHttp('api').get('/profile')
+await http.getHttp('file').upload('/up', { filePath, name: 'file' })
 ```
 
 口径：
 
-- **无默认实例**：只有 `instances` 这张命名表，按名字取；没有 `default`，也没有 `http` 门面或顶层 `get` / `post` / `upload` 散函数。`createHttp()` 保留作运行时动态实例（多租户 / 运行时才知道 baseURL）的逃生口，不进全局表。
-- **实例隔离**：每个命名实例独立持有 baseURL、auth、hooks、缓存、在飞去重表与鉴权在飞；`getHttp('api').invalidateCache()` 只清 api 的缓存，登出要多实例分别按名清。
-- **原子替换**：`configureHttp` 先建好并校验全部实例再整体换表；任一实例 options 非法（如 `baseURL` 非字符串）当场抛错，旧表原样保留。旧实例上在飞的请求仍按旧实例完成，旧缓存随旧实例丢弃。
-- **未配置名字**：`getHttp(name)` 抛错并在消息里列出当前可用名字（空表显示「无」）。
-- **配置生效时机**：走 `createKitApp` 的 `http` 选项时，在 `configure(createTaroFaces())` 之后、`startStartup` 之前生效，`startup.init` 里即可 `getHttp(name)` 发请求；用独立指纹去重，配置没变不重建（保留缓存 / 去重 / 鉴权状态），变化才整体替换，不传 `http` 不碰已有注册表。低层宿主自己调 `configureHttp` 不受指纹约束，每次调用都整体替换。
+- **无默认实例**：只有 `instances` 这张命名表，按名字取；默认对象不挂 `get` / `post` / `upload` 顶层散函数。`http.createHttp()` 保留作运行时动态实例（多租户 / 运行时才知道 baseURL）的逃生口，不进全局表。
+- **实例隔离**：每个命名实例独立持有 baseURL、auth、hooks、缓存、在飞去重表与鉴权在飞；`http.getHttp('api').invalidateCache()` 只清 api 的缓存，登出要多实例分别按名清。
+- **原子替换**：`http.configureHttp` 先建好并校验全部实例再整体换表；任一实例 options 非法（如 `baseURL` 非字符串）当场抛错，旧表原样保留。旧实例上在飞的请求仍按旧实例完成，旧缓存随旧实例丢弃。
+- **未配置名字**：`http.getHttp(name)` 抛错并在消息里列出当前可用名字（空表显示「无」）。
+- **配置生效时机**：走 `app.createKitApp` 的 `http: withHttp({ instances })` 选项时，在 `platform.configure(createTaroFaces())` 之后、`startStartup` 之前生效，`startup.init` 里即可 `http.getHttp(name)` 发请求；用独立指纹去重，配置没变不重建（保留缓存 / 去重 / 鉴权状态），变化才整体替换，不传 `http` 不碰已有注册表。低层宿主自己调 `http.configureHttp` 不受指纹约束，每次调用都整体替换。
 - `runtime.request` / `runtime.http` 同样作用于命名实例：超时、默认头与 `loading` / `dedupe` 默认值按「单次 > 实例 > 配置」解析，见[统一配置](config.md)。
-- `resetKitForTests()` 清空命名实例表；`createHttp()` 单独建的实例不受复位影响（同下）。
+- `resetKitForTests()` 清空命名实例表；`http.createHttp()` 单独建的实例不受复位影响（同下）。
 
 ### 参数 / 输入
 
@@ -123,12 +123,12 @@ await getHttp('file').upload('/up', { filePath, name: 'file' })
 ### 示例
 
 ```ts
-import { createHttp, bearerAuth } from 'mp-taro-kit/http'
+import http from 'mp-taro-kit/http'
 
 // getTokenFromStorage / goLogin 是宿主自己的实现，库不假设 token 来源或登录页路由
-const api = createHttp({
+const api = http.createHttp({
   baseURL: 'https://api.example.com',
-  auth: bearerAuth(() => getTokenFromStorage()),
+  auth: http.bearerAuth(() => getTokenFromStorage()),
   onExhausted: (info) => goLogin(info.reason),
   defaultCacheFor: 5 * 60_000, // 只是默认时长，不默认开启缓存
 })
@@ -164,20 +164,20 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 | `hook` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
 | `network` / `timeout` / `cancelled` | 平台层失败 | 通用网络重试不在本库范围内 |
 
-仍会直接抛出的只有开发者契约违例：`createHttp` / `configureHttp` 的 `baseURL` 非字符串、`configureHttp` 的 `instances` 非普通对象、`getHttp(name)` 名字未配置，以及请求参数非法 `TypeError`；这些不折成 `Result`。
+仍会直接抛出的只有开发者契约违例：`createHttp` / `configureHttp` 的 `baseURL` 非字符串、`configureHttp` 的 `instances` 非普通对象、`http.getHttp(name)` 名字未配置，以及请求参数非法 `TypeError`；这些不折成 `Result`。
 
 钩子抛错的语义对齐 ky / ofetch / axios：响应钩子抛出的错误直接成为本次请求的失败原因，不会被替换成 `invalid-hook-return`。服务端信封可以在 `onResponse` 里一次拆完：成功时把 `ctx.data` 换成业务数据；业务失败时抛 `HttpError('business', msg, { data: body })`，把整个信封留在 `detail` 里（含 `flag`）。调用方拿到的 `result.error` 就是这条错误（`kind` / `message` / `detail` / `cause`）：
 
 ```ts
-import { createHttp, HttpError } from 'mp-taro-kit/http'
+import http from 'mp-taro-kit/http'
 
-const api = createHttp({
+const api = http.createHttp({
   baseURL: 'https://api.example.com',
   hooks: {
     onResponse: [(ctx) => {
       const body = ctx.data as { flag: number; msg?: string; data: unknown }
       if (body.flag !== 0) {
-        throw new HttpError('business', body.msg ?? `业务失败(${body.flag})`, { data: body })
+        throw new http.HttpError('business', body.msg ?? `业务失败(${body.flag})`, { data: body })
       }
       ctx.data = body.data
     }],
@@ -203,8 +203,10 @@ const api = createHttp({
 - 2026-12-11：请求级 `auth` 从 `'none'` 字符串收敛为 `false`：不传 = 继承实例鉴权，显式 `false` 跳过 token 注入与失效重发；取 token 端点传 `false` 防递归
 - 2026-12-12：钩子抛错语义对齐 ky / ofetch / axios：`onResponse` / `beforeRequest` / `isExpired` 抛出的 `HttpError` 原样成为失败原因，普通 Error 保留 message 并挂 `cause`；补信封拆壳示例
 - 2026-12-16 17:41:48：去重键改用稳定身份（只取调用方显式头 + 鉴权指纹 / `cacheScope`，不再纳入 `beforeRequest` 注入的签名头），失效同时摘掉在飞去重条目；`requestId` 序列改为跨副本共享
-- 2026-12-17：应用级命名实例注册表：`configureHttp({ instances })` / `getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）
+- 2026-12-17：应用级命名实例注册表：`http.configureHttp({ instances })` / `http.getHttp(name)`（跨副本单例 `core/http-registry`），无默认实例 / 门面 / 顶层散函数；各实例独立缓存 / 去重 / 鉴权；原子替换 + 未配置名字列可用名；`createHttp` 入口校验 `baseURL` 必须为字符串（空串允许）
 - 2026-12-17：失效口径与缓存键统一——`invalidateCache` / 写请求 `invalidates` 的前缀、缓存记录匹配、晚到回写判断与在飞摘除统一按 `canonicalUrl`（query 按键排序）比对，query 顺序不同也命中；路径前缀语义不变，实际发送 URL 不变
 - 2026-12-18：HTTP 契约改为直接返回 `Result<T>`：`createHttp` 的 `request` / `get` / `post` / `put` / `patch` / `remove` / `head` / `upload` 统一返回 `Result`，不再抛 `HttpError`（`HttpError` 作为 `error.cause` 保留，hooks 仍抛它）；`code` 仅 `statusCode > 0`、`detail = err.data`，非 `HttpError` 的 `TypeError` 照抛；移除 `createResultHttp` / `toResultHttp` / `HttpResultInstance` 并行入口
 - 2026-12-18：删除平台直通层 `platformRequest` / `platformGet` / `platformPost` / `platformPut` / `platformPatch` / `platformDelete`（含 `PlatformCallOptions` / `PlatformResult`）与公开 `joinUrl`；平台原生 HTTP 由业务直接调 Taro，内部 `PlatformFaces.request` 仍供 `createHttp` 使用
 - 2026-12-18：修正 `onResponse` 拆信封示例：先判 `flag`，成功再改 `ctx.data`，业务失败抛 `HttpError('business', msg, { data: body })` 以保留服务端 `flag`
+- 2026-12-23 12:46:53：http 出口改默认门面对象，应用级装配改 withHttp
+- 2026-12-23 13:19:06：平台注入与配置生效时机改述为 `platform.configure` 默认点用

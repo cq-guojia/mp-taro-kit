@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { getKitConfig } from 'mp-taro-kit/config'
-import { setThemeMode, type ThemeMode } from 'mp-taro-kit/theme'
-import { createStorage } from 'mp-taro-kit/storage'
+import config from 'mp-taro-kit/config'
+import theme, { type ThemeMode } from 'mp-taro-kit/theme'
+import storageKit from 'mp-taro-kit/storage'
 import { STORAGE_KEY, resolveSettings, type DemoSettings, type MenuScope } from './settings-core'
 
 let snapshot: DemoSettings | undefined
@@ -12,7 +12,7 @@ const listeners = new Set<() => void>()
  * 这里必须和 createKitApp 注入给库内实例的前缀保持一致，否则同一个 key 读不到。
  */
 function storage() {
-  return createStorage({ namespace: 'demo-settings', prefix: getKitConfig().runtime.storage.prefix })
+  return storageKit.createStorage({ namespace: 'demo-settings', prefix: config.getKitConfig().runtime.storage.prefix })
 }
 
 function current(): DemoSettings {
@@ -44,7 +44,7 @@ export function initialThemeMode(): ThemeMode {
 
 /** 两个主题开关共用一个写入口，避免只改内存不改缓存。 */
 export function setDemoThemeMode(mode: ThemeMode): void {
-  setThemeMode(mode)
+  theme.setThemeMode(mode)
   write({ themeMode: mode })
 }
 

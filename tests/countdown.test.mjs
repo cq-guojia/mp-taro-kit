@@ -25,7 +25,9 @@ const { createRoot } = await import('react-dom/client')
 setRenderer({ React, createRoot, act: React.act })
 const h = React.createElement
 
-const { splitCountdown, resolveCountdownTarget, useCountdown } = await import('../dist/countdown/index.js')
+const countdownMod = await import('../dist/countdown/index.js')
+const { splitCountdown, resolveCountdownTarget } = countdownMod.default
+const { useCountdown } = countdownMod
 
 const wait = (ms) => React.act(async () => {
   await new Promise((resolve) => setTimeout(resolve, ms))

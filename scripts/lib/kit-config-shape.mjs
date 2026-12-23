@@ -31,6 +31,10 @@ const AUTHOR_SHAPE = {
   componentColor: ['light', 'dark'],
   runtime: ['ui', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading'],
   runtimeUi: ['controlSizeDefault', 'toast'],
+  runtimeButtonColor: ['strategy', 'minTextContrast', 'minNonTextContrast', 'inkOnBrightAccent', 'light', 'dark'],
+  runtimeButtonColorMode: ['softContainerTone', 'onSoftContainerTone', 'borderTone'],
+  runtimeDialog: ['confirmText', 'cancelText', 'confirm', 'cancel'],
+  runtimeDialogButton: ['type', 'variant'],
   runtimeRequest: ['timeout', 'headers'],
   runtimeRouter: ['warn'],
   runtimeStorage: ['prefix'],
@@ -39,6 +43,7 @@ const AUTHOR_SHAPE = {
   runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
   platform: ['page', 'surface', 'weapp'],
   platformWeapp: ['window'],
+  platformWeappWindowMode: ['bgColor', 'bgTxtStyle', 'navBgColor', 'navTxtStyle'],
 }
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -53,7 +58,8 @@ function assertShape(value, allowed, where) {
 }
 
 function assign(target, source, where) {
-  if (!isPlainObject(source)) return
+  if (source === undefined) return
+  if (!isPlainObject(source)) throw new TypeError(`${where} 必须是对象`)
   for (const [key, value] of Object.entries(source)) {
     if (key in target) {
       throw new Error(`配置重复：${key} 同时出现在 ${where}，一个叶子只能有一个归属`)
@@ -75,13 +81,23 @@ export function toCanonicalIR(raw) {
     throw new Error(`配置有未识别的顶层键：${unknown.join(', ')}；作者树只有 ${AUTHOR_KEYS.join(' / ')}`)
   }
 
-  const foundation = isPlainObject(raw.foundation) ? raw.foundation : {}
-  const platform = isPlainObject(raw.platform) ? raw.platform : {}
-  const semantic = isPlainObject(raw.semantic) ? raw.semantic : {}
+  if (raw.foundation !== undefined && !isPlainObject(raw.foundation)) throw new TypeError('foundation 必须是对象')
+  if (raw.semantic !== undefined && !isPlainObject(raw.semantic)) throw new TypeError('semantic 必须是对象')
+  if (raw.platform !== undefined && !isPlainObject(raw.platform)) throw new TypeError('platform 必须是对象')
+  const foundation = raw.foundation ?? {}
+  const platform = raw.platform ?? {}
+  const semantic = raw.semantic ?? {}
 
   // 逐层白名单：作者树里拼错的子块（geometri / radus / tost）以前会被静默丢掉，
   // 构建成功但配置不生效；现在与顶层拼错一样当场失败，错误信息带完整路径。
-  if (raw.primitives !== undefined) assertShape(raw.primitives, AUTHOR_SHAPE.primitives, 'primitives')
+  if (raw.primitives !== undefined) {
+    assertShape(raw.primitives, AUTHOR_SHAPE.primitives, 'primitives')
+    for (const mode of AUTHOR_SHAPE.primitives) {
+      if (raw.primitives[mode] !== undefined && !isPlainObject(raw.primitives[mode])) {
+        throw new TypeError(`primitives.${mode} 必须是对象`)
+      }
+    }
+  }
   if (raw.foundation !== undefined) assertShape(foundation, AUTHOR_SHAPE.foundation, 'foundation')
   if (raw.semantic !== undefined) {
     assertShape(semantic, AUTHOR_SHAPE.semantic, 'semantic')
@@ -106,6 +122,22 @@ export function toCanonicalIR(raw) {
     assertShape(runtimeShape.ui, AUTHOR_SHAPE.runtimeUi, 'runtime.ui')
     if (runtimeShape.ui.toast !== undefined) assertShape(runtimeShape.ui.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.ui.toast')
   }
+  if (runtimeShape.buttonColor !== undefined) {
+    assertShape(runtimeShape.buttonColor, AUTHOR_SHAPE.runtimeButtonColor, 'runtime.buttonColor')
+    for (const mode of AUTHOR_SHAPE.primitives) {
+      if (runtimeShape.buttonColor[mode] !== undefined) {
+        assertShape(runtimeShape.buttonColor[mode], AUTHOR_SHAPE.runtimeButtonColorMode, `runtime.buttonColor.${mode}`)
+      }
+    }
+  }
+  if (runtimeShape.dialog !== undefined) {
+    assertShape(runtimeShape.dialog, AUTHOR_SHAPE.runtimeDialog, 'runtime.dialog')
+    for (const role of ['confirm', 'cancel']) {
+      if (runtimeShape.dialog[role] !== undefined) {
+        assertShape(runtimeShape.dialog[role], AUTHOR_SHAPE.runtimeDialogButton, `runtime.dialog.${role}`)
+      }
+    }
+  }
   if (runtimeShape.request !== undefined) assertShape(runtimeShape.request, AUTHOR_SHAPE.runtimeRequest, 'runtime.request')
   if (runtimeShape.router !== undefined) assertShape(runtimeShape.router, AUTHOR_SHAPE.runtimeRouter, 'runtime.router')
   if (runtimeShape.storage !== undefined) assertShape(runtimeShape.storage, AUTHOR_SHAPE.runtimeStorage, 'runtime.storage')
@@ -113,7 +145,22 @@ export function toCanonicalIR(raw) {
   if (runtimeShape.http !== undefined) assertShape(runtimeShape.http, AUTHOR_SHAPE.runtimeHttp, 'runtime.http')
   if (raw.platform !== undefined) {
     assertShape(platform, AUTHOR_SHAPE.platform, 'platform')
-    if (platform.weapp !== undefined) assertShape(platform.weapp, AUTHOR_SHAPE.platformWeapp, 'platform.weapp')
+    if (platform.page !== undefined && !isPlainObject(platform.page)) throw new TypeError('platform.page 必须是对象')
+    if (platform.surface !== undefined && !isPlainObject(platform.surface)) throw new TypeError('platform.surface 必须是对象')
+    if (platform.weapp !== undefined) {
+      assertShape(platform.weapp, AUTHOR_SHAPE.platformWeapp, 'platform.weapp')
+      if (platform.weapp.window !== undefined) {
+        assertShape(platform.weapp.window, AUTHOR_SHAPE.primitives, 'platform.weapp.window')
+        for (const mode of AUTHOR_SHAPE.primitives) {
+          if (platform.weapp.window[mode] !== undefined) {
+            assertShape(platform.weapp.window[mode], AUTHOR_SHAPE.platformWeappWindowMode, `platform.weapp.window.${mode}`)
+          }
+        }
+      }
+    }
+  }
+  if (foundation.internals !== undefined && !isPlainObject(foundation.internals)) {
+    throw new TypeError('foundation.internals 必须是对象')
   }
 
   const base = {}

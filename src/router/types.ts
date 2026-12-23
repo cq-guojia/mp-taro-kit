@@ -48,15 +48,8 @@ export type AfterHook = (result: RouteResult) => AfterResult | Promise<AfterResu
 /** 注销守卫：只摘注册时那一份，重复调用无副作用。 */
 export type RouteGuardDisposer = () => void
 
-/**
- * 低层导航选项，供 core/navigateTo 等直接调 faces 的出口使用。
- * 低层与高层共用导航状态机：守卫阶段可取代当前导航直接发送（不跑守卫），
- * 平台调用在飞阶段一律拒绝，不提供跳过状态机的开关。
- */
-export interface RouteOptions extends NavigateOptions {}
-
 /** 高层跳转选项；url 与 params 由方法位置参数提供，不在此重复。 */
-export interface RouteToOptions extends Omit<RouteOptions, 'url' | 'params'> {
+export interface RouteToOptions extends Omit<NavigateOptions, 'url' | 'params'> {
   /** 跳过查重，强制新开实例；不会跳过导航状态机。 */
   force?: boolean
   /** 传给钩子的元数据；不进 URL、不进目标页参数。 */

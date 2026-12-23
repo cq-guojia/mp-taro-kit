@@ -11,6 +11,12 @@
 
 const PX_UNIT = /(-?(?:\d*\.\d+|\d+))px\b/g
 
+/** 数字前紧挨标识符字符时是类名 / 属性名 / 自定义属性名的一部分，不是 CSS 长度。 */
+function isPxUnitAt(code, match) {
+  const before = code[match.index - 1]
+  return before === undefined || !/[\w-]/.test(before)
+}
+
 /**
  * 逐段扫描 CSS：注释、引号串、url(...) 原样保留，其余文本交给 visit 处理。
  * 只有替换发生在「代码段」里，才不会把注释里的示例或资源 URL 换成 rpx。
@@ -57,9 +63,25 @@ function mapOutsideLiterals(css, visit) {
       flush()
       let cursor = index + 4
       let depth = 1
+      let quote = ''
       while (cursor < css.length && depth > 0) {
-        if (css[cursor] === '(') depth += 1
-        else if (css[cursor] === ')') depth -= 1
+        const inner = css[cursor]
+        if (inner === '\\') {
+          cursor += 2
+          continue
+        }
+        if (quote !== '') {
+          if (inner === quote) quote = ''
+          cursor += 1
+          continue
+        }
+        if (inner === '"' || inner === "'") {
+          quote = inner
+          cursor += 1
+          continue
+        }
+        if (inner === '(') depth += 1
+        else if (inner === ')') depth -= 1
         cursor += 1
       }
       out += css.slice(index, cursor)
@@ -75,14 +97,19 @@ function mapOutsideLiterals(css, visit) {
 
 /** 750 稿 px → rpx，1:1。幂等：已经是 rpx 的文本再过一遍不变。 */
 export function pxToRpx(css) {
-  return mapOutsideLiterals(css, (code) => code.replace(PX_UNIT, '$1rpx'))
+  return mapOutsideLiterals(css, (code) => code.replace(PX_UNIT, (whole, number, offset, source) => {
+    const before = source[offset - 1]
+    return before === undefined || !/[\w-]/.test(before) ? `${number}rpx` : whole
+  }))
 }
 
 /** 残留的小写 px 单位（不含 PX / Px 这类显式不换算的逃逸写法），用于构建期守卫。 */
 export function findPxUnits(css) {
   const hits = []
   mapOutsideLiterals(css, (code) => {
-    for (const match of code.matchAll(PX_UNIT)) hits.push(match[0])
+    for (const match of code.matchAll(PX_UNIT)) {
+      if (isPxUnitAt(code, match)) hits.push(match[0])
+    }
     return code
   })
   return hits

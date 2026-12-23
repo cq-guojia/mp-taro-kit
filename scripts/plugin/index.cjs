@@ -26,17 +26,89 @@ function resolveThemeCss(theme) {
   return found
 }
 
-const PX_UNIT = /-?(?:\d*\.\d+|\d+)px\b/
+const PX_UNIT = /(?<![\w-])-?(?:\d*\.\d+|\d+)px\b/
+
+/** 与 css-units.mjs 同口径：注释、引号串与 url(...) 里的 px 不是注入层长度，不能误报。 */
+function findInjectPx(css) {
+  let code = ''
+  let hit = null
+  const flush = () => {
+    if (hit === null && code !== '') {
+      const match = PX_UNIT.exec(code)
+      if (match !== null) hit = match[0]
+    }
+    code = ''
+  }
+  let index = 0
+  while (index < css.length) {
+    const ch = css[index]
+    if (ch === '/' && css[index + 1] === '*') {
+      flush()
+      const end = css.indexOf('*/', index + 2)
+      index = end === -1 ? css.length : end + 2
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      flush()
+      let cursor = index + 1
+      while (cursor < css.length) {
+        if (css[cursor] === '\\') {
+          cursor += 2
+          continue
+        }
+        if (css[cursor] === ch) {
+          cursor += 1
+          break
+        }
+        cursor += 1
+      }
+      index = cursor
+      continue
+    }
+    if ((ch === 'u' || ch === 'U') && /^url\(/i.test(css.slice(index, index + 4)) && !/[\w-]/.test(css[index - 1] ?? '')) {
+      flush()
+      let cursor = index + 4
+      let depth = 1
+      let quote = ''
+      while (cursor < css.length && depth > 0) {
+        const inner = css[cursor]
+        if (inner === '\\') {
+          cursor += 2
+          continue
+        }
+        if (quote !== '') {
+          if (inner === quote) quote = ''
+          cursor += 1
+          continue
+        }
+        if (inner === '"' || inner === "'") {
+          quote = inner
+          cursor += 1
+          continue
+        }
+        if (inner === '(') depth += 1
+        else if (inner === ')') depth -= 1
+        cursor += 1
+      }
+      index = cursor
+      continue
+    }
+    code += ch
+    index += 1
+  }
+  flush()
+  return hit
+}
 
 /**
  * 注入层晚于 pxtransform，长度必须已经是 rpx。这里只做守卫：还能扫到 px，
  * 说明库产物没重建或版本对不上——宁可构建失败，也不要静默上线一个整站放大一倍的站点。
  */
 function assertInjectRpx(css, what) {
-  const hit = PX_UNIT.exec(css)
+  const hit = findInjectPx(css)
   if (hit !== null) {
     throw new Error(
-      `[mp-taro-kit/plugin] ${what} 仍含 px 长度（${hit[0]}）：注入层必须写 rpx，请重新构建库或升级 mp-taro-kit`,
+      `[mp-taro-kit/plugin] ${what} 仍含 px 长度（${hit}）：注入层必须写 rpx，请重新构建库或升级 mp-taro-kit`,
     )
   }
   return css
@@ -77,59 +149,1013 @@ function isFile(file) {
   }
 }
 
-/** 去掉注释但保留字符串，避免注释里的示例被当成页面声明。 */
-function stripComments(source) {
-  let out = ''
-  let i = 0
-  let quote = ''
-  while (i < source.length) {
-    const ch = source[i]
-    const next = source[i + 1]
-    if (quote !== '') {
-      out += ch
-      if (ch === '\\') {
-        out += next ?? ''
-        i += 2
-        continue
-      }
-      if (ch === quote) quote = ''
-      i += 1
-      continue
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      quote = ch
-      out += ch
-      i += 1
-      continue
-    }
-    if (ch === '/' && next === '/') {
-      while (i < source.length && source[i] !== '\n') i += 1
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      i += 2
-      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1
-      i += 2
-      continue
-    }
-    out += ch
-    i += 1
-  }
-  return out
+const REGEX_PREFIX_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'else', 'do', 'typeof', 'void', 'delete',
+  'in', 'of', 'instanceof', 'new', 'yield', 'await',
+])
+const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with', 'switch', 'catch'])
+const BLOCK_PREFIX_KEYWORDS = new Set(['else', 'do', 'try', 'finally'])
+const MULTI_CHAR_PUNCT = [
+  '>>>=', '===', '!==', '**=', '<<=', '>>=', '&&=', '||=', '??=',
+  '=>', '==', '!=', '<=', '>=', '&&', '||', '??', '?.', '++', '--',
+  '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '**', '<<', '>>',
+].sort((a, b) => b.length - a.length)
+
+function isIdentStart(ch) {
+  return ch !== undefined && /[\p{ID_Start}$_]/u.test(ch)
 }
 
-function fileDeclaresShare(code) {
-  // useShare 可能是别名导入：先取出从 mp-taro-kit/share 导入的本地名，再按本地名找调用
-  const localNames = new Set()
-  const importRegex = /(?:import|export)\s*\{([^}]*)\}\s*from\s*['"]mp-taro-kit\/share['"]/g
-  for (const match of code.matchAll(importRegex)) {
-    for (const part of match[1].split(',')) {
-      const [imported, alias] = part.trim().split(/\s+as\s+/)
-      if (imported === 'useShare') localNames.add(alias || imported)
+function isIdentPart(ch) {
+  return ch !== undefined && /[\p{ID_Continue}$\u200c\u200d]/u.test(ch)
+}
+
+/**
+ * 轻量 JS 词法扫描：只产出识别分享声明需要的 token（标识符 / 字符串 / 标点），
+ * 跳过注释，按括号上下文区分正则字面量与除号，并把模板字面量按 `${}` 拆开扫描表达式。
+ * 字符串与模板的字面片段成为 str token，里面的 `useShare(` / `onShareAppMessage` 不会被当标识符。
+ */
+function tokenizeJs(source, jsx = false) {
+  const tokens = []
+  const parenStack = []
+  const braceStack = []
+  const length = source.length
+  const prevToken = () => tokens[tokens.length - 1]
+  const push = (token) => {
+    tokens.push(token)
+    return token
+  }
+  const canStartRegex = () => {
+    const prev = prevToken()
+    if (prev === undefined) return true
+    if (prev.type === 'id') {
+      if (!REGEX_PREFIX_KEYWORDS.has(prev.value)) return false
+      const before = tokens[tokens.length - 2]
+      if (before !== undefined && before.type === 'punct' && (before.value === '.' || before.value === '?.')) return false
+      return true
+    }
+    if (prev.type === 'punct') {
+      if (prev.value === ')') return prev.group === 'control'
+      if (prev.value === '}') return prev.group === 'block'
+      if (prev.value === ']' || prev.value === '++' || prev.value === '--') return false
+      // JSX 闭合标签的 `</` 不是正则起点。
+      if (prev.value === '<') return false
+      return true
+    }
+    return false
+  }
+  const canStartJsx = () => {
+    const prev = prevToken()
+    if (prev === undefined) return true
+    if (prev.type === 'id') {
+      return prev.value === 'return' || prev.value === 'case' || prev.value === 'throw'
+        || prev.value === 'yield' || prev.value === 'await' || prev.value === 'else'
+    }
+    if (prev.type !== 'punct') return false
+    return ['(', '[', '{', ',', '=', '=>', ':', '?', ';', '&&', '||', '??', '!'].includes(prev.value)
+  }
+  const readQuoted = (quote, start) => {
+    let cursor = start + 1
+    let value = ''
+    while (cursor < length) {
+      const ch = source[cursor]
+      if (ch === '\\') {
+        value += source.slice(cursor, cursor + 2)
+        cursor += 2
+        continue
+      }
+      if (ch === quote) {
+        cursor += 1
+        break
+      }
+      value += ch
+      cursor += 1
+    }
+    return { value, next: cursor }
+  }
+  const readRegex = (start) => {
+    let cursor = start + 1
+    let inClass = false
+    while (cursor < length) {
+      const ch = source[cursor]
+      if (ch === '\\') {
+        cursor += 2
+        continue
+      }
+      if (ch === '\n' || ch === '\r') break
+      if (ch === '[') inClass = true
+      else if (ch === ']') inClass = false
+      else if (ch === '/' && !inClass) {
+        cursor += 1
+        break
+      }
+      cursor += 1
+    }
+    while (cursor < length && isIdentPart(source[cursor])) cursor += 1
+    return cursor
+  }
+
+  function scanTemplate(start) {
+    let cursor = start + 1
+    let value = ''
+    while (cursor < length) {
+      const ch = source[cursor]
+      if (ch === '\\') {
+        value += source.slice(cursor, cursor + 2)
+        cursor += 2
+        continue
+      }
+      if (ch === '`') {
+        cursor += 1
+        break
+      }
+      if (ch === '$' && source[cursor + 1] === '{') {
+        push({ type: 'str', value, start, end: cursor })
+        value = ''
+        push({ type: 'punct', value: '{', start: cursor, end: cursor + 2, group: 'block', template: true })
+        cursor = scan(cursor + 2, true)
+        push({ type: 'punct', value: '}', start: cursor - 1, end: cursor, group: 'block' })
+        continue
+      }
+      value += ch
+      cursor += 1
+    }
+    push({ type: 'str', value, start, end: cursor })
+    return cursor
+  }
+
+  /**
+   * 判断 `<` 是否开启 JSX 元素/片段：只接受标签名后跟 `>`、`/>`、属性或 `{` 的形态，
+   * 用来把 TS 泛型参数 `<T, U>`、`<T extends X>`、`<T = X>` 与 `<T>() =>` 排除掉。
+   * 标签名里可能是 `const`/`in`/`out` 这类泛型修饰词，不能当 JSX。
+   */
+  function peekJsxTag(start) {
+    let cursor = start + 1
+    while (cursor < length && /\s/.test(source[cursor])) cursor += 1
+    if (cursor >= length) return null
+    if (source[cursor] === '>') return { name: '', next: cursor + 1 }
+    if (source[cursor] === '/') return null
+    if (!isIdentStart(source[cursor])) return null
+    let end = cursor + 1
+    while (end < length && (isIdentPart(source[end]) || source[end] === '-' || source[end] === '.' || source[end] === ':')) end += 1
+    const name = source.slice(cursor, end)
+    if (name === 'const' || name === 'in' || name === 'out') return null
+    let look = end
+    while (look < length && /\s/.test(source[look])) look += 1
+    if (look >= length) return null
+    const ch = source[look]
+    if (ch === '>' || (ch === '/' && source[look + 1] === '>')) return { name, next: end }
+    if (ch === '{') return { name, next: end }
+    if (isIdentStart(ch)) {
+      let attrEnd = look + 1
+      while (attrEnd < length && (isIdentPart(source[attrEnd]) || source[attrEnd] === '-' || source[attrEnd] === ':')) attrEnd += 1
+      const attr = source.slice(look, attrEnd)
+      if (attr === 'extends') return null
+      return { name, next: end }
+    }
+    return null
+  }
+
+  /** 跳过 JSX 开/闭标签本身；属性里的 `{...}` 表达式仍交给 JS 扫描，保留真实 hook 调用。 */
+  function scanJsxTag(start) {
+    let cursor = start + 1
+    while (cursor < length && /\s/.test(source[cursor])) cursor += 1
+    if (source[cursor] === '>') return { cursor: cursor + 1, selfClosing: false, closing: false, fragment: true }
+    if (source[cursor] === '/') {
+      const end = source.indexOf('>', cursor + 1)
+      return { cursor: end === -1 ? length : end + 1, selfClosing: true, closing: true, fragment: false }
+    }
+    cursor += 1
+    while (cursor < length && (isIdentPart(source[cursor]) || source[cursor] === '-' || source[cursor] === '.' || source[cursor] === ':')) cursor += 1
+    let selfClosing = false
+    while (cursor < length) {
+      const ch = source[cursor]
+      if (ch === '>') {
+        cursor += 1
+        break
+      }
+      if (ch === '/' && source[cursor + 1] === '>') {
+        selfClosing = true
+        cursor += 2
+        break
+      }
+      if (ch === '{') {
+        push({ type: 'punct', value: '{', start: cursor, end: cursor + 1, group: 'block', template: true })
+        cursor = scan(cursor + 1, true)
+        push({ type: 'punct', value: '}', start: cursor - 1, end: cursor, group: 'block' })
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        const { value, next: after } = readQuoted(ch, cursor)
+        push({ type: 'str', value, start: cursor, end: after })
+        cursor = after
+        continue
+      }
+      cursor += 1
+    }
+    return { cursor, selfClosing, closing: false, fragment: false }
+  }
+
+  /**
+   * 跳过 JSX 元素：标签与文本不产出 JS token（文本里的引号、`//`、`</Tag>` 不会被误解成
+   * 字符串/注释/正则），子内容里的 `{...}` 表达式与嵌套 JSX 递归处理。
+   */
+  function scanJsxElement(start) {
+    const tag = scanJsxTag(start)
+    if (tag.closing || tag.selfClosing) return tag.cursor
+    let cursor = tag.cursor
+    while (cursor < length) {
+      const ch = source[cursor]
+      if (ch === '<') {
+        let look = cursor + 1
+        while (look < length && /\s/.test(source[look])) look += 1
+        if (source[look] === '/') {
+          return scanJsxTag(cursor).cursor
+        }
+        if (peekJsxTag(cursor) !== null) {
+          cursor = scanJsxElement(cursor)
+          continue
+        }
+        cursor += 1
+        continue
+      }
+      if (ch === '{') {
+        push({ type: 'punct', value: '{', start: cursor, end: cursor + 1, group: 'block', template: true })
+        cursor = scan(cursor + 1, true)
+        push({ type: 'punct', value: '}', start: cursor - 1, end: cursor, group: 'block' })
+        continue
+      }
+      cursor += 1
+    }
+    return cursor
+  }
+
+  function scan(start, untilBrace) {
+    let cursor = start
+    let braceDepth = 0
+    while (cursor < length) {
+      const ch = source[cursor]
+      const next = source[cursor + 1]
+      if (/\s/.test(ch)) {
+        cursor += 1
+        continue
+      }
+      if (ch === '/' && next === '/') {
+        while (cursor < length && source[cursor] !== '\n') cursor += 1
+        continue
+      }
+      if (ch === '/' && next === '*') {
+        const end = source.indexOf('*/', cursor + 2)
+        cursor = end === -1 ? length : end + 2
+        continue
+      }
+      if (ch === '`') {
+        cursor = scanTemplate(cursor)
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        const { value, next: after } = readQuoted(ch, cursor)
+        push({ type: 'str', value, start: cursor, end: after })
+        cursor = after
+        continue
+      }
+      if (ch === '<' && jsx && canStartJsx()) {
+        const tag = peekJsxTag(cursor)
+        if (tag !== null) {
+          cursor = scanJsxElement(cursor)
+          continue
+        }
+      }
+      if (ch === '/' && canStartRegex()) {
+        const end = readRegex(cursor)
+        push({ type: 'regex', value: '', start: cursor, end })
+        cursor = end
+        continue
+      }
+      if (isIdentStart(ch)) {
+        let end = cursor + 1
+        while (end < length && isIdentPart(source[end])) end += 1
+        push({ type: 'id', value: source.slice(cursor, end), start: cursor, end })
+        cursor = end
+        continue
+      }
+      if (/[0-9]/.test(ch)) {
+        let end = cursor + 1
+        while (end < length && /[0-9a-zA-Z_.]/.test(source[end])) end += 1
+        push({ type: 'num', value: source.slice(cursor, end), start: cursor, end })
+        cursor = end
+        continue
+      }
+      if (ch === '(') {
+        const prev = prevToken()
+        const before = tokens[tokens.length - 2]
+        const isMemberCall = before !== undefined && before.type === 'punct' && (before.value === '.' || before.value === '?.')
+        const group = !isMemberCall && prev !== undefined && prev.type === 'id' && CONTROL_PAREN_KEYWORDS.has(prev.value)
+          ? 'control'
+          : 'expr'
+        push({ type: 'punct', value: '(', start: cursor, end: cursor + 1, group })
+        parenStack.push(group)
+        cursor += 1
+        continue
+      }
+      if (ch === ')') {
+        const group = parenStack.pop() ?? 'expr'
+        push({ type: 'punct', value: ')', start: cursor, end: cursor + 1, group })
+        cursor += 1
+        continue
+      }
+      if (ch === '{') {
+        const prev = prevToken()
+        let group = 'object'
+        if (prev === undefined) group = 'block'
+        else if (prev.type === 'punct' && (prev.value === ';' || prev.value === '}' || prev.value === '{' || prev.value === ')')) group = 'block'
+        else if (prev.type === 'punct' && prev.value === '=>') group = 'block'
+        else if (prev.type === 'id' && BLOCK_PREFIX_KEYWORDS.has(prev.value)) group = 'block'
+        push({ type: 'punct', value: '{', start: cursor, end: cursor + 1, group })
+        braceStack.push(group)
+        if (untilBrace) braceDepth += 1
+        cursor += 1
+        continue
+      }
+      if (ch === '}') {
+        if (untilBrace && braceDepth === 0) return cursor + 1
+        const group = braceStack.pop() ?? 'block'
+        if (untilBrace) braceDepth -= 1
+        push({ type: 'punct', value: '}', start: cursor, end: cursor + 1, group })
+        cursor += 1
+        continue
+      }
+      const punct = MULTI_CHAR_PUNCT.find((item) => source.startsWith(item, cursor))
+      if (punct !== undefined) {
+        push({ type: 'punct', value: punct, start: cursor, end: cursor + punct.length })
+        cursor += punct.length
+        continue
+      }
+      push({ type: 'punct', value: ch, start: cursor, end: cursor + 1 })
+      cursor += 1
+    }
+    return cursor
+  }
+
+  scan(0, false)
+  annotateBraces(tokens)
+  return tokens
+}
+
+/**
+ * 后处理花括号形态：词法扫描只能做局部猜测，TS 类型字面量（interface 泛型 / extends、
+ * type 别名、参数与返回值注解、泛型实参）与解构模式（const { ... } = / 参数 { ... }）
+ * 需要完整 token 流配平后统一判定。结果写回 `{` / `}` 的 group 供分享生命周期判定使用。
+ */
+function annotateBraces(tokens) {
+  const parenMatch = new Map()
+  const braceMatch = new Map()
+  const bracketMatch = new Map()
+  const parenOpens = []
+  const braceOpens = []
+  const bracketOpens = []
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token.type !== 'punct') continue
+    if (token.value === '(') {
+      parenOpens.push(i)
+    } else if (token.value === ')' && parenOpens.length > 0) {
+      const open = parenOpens.pop()
+      parenMatch.set(open, i)
+      parenMatch.set(i, open)
+    } else if (token.value === '{') {
+      braceOpens.push(i)
+    } else if (token.value === '}' && braceOpens.length > 0) {
+      const open = braceOpens.pop()
+      braceMatch.set(open, i)
+      braceMatch.set(i, open)
+    } else if (token.value === '[') {
+      bracketOpens.push(i)
+    } else if (token.value === ']' && bracketOpens.length > 0) {
+      const open = bracketOpens.pop()
+      bracketMatch.set(open, i)
+      bracketMatch.set(i, open)
     }
   }
-  for (const name of localNames) {
-    if (new RegExp(`\\b${name}\\s*\\(`).test(code)) return true
+  const paramLists = new Set()
+  for (const [open, close] of parenMatch) {
+    if (tokens[open].value === '(' && isParamListParen(tokens, open, close, braceMatch)) paramLists.add(open)
+  }
+  const stack = []
+  const topBraceKind = () => {
+    for (let j = stack.length - 1; j >= 0; j -= 1) {
+      if (stack[j].type === 'brace') return stack[j].kind
+    }
+    return undefined
+  }
+  const nearest = (type) => {
+    for (let j = stack.length - 1; j >= 0; j -= 1) {
+      if (stack[j].type === type) return stack[j].index
+    }
+    return undefined
+  }
+  const context = {
+    topBraceKind,
+    braceMatch,
+    parenMatch,
+    bracketMatch,
+    nearestBracket: () => nearest('bracket'),
+    inParamList: () => {
+      const open = nearest('paren')
+      return open !== undefined && paramLists.has(open)
+    },
+  }
+  // 判定后续阶段（分享生命周期分析）要复用同一份配对表与“是否位于参数列表内”的上下文。
+  tokens.braceMatch = braceMatch
+  tokens.parenMatch = parenMatch
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    token.inParamList = context.inParamList()
+    if (token.type !== 'punct') continue
+    if (token.value === '(') {
+      stack.push({ type: 'paren', index: i })
+    } else if (token.value === '[') {
+      stack.push({ type: 'bracket', index: i })
+    } else if (token.value === ')' || token.value === ']') {
+      stack.pop()
+    } else if (token.value === '{') {
+      const kind = token.template === true ? 'block' : classifyBrace(tokens, i, context)
+      token.group = kind
+      stack.push({ type: 'brace', index: i, kind })
+    } else if (token.value === '}') {
+      const top = stack.pop()
+      if (top !== undefined && top.type === 'brace') token.group = top.kind
+    }
+  }
+}
+
+function isParamListParen(tokens, open, close, braceMatch) {
+  const prev = tokens[open - 1]
+  if (prev !== undefined && prev.type === 'id' && (prev.value === 'function' || prev.value === 'catch')) return true
+  const after = tokens[close + 1]
+  if (after === undefined || after.type !== 'punct') return false
+  if (after.value === '=>') return true
+  if (after.value === '{') {
+    if (prev !== undefined && prev.type === 'id' && CONTROL_PAREN_KEYWORDS.has(prev.value)) return false
+    return true
+  }
+  // 方法 / 函数带返回类型：`m({ a }): T`；三元分支里的调用排除。
+  if (after.value === ':') {
+    if (prev !== undefined && prev.type === 'id' && !CONTROL_PAREN_KEYWORDS.has(prev.value) && !followsQuestionMark(tokens, open)) return true
+    // 带返回类型的箭头函数：`(a): T => ...`
+    let cursor = close + 1
+    let depth = 0
+    while (cursor < tokens.length) {
+      const token = tokens[cursor]
+      if (token.type === 'punct') {
+        if (token.value === '(' || token.value === '[') {
+          depth += 1
+        } else if (token.value === ')' || token.value === ']') {
+          if (depth > 0) depth -= 1
+        } else if (token.value === '{') {
+          const end = braceMatch?.get(cursor)
+          if (end === undefined) return false
+          cursor = end
+        } else if (depth === 0 && token.value === '=>') {
+          return true
+        } else if (depth === 0 && (token.value === ';' || token.value === '}' || token.value === '=' || token.value === ',')) {
+          return false
+        }
+      }
+      cursor += 1
+    }
+    return false
+  }
+  return false
+}
+
+function followsQuestionMark(tokens, openIndex) {
+  let depth = 0
+  for (let i = openIndex - 1; i >= 0; i -= 1) {
+    const token = tokens[i]
+    if (token.type !== 'punct') continue
+    if (token.value === ')') {
+      depth += 1
+      continue
+    }
+    if (token.value === '(') {
+      if (depth > 0) {
+        depth -= 1
+        continue
+      }
+      return false
+    }
+    if (depth > 0) continue
+    if (token.value === '?') return true
+    if (token.value === ';' || token.value === '{' || token.value === '}' || token.value === ',' || token.value === '=' || token.value === ':' || token.value === '=>') {
+      return false
+    }
+  }
+  return false
+}
+
+function isPatternBrace(tokens, index, context) {
+  const prev = tokens[index - 1]
+  const close = context.braceMatch.get(index)
+  if (close !== undefined) {
+    const after = tokens[close + 1]
+    if (after !== undefined) {
+      if (after.type === 'punct' && after.value === '=') return true
+      if (after.type === 'id' && (after.value === 'of' || after.value === 'in')) return true
+    }
+  }
+  if (prev !== undefined && prev.type === 'id' && (prev.value === 'const' || prev.value === 'let' || prev.value === 'var')) return true
+  if (prev !== undefined && prev.type === 'punct' && (prev.value === '(' || prev.value === ',') && context.inParamList()) return true
+  // 数组解构：`const [{ ... }] = list` / `function f([{ ... }]) {}`
+  if (prev !== undefined && prev.type === 'punct' && (prev.value === '[' || prev.value === ',')) {
+    const bracket = context.nearestBracket()
+    if (bracket !== undefined) {
+      const bracketClose = context.bracketMatch.get(bracket)
+      const after = bracketClose !== undefined ? tokens[bracketClose + 1] : undefined
+      if (after !== undefined && ((after.type === 'punct' && after.value === '=') || (after.type === 'id' && (after.value === 'of' || after.value === 'in')))) {
+        return true
+      }
+      const beforeBracket = tokens[bracket - 1]
+      if (beforeBracket !== undefined && beforeBracket.type === 'id' && (beforeBracket.value === 'const' || beforeBracket.value === 'let' || beforeBracket.value === 'var')) {
+        return true
+      }
+      if (context.inParamList() && beforeBracket !== undefined && beforeBracket.type === 'punct' && (beforeBracket.value === '(' || beforeBracket.value === ',')) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * 从声明体 `{` 向前回扫 TS 声明头（interface / enum / class）：
+ * 跳过前置的 `{...}` / `(...)` / `[...]` 整组与嵌套泛型 `>>`，允许泛型参数里的 `=`
+ * 默认值与 `extends` 约束对象，直到识别出目标关键字或碰到语句边界。
+ */
+function scanHeadBackwards(tokens, index, context, keywords) {
+  let cursor = index - 1
+  let angleDepth = 0
+  while (cursor >= 0) {
+    const token = tokens[cursor]
+    if (token.type === 'punct') {
+      const value = token.value
+      if (value === '}' || value === ')' || value === ']') {
+        const open = value === '}' ? context.braceMatch.get(cursor)
+          : value === ')' ? context.parenMatch.get(cursor) : context.bracketMatch.get(cursor)
+        if (open === undefined) return null
+        cursor = open - 1
+        continue
+      }
+      if (value === '>') {
+        angleDepth += 1
+      } else if (value === '>>') {
+        angleDepth += 2
+      } else if (value === '>>>') {
+        angleDepth += 3
+      } else if (value === '<') {
+        if (angleDepth > 0) angleDepth -= 1
+      } else if (value === ';' || value === '{' || value === '(') {
+        return null
+      } else if (value === '=>' && angleDepth === 0) {
+        return null
+      }
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'id') {
+      const before = tokens[cursor - 1]
+      const isMember = before !== undefined && before.type === 'punct' && (before.value === '.' || before.value === '?.')
+      if (!isMember && keywords.has(token.value)) {
+        if ((token.value === 'interface' || token.value === 'enum') && tokens[cursor + 1]?.type !== 'id') return null
+        return token.value
+      }
+      if (!isMember && ['const', 'let', 'var', 'function', 'return', 'throw', 'if', 'else', 'while', 'for', 'switch', 'case', 'default', 'do', 'try', 'catch', 'new', 'import', 'yield', 'await'].includes(token.value)) {
+        return null
+      }
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'str' || token.type === 'regex' || token.type === 'num') {
+      cursor -= 1
+      continue
+    }
+    return null
+  }
+  return null
+}
+
+function isClassBrace(tokens, index, context) {
+  return scanHeadBackwards(tokens, index, context, new Set(['class'])) === 'class'
+}
+
+function isInterfaceOrEnumBrace(tokens, index, context) {
+  const head = scanHeadBackwards(tokens, index, context, new Set(['interface', 'enum', 'class', 'type']))
+  return head === 'interface' || head === 'enum'
+}
+
+/** 冒号是否在类型注解位置：排除三元分支、switch case、label 与对象字面量属性。 */
+function isTypeAnnotationColon(tokens, colonIndex, context) {
+  const optional = tokens[colonIndex - 1]?.type === 'punct' && tokens[colonIndex - 1].value === '?'
+  const head = optional ? colonIndex - 2 : colonIndex - 1
+  if (head < 0) return false
+  const before = tokens[head]
+  if (before.type === 'id' && (before.value === 'case' || before.value === 'default')) return false
+  const isValueEnd = before.type === 'id'
+    || (before.type === 'punct' && (before.value === ')' || before.value === ']' || before.value === '>' || before.value === '}'))
+  if (!isValueEnd) return false
+  if (before.type === 'id') {
+    const beforeBefore = tokens[head - 1]
+    if (beforeBefore === undefined || (beforeBefore.type === 'punct' && (beforeBefore.value === '{' || beforeBefore.value === ';' || beforeBefore.value === '}'))) {
+      return false
+    }
+  }
+  let cursor = head
+  while (cursor >= 0) {
+    const token = tokens[cursor]
+    if (token.type === 'punct') {
+      const value = token.value
+      // 跳过前置的配对组：三元 `cond ? { a: 1 } : { ... }` 的 `?` 在组之前。
+      if (value === '}' || value === ')' || value === ']') {
+        const open = value === '}' ? context.braceMatch.get(cursor)
+          : value === ')' ? context.parenMatch.get(cursor) : context.bracketMatch.get(cursor)
+        if (open !== undefined) {
+          cursor = open - 1
+          continue
+        }
+        break
+      }
+      if (value === '?') return false
+      if (value === ':' || value === ';' || value === ',' || value === '=' || value === '{' || value === '=>') break
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'id') {
+      if (['case', 'default', 'return', 'const', 'let', 'var', 'function', 'throw', 'break', 'continue'].includes(token.value)) break
+    }
+    cursor -= 1
+  }
+  return true
+}
+
+function leftIsTypeAlias(tokens, equalsIndex) {
+  let cursor = equalsIndex - 1
+  const first = tokens[cursor]
+  if (first?.type === 'punct' && (first.value === '>' || first.value === '>>' || first.value === '>>>')) {
+    let depth = 0
+    while (cursor >= 0) {
+      const token = tokens[cursor]
+      if (token.type === 'punct' && token.value === '>') {
+        depth += 1
+      } else if (token.type === 'punct' && token.value === '>>') {
+        depth += 2
+      } else if (token.type === 'punct' && token.value === '>>>') {
+        depth += 3
+      } else if (token.type === 'punct' && token.value === '<') {
+        depth -= 1
+        if (depth <= 0) {
+          cursor -= 1
+          break
+        }
+      } else if (token.type === 'punct' && (token.value === ';' || token.value === '{' || token.value === '}')) {
+        return false
+      }
+      cursor -= 1
+    }
+  }
+  const name = tokens[cursor]
+  if (name === undefined || name.type !== 'id') return false
+  const keyword = tokens[cursor - 1]
+  return keyword !== undefined && keyword.type === 'id' && keyword.value === 'type'
+}
+
+function isTypeExpressionPosition(tokens, index, context) {
+  let cursor = index - 1
+  let angleDepth = 0
+  let sawArrow = false
+  while (cursor >= 0) {
+    const token = tokens[cursor]
+    if (token.type === 'punct') {
+      const value = token.value
+      // 跳过前置的完整组（前一个类型字面量 / 括号包起来的交叉类型 / 元组）。
+      if (value === '}' || value === ')' || value === ']') {
+        const open = value === '}' ? context.braceMatch.get(cursor)
+          : value === ')' ? context.parenMatch.get(cursor) : context.bracketMatch.get(cursor)
+        if (open === undefined) return false
+        cursor = open - 1
+        continue
+      }
+      // 未闭合的 `(` / `[` 说明当前 `{` 位于分组或元组内部，继续向前找引导符。
+      if (value === '(' || value === '[') {
+        cursor -= 1
+        continue
+      }
+      if (value === '>') {
+        angleDepth += 1
+      } else if (value === '>>') {
+        angleDepth += 2
+      } else if (value === '>>>') {
+        angleDepth += 3
+      } else if (value === '<') {
+        if (angleDepth > 0) angleDepth -= 1
+      } else if (value === '=>') {
+        sawArrow = true
+      } else if (value === '=') {
+        return leftIsTypeAlias(tokens, cursor)
+      } else if (value === ':') {
+        if (sawArrow && angleDepth === 0) {
+          const before = tokens[cursor - 1]
+          if (before !== undefined && before.type === 'punct' && before.value === ')') return false
+        }
+        if (context.topBraceKind() === 'object' && !context.inParamList()) return false
+        return isTypeAnnotationColon(tokens, cursor, context)
+      } else if (value === ';' || value === '{') {
+        return false
+      }
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'id') {
+      const before = tokens[cursor - 1]
+      const isMember = before !== undefined && before.type === 'punct' && (before.value === '.' || before.value === '?.')
+      if ((token.value === 'as' || token.value === 'satisfies') && !isMember) return true
+      if (token.value === 'extends' && !isMember) return true
+      if (token.value === 'interface' || token.value === 'enum' || token.value === 'type' || token.value === 'class') return false
+      if (['const', 'let', 'var', 'function', 'return', 'throw', 'if', 'else', 'while', 'for', 'switch', 'case', 'default', 'do', 'try', 'catch', 'new', 'import', 'yield', 'await'].includes(token.value)) return false
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'str' || token.type === 'regex' || token.type === 'num') {
+      cursor -= 1
+      continue
+    }
+    return false
+  }
+  return false
+}
+
+/** 方法 / 函数带返回类型时的函数体 `{`：回扫到参数列表后的 `:` 即确认是体，不是类型字面量。 */
+function isMethodBodyBrace(tokens, index, context) {
+  const prev = tokens[index - 1]
+  if (prev === undefined) return false
+  if (prev.type === 'punct' && (prev.value === ':' || prev.value === '=' || prev.value === '=>')) return false
+  let cursor = index - 1
+  let angleDepth = 0
+  while (cursor >= 0) {
+    const token = tokens[cursor]
+    if (token.type === 'punct') {
+      const value = token.value
+      if (value === '}' || value === ')' || value === ']') {
+        const open = value === '}' ? context.braceMatch.get(cursor)
+          : value === ')' ? context.parenMatch.get(cursor) : context.bracketMatch.get(cursor)
+        if (open === undefined) return false
+        cursor = open - 1
+        continue
+      }
+      if (value === '(' || value === '[') return false
+      if (value === '>') {
+        angleDepth += 1
+      } else if (value === '>>') {
+        angleDepth += 2
+      } else if (value === '>>>') {
+        angleDepth += 3
+      } else if (value === '<') {
+        if (angleDepth > 0) angleDepth -= 1
+      } else if (value === ':') {
+        if (angleDepth === 0) {
+          const before = tokens[cursor - 1]
+          if (before !== undefined && before.type === 'punct' && before.value === ')') {
+            const open = context.parenMatch.get(cursor - 1)
+            return open !== undefined && isParamListParen(tokens, open, cursor - 1, context.braceMatch)
+          }
+        }
+      } else if (value === ';' || value === '{' || value === '=' || value === '=>' || value === ',') {
+        return false
+      }
+      cursor -= 1
+      continue
+    }
+    if (token.type === 'id' || token.type === 'str' || token.type === 'num' || token.type === 'regex') {
+      cursor -= 1
+      continue
+    }
+    return false
+  }
+  return false
+}
+
+function isInsideAngle(tokens, index) {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const token = tokens[i]
+    if (token.type === 'punct') {
+      const value = token.value
+      if (value === '<') return true
+      if (value === ';' || value === '{' || value === '}' || value === '=' || value === '(' || value === ')' || value === ':') return false
+      if (value === '[' || value === ']') return false
+    }
+  }
+  return false
+}
+
+function isTypeBrace(tokens, index, context) {
+  const prev = tokens[index - 1]
+  if (prev === undefined) return false
+  if (isInterfaceOrEnumBrace(tokens, index, context)) return true
+  // 泛型实参：`Array<{ ... }>` / `foo<{ ... }>()`
+  const close = context.braceMatch.get(index)
+  if (close !== undefined) {
+    const after = tokens[close + 1]
+    if (after !== undefined && after.type === 'punct' && (after.value === '>' || after.value === '>>' || after.value === '>>>') && isInsideAngle(tokens, index)) return true
+  }
+  if (prev.type === 'id' && (prev.value === 'as' || prev.value === 'satisfies')) return true
+  if (prev.type === 'punct' && prev.value === ':') {
+    // 对象字面量里的 `key: { ... }` 是属性值对象；但方法返回类型 `m(): { ... }` 是类型字面量。
+    const beforeColon = tokens[index - 2]
+    const isReturnType = beforeColon !== undefined && beforeColon.type === 'punct' && beforeColon.value === ')'
+    if (context.topBraceKind() === 'object' && !context.inParamList() && !isReturnType) return false
+    return isTypeAnnotationColon(tokens, index - 1, context)
+  }
+  return isTypeExpressionPosition(tokens, index, context)
+}
+
+function classifyBrace(tokens, index, context) {
+  const prev = tokens[index - 1]
+  const top = context.topBraceKind()
+  if (top === 'type') return 'type'
+  if (top === 'pattern') {
+    return prev !== undefined && prev.type === 'punct' && prev.value === '=' ? 'object' : 'pattern'
+  }
+  if (isPatternBrace(tokens, index, context)) return 'pattern'
+  if (prev === undefined) return 'block'
+  if (prev.type === 'punct' && prev.value === ')') return 'block'
+  if (prev.type === 'punct' && prev.value === '=>') {
+    return isTypeBrace(tokens, index, context) ? 'type' : 'block'
+  }
+  if (prev.type === 'id' && BLOCK_PREFIX_KEYWORDS.has(prev.value)) return 'block'
+  // 语句 label：`loop: { ... }`（对象字面量里的 `a: { ... }` 外层是 object，不在此列）。
+  if (prev.type === 'punct' && prev.value === ':') {
+    const head = tokens[index - 2]
+    const beforeHead = tokens[index - 3]
+    if (
+      head !== undefined && head.type === 'id'
+      && (beforeHead === undefined
+        || (beforeHead.type === 'punct' && (beforeHead.value === '{' || beforeHead.value === ';' || beforeHead.value === '}')))
+      && top !== 'object'
+    ) return 'block'
+  }
+  if (isClassBrace(tokens, index, context)) return 'block'
+  if (isMethodBodyBrace(tokens, index, context)) return 'block'
+  return isTypeBrace(tokens, index, context) ? 'type' : 'object'
+}
+
+/** 读取 import { ... } from 'mp-taro-kit/share' 里 useShare 的本地名（含别名，跳过 type-only）。 */
+function collectUseShareLocals(tokens) {
+  const localNames = new Set()
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token.type !== 'id' || token.value !== 'import') continue
+    let cursor = i + 1
+    if (tokens[cursor]?.type === 'id' && tokens[cursor].value === 'type') continue
+    // 跳过默认导入 `import foo, { ... }`；具名导入才是本库的导入形态。
+    if (tokens[cursor]?.type === 'id') {
+      cursor += 1
+      if (tokens[cursor]?.type === 'punct' && tokens[cursor].value === ',') cursor += 1
+    }
+    if (tokens[cursor]?.type !== 'punct' || tokens[cursor].value !== '{') continue
+    cursor += 1
+    const specs = []
+    let current = []
+    while (cursor < tokens.length && !(tokens[cursor].type === 'punct' && tokens[cursor].value === '}')) {
+      if (tokens[cursor].type === 'punct' && tokens[cursor].value === ',') {
+        if (current.length > 0) specs.push(current)
+        current = []
+        cursor += 1
+        continue
+      }
+      if (tokens[cursor].type === 'id') current.push(tokens[cursor].value)
+      cursor += 1
+    }
+    if (current.length > 0) specs.push(current)
+    cursor += 1
+    if (tokens[cursor]?.type !== 'id' || tokens[cursor].value !== 'from') continue
+    cursor += 1
+    if (tokens[cursor]?.type !== 'str' || tokens[cursor].value !== 'mp-taro-kit/share') continue
+    for (const spec of specs) {
+      if (spec[0] === 'type') continue
+      const names = spec
+      if (names.length === 0) continue
+      const imported = names[0]
+      const local = names[1] === 'as' && names[2] !== undefined ? names[2] : imported
+      if (imported === 'useShare') localNames.add(local)
+    }
+  }
+  return localNames
+}
+
+function nextIsCall(tokens, index) {
+  let cursor = index + 1
+  while (tokens[cursor]?.type === 'punct' && (tokens[cursor].value === '?.' || tokens[cursor].value === '!')) {
+    cursor += 1
+  }
+  return tokens[cursor]?.type === 'punct' && tokens[cursor].value === '('
+}
+
+function fileDeclaresShare(tokens) {
+  // useShare 可能是别名导入：先从 import 子句取出本地名，再按标识符 + 调用找调用。
+  const localNames = collectUseShareLocals(tokens)
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token.type !== 'id' || !localNames.has(token.value)) continue
+    const prev = tokens[i - 1]
+    if (prev !== undefined && prev.type === 'punct' && (prev.value === '.' || prev.value === '?.')) continue
+    if (nextIsCall(tokens, i)) return true
+  }
+  return false
+}
+
+function isJsxFile(file) {
+  return typeof file === 'string' && /\.(?:[jt]sx)$/i.test(file)
+}
+
+/** 闭合 `)` 之后是否真的跟着函数体：跳过返回类型注解（type 组），碰到语句边界即视为无体签名。 */
+function methodHasBody(tokens, closeIndex) {
+  let depth = 0
+  for (let i = closeIndex + 1; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token.type !== 'punct') continue
+    if (token.value === '(' || token.value === '[') {
+      depth += 1
+      continue
+    }
+    if (token.value === ')' || token.value === ']') {
+      if (depth > 0) depth -= 1
+      continue
+    }
+    if (token.value === '{') {
+      if (depth === 0 && token.group !== 'type') return true
+      const close = tokens.braceMatch?.get(i)
+      if (close === undefined) return false
+      i = close
+      continue
+    }
+    if (depth === 0 && (token.value === ';' || token.value === '}' || token.value === '=' || token.value === ',')) return false
+  }
+  return false
+}
+
+function isMemberAccess(tokens, index) {
+  const prev = tokens[index - 1]
+  return prev !== undefined && prev.type === 'punct' && (prev.value === '.' || prev.value === '?.')
+}
+
+function hasShareLifecycle(tokens) {
+  const braces = []
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token.type === 'punct') {
+      if (token.value === '{') braces.push(token.group)
+      else if (token.value === '}') braces.pop()
+      continue
+    }
+    if (token.type !== 'id') continue
+    const next = tokens[i + 1]
+    if (next === undefined || next.type !== 'punct') continue
+    const inType = braces.includes('type')
+    const inPattern = braces.includes('pattern')
+    if (token.value === 'useShareAppMessage') {
+      if (next.value === '(' && !inType && !isMemberAccess(tokens, i)) return true
+    } else if (token.value === 'onShareAppMessage') {
+      if (next.value === '(') {
+        // interface / type 里的方法签名、成员方法调用与无体声明都不是手写生命周期。
+        if (!inType && !isMemberAccess(tokens, i)) {
+          const close = tokens.parenMatch?.get(i + 1)
+          if (close === undefined || methodHasBody(tokens, close)) return true
+        }
+      } else if (next.value === '=') {
+        // 解构默认值、参数默认值与变量声明不是页面字段赋值。
+        const prev = tokens[i - 1]
+        const isDeclaration = prev !== undefined && prev.type === 'id'
+          && (prev.value === 'const' || prev.value === 'let' || prev.value === 'var')
+        if (!inType && !inPattern && !token.inParamList && !isDeclaration) return true
+      } else if (next.value === ':') {
+        // 冒号写法只在对象字面量属性位置算配置属性（如 Page({ onShareAppMessage: ... })）；
+        // interface / type 体、函数参数与解构模式里的 `onShareAppMessage:` 都不是手写生命周期。
+        const prev = tokens[i - 1]
+        if (
+          prev !== undefined && prev.type === 'punct' && (prev.value === '{' || prev.value === ',')
+          && !inType && !inPattern && !token.inParamList
+          && braces[braces.length - 1] === 'object'
+        ) return true
+      }
+    }
+  }
+  return false
+}
+
+function declaresEnableShareAppMessage(code, jsx = false) {
+  const tokens = tokenizeJs(code, jsx)
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    if (tokens[i].type === 'id' && tokens[i].value === 'enableShareAppMessage' && tokens[i + 1].type === 'punct' && tokens[i + 1].value === '=') {
+      return true
+    }
   }
   return false
 }
@@ -148,10 +1174,10 @@ function analyzePageShare(pageFile) {
   } catch {
     return { declares: false, customHook: false }
   }
-  const code = stripComments(source)
+  const tokens = tokenizeJs(source, isJsxFile(pageFile))
   return {
-    declares: fileDeclaresShare(code),
-    customHook: /\b(?:onShareAppMessage|useShareAppMessage)\b/.test(code),
+    declares: fileDeclaresShare(tokens),
+    customHook: hasShareLifecycle(tokens),
   }
 }
 
@@ -161,15 +1187,27 @@ function analyzePageShare(pageFile) {
  * 不再把语句硬拼到文件头——模板一变就会出现指向不存在标识符的语句。
  */
 function applyEnableShareAppMessage(code, pageFile) {
+  const jsx = isJsxFile(pageFile)
   // 幂等：任何形式的既有赋值都算已注入（旧版本可能写成 enableShareAppMessage=true）
-  if (/enableShareAppMessage\s*=/.test(code)) return code
-  const lines = code.split('\n')
-  // 行首锚定，避免把语句插进带 `var inst = Page(` 字样的字符串 / 模板字面量里
-  const index = lines.findIndex((line) => /^\s*(?:var\s+|let\s+|const\s+)?inst\s*=\s*(?:Page|Component)\s*\(/.test(line))
-  if (index >= 0) {
-    const indent = (lines[index].match(/^\s*/) ?? [''])[0]
-    lines.splice(index, 0, `${indent}component.enableShareAppMessage = true`)
-    return lines.join('\n')
+  if (declaresEnableShareAppMessage(code, jsx)) return code
+  const tokens = tokenizeJs(code, jsx)
+  let instToken
+  for (let i = 0; i < tokens.length - 3; i += 1) {
+    if (
+      tokens[i].type === 'id' && tokens[i].value === 'inst'
+      && tokens[i + 1].type === 'punct' && tokens[i + 1].value === '='
+      && tokens[i + 2].type === 'id' && (tokens[i + 2].value === 'Page' || tokens[i + 2].value === 'Component')
+      && tokens[i + 3].type === 'punct' && tokens[i + 3].value === '('
+    ) {
+      instToken = tokens[i]
+      break
+    }
+  }
+  if (instToken !== undefined) {
+    // 用 token 偏移定位，字符串 / 模板 / 注释里的 `Page(` 不会成为 token，也不会被误插。
+    const lineStart = code.lastIndexOf('\n', instToken.start - 1) + 1
+    const indent = /^[ \t]*/.exec(code.slice(lineStart))?.[0] ?? ''
+    return `${code.slice(0, lineStart)}${indent}component.enableShareAppMessage = true\n${code.slice(lineStart)}`
   }
   console.warn(
     `[mp-taro-kit/plugin] ${pageFile || '页面'} 的加载模块里找不到 Page( / Component( 调用点，`
@@ -260,7 +1298,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
       },
     })
     // 分享开关只按页面自身声明注入：仅微信端，页面自己写了 share / useShare（或列在 sharePages 白名单），
-    // 且没有自己写 Taro 分享生命周期字面量时才补 enableShareAppMessage；其他页面保持原生默认。
+    // 或自己写了 Taro 分享生命周期字面量时补 enableShareAppMessage；其他页面保持原生默认。
     viteConfig.plugins.push({
       name: `${PLUGIN_NAME}:share-config`,
       enforce: 'post',

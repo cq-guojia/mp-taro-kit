@@ -1,9 +1,11 @@
 // 测试辅助：把编译产物里的 var(--mptk-*) 递归解析回配置真源的字面量。
 // 组件样式改成只读变量后，断言仍应验证「最终生效的值」，而不是把 var() 当结论。
 import authorTree from '../../kit.config.mjs'
+import demoTree from '../../demo/kit.config.mjs'
 import { CONTROL_SIZE_TIERS, resolveAlias, resolveConfig } from '../../scripts/lib/kit-config.mjs'
 
 const defaults = resolveConfig(authorTree)
+const demoDefaults = resolveConfig(authorTree, demoTree)
 
 export function tokensOf(mode = 'light') {
   return {
@@ -34,7 +36,40 @@ export function catalogModuleStub(specifier) {
   if (!specifier.includes('kit-config.generated')) {
     throw new Error(`catalog.ts 不该依赖 ${specifier}`)
   }
-  const rows = tokensOf()
+  const rows = {}
+  const flat = {}
+  for (const group of ['base', 'light', 'dark', 'component', 'structure']) {
+    const mode = group === 'dark' ? 'dark' : 'light'
+    for (const [key, raw] of Object.entries(demoDefaults[group])) {
+      rows[key] = String(resolveAlias(raw, demoDefaults, mode))
+    }
+  }
+  for (const group of ['page', 'surface']) {
+    for (const [key, raw] of Object.entries(demoDefaults[group])) {
+      const light = String(resolveAlias(raw, demoDefaults, 'light'))
+      const dark = String(resolveAlias(raw, demoDefaults, 'dark'))
+      rows[`${group}.${key}`] = light === dark ? light : `明 ${light} / 暗 ${dark}`
+    }
+  }
+  const walkRuntime = (node, trail) => {
+    if (node !== null && typeof node === 'object' && !Array.isArray(node)) {
+      const entries = Object.entries(node)
+      if (entries.length === 0 && trail.length > 0) {
+        flat[`runtime.${trail.join('.')}`] = '{}'
+        return
+      }
+      for (const [key, value] of entries) walkRuntime(value, [...trail, key])
+      return
+    }
+    flat[`runtime.${trail.join('.')}`] = String(node)
+  }
+  walkRuntime(demoDefaults.runtime, [])
+  for (const modeName of ['light', 'dark']) {
+    for (const [key, raw] of Object.entries(demoDefaults.window[modeName])) {
+      flat[`platform.weapp.window.${modeName}.${key}`] = String(resolveAlias(raw, demoDefaults, modeName))
+    }
+  }
+  Object.assign(rows, flat)
   const tiersOf = (prefix) => [...new Set(
     Object.keys(rows)
       .filter((key) => key.startsWith(prefix))

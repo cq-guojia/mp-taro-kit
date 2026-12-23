@@ -1,4 +1,4 @@
-import { createKitStore } from '../store/index.js'
+import kitStore from '../store/index.js'
 import { createSingleton } from '../utils/singleton.js'
 
 /** 明 / 暗 / 跟随系统；跟随系统时最终 dark 由 systemDark 决定。 */
@@ -49,7 +49,7 @@ function createThemeStore(): ThemeStoreInternal {
   let mode: ThemeMode = 'auto'
   let lockedMode: ThemeMode | null = null
   let systemDark = false
-  const store = createKitStore<ThemeSnapshot>(
+  const store = kitStore.createKitStore<ThemeSnapshot>(
     () => ({ mode, systemDark, dark: mode === 'auto' ? systemDark : mode === 'dark' }),
     { id: 'theme' },
   )

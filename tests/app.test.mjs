@@ -111,26 +111,29 @@ test('loading 槽保持零依赖，不挂 store', () => {
 /** 按能力判定挂载：没挂 DialogHost 就调 alert 必须当场抛；loading 不依赖界面。 */
 test('命令式 API 按能力校验宿主，loading 不参与', async () => {
   resetKitForTests()
-  const dialog = await import(join(root, 'dist/dialog/commands.js'))
-  const loading = await import(join(root, 'dist/loading/commands.js'))
-  const { markHostMounted, markHostUnmounted, isHostMounted } = await import(join(root, 'dist/utils/host-mounts.js'))
-  const { sharedLoadingSlot } = await import(join(root, 'dist/loading/state.js'))
+  try {
+    const dialog = await import(join(root, 'dist/dialog/commands.js'))
+    const loading = await import(join(root, 'dist/loading/commands.js'))
+    const { markHostMounted, markHostUnmounted, isHostMounted } = await import(join(root, 'dist/utils/host-mounts.js'))
+    const { sharedLoadingSlot } = await import(join(root, 'dist/loading/state.js'))
 
-  markHostUnmounted('dialog')
-  assert.equal(isHostMounted('dialog'), false, 'dialog 初始不该挂载')
+    markHostUnmounted('dialog')
+    assert.equal(isHostMounted('dialog'), false, 'dialog 初始不该挂载')
 
-  let error = ''
-  try { dialog.alert('x') } catch (caught) { error = String(caught.message) }
-  assert.match(error, /DialogHost/, 'dialog 错误信息没点名 DialogHost')
+    let error = ''
+    try { dialog.alert('x') } catch (caught) { error = String(caught.message) }
+    assert.match(error, /DialogHost/, 'dialog 错误信息没点名 DialogHost')
 
-  // 库不再有 Loading 界面：没挂任何宿主时调用也不该抛，否则少配 UI 会打断业务。
-  const handle = loading.beginLoading()
-  assert.equal(sharedLoadingSlot().getSnapshot().count, 1, 'loading 不该依赖宿主校验')
-  assert.equal(handle.close(), true)
+    // 库不再有 Loading 界面：没挂任何宿主时调用也不该抛，否则少配 UI 会打断业务。
+    const handle = loading.beginLoading()
+    assert.equal(sharedLoadingSlot().getSnapshot().count, 1, 'loading 不该依赖宿主校验')
+    assert.equal(handle.close(), true)
 
-  markHostMounted('dialog')
-  assert.equal(isHostMounted('dialog'), true)
-  resetKitForTests()
+    markHostMounted('dialog')
+    assert.equal(isHostMounted('dialog'), true)
+  } finally {
+    resetKitForTests()
+  }
 })
 
 /** createKitApp 配置指纹 guard：相同配置不重放，配置变了整体重配（兼容 HMR / 多实例）。 */
@@ -138,15 +141,20 @@ test('createKitApp 配置指纹 guard 与按需宿主', () => {
   const src = read('src/app/create-kit-app.tsx')
   assert.match(src, /fingerprint/, '缺配置指纹 guard')
   assert.match(src, /state\.fingerprint !== fingerprint/, 'configure 不在 guard 内')
-  assert.match(src, /injectGeneratedConfig\(\)\n\s+const config = getKitConfig\(\)/, '生成配置必须在读取配置 / 指纹计算前注入')
+  assert.match(src, /const \{ buildTheme \} = injectGeneratedConfig\(\)/, '缺生成配置注入')
+  const injectIndex = src.indexOf('const { buildTheme } = injectGeneratedConfig()')
+  const configIndex = src.indexOf('const config = getKitConfig()')
+  assert.ok(injectIndex > 0, '缺生成配置注入调用')
+  assert.ok(configIndex > injectIndex, '生成配置必须先注入再读取统一配置')
+  assert.match(src, /const config = getKitConfig\(\)/, '缺统一配置读取')
   assert.match(src, /configure\(createTaroFaces\(\)\)/, '没把 Taro faces 注入平台层')
   assert.match(src, /configureSafeArea\(/, '没注入安全区真值')
   assert.match(src, /bottomInset/, '没注入底部横条真值')
   assert.match(src, /screenHeight - safeArea\.bottom/, '底部横条没按屏幕高减安全区底边算')
   assert.match(src, /safeArea && typeof windowInfo\.screenHeight/, 'safeArea / screenHeight 缺失时没兜底')
   assert.match(src, /setThemeMode\(/, '没注入主题')
-  assert.match(src, /options\.commandHosts \?\? \[\]/, '默认宿主不是空，违背按需配置')
-  assert.match(src, /setKitHosts\(options\.commandHosts \?\? \[\]\)/, '宿主没登记到页面壳')
+  assert.match(src, /appOptions\.commandHosts \?\? \[\]/, '默认宿主不是空，违背按需配置')
+  assert.match(src, /setKitHosts\(appOptions\.commandHosts \?\? \[\]\)/, '宿主没登记到页面壳')
   assert.doesNotMatch(src, /hosts\.map\(/, '宿主不该留在 App 根节点，Taro 不投影到页面')
   const page = read('src/kit-page/KitPage.tsx')
   assert.match(page, /kitHosts\(\)/, 'KitPage 没读取宿主注册表')

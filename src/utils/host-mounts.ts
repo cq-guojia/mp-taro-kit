@@ -40,7 +40,7 @@ export function ensureMounted(kind: HostKind, hint: string, scope?: string): voi
     return
   }
   throw new Error(
-    `[mp-taro-kit] 未挂载 <${hint} />；请在 app 入口 createKitApp(App, { commandHosts: [...] }) 挂一次，或 import { ${hint} } from 'mp-taro-kit/${kind}' 手动挂载`,
+    `[mp-taro-kit] 未挂载 <${hint} />；请在 app 入口 app.createKitApp(App, { commandHosts: [...] }) 挂一次，或 import { ${hint} } from 'mp-taro-kit/${kind}' 手动挂载`,
   )
 }
 

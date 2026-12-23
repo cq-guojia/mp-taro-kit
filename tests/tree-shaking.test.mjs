@@ -13,6 +13,27 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const entry = join(root, 'dist/dialog/index.js')
 
+/**
+ * 禁入词匹配：
+ * - 纯标识符按非标识符边界匹配（`Loader` 不命中 `loadLoader`）；
+ * - 连字符名（如 `mptk-dialog`）前缀不能贴在标识符/连字符后，但允许后缀扩展，
+ *   这样 BEM 子元素 `mptk-dialog__body` 也能被检出；
+ * - 非标识符开头（如 `@tarojs`）按子串匹配，避免 `\b` 恒不命中。
+ */
+function forbiddenPattern(token) {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (/^[A-Za-z_$][\w$]*$/.test(token)) return new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`)
+  if (/^[A-Za-z_]/.test(token)) return new RegExp(`(?<![\\w$-])${escaped}`)
+  return new RegExp(escaped)
+}
+
+test('禁入词匹配自测：标识符边界与 BEM 子元素都要准确', () => {
+  assert.match('class="mptk-dialog__body"', forbiddenPattern('mptk-dialog'), '连字符名要命中 BEM 子元素')
+  assert.doesNotMatch('const x = "my-mptk-dialog"', forbiddenPattern('mptk-dialog'), '前缀相邻连字符不算')
+  assert.match('function Loader() {}', forbiddenPattern('Loader'))
+  assert.doesNotMatch('function loadLoader() {}', forbiddenPattern('Loader'))
+})
+
 // esbuild 由 Taro 构建链传递安装。按当前平台解析二进制；缺失即抛错，绝不静默 skip。
 const esbuild = (() => {
   const pnpm = join(root, 'node_modules/.pnpm')
@@ -52,11 +73,10 @@ function bundle(names, dir, from = entry) {
 test('对话框子入口只带自己的宿主，不连带 Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['confirm'], dir)
-    // 查实现特征：bundle 模板自己会写 `confirm` 这个标识符，断言入口名恒为真。
+    const output = bundleDefault(['confirm'], dir)
     assert.match(output, /\bpushDialog\b/, '对话框产物缺 confirm 的实现')
-    for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 confirm 却带进了 ${gone}`)
+    for (const gone of ['mptk-dialog-host', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 confirm 却带进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -66,12 +86,12 @@ test('对话框子入口只带自己的宿主，不连带 Loading / FloatingActi
 test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['confirm', 'DialogHost'], dir)
-    for (const kept of ['DialogHost', 'ContentPopup', 'pushDialog']) {
-      assert.match(output, new RegExp(`\\b${kept}\\b`), `对话框产物缺 ${kept}`)
+    const output = bundleDefault(['confirm'], dir, entry, ['DialogHost'])
+    for (const kept of ['mptk-dialog-host', 'ContentPopup', 'pushDialog']) {
+      assert.match(output, forbiddenPattern(kept), `对话框产物缺 ${kept}`)
     }
     for (const gone of ['LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `对话框产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `对话框产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -81,10 +101,10 @@ test('引 confirm + DialogHost 只带 ContentPopup，不带 Loading / FloatingAc
 test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / FloatingAction', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['showToast'], dir, join(root, 'dist/toast/index.js'))
+    const output = bundleDefault(['showToast'], dir, join(root, 'dist/toast/index.js'))
     assert.match(output, /ensureMounted\(["']toast["']/, 'Toast 产物缺 showToast 的实现')
-    for (const gone of ['DialogHost', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 showToast 却带进了 ${gone}`)
+    for (const gone of ['mptk-toast-host', 'DialogHost', 'LoadingHost', 'FloatingAction', 'beginLoading', 'withLoading', 'mptk-fab', 'mptk-loading-host']) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 showToast 却带进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -94,11 +114,11 @@ test('Toast 子入口只带自己的宿主，不连带 Dialog / Loading / Floati
 test('图片弹窗子入口只带命令，不连带 Dialog / Toast 宿主与组件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['showImagePopup'], dir, join(root, 'dist/image-popup/index.js'))
+    const output = bundleDefault(['showImagePopup'], dir, join(root, 'dist/image-popup/index.js'))
     assert.match(output, /ensureMounted\(["']image-popup["']/, '图片弹窗产物缺 showImagePopup 的实现')
     // 报错文案里会出现 ImagePopupHost 这个名字，按宿主/组件专属 DOM 类名判断代码是否真被打进来。
     for (const gone of ['mptk-image-popup-host', 'mptk-image-popup__panel', 'mptk-dialog', 'mptk-toast']) {
-      assert.doesNotMatch(output, new RegExp(gone), `只引 showImagePopup 却带进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 showImagePopup 却带进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -108,12 +128,25 @@ test('图片弹窗子入口只带命令，不连带 Dialog / Toast 宿主与组�
 test('图片弹窗宿主带 ImagePopup，但不连带 Dialog / Toast', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['showImagePopup', 'ImagePopupHost'], dir, join(root, 'dist/image-popup/index.js'))
-    for (const kept of ['ImagePopupHost', 'ImagePopup', 'mptk-image-popup__panel']) {
-      assert.match(output, new RegExp(`\\b${kept}\\b`), `图片弹窗产物缺 ${kept}`)
+    const output = bundleDefault(['showImagePopup'], dir, join(root, 'dist/image-popup/index.js'), ['ImagePopupHost'])
+    for (const kept of ['mptk-image-popup-host', 'function ImagePopup(', 'mptk-image-popup__panel']) {
+      assert.match(output, new RegExp(kept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `图片弹窗产物缺 ${kept}`)
     }
     for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `图片弹窗宿主混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `图片弹窗宿主混进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('loading 默认命令对象只带计数与句柄，不连带 Loading / Loader / Spinner 界面', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundleDefault(['beginLoading', 'withLoading'], dir, join(root, 'dist/loading/index.js'))
+    assert.match(output, /function beginLoading/, 'loading 默认对象缺 beginLoading 实现')
+    for (const gone of ['mptk-fb-loading', 'mptk-fb-loader', 'mptk-spinner', 'jsx-runtime', 'Loader', 'Spinner']) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 loading 命令却带进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -133,10 +166,16 @@ test('控件色 helper 是内部共享代码：能力经组件 props 暴露，�
   }
 })
 
-function bundleWithDeps(names, dir, from) {
+function bundleWithDeps(names, dir, from, isDefault = false, named = []) {
   const source = join(dir, 'entry.mjs')
-  const out = join(dir, `${names.join('-')}.js`)
-  writeFileSync(source, `import { ${names.join(', ')} } from ${JSON.stringify(from)}\nglobalThis.__mptk = { ${names.join(', ')} }\n`)
+  const out = join(dir, `${isDefault ? 'default-' : ''}${[...names, ...named].join('-')}.js`)
+  const importLine = isDefault
+    ? `import def${named.length ? `, { ${named.join(', ')} }` : ''} from ${JSON.stringify(from)}`
+    : `import { ${names.join(', ')} } from ${JSON.stringify(from)}`
+  const globalLine = `globalThis.__mptk = { ${isDefault
+    ? [...names.map((n) => `${n}: def.${n}`), ...named].join(', ')
+    : names.join(', ')} }`
+  writeFileSync(source, `${importLine}\n${globalLine}\n`)
   execFileSync(esbuild, [
     '--bundle', '--format=esm', '--platform=neutral',
     '--external:react', '--external:react/jsx-runtime',
@@ -148,6 +187,10 @@ function bundleWithDeps(names, dir, from) {
   return readFileSync(out, 'utf8')
 }
 
+function bundleDefault(names, dir, from = entry, named = []) {
+  return bundleWithDeps(names, dir, from, true, named)
+}
+
 test('js-utils 域细分出口可直接引用：delay、result 与 dayjs 各自独立、不串入组件', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
@@ -155,7 +198,7 @@ test('js-utils 域细分出口可直接引用：delay、result 与 dayjs 各自�
     assert.match(delayOut, /from "js-utils-depot\/delay"/, 'delay 应从 depot 的 delay 子路径转发')
     assert.doesNotMatch(delayOut, /dayjs/, 'delay 不该串入 dayjs')
 
-    const resultOut = bundleWithDeps(['createResult', 'toResult'], dir, join(root, 'dist/js-utils/result.js'))
+    const resultOut = bundleDefault(['createResult', 'toResult'], dir, join(root, 'dist/js-utils/result.js'))
     assert.match(resultOut, /from "js-utils-depot\/result"/, 'result 应从 depot 的 result 子路径转发')
     assert.doesNotMatch(resultOut, /depot\/dayjs|depot\/delay/, 'result 不该串入 dayjs / delay')
 
@@ -170,10 +213,10 @@ test('js-utils 域细分出口可直接引用：delay、result 与 dayjs 各自�
 test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 external）', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['createKitStore'], dir, join(root, 'dist/store/index.js'))
+    const output = bundleDefault(['createKitStore'], dir, join(root, 'dist/store/index.js'))
     assert.match(output, /\bsignatureOf\b/, 'store 产物缺 createKitStore 的实现')
     for (const gone of ['react', 'useSyncExternalStore', '@tarojs']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `store 产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `store 产物混进了 ${gone}`)
     }
     assert.doesNotMatch(output, /window\.localStorage|require\(['"]window['"]\)/, 'store 产物不应真调用 window')
   } finally {
@@ -193,9 +236,9 @@ test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任�
       source, `--outfile=${out}`,
     ], { stdio: 'pipe' })
     const output = readFileSync(out, 'utf8')
-    assert.match(output, /\bdecideGate\b/, '闸门判定没进产物')
+    assert.match(output, /function decideGate\(/, '闸门判定没进产物（模板标识符不算证据）')
     for (const gone of ['react', 'useContext', '@tarojs', 'mptk-btn', 'DialogHost']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `纯判定产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `纯判定产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -205,9 +248,9 @@ test('闸门判定可单独打包：零平台依赖，不带 React / Taro / 任�
 test('store 根出口零 React 依赖；store/react 是独立 React 绑定出口', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const pure = bundle(['createKitStore'], dir, join(root, 'dist/store/index.js'))
+    const pure = bundleDefault(['createKitStore'], dir, join(root, 'dist/store/index.js'))
     for (const gone of ['react', 'useSyncExternalStore', 'useKitStore', 'defineKitStore']) {
-      assert.doesNotMatch(pure, new RegExp(`\\b${gone}\\b`), `store 根出口混进了 ${gone}`)
+      assert.doesNotMatch(pure, forbiddenPattern(gone), `store 根出口混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -221,11 +264,11 @@ test('品牌色角色派生可单独打包：零平台依赖，不带 React / Ta
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['deriveButtonRoles', 'contrastRatio'], dir, join(root, 'dist/utils/color-roles.js'))
-    for (const kept of ['deriveButtonRoles', 'contrastRatio']) {
-      assert.match(output, new RegExp(`\\b${kept}\\b`), `品牌色产物缺 ${kept}`)
+    for (const kept of ['function deriveButtonRoles(', 'function contrastRatio(']) {
+      assert.match(output, new RegExp(kept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `品牌色产物缺 ${kept}`)
     }
     for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--', 'resolveButtonColor']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `纯派生产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `纯派生产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -236,22 +279,51 @@ test('按钮色派生只连带 color-roles，不带 React / Taro / Button 组件
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = bundle(['resolveButtonColor'], dir, join(root, 'dist/button/button-color.js'))
-    assert.match(output, /\bderiveButtonRoles\b/, '应连带纯派生函数 color-roles')
+    assert.match(output, /function deriveButtonRoles\(/, '应连带纯派生函数 color-roles')
     for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `按钮色产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `按钮色产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
+test('app 默认入口只带 core，四个 withXxx 各自按需带入，互不串入', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['createKitApp'], dir, join(root, 'dist/app/create-kit-app.js'))
-    assert.match(output, /\bcreateTaroFaces\b/, 'createKitApp 产物缺 Taro faces 装配')
-    for (const gone of ['KitPage', 'mptk-fab', 'floating-action']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `createKitApp 产物混进了 ${gone}`)
+    const from = join(root, 'dist/app/index.js')
+    const output = bundleDefault(['createKitApp'], dir, from)
+    assert.match(output, /function createTaroFaces\(/, 'createKitApp 产物缺 Taro faces 装配')
+    for (const gone of [
+      'KitPage', 'mptk-fab', 'floating-action', 'configureHttp', 'createHttp',
+      'pickAuthorization', 'setGlobalShare', 'setBehaviorRegistry', 'setNavBarHomePolicy',
+    ]) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 app.createKitApp 却带进了 ${gone}`)
+    }
+
+    const domains = {
+      http: { kept: [/function createHttp\(/, /pickAuthorization/], gone: ['configureHttp', 'createHttp', 'pickAuthorization'] },
+      share: { kept: [/setGlobalShare/], gone: ['setGlobalShare'] },
+      navBar: { kept: [/setNavBarHomePolicy/], gone: ['setNavBarHomePolicy'] },
+      behaviors: { kept: [/setBehaviorRegistry/], gone: ['setBehaviorRegistry'] },
+    }
+    const integrations = [
+      { builder: 'withHttp', own: 'http' },
+      { builder: 'withShare', own: 'share' },
+      { builder: 'withNavBar', own: 'navBar' },
+      { builder: 'withBehaviors', own: 'behaviors' },
+    ]
+    for (const { builder, own } of integrations) {
+      const bundled = bundleDefault([], dir, from, [builder])
+      for (const pattern of domains[own].kept) {
+        assert.match(bundled, pattern, `${builder} 产物缺自己的实现 ${pattern}`)
+      }
+      for (const [domain, spec] of Object.entries(domains)) {
+        if (domain === own) continue
+        for (const token of spec.gone) {
+          assert.doesNotMatch(bundled, forbiddenPattern(token), `${builder} 产物混进了 ${domain} 的 ${token}`)
+        }
+      }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -261,16 +333,16 @@ test('createKitApp 精确出口不带 KitPage 与浮动列样式', () => {
 test('share 细出口零 Taro：只带分享配置 hook 与注册表，不串入页面壳 / 命令宿主', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['useShare'], dir, join(root, 'dist/share/index.js'))
+    const output = bundleDefault([], dir, join(root, 'dist/share/index.js'), ['useShare'])
     assert.match(output, /\bregisterPageShare\b/, 'share 产物缺页面登记实现')
     assert.match(output, /\buseEffect\b/, 'share 产物缺 useShare hook')
     for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage', 'ToastHost', 'DialogHost']) {
-      assert.doesNotMatch(output, new RegExp(gone), `share 产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `share 产物混进了 ${gone}`)
     }
-    const evaluation = bundle(['dispatchShare', 'hasPageShare', 'createShareHandler'], dir, join(root, 'dist/share/index.js'))
-    assert.match(evaluation, /\bcreateShareHandler\b/, 'share 求值入口产物缺 createShareHandler')
+    const evaluation = bundleDefault(['dispatchShare', 'hasPageShare', 'createShareHandler'], dir, join(root, 'dist/share/index.js'))
+    assert.match(evaluation, /function createShareHandler\(/, 'share 求值入口产物缺 createShareHandler')
     for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage', 'ToastHost', 'DialogHost', 'useEffect', 'react']) {
-      assert.doesNotMatch(evaluation, new RegExp(gone), `share 求值入口产物混进了 ${gone}`)
+      assert.doesNotMatch(evaluation, forbiddenPattern(gone), `share 求值入口产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -281,15 +353,16 @@ test('countdown 出口零 Taro：纯函数零 React，hook 只依赖 React', () 
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const from = join(root, 'dist/countdown/index.js')
-    const pure = bundle(['splitCountdown', 'resolveCountdownTarget'], dir, from)
-    assert.match(pure, /\bsplitCountdown\b/, 'countdown 纯函数产物缺拆解实现')
+    const pure = bundleDefault(['splitCountdown', 'resolveCountdownTarget'], dir, from)
+    assert.match(pure, /function splitCountdown\(/, 'countdown 纯函数产物缺拆解实现')
+    assert.match(pure, /function resolveCountdownTarget\(/, 'countdown 纯函数产物缺目标解析实现')
     for (const gone of ['useCountdown', 'useEffect', '@tarojs', 'react']) {
-      assert.doesNotMatch(pure, new RegExp(gone), `countdown 纯函数产物混进了 ${gone}`)
+      assert.doesNotMatch(pure, forbiddenPattern(gone), `countdown 纯函数产物混进了 ${gone}`)
     }
-    const hook = bundle(['useCountdown'], dir, from)
-    assert.match(hook, /\buseCountdown\b/, 'countdown 产物缺 useCountdown 实现')
+    const hook = bundleDefault([], dir, from, ['useCountdown'])
+    assert.match(hook, /function useCountdown\(/, 'countdown 产物缺 useCountdown 实现')
     for (const gone of ['@tarojs', 'getCurrentPages', 'KitPage']) {
-      assert.doesNotMatch(hook, new RegExp(gone), `countdown 产物混进了 ${gone}`)
+      assert.doesNotMatch(hook, forbiddenPattern(gone), `countdown 产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -302,7 +375,7 @@ test('behaviors 出口只有类型，运行器零 Taro / React：只复用跨副
     const output = bundle(['createBehaviorRunner'], dir, join(root, 'dist/behaviors/runner.js'))
     assert.match(output, /\bgetBehaviorRegistry\b/, '运行器缺注册表读数')
     for (const gone of ['@tarojs', 'react', 'jsx-runtime', 'KitPage', 'ToastHost']) {
-      assert.doesNotMatch(output, new RegExp(gone), `behaviors 产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `behaviors 产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -322,7 +395,7 @@ test('生命周期核心只带启动门与行为注册表，不串入页面壳 /
     assert.doesNotMatch(output, /@tarojs\/taro|getCurrentPages/, '生命周期核心不该把 Taro 拖进来')
     assert.doesNotMatch(output, /jsx-runtime|from\s*["']react["']/, '生命周期核心不该把 React 拖进来')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `生命周期核心产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `生命周期核心产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -338,7 +411,7 @@ test('页面作用域单元只带当前页身份与跨副本单例，不串入�
     assert.match(output, /createSingleton/, '页面作用域应复用跨副本单例')
     assert.doesNotMatch(output, /PageScopeContext|page-scope-context/, '页面作用域不走 Context')
     for (const gone of ['ToastHost', 'DialogHost', 'beginLoading', 'mptk-page', 'mptk-fab']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `页面作用域产物混进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `页面作用域产物混进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })
@@ -370,9 +443,9 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
   try {
     const output = bundle(['withLoading'], dir, join(root, 'dist/loading/commands.js'))
     assert.match(output, /function withLoading/, '命令实现必须一起带出（模板只写 withLoading 标识符，不能拿它当证据）')
-    assert.match(output, /\bbeginLoading\b/, '开启入口必须一起带出')
-    for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast', 'mptk-loading', 'jsx-runtime']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 withLoading 却带进了 ${gone}`)
+    assert.match(output, /function beginLoading/, '开启入口必须一起带出')
+    for (const gone of ['DialogHost', 'ToastHost', 'mptk-dialog', 'mptk-toast', 'mptk-fb-loading', 'jsx-runtime']) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 withLoading 却带进了 ${gone}`)
     }
     // 配置表里有 dialog.confirm 这个键，裸词 confirm 会差到它；只查命令实现本身。
     assert.doesNotMatch(output, /\bfunction (?:confirm|showToast)\b/, '只引 withLoading 却带进了命令实现')
@@ -381,16 +454,35 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
   }
 })
 
+test('router 公开出口只留高层默认对象，不导出低层五函数与 buildUrl', async () => {
+  const mod = await import(pathToFileURL(join(root, 'dist/router/index.js')).href)
+  assert.equal(typeof mod.default?.to, 'function')
+  for (const gone of ['router', 'navigateTo', 'redirectTo', 'switchTab', 'reLaunch', 'navigateBack', 'buildUrl']) {
+    assert.equal(gone in mod, false, `router 出口不该再具名导出 ${gone}`)
+  }
+})
+
+test('http 公开出口只留默认门面，8 个运行时值都在默认对象上', async () => {
+  const mod = await import(pathToFileURL(join(root, 'dist/http/index.js')).href)
+  for (const name of [
+    'createHttp', 'configureHttp', 'getHttp', 'bearerAuth',
+    'HttpError', 'normalizeError', 'isCancelled', 'RETRYABLE_METHODS',
+  ]) {
+    assert.equal(typeof mod.default?.[name], name === 'RETRYABLE_METHODS' ? 'object' : 'function', `http 默认对象缺 ${name}`)
+    assert.equal(name in mod, false, `http 出口不该再具名导出 ${name}`)
+  }
+})
+
 test('weapp 子入口只带自己的入口与注入读取，不连带路由 / 网络 / 存储', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
-    const output = bundle(['weapp'], dir, join(root, 'dist/native.js'))
+    const output = bundleDefault(['weapp'], dir, join(root, 'dist/native.js'))
     // 查实现特征而不是入口名：`weapp` 这个标识符 bundle 模板自己就会写，断言它恒为真
     for (const kept of ['invokeFace', 'isThenable', 'callSync()']) {
       assert.match(output, new RegExp(`\\b${kept}\\b`), `weapp 产物缺 ${kept}`)
     }
     for (const gone of ['createHttp', 'bearerAuth', 'createStorage', 'navigateTo', 'buildUrl']) {
-      assert.doesNotMatch(output, new RegExp(`\\b${gone}\\b`), `只引 weapp 却带进了 ${gone}`)
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 weapp 却带进了 ${gone}`)
     }
   } finally {
     rmSync(dir, { recursive: true, force: true })

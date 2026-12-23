@@ -3,8 +3,8 @@ import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Icon } from 'mp-taro-kit/icon'
 import type { KitPageNavBarProps } from 'mp-taro-kit/kit-page'
-import { router } from 'mp-taro-kit/router'
-import { showToast } from 'mp-taro-kit/toast'
+import router from 'mp-taro-kit/router'
+import toast from 'mp-taro-kit/toast'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
@@ -35,7 +35,7 @@ export default function NavigationPage() {
   const [iconMode, setIconMode] = useState(0)
 
   const leave = () => {
-    void showToast('已点击返回')
+    void toast.showToast('已点击返回')
     // showBack 强制出键时栈深可能只有 1：back() 会取消，此时落到首页，不做无效点击。
     void router.back().then((result) => {
       if (!result.success) void router.reLaunch(HOME_URL)

@@ -61,13 +61,38 @@ mp-taro-kit/
 
 所有组件出口的首行都 `import './style/index.css'`，**样式随组件出口自动带入**；本版没有任何组件 `style` 子路径。`icon` 出口带六个字体包的聚合样式，`theme/*` 是唯一的 CSS 全站基线。
 
+### 运行时导出形态（单默认出口）
+
+以下 16 个运行时出口一律**只有 default 门面对象**，不保留具名运行时别名；消费侧按域点用：
+
+| 出口 | 默认门面成员 |
+|---|---|
+| `app` | `createKitApp`（另见下方具名集成 builder） |
+| `js-utils/result` | `createResult` / `toResult` |
+| `config` | `defineKitConfig` / `setKitConfig` / `getKitConfig` / `DEFAULT_KIT_CONFIG` |
+| `http` | `createHttp` / `configureHttp` / `getHttp` / `bearerAuth` / `HttpError` / `normalizeError` / `isCancelled` / `RETRYABLE_METHODS` |
+| `platform` | `configure` / `getFaces` / `configureSafeArea` / `getSafeAreaSnapshot` |
+| `native` | `call` / `callSync` / `callOn` / `callOnSync`（默认导出即 `weapp` 对象） |
+| `store` | `createKitStore` / `setDefaultPersistStorage` |
+| `router` | `to` / `replace` / `reLaunch` / `switchTab` / `back` / `navigate` / `consumeParams` / `depth` / `stack` / `beforeEach` / `afterEach` / `extend` |
+| `theme` | `setThemeMode` / `setSystemDark` / `getThemeSnapshot` / `themeState` |
+| `storage` | `createStorage` / `setDefaultStorageDriver` / `hasDefaultStorageDriver` 等 27 个平铺运行时值 |
+| `share` | `dispatchShare` / `hasPageShare` / `createShareHandler` |
+| `countdown` | `splitCountdown` / `resolveCountdownTarget` |
+| `toast` | `showToast` / `hideToast` / `closeToast` / `clearToasts` / `setToastExpansion` / `releaseToastExpansion` / `getToastExpansion` / `subscribeToastExpansion` / `setToastConfig` / `getToastConfig` |
+| `dialog` | `alert` / `confirm` |
+| `loading` | `beginLoading` / `withLoading` |
+| `image-popup` | `showImagePopup` / `hideImagePopup` |
+
+具名例外（不进入默认对象，用哪个引哪个）：全部 TypeScript 类型、React hook（`useThemeSnapshot` / `useThemeDark` / `useShare` / `useCountdown` / `useLoadingState` 等）、组件与 Host（`ToastHost` / `Dialog` / `DialogHost` / `Loading` / `Loader` / `Spinner` / `ImagePopup` / `ImagePopupHost` 及纯组件出口）、Taro 适配器 `createTaroFaces` / `createTaroStorageDriver`，以及四个集成 builder `withHttp` / `withNavBar` / `withShare` / `withBehaviors`。组件与 hook 不进默认对象，避免只调命令时连带 React 与组件样式。`router` 的低层五函数与 `buildUrl` 已移出公开出口。已知取舍：默认门面对象是单个导出值，标准 ESM tree-shaking 只能在「是否使用该出口」粒度裁剪，无法按默认对象成员再裁剪（整包保留）；需要极致按需时用对应子路径的具名组件 / hook，或把能力拆到独立出口。`app` 的四个 `withXxx` 是具名 builder，未 import 的可选域不进依赖图。
+
 ### 通用基础工具域 `js-utils/`
 
 与业务、平台无关的工具从 `js-utils/` 域按用途细路径引，底层是 `js-utils-depot`，消费方不需要知道它的存在：
 
 ```ts
 import { delay } from 'mp-taro-kit/js-utils/delay'   // await delay(1000)：定时等待，零运行时依赖
-import { createResult, toResult } from 'mp-taro-kit/js-utils/result' // 统一返回对象：构造 / Promise 翻译
+import result from 'mp-taro-kit/js-utils/result' // result.createResult / result.toResult：统一返回对象
 import dayjs from 'mp-taro-kit/js-utils/dayjs'        // 时间核心；具名 dayjs 与 default 同一实例
 import 'mp-taro-kit/js-utils/dayjs/plugin/overlaps'   // 用哪个插件引哪个，44 个子路径各占一条
 import 'mp-taro-kit/js-utils/dayjs/locale/zh-cn'      // 语言包按需引入，默认英文
@@ -118,18 +143,18 @@ import { Spinner } from 'mp-taro-kit/loading'
 ### 各出口装了什么
 
 - **design**：`CONTROL_SIZE_DEFAULT` / `ControlSizeTier`，控件默认尺寸的唯一来源。
-- **theme**：主题状态机与 React 订阅桥（`setThemeMode` / `setSystemDark` / `getThemeSnapshot` / `useThemeSnapshot` / `useThemeDark`），另带三条 CSS 出口 `theme/{light,dark,auto}`。
+- **theme**：默认对象收主题运行时（`theme.setThemeMode` / `theme.setSystemDark` / `theme.getThemeSnapshot` / `theme.themeState`），React 订阅桥 `useThemeSnapshot` / `useThemeDark` 具名导出；另带三条 CSS 出口 `theme/{light,dark,auto}`。
 - **store**：`createKitStore(initializer, { id, persist?, ... })` 工厂与配套类型。同 id 跨副本唯一，但签名不一致直接抛错；`id` 必填；不导出 zustand 的 `StoreApi` / `StateCreator`。`persist` 默认落在 `createKitApp` 注册的 Taro 存储上；升 `version` 必须配 `migrate` 或 `allowVersionReset: true`。
 - **store/react**：`useKitStore(store, selector?)` 订阅、`defineKitStore(initializer, options)` 定义即返回 hook；selector 必须返回原始值或稳定引用（zustand 5 不内置浅比较）。`store` 根出口仍零 React 依赖。
-- **storage**：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。同口另导出全局 `get` / `set` / `remove` / `has`、`toStateStorage`、`Codec` / `StorageDriver` / TTL / 命名空间类型与结果构造器。**没有 `storage/testing`**，复位只有 `testing`。
+- **storage**：默认对象平铺 27 个运行时值：`createStorage({ namespace, prefix?, ttlMs?, codec?, driver? })`、全局 `get` / `set` / `remove` / `has`、`setDefaultStorageDriver` / `hasDefaultStorageDriver`、`toStateStorage`、`jsonCodec`、前缀与 TTL 辅助、结果构造器 `success` / `missing` / `expired` / `fail` 等，读写统一返回 `StorageResult<T>`；`namespace` 不能含 `:`；值必须可 JSON 序列化。`Codec` / `StorageDriver` / TTL / 命名空间 / 结果类型继续具名导出（类型-only）。**没有 `storage/testing`**，复位只有 `testing`。
 - **config / config/generated / plugin**：配置契约见 [统一配置](config.md)。`config/generated` 是虚拟模块，运行时值由 plugin 在构建期内联进 `app.js`，两个 js/cjs 只是空 stub。
-- **http / router / platform / native**：`http` 给 `createHttp`（动态实例，所有请求方法返回 `Result<T>`）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / `http` 门面 / 顶层散函数）、`bearerAuth`、`HttpError`；平台原生 HTTP 由业务直接调 Taro，本库不再提供平台直通层，`joinUrl` 只留内部拼 URL。`router` 给 `router` 对象（含数据驱动入口 `navigate` 与 `RouteTarget`）、低层导航方法与成功结果 `RouteOutcome`；高 / 低层导航统一返回 `Promise<Result<RouteOutcome>>`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`。`platform` 给 `configure` / `getFaces` 与安全区真值注入；`native` 直通平台原生能力，`weapp` 四个入口统一返回 `Result<T>`（失败 `error.kind: 'native'`，原始错误保留在 `cause`）。请求失败口径见下方《错误口径》，路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
+- **http / router / platform / native**：`http` 默认对象给 `createHttp`（动态实例，所有请求方法返回 `Result<T>`）、应用级命名实例入口 `configureHttp({ instances })` / `getHttp(name)`（跨副本共享注册表，按名取完整 `HttpInstance`，无默认实例 / 顶层散函数）、`bearerAuth`、`HttpError`、`normalizeError`、`isCancelled`、`RETRYABLE_METHODS`；平台原生 HTTP 由业务直接调 Taro，本库不再提供平台直通层，`joinUrl` 只留内部拼 URL。`router` 默认对象只给高层方法（`to` / `replace` / `reLaunch` / `switchTab` / `back` / `navigate` / `consumeParams` / `depth` / `stack` / `beforeEach` / `afterEach` / `extend`），返回 `Promise<Result<RouteOutcome>>`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`；低层五函数与 `buildUrl` 已移出公开出口。`platform` 默认对象给 `configure` / `getFaces` 与安全区真值注入；`native` 默认导出 `weapp`，四个入口统一返回 `Result<T>`（失败 `error.kind: 'native'`，原始错误保留在 `cause`），`NativeMethods` 仍是具名类型供 `declare module` 增强。请求失败口径见下方《错误口径》，路由见 [路由操作](router.md)，平台注入见 [平台能力](platform.md)，命名实例见[请求能力](http.md#应用级命名实例)。
 - **share**：`useShare(source)`、点击求值入口 `dispatchShare(pageKey, payload)` / `hasPageShare(pageKey)` / `createShareHandler(pageKey?)`（自定义分享接入）与 `KitShareConfig` / `KitShareSource` / `KitShareFields` / `KitShareTrigger` / `KitShareContext` / `KitShareDefaults` / `KitShareOptions` / `KitShareTransform` / `KitShareTransformContext` / `KitShareResult` 等类型；页面与组件共用同一套配置形状。只有配置与透传，不决定分享目的地；配置点击时同步求值，`triggers` 按按钮 `data-share-key` 归属组件按钮，字段逐层继承且 `false` 回平台默认，`params` 跨层合并并支持 `paramsReplace` 整层替换，`meta` 作为开放透传字段按第一层命中原样进入 `transform` 的 `fields.meta`；app 级配置（`KitShareOptions`）为 `{ defaults?, transform? }`，`defaults` 只补默认字段、不打开分享，`transform` 在求值后改写结果；公开出口零 Taro。完整契约见[分享配置与透传](share.md)。
 - **countdown**：`useCountdown(options)` 按 `targetAt`（结束时刻 ms 时间戳）或 `duration`（时长 ms）二选一每秒 tick 一次，返回天 / 时 / 分 / 秒与 `totalSeconds`、`running`、`start()` / `pause()` / `reset()`；`onTick` 每秒回调、`onEnd` 到 0 触发一次；另导出零 React 纯函数 `splitCountdown` / `resolveCountdownTarget` 与 `CountdownParts` / `CountdownTargetInput` / `UseCountdownOptions` / `CountdownHandle` 类型。零 Taro，仅 hook 依赖 React peer；本地定时，零网络请求。完整契约见[倒计时](countdown.md)。
-- **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorPageContext` / `KitBehaviorHookResult` / `KitBehaviorScope` / `KitBehaviorPhase` / `KitBehaviorMethodTable` / `KitBehaviorScheduleEntry` / `KitBehaviorSchedule` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `createKitApp` 的 `kitPage.behaviors` 一个选项，按对象形状分单套（一套配置）与多套（分组字典），多套默认调度写在 `kitPage.behaviorsDefault`；页面渲染 `<KitPage>` 自动驱动默认行为，hook 选项 `behaviors` 负责跳过（`null`）、调度数组或覆盖默认参数对象，返回值 `behaviors` 取方法；钩子拿到 `{ route, params }`（页面级 `params` 可写、组件级只读），相位覆盖 `load` / `ready` / `show` / `hide` / `unload`。公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
-- **app / kit-page**：`app` 是唯一 Taro-aware 装配入口（`createKitApp` / `CreateKitAppOptions` / `KitPageDefaults` / `LifecycleStopHandler` 等），`startup` 选项配置应用启动，`kitPage` 容器收 kit-page 域的 app 级配置：`share`（应用级分享配置 `{ defaults?, transform? }`，不打开任何页面）、`navBar`（导航栏全局策略）、`behaviors` / `behaviorsDefault`（页面 / 组件生命周期行为与多套默认调度）、`onLifecycleStop`（页面停止后的全局兜底，只对页面生效）；`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。页面生命周期由 `usePageLifecycle` 接管——页面相位（`load` / `ready` / `show` / `hide` / `unload`）+ 启动门 + 行为 + `stop()`，顺序固定为 `startup.init` → `load` → `ready` → `show`，`init` 失败则钩子都不调用；页面不调该 hook 时，`<KitPage>` 自动驱动同一核心，两者共存不重复触发；返回值另有 `route` 与 `behaviors`，生命周期钩子统一接收 `ctx = { route, params }`（页面 `ctx.params` 可写），停止语义见[生命周期停止](lifecycle-stop.md)。子组件用 `useComponentLifecycle(...)`：三个相位自动跟随页面，同时能跑自己的行为、单独停止；组件钩子同样接收只读 `ctx`（`ctx.params` 为冻结快照）；本页路由用 `usePageRoute()` 取，本页路由参数用 `usePageParams()` 取（`load` 兑现后返回页面级行为 / 页面钩子直接修改后的参数快照，后续修改通过订阅更新，返回类型 `PageParams` 同出口导出）。分享用 `useShare(...)` 登记：`<KitPage>` 只在「本页确实登记了页面分享」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉）；不用 `<KitPage>` 壳的函数页调一次 `usePageShare()` 补同一条回调（壳内置桥接用的就是它，别与壳同时用）。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
+- **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorPageContext` / `KitBehaviorHookResult` / `KitBehaviorScope` / `KitBehaviorPhase` / `KitBehaviorMethodTable` / `KitBehaviorScheduleEntry` / `KitBehaviorSchedule` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `app.createKitApp` 的 `behaviors: withBehaviors(groups, { default })`，按对象形状分单套（一套配置）与多套（分组字典），多套默认调度由第二个参数提供；页面渲染 `<KitPage>` 自动驱动默认行为，hook 选项 `behaviors` 负责跳过（`null`）、调度数组或覆盖默认参数对象，返回值 `behaviors` 取方法；钩子拿到 `{ route, params }`（页面级 `params` 可写、组件级只读），相位覆盖 `load` / `ready` / `show` / `hide` / `unload`。公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
+- **app / kit-page**：`app` 默认对象只含 `createKitApp`，具名转出 `createTaroFaces` / `createTaroStorageDriver` 与四个集成 builder `withHttp` / `withNavBar` / `withShare` / `withBehaviors`，以及 `CreateKitAppOptions` / `LifecycleStopHandler` 等类型；`CreateKitAppOptions` 是普通可变对象，支持顶层平铺与分块赋值。`theme` / `commandHosts` / `startup` / `onLifecycleStop` 由 core 直接装配，可选能力由 `http: withHttp(...)` / `share: withShare(...)` / `navBar: withNavBar(...)` / `behaviors: withBehaviors(...)` 显式带入依赖图；`onLifecycleStop` 是页面停止后的全局兜底，只对页面生效，不再有 `kitPage` 容器。`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。页面生命周期由 `usePageLifecycle` 接管——页面相位（`load` / `ready` / `show` / `hide` / `unload`）+ 启动门 + 行为 + `stop()`，顺序固定为 `startup.init` → `load` → `ready` → `show`，`init` 失败则钩子都不调用；页面不调该 hook 时，`<KitPage>` 自动驱动同一核心，两者共存不重复触发；返回值另有 `route` 与 `behaviors`，生命周期钩子统一接收 `ctx = { route, params }`（页面 `ctx.params` 可写），停止语义见[生命周期停止](lifecycle-stop.md)。子组件用 `useComponentLifecycle(...)`：三个相位自动跟随页面，同时能跑自己的行为、单独停止；组件钩子同样接收只读 `ctx`（`ctx.params` 为冻结快照）；本页路由用 `usePageRoute()` 取，本页路由参数用 `usePageParams()` 取（`load` 兑现后返回页面级行为 / 页面钩子直接修改后的参数快照，后续修改通过订阅更新，返回类型 `PageParams` 同出口导出）。分享用 `useShare(...)` 登记：`<KitPage>` 只在「本页确实登记了页面分享」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉）；不用 `<KitPage>` 壳的函数页调一次 `usePageShare()` 补同一条回调（壳内置桥接用的就是它，别与壳同时用）。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `platform.configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
-- **组件出口**：每个组件目录一条出口，命令与宿主同口（`toast` / `dialog` / `loading`）。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
+- **组件出口**：每个组件目录一条出口；`toast` / `dialog` / `loading` / `image-popup` 的命令收在默认对象，组件与 Host 具名导出。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。
 - **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
 
 三条 CSS 出口的产物都是 `dist/theme/*.css`，与 `src/theme/*.scss` 一一对应；构建按文件名自动发现，不维护模式数组。`createKitApp` 的静态主题引用由插件按 `kit.config.mjs` 的 `theme` 自动解析，消费方不需要手写 import——仅限小程序：插件把主题拼进 `app-origin`，H5 产物没有该层，需宿主自己 `import 'mp-taro-kit/theme/light'`（或 `dark` / `auto`）。同目录另有 `dist/theme/*.rpx.css`：那是插件拼 `app-origin` 用的注入变体（晚于 pxtransform，必须自带 rpx），不是出口，消费方不要直接 import。
@@ -138,13 +163,13 @@ import { Spinner } from 'mp-taro-kit/loading'
 
 ### 平台能力注入
 
-宿主用 `createKitApp` 在 app 入口一次装配，内部调 `configure(faces)`；直接调 `configure` 是低层路径，仅用于不用 `createKitApp` 的场景。平台方法清单与分层边界见[平台能力注入](platform.md)。缺字段或非对象当场抛；未配置时 `getFaces()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
+宿主用 `app.createKitApp` 在 app 入口一次装配，内部调 `platform.configure(faces)`；直接调 `platform.configure` 是低层路径，仅用于不用 `app.createKitApp` 的场景。平台方法清单与分层边界见[平台能力注入](platform.md)。缺字段或非对象当场抛；未配置时 `platform.getFaces()` 每次抛带修复指引的 Error。配置槽是跨副本单例。
 
 ### 挂载点
 
-推荐用 `app` 出口的 `createKitApp(App, options)` 在应用入口一条接入（configure + 安全区 + 主题 + 命令宿主）；细节见 [应用级接入](app.md)。
+推荐用 `app` 默认对象的 `app.createKitApp(App, options)` 在应用入口一条接入（configure + 安全区 + 主题 + 命令宿主，可选能力按 `withXxx` 显式挂载）；细节见 [应用级接入](app.md)。
 
-命令式宿主按能力拆成独立组件，各自只挂需要的那份，并与自己的命令同口：`mp-taro-kit/toast` 的 `ToastHost`（轻提示，独立 lifecycle）、`mp-taro-kit/dialog` 的 `DialogHost`（带遮罩与动作闸门）、`mp-taro-kit/image-popup` 的 `ImagePopupHost`（图片弹窗，基于 Popup 遮罩）；没有兼容组合出口。`showToast` / `alert` / `confirm` / `showImagePopup` **按能力**同步检查对应宿主是否已挂载；没挂就调对应 API 每次抛带修复指引的 Error（错误点名 `ToastHost` / `DialogHost` / `ImagePopupHost`）。`hideToast` / `hideImagePopup` 不检查。Loading 计数：`beginLoading` 写计数状态，`useLoadingState()` 订阅（同口 `mp-taro-kit/loading`）；命令式全屏 Loading 没有界面组件（声明式 `Loading` 仍在 `mp-taro-kit/loading`），库默认不参与渲染——只有 `runtime.loading.defaultUi` 打开时 `KitPage` 才挂一份内置提示（`src/kit-page/LoadingFollowCount.tsx`，无独立出口），它不进 `commandHosts`。`confirm` 以 Promise 解析出布尔值，`alert` 解析即关闭；`showToast` 返回 number id，用 `closeToast` / `hideToast` 收口；`showImagePopup` 返回 `Promise<void>`，逻辑关闭时 resolve，`hideImagePopup()` 关最新一条且幂等。宿主与命令同一个出口，不必再从 `mp-taro-kit/app` 翻宿主。
+命令式宿主按能力拆成独立组件，各自只挂需要的那份，与同域默认命令对象分别导入：`mp-taro-kit/toast` 的 `ToastHost`（轻提示，独立 lifecycle）、`mp-taro-kit/dialog` 的 `DialogHost`（带遮罩与动作闸门）、`mp-taro-kit/image-popup` 的 `ImagePopupHost`（图片弹窗，基于 Popup 遮罩）；没有兼容组合出口。`toast.showToast` / `dialog.alert` / `dialog.confirm` / `imagePopup.showImagePopup` **按能力**同步检查对应宿主是否已挂载；没挂就调对应 API 每次抛带修复指引的 Error（错误点名 `ToastHost` / `DialogHost` / `ImagePopupHost`）。`toast.hideToast` / `imagePopup.hideImagePopup` 不检查。Loading 计数：`loading.beginLoading` 写计数状态，`useLoadingState()` 订阅（同口 `mp-taro-kit/loading`）；命令式全屏 Loading 没有界面组件（声明式 `Loading` 仍在 `mp-taro-kit/loading`），库默认不参与渲染——只有 `runtime.loading.defaultUi` 打开时 `KitPage` 才挂一份内置提示（`src/kit-page/LoadingFollowCount.tsx`，无独立出口），它不进 `commandHosts`。`dialog.confirm` 以 Promise 解析出布尔值，`dialog.alert` 解析即关闭；`toast.showToast` 返回 number id，用 `toast.closeToast` / `toast.hideToast` 收口；`imagePopup.showImagePopup` 返回 `Promise<void>`，逻辑关闭时 resolve，`imagePopup.hideImagePopup()` 关最新一条且幂等。
 
 浮层闸门是库内唯一判定（`src/utils/gate-decide.ts`）：`decideGate(state, key)` 对「blocked 且未被 `lockExceptions` 放行」给出 `locked`，Popup 广播的状态与命令式 Dialog 投影出的状态形状一致；嵌套浮层用 `mergeNestedLock` 合并：任意一层锁住即整体锁住，**只有锁住的层才施加例外约束**，两层都锁时例外取交集；内层没锁时不吃掉外层的例外，内层锁住但没声明例外时也不继承外层的放行。可交互控件统一用 `useGate(key?)`（`src/hooks/use-layer-lock.ts`）接入，把自己的 `disabled` 与裁决取或、例外时保留命中；`Button` / `Switch` / `Segmented` / `Cell` 已接入，新增控件须走同一协议，不得自建第二套 `blocked && !exceptions.includes(key)`。闸门与 hook 都不对外开口，宿主只通过控件行为感知。WebView 的 CSS 命中层为这四类控件的例外子树恢复 `pointer-events: auto`，Skyline 另由面板 `catchMove` 与控件逻辑门兜底，双端同口径。
 
@@ -179,8 +204,8 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 |---|---|
 | 开发者契约违例 | 每次抛带修复动作的 Error，不静默降级 |
 | 运行时数据坏 | 按约定返回兜底值或结果对象（如 storage 的 `StorageResult<T>`），不抛给页面 |
-| 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `Result<T>`，不抛；失败 `error.kind` 为 `'native'`，`cause` 保留原始错误，`message` 依次取 `Error.message` / 对象 `errMsg` / `String(error)`；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
-| 路由导航（`router.to` / `replace` / `reLaunch` / `switchTab` / `back` / `navigate` 与低层五个出口） | 成功与失败都返回 `Result<RouteOutcome>`，不抛；成功 `data` 为 `{ action, to, from, meta }`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`（`platform` 与守卫抛错的 `guard` 在 `cause` 保留原始错误）；`afterEach` 收到的 `RouteResult.error` 同口径。**开发者契约违例照抛**：未 `configure()`、`navigate()` 指令非法抛 `TypeError` |
+| 平台调用（`weapp.call` / `callSync` / `callOn` / `callOnSync`） | 成功与失败都返回 `Result<T>`，不抛；失败 `error.kind` 为 `'native'`，`cause` 保留原始错误，`message` 依次取 `Error.message` / 对象 `errMsg` / `String(error)`；方法名不存在（含接收对象上没有该方法）、平台 reject、调用层同步抛错都落进 `success: false`。`callOn` 的方法既不回调也不返回 thenable 时会一直等待（无超时）。**开发者契约违例照抛**：`call` / `callSync` 未 `platform.configure()` 或缺 `invoke`，`callSync` / `callOnSync` 命中 thenable |
+| 路由导航（`router.to` / `replace` / `reLaunch` / `switchTab` / `back` / `navigate`） | 成功与失败都返回 `Result<RouteOutcome>`，不抛；成功 `data` 为 `{ action, to, from, meta }`，失败 `error.kind` 为 `busy` / `depth` / `cancelled` / `guard` / `platform`（`platform` 与守卫抛错的 `guard` 在 `cause` 保留原始错误）；`afterEach` 收到的 `RouteResult.error` 同口径。**开发者契约违例照抛**：未 `platform.configure()`、`navigate()` 指令非法抛 `TypeError` |
 | 平台异常、网络失败（`createHttp` 请求 / 上传） | 请求成败翻成 `Result<T>`，不抛 `HttpError`：2xx 且 hooks 未抛错为 `success: true`；其余为 `success: false`，`error.kind` 取 `HttpError.kind`（`network` / `timeout` / `cancelled` / `http` / `business` / `hook` / `auth`），`code` 仅 `statusCode > 0` 时写、`detail` 为 `err.data`、`cause` 为原 `HttpError`（含 `statusCode` / `header` / `request` / `cause`）。参数非法 `TypeError` 等开发者缺陷照抛，不折成 `Result`；hooks 仍可抛 `HttpError` 作为失败原因 |
 
 ### resolve 但业务失败
@@ -199,7 +224,7 @@ props 表与用法见 [Switch 开关](switch.md)、[Segmented 分段选择](segm
 `weapp.call` / `callSync` 的 `name` 接受任意字符串，默认 `data` 是 `unknown`，要类型就手写泛型实参（`weapp.call<{ code: string }>('login')`）。宿主也可以在自己的 `.d.ts` 里补一份映射，调用点就不用再写尖括号：
 
 ```ts
-import 'mp-taro-kit/native'
+import weapp from 'mp-taro-kit/native'
 
 declare module 'mp-taro-kit/native' {
   interface NativeMethods {
@@ -262,9 +287,9 @@ const token = weapp.callSync('getStorageSync') // data: string | undefined
 
 ```tsx
 import 'mp-taro-kit/theme/auto'
-import { setThemeMode } from 'mp-taro-kit/theme'
+import theme from 'mp-taro-kit/theme'
 
-setThemeMode('auto', {
+theme.setThemeMode('auto', {
   systemDark: () => Taro.getAppBaseInfo().theme === 'dark',
   onSystemDarkChange: (notify) => {
     const onChange = ({ theme }) => notify(theme === 'dark')
@@ -277,17 +302,17 @@ setThemeMode('auto', {
 })
 ```
 
-`theme.auto` 的明暗颜色来自统一配置的窗口字段与设计令牌，与 `app.json` 的 `@bgColor` 同源，色值不写第二份。开关里再调同一个 API 即全站热切换，不用刷新、不用通知任何页面：`setThemeMode('dark')`，取值 `'light' | 'dark' | 'auto'`。
+`theme.auto` 的明暗颜色来自统一配置的窗口字段与设计令牌，与 `app.json` 的 `@bgColor` 同源，色值不写第二份。开关里再调同一个 API 即全站热切换，不用刷新、不用通知任何页面：`theme.setThemeMode('dark')`，取值 `'light' | 'dark' | 'auto'`。
 
 **顶部安全区真值**在 app 入口注入一次（`configureSafeArea`）。页面 `navigationStyle: 'custom'` 时 `fixed` 从屏幕顶起，而 `env()` 只给得出状态栏高度、给不出胶囊下沿，贴顶浮层必须用平台真值让位：
 
 ```ts
 import Taro from '@tarojs/taro'
-import { configureSafeArea } from 'mp-taro-kit/platform'
+import platform from 'mp-taro-kit/platform'
 
 const windowInfo = Taro.getWindowInfo()
 const menuButton = Taro.getMenuButtonBoundingClientRect()
-configureSafeArea({
+platform.configureSafeArea({
   statusBarHeight: windowInfo.statusBarHeight ?? 0,
   menuButton: { top: menuButton.top, height: menuButton.height },
 })
@@ -497,3 +522,6 @@ export default {
 - 2026-12-21 17:31:31：`kit-page` 新增 `usePageParams`（本页路由参数快照，含行为 onLoad 返回的参数补丁）
 - 2026-12-21 21:30:51：kit-page 出口补 PageParams 类型说明
 - 2026-12-21 22:55:18：behaviors / kit-page 出口说明同步：页面级 `ctx.params` 可写、组件级只读，移除参数补丁；生命周期钩子统一收 `ctx`；`usePageParams` 跟随后续修改更新
+- 2026-12-23 12:46:52：16 个运行时出口收敛为单默认门面对象，登记具名例外与四个 withXxx 集成 builder
+- 2026-12-23 13:19:06：修正 native 默认成员表述与 storage 结果构造器归属；补默认门面成员级摇树受限的已知取舍与 `app` withXxx 依赖图说明；平台注入段落同步默认点用
+- 2026-12-23 14:45:03：theme 成员列表与导航策略低层宿主表述改默认对象点用

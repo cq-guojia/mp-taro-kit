@@ -80,7 +80,7 @@
 
 `useOverlayLifecycle(lifecycle, { token, scope })`（`src/overlay/use-overlay-lifecycle.ts`，命令宿主内部使用）负责订阅与按 scope 认领。它在 render 期调用 `claim` / `owns` / `getSnapshot`；自定义 `OverlayLifecycle` 实现在这三个方法里**不得通知订阅者**，否则等于 render 期同步更新 store，会触发 React #185 无限更新。内置实现已满足。
 
-`runtime/overlay-stack` 只加 `phase` 与 `markExiting/finishExiting`，`dismiss` 仍是“立即物理删除”的强制路径；runtime 不持计时器、CSS 或 React 回调。`scope` 语义沿用页面身份：`undefined` = 全局宿主只认无归属条目，`null` = 不认领，`string` = 只认同名页面。新接一个命令式浮层只需实现它的 `open/finish` 适配 + 接 `onExited`，不再复制状态机。
+`overlay-stack`（`src/overlay/overlay-stack.ts`）只加 `phase` 与 `markExiting/finishExiting`，`dismiss` 仍是“立即物理删除”的强制路径；runtime 不持计时器、CSS 或 React 回调。`scope` 语义沿用页面身份：`undefined` = 全局宿主只认无归属条目，`null` = 不认领，`string` = 只认同名页面。新接一个命令式浮层只需实现它的 `open/finish` 适配 + 接 `onExited`，不再复制状态机。
 
 `Popup` / `ContentPopup` / `ImagePopup` / `Dialog` 等组件都有 `onExited`；声明式用法不传时零成本。`initialOpen=false` 让首帧以关闭态挂载、下一帧展开，`animateOnMount` 是它的命令侧旧别名。
 
@@ -176,3 +176,4 @@
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-16 17:41:48：`createOverlayStack` 补进公开出口：原先只导 `OverlayStack` 类型，`createOverlayLifecycle` 拿不到可用栈
 - 2026-12-19 23:47:34：通用 useOverlayLifecycle 迁到 src/overlay，修正文档路径
+- 2026-12-23 15:36:08：命令式栈路径改为 src/overlay/overlay-stack.ts

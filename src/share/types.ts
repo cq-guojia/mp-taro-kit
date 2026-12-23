@@ -70,7 +70,7 @@ export interface KitShareTransformContext {
 /** 求值出结果后的后置改写；返回新结果替换，返回 null / undefined 保留原结果。 */
 export type KitShareTransform = (input: KitShareTransformContext) => KitShareResult | null | undefined
 
-/** `createKitApp({ kitPage: { share } })` 的应用级分享配置。 */
+/** `createKitApp(App, { share: withShare(...) })` 的应用级分享配置。 */
 export interface KitShareOptions {
   /** 全局默认值：只补页面 / 组件没写的字段，不打开任何分享。 */
   defaults?: KitShareDefaults

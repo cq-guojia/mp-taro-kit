@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { readAppConfig } from '../utils/app-config.js'
 import { createSingleton } from '../utils/singleton.js'
 
 /**
@@ -41,9 +42,9 @@ export interface NavBarHomeOptions {
 
 /** 全局策略：app 入口一次注入，页面级同名键在 NavBar 上覆盖。 */
 export interface NavBarHomePolicy extends NavBarHomeOptions {
-  /** 注册首页；不传时由 createKitApp 自动读 app 配置。 */
+  /** 注册首页；不传时懒读 app 配置（`entryPagePath ?? pages[0]`）。 */
   entryPage?: string | (() => string | undefined)
-  /** tabBar 页清单；不传时由 createKitApp 自动读 app 配置。 */
+  /** tabBar 页清单；不传时懒读 app 配置的 `tabBar.list`。 */
   tabPages?: readonly string[] | (() => readonly string[])
 }
 
@@ -85,9 +86,24 @@ function toTarget(value: string | NavBarHomeTarget | null | undefined): NavBarHo
   return path === '' ? null : { path, params: value.params }
 }
 
+function defaultEntryPage(): string | undefined {
+  const config = readAppConfig()
+  return config?.entryPagePath ?? config?.pages?.[0]
+}
+
+function defaultTabPages(): readonly string[] {
+  const config = readAppConfig()
+  return (config?.tabBar?.list ?? [])
+    .map((item) => item.pagePath)
+    .filter((path): path is string => typeof path === 'string' && path !== '')
+}
+
+/**
+ * 显式配置优先；未配时懒读 app 配置。默认策略不依赖 withNavBar：
+ * 没有集成注入时也能按注册首页回落，避免直接引 NavBar / 未传 navBar 的应用丢失首页键。
+ */
 function readEntryPage(policy: NavBarHomePolicy): string | undefined {
-  const value = policy.entryPage
-  if (value === undefined) return undefined
+  const value = policy.entryPage ?? defaultEntryPage
   if (typeof value !== 'function') return value
   try {
     return value()
@@ -98,8 +114,7 @@ function readEntryPage(policy: NavBarHomePolicy): string | undefined {
 }
 
 function readTabPages(policy: NavBarHomePolicy): readonly string[] {
-  const value = policy.tabPages
-  if (value === undefined) return []
+  const value = policy.tabPages ?? defaultTabPages
   if (typeof value !== 'function') return value
   try {
     return value()

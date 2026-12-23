@@ -43,7 +43,6 @@ export type {
   RouteGuardDisposer,
   RouteHookContext,
   RouteMeta,
-  RouteOptions,
   RouteOutcome,
   RouteParams,
   RouteRedirect,
@@ -52,15 +51,6 @@ export type {
   RouteToOptions,
   RouteActions,
 } from './types.js'
-export {
-  navigateTo,
-  redirectTo,
-  switchTab,
-  reLaunch,
-  navigateBack,
-} from './low-level.js'
-export { buildUrl } from './url.js'
-
 interface RunOptions {
   meta?: RouteMeta
   force?: boolean
@@ -336,6 +326,9 @@ function back(
   params?: RouteParams,
   options?: Pick<RouteToOptions, 'meta'>,
 ): Promise<Result<RouteOutcome>> {
+  if (typeof delta !== 'number' || !Number.isInteger(delta) || delta < 1) {
+    throw new TypeError(`[mp-taro-kit/router] back 的 delta 必须是正整数，收到 ${JSON.stringify(delta)}`)
+  }
   return run('back', '', params, { delta, meta: options?.meta })
 }
 
@@ -380,7 +373,7 @@ function planOf(input: RouteTarget): NavPlan {
     if (typeof delta !== 'number' || !Number.isInteger(delta) || delta < 1) {
       throw new TypeError(`[mp-taro-kit/router] back 的 delta 必须是正整数，收到 ${JSON.stringify(raw.delta)}`)
     }
-    return { action, path: '', params, meta: raw.meta, delta }
+    return { action, path: '', params, meta: raw.meta, force: raw.force === true, delta }
   }
   const path = raw.path
   if (typeof path !== 'string' || path.trim() === '') {
@@ -390,7 +383,7 @@ function planOf(input: RouteTarget): NavPlan {
     throw new TypeError(`[mp-taro-kit/router] path 不能带查询串或 hash（会被归一化剥掉）：${path}；参数请放 params`)
   }
   if (action === 'switchTab') {
-    return { action, path, params, meta: raw.meta }
+    return { action, path, params, meta: raw.meta, force: raw.force === true }
   }
   return { action, path, params, meta: raw.meta, force: raw.force === true }
 }
@@ -441,19 +434,27 @@ function registerHook<T>(hooks: T[], fn: T): RouteGuardDisposer {
   }
 }
 
+const FORBIDDEN_EXTEND_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 function extend(actions: Record<string, unknown>): void {
   const keys = Object.keys(actions)
   for (const key of keys) {
     if (CORE_METHODS.has(key as keyof RouterCore)) {
       throw new Error(`[mp-taro-kit/router] extend() 不允许覆盖核心方法 ${key}`)
     }
+    if (FORBIDDEN_EXTEND_KEYS.has(key)) {
+      throw new Error(`[mp-taro-kit/router] extend() 不允许注册保留键 ${key}`)
+    }
   }
-  Object.assign(router as unknown as Record<string, unknown>, actions)
+  // 业务扩展方法存在跨副本单例里，由 router 代理读取；写自有属性会命中 __proto__ setter，这里只写 null 原型表。
   const current = routerState()
-  current.extended.push(...keys.filter((key) => !current.extended.includes(key)))
+  for (const key of keys) {
+    current.actions[key] = actions[key]
+    if (!current.extended.includes(key)) current.extended.push(key)
+  }
 }
 
-export const router = {
+const routerBase = {
   to,
   replace,
   reLaunch: relaunch,
@@ -468,4 +469,39 @@ export const router = {
   extend,
 } as RouterCore & RouteActions
 
+const router = new Proxy(routerBase, {
+  get(target, key, receiver) {
+    if (typeof key === 'string') {
+      const current = routerState()
+      if (Object.getOwnPropertyDescriptor(current.actions, key) !== undefined) return current.actions[key]
+    }
+    return Reflect.get(target, key, receiver)
+  },
+  has(target, key) {
+    if (typeof key === 'string') {
+      const current = routerState()
+      if (Object.getOwnPropertyDescriptor(current.actions, key) !== undefined) return true
+    }
+    return Reflect.has(target, key)
+  },
+  ownKeys(target) {
+    const keys = Reflect.ownKeys(target)
+    const current = routerState()
+    for (const key of Object.keys(current.actions)) {
+      if (!keys.includes(key)) keys.push(key)
+    }
+    return keys
+  },
+  getOwnPropertyDescriptor(target, key) {
+    if (typeof key === 'string') {
+      const current = routerState()
+      if (Object.getOwnPropertyDescriptor(current.actions, key) !== undefined) {
+        return { value: current.actions[key], enumerable: true, writable: true, configurable: true }
+      }
+    }
+    return Reflect.getOwnPropertyDescriptor(target, key)
+  },
+})
+
+export default router
 export type { NavigateOptions } from '../platform/faces.js'

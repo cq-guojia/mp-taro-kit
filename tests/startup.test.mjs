@@ -151,8 +151,12 @@ test('init 抛错：启动门 reject，background 不启动，错误有日志', 
 test('没配 startup 时启动门立即兑现，不引入额外等待', async () => {
   resetKitForTests()
   startStartup(undefined)
-  await getStartupReady()
-  // 能走到即通过
+  const ready = getStartupReady()
+  let settled = false
+  ready.then(() => { settled = true })
+  assert.equal(settled, false, 'Promise 回调至少等到下一微任务')
+  await Promise.resolve()
+  assert.equal(settled, true, '启动门只等一个微任务，不引入定时器或其他等待')
   resetKitForTests()
 })
 
@@ -211,23 +215,37 @@ test('页面生命周期：init 失败则停在启动页，钩子都不调用且
 
 test('createKitApp 在全部装配之后调用 startStartup；接线存在且受幂等保护', () => {
   const src = read('src/app/create-kit-app.tsx')
-  assert.match(src, /startStartup\(options\.startup\)/, 'createKitApp 没把 startup 接到调度器')
-  assert.match(src, /startup\?: StartupHooks/, 'CreateKitAppOptions 缺 startup 选项')
-  const start = src.indexOf('startStartup(options.startup)')
+  assert.match(src, /startStartup\(appOptions\.startup\)/, 'createKitApp 没把 startup 接到调度器')
+  assert.match(read('src/app/options.ts'), /startup\?: StartupHooks/, 'CreateKitAppOptions 缺 startup 选项')
+  const start = src.indexOf('startStartup(appOptions.startup)')
   const configure = src.indexOf('configure(createTaroFaces')
   assert.ok(start > configure, 'startStartup 必须在 configure 之后（init 常要用平台能力）')
-  for (const token of [
-    'setKitHosts(options.commandHosts ?? [])',
+
+  // 指纹门内的核心装配：必须都在指纹守卫之后、集成相位之前。
+  const phaseOrder = [
+    'configure(createTaroFaces',
+    'setKitHosts(appOptions.commandHosts ?? [])',
     'setPageKeyProvider(currentPageKeyFromTaro)',
     'setPageRouteProvider(currentPageRouteFromTaro)',
-    'setShareCurrentPagePathProvider(currentPageUrlFromTaro)',
-    'setBehaviorRegistry({',
-    'setLifecycleStopHandler(options.kitPage?.onLifecycleStop)',
-    'setNavBarHomePolicy({',
-  ]) {
+    'setPageUrlProvider(currentPageUrlFromTaro)',
+    'setAppConfigProvider(readTaroAppConfig)',
+    "runIntegrationPhase(integrations, 'fingerprint'",
+    "runIntegrationPhase(integrations, 'independent'",
+    "runIntegrationPhase(integrations, 'install'",
+    "runIntegrationPhase(integrations, 'always'",
+    'if (fingerprintChanged) state.fingerprint = fingerprint',
+    'setLifecycleStopHandler(appOptions.onLifecycleStop)',
+    'startStartup(appOptions.startup)',
+  ]
+  let previous = -1
+  for (const token of phaseOrder) {
     const index = src.indexOf(token)
     assert.ok(index > 0, `createKitApp 缺装配 ${token}`)
-    assert.ok(start > index, `startStartup 必须在 ${token} 之后，保证 init 同步命令归属与依赖就绪`)
+    assert.ok(
+      index > previous,
+      `装配顺序错误：${token} 必须排在前一项之后（core → fingerprint → independent → install → always → 提交指纹 → 生命周期停止 → startup）`,
+    )
+    previous = index
   }
 })
 

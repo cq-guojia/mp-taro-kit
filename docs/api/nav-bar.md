@@ -25,7 +25,7 @@
 | `resolveHome` | `(route: string) => string \| NavBarHomeTarget \| null \| undefined` | 否 | `null` / `undefined` = 继续下一级 | 透传：按路由解析本页首页目标 |
 | `onHome` | `(payload: NavBarHomePayload) => void \| Promise<void>` | 否 | — | 透传：点击首页键的动作，整体接管默认的 `router.reLaunch` |
 
-`NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `createKitApp({ kitPage: { navBar } })` 注入；两项支持函数形式，在页面渲染时懒读。
+`NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `app.createKitApp(App, { navBar: withNavBar(options?) })` 注入；两项支持函数形式，在页面渲染时懒读。未配 `withNavBar` 或两项未传时，解析阶段经 `app.createKitApp` 注入的 app 配置读取器懒读 `entryPagePath ?? pages[0]` 与 `tabBar.list`。
 
 ### 示例
 
@@ -65,7 +65,7 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 
 ### 相关
 
-- [应用级接入](app.md)：`createKitApp({ kitPage: { navBar } })` 的全局策略与左键判定表
+- [应用级接入](app.md)：`createKitApp` 的 `withNavBar` 全局策略与左键判定表
 - [对外契约](exports.md)：`nav-bar` 出口的函数与类型清单
 - [架构总览](../architecture/overview.md)：组件出口依赖 `router` 的方向约定
 
@@ -74,3 +74,5 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-12 11:13:18：建独立 API 文档：NavBar 全量参数、目标形态与错误收口
 - 2026-12-17：错误表同步 B8 路由改造并订正覆盖口径：`router` 的「在途锁丢弃」改称导航状态机 `dispatching` 阶段丢弃；该丢弃是 resolved `false`，默认动作不告警，只有未配置等 rejected 路径才 `console.warn`；补 `back()` 页面栈仅剩一页时 router 自身告警的说明
 - 2026-12-18：同步路由 Result 改造：默认动作改为检查 `Result`，仅 `error.kind: 'platform'` 时 `console.warn`；`busy` / `cancelled` / `guard` 等失败分类不触发 NavBar 告警（`back()` 栈仅一页仍由 router 自行告警）
+- 2026-12-23 12:46:53：全局导航栏策略改 withNavBar 注册
+- 2026-12-23 13:19:06：补 `app.createKitApp` 写法与未配 withNavBar 时经共享 app 配置槽懒读注册首页 / tabBar 清单

@@ -90,7 +90,7 @@ export const pages: CatalogPage[] = [
         hint: '',
         usage: '',
         imports: [],
-        renderNotes: '构建期三选一由 kit.config.mjs 的 theme 决定打包出口，样式由插件注入 app-origin、消费方不写 import；auto 支持 setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
+        renderNotes: '构建期三选一由 kit.config.mjs 的 theme 决定打包出口，样式由插件注入 app-origin、消费方不写 import；auto 支持 theme.setThemeMode 三态，主题开关在右侧设置面板；双端实机未验证',
       },
     ],
   },
@@ -392,7 +392,7 @@ export const pages: CatalogPage[] = [
         id: 'config',
         title: '配置',
         hint: '堆叠 / 平铺、下方 / 上方统一控制下方所有示例',
-        usage: 'setToastConfig({ enableStacking }); showToast({ position })',
+        usage: 'toast.setToastConfig({ enableStacking }); toast.showToast({ position })',
         imports: [
           'mp-taro-kit/toast',
           'mp-taro-kit/button',
@@ -404,8 +404,8 @@ export const pages: CatalogPage[] = [
       {
         id: 'toast-basic',
         title: '普通',
-        hint: 'showToast：四个 tone 各弹一条',
-        usage: 'void showToast({ title, description, tone })',
+        hint: 'toast.showToast：四个 tone 各弹一条',
+        usage: 'void toast.showToast({ title, description, tone })',
         imports: ['mp-taro-kit/toast'],
         renderNotes: '各自计时、各自消失；位置与折叠形态由顶部配置统一控制',
       },
@@ -413,7 +413,7 @@ export const pages: CatalogPage[] = [
         id: 'toast-other',
         title: '其他',
         hint: '关闭叉 / 操作按钮 / 双按钮',
-        usage: 'void showToast({ closeButton: true, actions: [{ key, text, type, variant, icon, color }], actionSize: "xs", onAction })',
+        usage: 'void toast.showToast({ closeButton: true, actions: [{ key, text, type, variant, icon, color }], actionSize: "xs", onAction })',
         imports: ['mp-taro-kit/toast'],
         renderNotes: 'onAction 按 key 分发；双按钮各自配外观与事件，横排、不含关闭叉',
       },
@@ -776,13 +776,13 @@ export const pages: CatalogPage[] = [
     id: 'dialog',
     title: '对话框',
     path: 'pages/dialog/index',
-    summary: 'alert / confirm 共用一套 ContentPopup 视觉，顶部配置统一控制下方演示',
+    summary: 'dialog.alert / dialog.confirm 共用一套 ContentPopup 视觉，顶部配置统一控制下方演示',
     examples: [
       {
         id: 'config',
         title: '配置',
         hint: '宽度（750 口径）与头部四档统一控制下方各形态演示',
-        usage: 'confirm("说明", { width: "640rpx", badge, headerImage })',
+        usage: 'dialog.confirm("说明", { width: "640rpx", badge, headerImage })',
         imports: [
           'mp-taro-kit/dialog',
           'mp-taro-kit/button',
@@ -794,16 +794,16 @@ export const pages: CatalogPage[] = [
       {
         id: 'alert',
         title: '提示 alert',
-        hint: 'alert：解析即关，不返回用户选择',
-        usage: 'void alert("说明", { title, confirmText })',
+        hint: 'dialog.alert：解析即关，不返回用户选择',
+        usage: 'void dialog.alert("说明", { title, confirmText })',
         imports: ['mp-taro-kit/dialog', 'mp-taro-kit/button'],
         renderNotes: '默认无关闭叉、点遮罩不关；关闭开关不进演示配置，见文档',
       },
       {
         id: 'confirm',
         title: '确认 confirm',
-        hint: 'confirm：确定 resolve true，取消或点遮罩 resolve false',
-        usage: 'void confirm("说明", { title }).then((ok) => …)',
+        hint: 'dialog.confirm：确定 resolve true，取消或点遮罩 resolve false',
+        usage: 'void dialog.confirm("说明", { title }).then((ok) => …)',
         imports: ['mp-taro-kit/dialog', 'mp-taro-kit/button'],
         renderNotes: '默认放行取消按钮，其它控件在忙碌期屏蔽',
       },
@@ -811,7 +811,7 @@ export const pages: CatalogPage[] = [
         id: 'custom-actions',
         title: '自定义按钮',
         hint: '按钮文字、颜色与 key 可配，lockExceptions 按 key 放行',
-        usage: 'confirm("说明", { actions: [{ key, text, color }], onAction })',
+        usage: 'dialog.confirm("说明", { actions: [{ key, text, color }], onAction })',
         imports: ['mp-taro-kit/dialog', 'mp-taro-kit/button'],
         renderNotes: '稍后按钮直接关闭，立即执行返回 true 出栈',
       },
@@ -819,7 +819,7 @@ export const pages: CatalogPage[] = [
         id: 'busy',
         title: '异步闸门',
         hint: '异步 / 异步屏蔽 / 异步例外：转圈期默认放行取消，可清空例外全锁，或只留一个按钮可点',
-        usage: 'confirm("说明", { onConfirm, lockExceptions: [], actions, onAction })',
+        usage: 'dialog.confirm("说明", { onConfirm, lockExceptions: [], actions, onAction })',
         imports: ['mp-taro-kit/dialog', 'mp-taro-kit/button'],
         renderNotes: '异步：失败保持打开可重试；屏蔽：开叉与遮罩也点不动；例外：只放行「仍可点」；未真机验证',
       },
@@ -835,7 +835,7 @@ export const pages: CatalogPage[] = [
         id: 'storage',
         title: '本地存储',
         hint: '定义与使用',
-        usage: "createStorage({ namespace: 'order' }) / set / get / getSync",
+        usage: "storage.createStorage({ namespace: 'order' }) / storage.set / storage.get / storage.getSync",
         imports: ['mp-taro-kit/storage'],
         renderNotes: '与状态底座同款：CellGroup 键值行，讲初始化、写入、读取、结果四态、命名空间',
       },
@@ -851,7 +851,7 @@ export const pages: CatalogPage[] = [
         id: 'cap-theme',
         title: '主题模式 API',
         hint: '运行时切换与订阅',
-        usage: "setThemeMode('light' | 'dark' | 'auto') / useThemeSnapshot() / useThemeDark()",
+        usage: "theme.setThemeMode('light' | 'dark' | 'auto') / useThemeSnapshot() / useThemeDark()",
         imports: ['mp-taro-kit/theme'],
         renderNotes: 'CellGroup 键值行：切换/订阅/默认值；运行时 API，编译期出口与配色规范归主题配置页',
       },
@@ -867,7 +867,7 @@ export const pages: CatalogPage[] = [
         id: 'global-loading-config',
         title: '内置等待 UI 配置',
         hint: '三项直接写运行时配置',
-        usage: 'getKitConfig().runtime.loading 读初值 / setKitConfig({ runtime: { loading: { … } } }) 写生效值',
+        usage: 'config.getKitConfig().runtime.loading 读初值 / config.setKitConfig({ runtime: { loading: { … } } }) 写生效值',
         imports: [
           'mp-taro-kit/config',
           'mp-taro-kit/loading',
@@ -881,12 +881,12 @@ export const pages: CatalogPage[] = [
         id: 'global-loading',
         title: '全局计数',
         hint: '两个按钮实演计数；角标按上面的开关与样式显示。计数是全局口径，角标只跟本页等待',
-        usage: 'withLoading(task) / beginLoading({ key }) → handle.close() / useLoadingState(null)',
+        usage: 'loading.withLoading(task) / loading.beginLoading({ key }) → handle.close() / useLoadingState(null)',
         imports: [
           'mp-taro-kit/loading',
           'mp-taro-kit/button',
         ],
-        renderNotes: '两个按钮实演：withLoading 连点累加计数，同 key 连点不叠加；打开内置等待 UI 后，等待期间出现左下角角标 + 全透明点击拦截',
+        renderNotes: '两个按钮实演：loading.withLoading 连点累加计数，同 key 连点不叠加；打开内置等待 UI 后，等待期间出现左下角角标 + 全透明点击拦截',
       },
     ],
   },
@@ -963,7 +963,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'init-options',
         title: 'createKitApp 配置',
-        hint: '四项根选项按基础配置 / 应用启动 / kitPage 三类铺开，共 7 行',
+        hint: '根选项按基础配置 / 应用启动 / withXxx 三类铺开，共 7 行',
         usage: '',
         imports: ['mp-taro-kit/app', 'mp-taro-kit/config', 'mp-taro-kit/plugin'],
         renderNotes: '静态说明：每项一标题一说明（10-20 字），分组标题用 mptk-card__title；细节查对应文档',
@@ -987,7 +987,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'http-basic',
         title: '请求使用',
-        hint: 'createHttp({ baseURL }) → get / post；含缓存',
+        hint: 'http.createHttp({ baseURL }) → get / post；含缓存',
         usage: '',
         imports: ['mp-taro-kit/http'],
         renderNotes: '定义、方法、缓存与返回值',
@@ -995,7 +995,7 @@ export const pages: CatalogPage[] = [
       {
         id: 'http-auth',
         title: 'token 失效自动重发',
-        hint: 'bearerAuth / 失效重发',
+        hint: 'http.bearerAuth / 失效重发',
         usage: '',
         imports: ['mp-taro-kit/http'],
         renderNotes: 'token 配置与重发',
@@ -1228,12 +1228,12 @@ export const menu: MenuGroup[] = [
     entries: [
       // 一 · 通用容器：内容是消费方塞的，库只管浮起来与关闭
       { id: 'popup', label: 'Popup 弹出层', status: 'ready', pageId: 'popup' },
-      // 二 · 确认对话：问用户一个二选一（命令式 alert / confirm 同在 dialog 页演示）
+      // 二 · 确认对话：问用户一个二选一（命令式 dialog.alert / dialog.confirm 同在 dialog 页演示）
       { id: 'dialog', label: 'Dialog 弹出框', status: 'ready', pageId: 'dialog' },
       // 三 · 操作面板：给一组候选挑一个
       { id: 'action-sheet', label: 'ActionSheet 动作面板', status: 'planned' },
       { id: 'dropdown-menu', label: 'DropdownMenu 下拉菜单', status: 'planned' },
-      // 四 · 轻提示：只告知，不用回应（命令式 showToast 同在 toast 页演示）
+      // 四 · 轻提示：只告知，不用回应（命令式 toast.showToast 同在 toast 页演示）
       { id: 'toast', label: 'Toast 轻提示', status: 'ready', pageId: 'toast' },
       { id: 'loading', label: 'Loading 加载', status: 'ready', pageId: 'loading' },
     ],

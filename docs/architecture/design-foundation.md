@@ -65,7 +65,7 @@
 
 ### 3.5 站点级覆盖
 
-总配置只有一份，站点把它当默认值用，要改哪条就覆盖同名变量：明色落 `page` 明色键、暗色落 `.mptk-dark` 覆盖键（`theme: 'auto'` 时），固定单色构建只改对应一套；颜色必须两套一起给。覆盖只写要改的键，其余继续吃默认值，组件与演示站都不改代码。可覆盖的主要是页面底色、卡片面与描边、四个语义色、控件主色轴、控件圆角与七档高度；宿主覆盖层由插件在构建期追加，`src/` 不落 `app-theme.scss`，写法见[统一配置](../api/config.md)。演示站「主题配置」页按基础配置 / 颜色配置 / 其他控件配置三张卡片列出默认值：颜色一列明一列暗，色条上写的就是设计基础里的名字（`gray-2`、`white`、`ink-1`、`blue` 等），并给出这份覆盖写法的片段。
+总配置只有一份，站点把它当默认值用，要改哪条就覆盖同名变量：明色落 `page` 明色键、暗色落 `.mptk-dark` 覆盖键（`theme: 'auto'` 时），固定单色构建只改对应一套；颜色必须两套一起给。覆盖只写要改的键，其余继续吃默认值，组件与演示站都不改代码。可覆盖的主要是页面底色、卡片面与描边、四个语义色、控件主色轴、控件圆角与七档高度；宿主覆盖层由插件在构建期追加，`src/` 不落 `app-theme.scss`，写法见[统一配置](../api/config.md)。演示站「主题配置」页按基础配置 / 颜色配置 / 默认值 / 可配分组四张卡片列出默认值：颜色一列明一列暗，色条上写的就是设计基础里的名字（`gray-2`、`white`、`ink-1`、`blue` 等），并给出这份覆盖写法的片段。
 
 ## 4. 尺寸
 
@@ -75,7 +75,7 @@
 
 | 产物 | 单位 | 谁换算 |
 |---|---|---|
-| `src/**/*.scss`、`dist/**/*.css`、宿主 `app-theme.scss` | 750 稿 px | 宿主 Taro 的 pxtransform（小程序 `1px → 1rpx`） |
+| `src/**/*.scss`、`dist/**/*.css`（含 `dist/theme/*.css` 主产物） | 750 稿 px | 宿主 Taro 的 pxtransform（小程序 `1px → 1rpx`） |
 | 插件拼进 `app-origin` 的主题层（`dist/theme/*.rpx.css` 与生成的宿主覆盖层） | rpx | 构建期就换好（`scripts/lib/css-units.mjs` 的 `pxToRpx`，1:1、幂等） |
 
 注入层晚于 pxtransform，留 px 会按物理像素渲染、整站放大一倍，所以它必须自带 rpx；插件只读该变体，扫到残留 px 直接构建失败（[plugin/index.cjs](../../scripts/plugin/index.cjs) 的 `assertInjectRpx`）。反过来，主产物不能改成 rpx：H5 的 pxtransform 把 `node_modules` 整体排除（`@tarojs/vite-runner/dist/postcss/postcss.h5.js` 的 `getPostcssExclude`），`rpx` 进浏览器是无效单位，整条声明会被丢弃——H5 能显示组件样式，靠的正是主产物里的 px 原样保留。`PX` 大写是显式不换算的逃逸写法，两种路径都不动。
@@ -166,3 +166,4 @@
 - 2026-12-09 22:37:00：展示清单自检口径改指向 --demo-assets --check
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-16 15:34:58：尺寸单位分两条路：主产物写 750 稿 px 交宿主 pxtransform，绕过 pxtransform 的注入层由构建期换成 rpx；补 H5 排除 node_modules 的证据与边界
+- 2026-12-23 15:36:07：同步主题配置页四张卡片与单位表：dist/theme/*.css 主产物保持 px，rpx 仅注入层

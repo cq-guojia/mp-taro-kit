@@ -9,8 +9,8 @@ export default function RequestPage() {
       return (
         <>
           <CellGroup>
-            <Cell title="导出接口" value="createHttp / bearerAuth" />
-            <Cell title="平台适配层" value="createKitApp 内部 configure(faces)" />
+            <Cell title="导出接口" value="http.createHttp / http.bearerAuth" />
+            <Cell title="平台适配层" value="app.createKitApp 内部 platform.configure(faces)" />
           </CellGroup>
           <CellGroup>
             <Cell title="配置来源" value="kit.config.mjs runtime.request" />
@@ -25,7 +25,7 @@ export default function RequestPage() {
     if (id === 'http-basic') {
       return (
         <>
-          <View className="mptk-card__title">定义：createHttp(options)</View>
+          <View className="mptk-card__title">定义：http.createHttp(options)</View>
           <CellGroup>
             <Cell title="baseURL" value="基础地址" />
             <Cell title="auth" value="鉴权配置" />
@@ -39,7 +39,7 @@ export default function RequestPage() {
           </CellGroup>
           <View className="mptk-card__title">使用</View>
           <CellGroup>
-            <Cell title="" value="createHttp(options)" />
+            <Cell title="" value="http.createHttp(options)" />
             <Cell title="" value="get / post / put / patch / remove / head / request" />
             <Cell title="params" value="查询参数" />
             <Cell title="data" value="请求体" />
@@ -75,7 +75,7 @@ export default function RequestPage() {
         <>
           <View className="mptk-card__title">鉴权配置</View>
           <CellGroup>
-            <Cell title="内置实现" value="bearerAuth(getToken)" />
+            <Cell title="内置实现" value="http.bearerAuth(getToken)" />
             <Cell title="可配" value="header / scheme" />
             <Cell title="isExpired" value="默认按 401" />
           </CellGroup>

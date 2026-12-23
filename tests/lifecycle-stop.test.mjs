@@ -744,11 +744,11 @@ test('接线自检：子组件相位/路由与失效口径按 context key 与规
   assert.match(client, /canonicalUrl\(joinUrl\(options\.baseURL, item\)\)/, '失效前缀按规范化 URL 生成')
 })
 
-test('接线自检：全局回调挂在 kitPage 下，复位含页面作用域', async () => {
+test('接线自检：全局回调挂在顶层 options，复位含页面作用域', async () => {
   setupPage()
   const source = await import('node:fs')
   const text = source.readFileSync(join(root, 'src/app/create-kit-app.tsx'), 'utf8')
-  assert.match(text, /setLifecycleStopHandler\(options\.kitPage\?\.onLifecycleStop\)/)
+  assert.match(text, /setLifecycleStopHandler\(appOptions\.onLifecycleStop\)/)
 
   const page = mountPage({})
   resetKitForTests()

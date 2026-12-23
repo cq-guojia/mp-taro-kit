@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const mod = await import(pathToFileURL(join(root, 'dist/storage/index.js')).href)
+const mod = (await import(pathToFileURL(join(root, 'dist/storage/index.js')).href)).default
 const { createStorage, toStateStorage, jsonCodec, success, missing, expired, valueOrNull } = mod
 const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/index.js')).href)
 

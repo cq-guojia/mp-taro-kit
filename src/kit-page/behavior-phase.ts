@@ -15,7 +15,8 @@ export async function runHostPhase(
   isActive: () => boolean = () => true,
 ): Promise<void> {
   const canContinue = (): boolean => !runner.halted() && isActive()
-  await runner.before(phase)
+  const isCancelled = (): boolean => !canContinue()
+  await runner.before(phase, isCancelled)
   if (!canContinue()) return
   if (typeof hook === 'function') {
     try {
@@ -25,5 +26,5 @@ export async function runHostPhase(
     }
   }
   if (!canContinue()) return
-  await runner.after(phase)
+  await runner.after(phase, isCancelled)
 }

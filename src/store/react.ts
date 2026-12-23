@@ -4,7 +4,7 @@
  * 依赖方向：store/react → React（peer）+ store/index；store/index 仍零 React 依赖。
  */
 import { useCallback, useDebugValue, useSyncExternalStore } from 'react'
-import { createKitStore } from './index.js'
+import kitStore from './index.js'
 import type { KitInitializer, KitStore, KitStoreOptions, KitStoreWithSelector } from './index.js'
 
 type ReadonlyKitStore<T> = Pick<KitStore<T>, 'getState' | 'getInitialState' | 'subscribe'>
@@ -47,7 +47,7 @@ export function defineKitStore<T>(
   initializer: KitInitializer<T>,
   options: KitStoreOptions<T>,
 ): UseBoundKitStore<KitStore<T>> {
-  const store = createKitStore(initializer, options)
+  const store = kitStore.createKitStore(initializer, options)
   const bound = ((selector?: (state: T) => unknown) =>
     selector === undefined
       ? useKitStore(store)

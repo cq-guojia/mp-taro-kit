@@ -21,7 +21,7 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   assert.match(shell, /\.\.\.actions,\s*\{ id: 'demo-settings'/, '设置入口没并入每页 actions')
   assert.match(shell, /<DemoSettings open=\{settingsOpen\}/, '设置面板没随每页渲染')
 
-  // 弹窗：底部档 + 默认 panel 档（内容撑高）+ 关闭叉用核心默认外右上。
+  // 弹窗：底部档 + 默认 panel 档（内容撑高）+ 关闭叉用核心默认外上中。
   assert.match(panel, /position="bottom"/, '不是底部弹出')
   assert.doesNotMatch(panel, /surface="none"/, '普通设置面板不该用裸壳')
   assert.doesNotMatch(panel, /panelStyle/, '不该写死高度，内容多高就多高')
@@ -97,8 +97,8 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
 test('编译模式：confirm 确认后重启，如实标注引擎切换路径', () => {
   const panel = read('demo/src/components/DemoSettings.tsx')
 
-  assert.match(panel, /import \{ confirm \} from 'mp-taro-kit\/dialog'/, '没用库的对话框子入口')
-  assert.match(panel, /confirm\(/, '切换前没弹 confirm')
+  assert.match(panel, /import dialog from 'mp-taro-kit\/dialog'/, '没用库的对话框子入口')
+  assert.match(panel, /dialog\.confirm\(/, '切换前没弹 confirm')
   assert.match(panel, /\.then\(\(ok\) =>/, 'confirm 的 Promise 结果没被处理')
   assert.match(panel, /if \(!ok\) return/, '取消重启后仍继续执行')
   assert.match(panel, /restartMiniProgram/, '确认后没重启')

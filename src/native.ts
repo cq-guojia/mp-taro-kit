@@ -75,12 +75,12 @@ function invokeFace(): (name: string, ...args: unknown[]) => unknown {
  * 不解析 errMsg、不分类、不枚举 API；取消和真失败都由调用方看 error 决定。
  * 参数按位置透传：`weapp.call('setStorageSync', key, data)` 就是 `Taro.setStorageSync(key, data)`。
  */
-export function call<K extends keyof NativeMethods>(
+function call<K extends keyof NativeMethods>(
   name: K,
   ...args: unknown[]
 ): Promise<Result<NativeMethods[K]>>
-export function call<T = unknown>(name: string, ...args: unknown[]): Promise<Result<T>>
-export async function call<T = unknown>(
+function call<T = unknown>(name: string, ...args: unknown[]): Promise<Result<T>>
+async function call<T = unknown>(
   name: string,
   ...args: unknown[]
 ): Promise<Result<T>> {
@@ -98,12 +98,12 @@ export async function call<T = unknown>(
  * 同步方法统一入口：立刻返回。只用于 `*Sync` 方法。
  * 命中 thenable 按开发者契约违例抛错，避免把 Promise 当 data 静默返回。
  */
-export function callSync<K extends keyof NativeMethods>(
+function callSync<K extends keyof NativeMethods>(
   name: K,
   ...args: unknown[]
 ): Result<NativeMethods[K]>
-export function callSync<T = unknown>(name: string, ...args: unknown[]): Result<T>
-export function callSync<T = unknown>(
+function callSync<T = unknown>(name: string, ...args: unknown[]): Result<T>
+function callSync<T = unknown>(
   name: string,
   ...args: unknown[]
 ): Result<T> {
@@ -212,7 +212,7 @@ const invokeOn = <T>(
  * - 返回值是 thenable 时先到先得（Taro 把 `getLatestUserKey` 声明成 Promise，
  *   微信实际只认回调），避免类型声明与真机不一致时永久挂起。
  */
-export async function callOn<T = unknown>(
+async function callOn<T = unknown>(
   target: unknown,
   method: string,
   options: Record<string, unknown> = {},
@@ -247,7 +247,7 @@ export async function callOn<T = unknown>(
  * 用这里会立刻拿到 `data: undefined`，回调稍后才发生，结果就丢了。
  * 命中 thenable 按开发者契约违例抛错，与 `callSync` 同一口径。
  */
-export function callOnSync<T = unknown>(
+function callOnSync<T = unknown>(
   target: unknown,
   method: string,
   ...args: unknown[]
@@ -272,4 +272,5 @@ export function callOnSync<T = unknown>(
   return successOf<T>(out as T)
 }
 
-export const weapp = { call, callSync, callOn, callOnSync }
+const weapp = { call, callSync, callOn, callOnSync }
+export default weapp

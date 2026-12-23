@@ -13,10 +13,10 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：createKitApp、应用启动 startup、按需命令宿主、KitPage 页面壳与页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳与页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
-│   ├── behaviors.md                                # 业务行为：createKitApp 注册、behaviorsDefault 默认调度、页面覆盖 / 跳过、路由上下文、五个相位、方法句柄与类型扩展
+│   ├── behaviors.md                                # 业务行为：withBehaviors 注册与默认调度、页面覆盖 / 跳过、路由上下文、五个相位、方法句柄与类型扩展
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
@@ -142,3 +142,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-20 22:03:40：app.md 索引说明补 KitPage 自动驱动、usePageLifecycle 可选与 hide / unload 相位
 - 2026-12-22：share.md 索引说明补 params 跨层合并 / paramsReplace / transform 后置钩子；router.md 索引说明补 switchTab 带参信道；同步 app.md / exports.md / build-and-test.md
 - 2026-12-22：share.md 索引说明补 `meta` 透传；app.md / exports.md / build-and-test.md 同步
+- 2026-12-23 12:46:52：出口形态收敛：索引同步 withBehaviors 与 withXxx 口径

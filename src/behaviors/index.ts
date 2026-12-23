@@ -1,13 +1,13 @@
 /**
  * 业务行为（behaviors）：一处注册、宿主按需调度。
  *
- * 公开出口 `mp-taro-kit/behaviors` 只出类型：注册统一走 `createKitApp` 的 `kitPage.behaviors`
+ * 公开出口 `mp-taro-kit/behaviors` 只出类型：注册统一走 `createKitApp` 的 `behaviors: withBehaviors(...)`
  * 一个选项，按对象形状区分单套（一套配置）与多套（分组字典）；多套的默认调度清单写在
- * `kitPage.behaviorsDefault`。
+ * `withBehaviors` 第二个参数 `{ default }`。
  *
  * 页面由 `<KitPage>` 自动驱动，页面不写任何生命周期 hook 也会执行默认行为；页面 / 组件
  * 在 `usePageLifecycle` / `useComponentLifecycle` 的 `behaviors` 选项里：
- * - 不写：走默认（单套执行单套；多套按 `behaviorsDefault`）；
+ * - 不写：走默认（单套执行单套；多套按 `withBehaviors` 的 `{ default }` 调度）；
  * - `null`：显式跳过全部行为；
  * - 数组：完整调度（按数组顺序执行，替换默认）；
  * - 对象：只覆盖默认调度里各组的参数（浅合并，不改组与顺序）。
@@ -106,7 +106,7 @@ export type KitBehaviorsConfig = {
  * - 一套配置：含 `scope` / `methods` / 任一 `on*` / `after*` 键 → 单套，所有页面与组件默认执行，
  *   宿主不写选择字段，方法平铺成 `behaviors.<方法>()`。
  * - 分组字典：键是分组名、值是配置 → 多套，页面 / 组件用调度数组选择分组并传参，
- *   不写调度时走 `kitPage.behaviorsDefault`；方法挂成 `behaviors.<分组>.<方法>()`。
+ *   不写调度时走 `withBehaviors` 的 `{ default }`；方法挂成 `behaviors.<分组>.<方法>()`。
  * 判别靠键名：出现保留键就按单套，否则按分组字典。所以多套的分组名不能叫
  * `scope` / `methods` / 十个钩子名——撞了会被判成单套，运行期当场报错。
  */
@@ -115,12 +115,12 @@ export type KitBehaviorsOption = KitBehaviorConfig | KitBehaviorsConfig
 /** 调度项：只写组名字符串，或 `[组名, 参数?]` 元组；顺序即执行顺序。 */
 export type KitBehaviorScheduleEntry = string | readonly [group: string, params?: unknown]
 
-/** 调度清单：`behaviorsDefault` 与页面调度数组共用同一形状，可混写字符串与元组。 */
+/** 调度清单：默认调度与页面调度数组共用同一形状，可混写字符串与元组。 */
 export type KitBehaviorSchedule = readonly KitBehaviorScheduleEntry[]
 
 /**
  * 宿主的多套选择字段：
- * - 不写：按默认（单套执行单套；多套走 `behaviorsDefault`）；
+ * - 不写：按默认（单套执行单套；多套走 `withBehaviors` 的 `{ default }` 调度）；
  * - `null`：显式跳过全部行为；
  * - 调度数组：按数组顺序执行，完整替换默认调度；
  * - 对象：只覆盖默认调度里各组的参数，浅合并，不改组与顺序。

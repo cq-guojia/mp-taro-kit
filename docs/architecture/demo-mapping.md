@@ -15,20 +15,26 @@
 ```text
 demo/                                               # 仓库内的 Taro 小程序宿主
 ├── package.json                                    # 演示站清单：mp-taro-kit 用 workspace:*，并装宿主 peer 与 Taro Vite 编译链
-├── app.config.ts                                   # 页面路由真源：pages 共 32 项，由 src/app.config.ts 转发给 Taro
+├── app.config.ts                                   # 页面路由真源：pages 共 32 项，由 src/app.config.ts 转发给 Taro；darkmode 开关决定插件是否生成窗口主题
 ├── project.config.json                             # 微信开发者工具工程配置：工程名 / appid / 编译设置；不含 renderer
 ├── tsconfig.json                                   # 演示站 TS 配置：jsx 用 react-jsx、target 用 es2020
 ├── babel.config.js                                 # Taro React + Vite 的 babel 预设，编译期使用
+├── kit.config.mjs                                  # 演示站差异配置：只写与库默认表不同的键，其余吃库默认
 ├── config/                                         # Taro 4 工程配置文件所在目录
-│   └── index.js                                    # Taro 4 工程配置：sourceRoot 固定 src、framework react、compiler vite
+│   └── index.js                                    # Taro 4 工程配置：sourceRoot 固定 src、framework react、compiler vite，并挂 mp-taro-kit/plugin
 ├── types/                                          # 全局类型声明目录
 │   └── global.d.ts                                 # 样式与图片模块声明，供 TS 解析 app.scss
 └── src/                                            # 演示站源码根：入口、目录数据、样式与页面
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
-    ├── theme.json                                  # 官方 DarkMode 变量配置：明暗两档窗口/导航底色，编译后自动进产物根
-    ├── app.tsx                                     # 宿主入口：createKitApp 自动注入配置，装配平台 faces/安全区/主题/命令宿主；主题样式按 kit.config.mjs 的 theme 自动打包
+    ├── app.tsx                                     # 宿主入口：app.createKitApp 自动注入配置，装配平台 faces/安全区/主题/命令宿主；主题样式按 kit.config.mjs 的 theme 自动打包
     ├── catalog.ts                                  # 单一事实源：31 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
+    ├── kit-config.generated.ts                     # 配置元数据表（键 / 中文名 / 分组 / 单位 / 当前值），由 --demo-assets 生成，勿手改
+    ├── kit-swatches.generated.scss                 # 色板类名与颜色 token 映射，由 --demo-assets 生成，勿手改
+    ├── settings.ts                                 # 站级设置读写：Taro 同步存储 + useSyncExternalStore 快照
+    ├── settings-core.ts                            # 设置缓存解析与枚举校验（非法值回默认）
+    ├── type-checks.ts                              # 类型契约守门：仅由 demo tsc 检查，不参与小程序打包
+    ├── icons/                                      # 图标字体与类名资源：两套命名空间 mp-taro-kit.demo 与 mp-taro-kit.demo.color（路径 mp-taro-kit/demo 与 mp-taro-kit/demo/color）
     ├── components/                                 # 演示站共用组件：页面外壳与示例块；导航由 KitPage 装配
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 菜单显示 / 编译模式 / 当前版本；由 DemoShell 每页挂载
@@ -56,11 +62,11 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── overlay/index.tsx                       # src/overlay/：Overlay 一份遮罩，只演自己，不演使用者
         ├── popup/index.tsx                         # src/popup/：顶部统一配置 + 位置档 + 关闭按钮位置
         ├── dialog/index.tsx                        # 命令式 alert / confirm 共用 ContentPopup 视觉，顶部配置驱动
-        ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题模式 API（setThemeMode 等运行时调用）
+        ├── runtime/index.tsx                       # 运行时底座：本地存储 / 状态底座（含库内订阅）/ 主题模式 API（theme.setThemeMode 等运行时调用）
         ├── startup/index.tsx                       # 应用启动时序：src/app/startup.ts 的启动门与页面相位（静态说明）
         ├── lifecycle-base/index.tsx                # src/kit-page/：usePageLifecycle / useComponentLifecycle / stop 的用法（页面相位实时演示，子组件与停止静态说明）
         ├── global-loading/index.tsx                # 全局 Loading：顶部配置区（内置等待 UI 开关 / 角标样式 / 颜色预设）写 runtime.loading，下方两个按钮实演计数（withLoading 累加 / 同 key 连点不叠加）
-        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 四项根选项按三类铺 7 行
+        ├── foundation/index.tsx                    # 初始化配置：两卡——四处配置总览 + createKitApp 顶层选项按三类铺 7 行
         ├── request/index.tsx                       # 网络请求：全局配置、请求实例、鉴权与 hook；缓存按组放在基本用法内
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         ├── router/index.tsx                        # 路由操作：五跳转、声明式 navigate、页面栈治理、守卫与业务方法扩展
@@ -74,7 +80,7 @@ demo/                                               # 仓库内的 Taro 小程�
 
 - Taro 4 按 `sourceRoot: 'src'` 定位入口，`demo/src/app.tsx` 与 `demo/src/app.config.ts` 必须在该目录下；根目录 `demo/app.config.ts` 是 pages 真源，由 `demo/src/app.config.ts` 转发。编译器用 esbuild bundle 求值配置，因此 `pages` 可由 `demo/src/catalog.ts` 动态派生。
 - `pnpm-workspace.yaml` 的 `publicHoistPattern` 必须提升 `@tarojs/plugin-platform-weapp`：主库 `dist` 位于工作区根，Taro 把其中的 `@tarojs/components` 重写成该插件的裸包名，不提升则跨目录解析失败。
-- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载入口接入装配），路由由 `pages` 派生；命令 API 不再单设页，`alert` / `confirm` 归 dialog、`showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts`；`demo/app.config.ts` 的 `pages` 由 `appPages` 派生，不手改。应用启动与页面生命周期各单独成页，演示站 app 入口保持原样。
+- 展示页与库侧路径大体对应：一页承载一块能力（`foundation` 承载入口接入装配），路由由 `pages` 派生；命令 API 不再单设页，`dialog.alert` / `dialog.confirm` 归 dialog、`toast.showToast` 归 toast、等待计数归独立「全局 Loading」页。新增能力先在本树定位，再改 `demo/src/catalog.ts`；`demo/app.config.ts` 的 `pages` 由 `appPages` 派生，不手改。应用启动与页面生命周期各单独成页，演示站 app 入口保持原样。
 - 已实现的多个组件各占一页，不混排：Switch、Segmented、Cell / CellGroup、Badge、Divider 各自成页，Loader 并入 Loading 页；`card` 通用卡片容器单独成页，业务向商品卡片占位改名 `ProductCard` 让出通用名；菜单条目通过 `pageId` 各自指向自己的页，点进去只看到这一件内容。`tests/ui.test.mjs` 断言 `ready` 条目指向真实展示页，并断言 Cell / Badge / Divider 三条菜单各指自己、Cell 页示例不混入别的内容。
 - 演示内容之间必须留空隙，组件不许一个个贴在一起：横排用 `.demo-row`、纵向多段用 `.demo-stack`，其中的组件一律带 `.demo-item`（只带右侧外边距，取值 `--mptk-space-3`）。不用 `gap` —— 老 WebView 内核不支持，Skyline 与 WebView 会呈现两种结果。
 - **纵向节奏只有四层，每层只负责自己那一道**：页 `padding-top: --mptk-space-4`（16，页不再加 padding-bottom）→ 页头 `margin-bottom: --mptk-space-4`（16）→ 块与块 `--mptk-space-3`（12）→ 卡片与卡片 `--mptk-space-3`（12）。裸块（`bare`，无底色）不贡献垂直留白（`padding-top/bottom: 0`、`margin: 0`），块间距由块自己的 `margin-bottom` 给，因此「卡片之间」和「块与块」是同一个 12。块内留白由块自身（`CardHead` / `CardContent` / `mptk-card__footer`）的四向 `var(--mptk-c-card-spacing)` 给，Card 壳四向 padding 恒为 0，不在内容项上叠第二份。禁止在块上再叠一层 margin「看起来保险」——三层相加会得到 28 / 56 这种没人能解释的数。**间距只有一个来源，结构与留白分离**：`.demo-item` 只带右距、不带垂直外边距；纵向间距一律由容器 `.demo-stack` 的相邻兄弟 `margin-top` 给（写成 `> view/text/scroll-view/button:not(:first-child)`，不能用通配符）。多按钮组在页面里显式拆成多个 `.demo-row`、再用 stack 串成多行，`wrap` 只作窄屏兜底。块底因此只剩块自身的 `padding-bottom`，不叠第二份 —— demo 不覆盖这些块的 `padding-bottom`；演示外壳 `DemoBlock` 也不把 `CellGroup` 等块再包进 `CardContent`。
@@ -88,10 +94,10 @@ demo/                                               # 仓库内的 Taro 小程�
 - 有尺寸轴的组件，页面第一块固定是「尺寸」示例：逐档铺开并标出档位，其余示例不再兼差当尺寸表；「尺寸」页给的是 token 级标尺与像素，两者分工不冲突。除这一块之外，演示一律走默认档（不传 `size`，即 `sm`），不写死 `md` / `lg`：同一形态有多个实例、或一页有多个形态时口径一致，尺寸混用会被读成形态差异，形态之间也就没法横向比较；宿主看到的就是不配参数时的样子。`tests/ui.test.mjs` 按示例块断言后两条。Card 的 `size` 只换分区间距，属配置项而非尺寸轴，页内不单设尺寸示例。
 - 打开后的页面标题只认首页菜单文字，不在页面里自造：`demo/src/catalog.ts` 的 `pageTitleOf(pageId)` 要求每个展示页恰好有一个 `ready` 入口并取该入口的 `label`，`DemoBlock` 统一用它传给 `DemoShell`；多入口或缺入口视为契约错误直接抛错，不再用 `X` 占位。菜单原文一律保留，不降级、不丢条目。`menu` 的 `ready` 条目必须带 `pageId` 且指向真实展示页，`planned` 条目不带 `pageId`、不绑跳转；`tests/ui.test.mjs` 断言这几条。
 - 菜单分组固定为九组：首组「基础规范」（Foundations）收纳颜色、尺寸等设计依据，中间七组是 Vant Weapp 六类（基础 / 表单 / 反馈 / 展示 / 导航 / 业务）加本库独有的「浮层与弹出」，末组是「基础能力」。顺序固定；基础规范组首条固定为「主题配置」——使用者先拿到总配置与覆盖写法，再看具体色板与档位；基础组件组首条固定为「Icon 图标」——按名字取类名、不依赖控件状态，排在按钮等控件之前；其余新条目追加到该组末尾，不插入既有条目之间、不重排。`planned` 只是占位，不是待办清单。
-- Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `configure(faces)`）；内置样式出口（`theme/*` 三档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
+- Vant Weapp 六类只借分组名，不照搬组件清单：本库没做的组件用 `planned` 占位，Vant 有而本库架构不采用的条目不收，已有真实展示位的重复条目也不另设菜单。`ConfigProvider 全局配置` 与 `Style 内置样式` 均已删除——全局配置由「主题配置与设计令牌」页（`kit.config.mjs` + `setKitConfig`）承担，平台能力注入归「初始化配置」（`platform` 的 `platform.configure(faces)`）；内置样式出口（`theme/*` 三档 CSS）在主题配置页与[对外契约](../api/exports.md)讲清，菜单不另设入口；命令式 API 的默认值走跨副本单例，不走 React Context，因此没有 Provider 类组件可演示。
 - 基础规范组按「使用者查规范」的场景归类，不按 `src/` 的组件目录归类；「主题配置」「设计基础」与「尺寸」各指向自己的展示页，一页只装一件事，不把几块内容并回同页。三页各有自己的示例块，路由由 `pages` 派生；`tests/foundations.test.mjs` 断言各页独立、内容不串页。取值依据见[设计基础](design-foundation.md)，演示站不复制正文。
 - 三页职责固定：「主题配置」是**配置项清单**（基础配置 / 颜色配置 / 默认值 / 可配分组，颜色给出明暗色值与标准色相名），回答「默认值是什么、在哪改」；「设计基础」是**取值依据**（灰阶层级与色相分档的理由）；「尺寸」是**档位标尺**（逐档铺开看比例）。配置页只列**不传时真有默认值**的项，必须由调用方传的项不列；同一条取值允许在配置页出现一次，但只列值与档位名，不重复讲理由。
-- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（构建期 `theme` 三选一与色板档位）归「主题配置」；入口装配一次的（`createKitApp` 的 `theme` / `commandHosts` / `startup` / `kitPage`，其中 `theme.mode` 是启动默认）归「初始化配置」；静态配置键随所属域页面点名——`runtime.request` / `runtime.http` 在网络请求页、`runtime.storage.prefix` 在运行时底座的存储块；应用跑起来后随时调用的 API（`setThemeMode`/`useThemeSnapshot`、`createStorage` 读写、`defineKitStore`）归「运行时底座」。因此初始化配置页只列四项根选项，运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
+- **同一能力按时态归唯一页面，不按名词堆到多页**：编译期定死的（构建期 `theme` 三选一与色板档位）归「主题配置」；入口装配一次的（`createKitApp` 的 `theme` / `commandHosts` / `onLifecycleStop` / `startup` 与 `withXxx`，其中 `theme.mode` 是启动默认）归「初始化配置」；静态配置键随所属域页面点名——`runtime.request` / `runtime.http` 在网络请求页、`runtime.storage.prefix` 在运行时底座的存储块；应用跑起来后随时调用的 API（`theme.setThemeMode`/`useThemeSnapshot`、`storage.createStorage` 读写、`store/react` 的 `defineKitStore`）归「运行时底座」。因此初始化配置页只列顶层四处根选项（`theme` / `commandHosts` / `onLifecycleStop` / `startup`）与三个集成字段（`share` / `navBar` / `behaviors`），共 7 行；运行时底座的主题块明确叫「主题模式 API」，编译期出口只在主题配置页讲；同一能力不在两页各讲一遍。
 - 页面外壳归属只看 `page.bare`，判据一张表：
 
 | `page.bare` | `DemoBlock` 出壳 | `render()` 返回值 | `CellGroup` |
@@ -101,11 +107,11 @@ demo/                                               # 仓库内的 Taro 小程�
 
 - `dialog` / `popup` 是 `false` 的标准写法：`render()` 直接返回裸 `CellGroup`，自定义内容塞 `Cell` 的 `value`。`theme-config` 与 `card` 是 `true` 的标准写法：页面自己建 `Card`，示例块不再套第二层壳。
 - `Card` 内部 `mptk-card__body` 装着顶层块与块间线是组件固定 DOM，不是套娃；要避免的是页面里再包一层 `Card`。组合契约的唯一真源见 [Card 与 Cell 组合](../api/card.md#与-cell-组合)，本篇不复制。
-- 分组判据按「使用者找组件时的场景」，不按 `src/` 的组件目录；库侧每个组件各占一条子路径（如 `mp-taro-kit/toast` / `mp-taro-kit/popup`），目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 已提供 `mp-taro-kit/drawer` 细路径，但演示站未单设抽屉页，侧滑由 `Popup` 的左右档承担。命令式 `alert` / `confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（顶部配置区改 `runtime.loading.defaultUi` / `variant` / `color`，开关关闭时样式与颜色两项不显示；下方只列计数并触发真实等待）；`showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
+- 分组判据按「使用者找组件时的场景」，不按 `src/` 的组件目录；库侧每个组件各占一条子路径（如 `mp-taro-kit/toast` / `mp-taro-kit/popup`），目录不反向约束 exports。浮层类按「用户要做什么」收进「浮层与弹出」组，组内四档顺序固定：通用容器（`Popup`，内容是消费方塞的）→ 确认对话（`Dialog`，问一个二选一）→ 操作面板（`ActionSheet` / `DropdownMenu`，给一组候选挑一个）→ 轻提示（`Toast` / `Loading`，只告知不用回应；`Loader` 作为 `Loading` 页的加载图标前置说明）。`ShareSheet`、`Popover`、`Notify` 已从菜单移除：分享渠道属业务、Vant Weapp 无 Popover、Notify 与 Toast 能力重合。`Overlay` 遮罩归基础组件——它是下拉 / 气泡 / Popup 共用的底层能力，不是弹窗专属；`Drawer` 已提供 `mp-taro-kit/drawer` 细路径，但演示站未单设抽屉页，侧滑由 `Popup` 的左右档承担。命令式 `dialog.alert` / `dialog.confirm` 在 Dialog 页演示，与组件式按调用方式分开；全局等待计数在「基础能力」组末尾的「全局 Loading」页演示（顶部配置区改 `runtime.loading.defaultUi` / `variant` / `color`，开关关闭时样式与颜色两项不显示；下方只列计数并触发真实等待）；`toast.showToast` 以组件式轻提示页演示，命令 API 见 [Toast 轻提示](../api/toast.md)。
 - **演示按使用者分页，被引用的下层只演自己**：遮罩不知道谁会用它，所以遮罩页只演示压暗、浓度、底色、点击策略，不出现 Popup / Dialog；Popup 用它做出来的成品归 Popup 页，下拉不再单设演示页，Loading 归自己的页。Dialog 单独成页，以 `alert` / `confirm` 命令为展示主体，沿用 Popup 页「顶部配置统一控制下方演示」的写法；声明式 `Dialog` 不另起菜单。抽屉已提供库侧细路径，演示站未单设抽屉页（侧滑由 Popup 左右档承担）。`tests/layout.test.mjs` 断言遮罩页不出现使用者。
 - 每个页面必须走 `DemoShell`：外壳 `height: 100vh` + `scroll-view type="custom"`，页面 json 配 `disableScroll: true`。Skyline 不支持页面全局滚动，绕开外壳写普通容器会让超屏内容滚不到；平台依据见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md)。
 - 演示站所有页的导航统一走 `DemoShell` 传给 `KitPage.navBar`，不再单独渲染 `DemoNav`：几何与安全区由 `createKitApp` + `KitPage` 注入。`navigation` 页用四个按钮切标题 / logo / 返回键与三态图标，点击返回走库路由并弹 toast；`kit-page` 页是导航栏与悬浮栏两组配置入口，导航参数不重复。
-- 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），组级上下线用 `border="none"` 关掉（面板里不套 Card），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外右上）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
+- 站级设置入口由 `DemoShell` 每页固定挂进右侧浮动列（id `demo-settings`），不并入页面 `actions`、不受 `hideActions` 屏蔽；面板 `DemoSettings` 用底部 `Popup` 默认 `panel` 档（高度由四行内容撑开），单组 `CellGroup` 无标题、Cell 无副标题，分隔线不内缩（`dividerInset={false}`），组级上下线用 `border="none"` 关掉（面板里不套 Card），放明暗模式 / 菜单显示 / 编译模式 / 当前版本四项；关闭按钮用核心默认位置（外上中，`above-center`）。这是 demo 自己的调试能力，不进 `catalog.ts` 演示页。编译模式如实标注：`renderer` 是 `app.config.ts` 的编译期配置，运行时无切换 API；confirm 后只重启运行环境，真正切引擎靠开发者工具「开发调试 → Switch Render」或改配置重编译。
 - 菜单显隐只取 `demo/src/catalog.ts` 的 `status`：默认「仅已开发」只渲染 `ready` 条目并隐藏空分组，「显示全部」才把 `planned` 作为不可点占位放出来；不另建第二份状态文件。`demo/src/settings-core.ts` 负责缓存解析与枚举校验（非法值回默认），`demo/src/settings.ts` 用 Taro 同步存储读写 `mptk:demo-settings`，入口在 `createKitApp` 前读回主题、两处主题开关与菜单开关统一经该模块写入。持久化归消费端，库侧契约不变。
 - 控件的效果展示归演示站；props、组内行为与用法代码归 `docs/api/<组件>.md`（如 [Cell 单元格](../api/cell.md)、[Switch 开关](../api/switch.md)、[Segmented 分段选择](../api/segmented.md)），演示站不展示代码。演示站不反向引用 `docs/`，因为消费端看不到仓库内部文档。
 - 组件出口自动带自己的样式，演示页引组件即可；没有 `style` 子路径，也没有子域聚合口。icon 出口没有独立组件样式，样式即字体声明与类名。出口清单以 `docs/api/exports.md` 为准，文档不写死数量。
@@ -245,3 +251,10 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-17 23:23:40：修正倒计时归属：useCountdown 是 hook 无 UI，归基础能力组倒计时页；展示组件组 CountDown 占位保持 planned
 - 2026-12-17 23:27:07：新增常用函数与倒计时两个展示页：页数 29→31、路由 30→32，目录树补 utils / countdown 节点
 - 2026-12-18：同步路由 Result 返回：router 展示页返回值写 `Promise<Result<RouteOutcome>>`、后置说明区分平台失败；navigation 展示页返回判断改看 `result.success`
+- 2026-12-23 12:46:53：演示站配置总览分组同步 withXxx
+- 2026-12-23 13:19:06：命令式 API 描述同步 `dialog.alert` / `dialog.confirm` / `toast.showToast` 默认对象点用
+- 2026-12-23 13:19:06：平台能力注入表述同步 `platform.configure`
+- 2026-12-23 14:45:03：目录树 app 入口与运行时底座说明改 app.createKitApp、theme.setThemeMode
+- 2026-12-23 15:36:08：目录树同步真实节点（kit.config.mjs、settings、生成物、icons），移除不存在的主题配置并改关闭位为外上中
+- 2026-12-23 16:02:05：修正 icons 目录为 mp-taro-kit/demo 与 demo/color 两套命名空间
+- 2026-12-23 16:34:09：修正图标命名空间与 store 出口写法

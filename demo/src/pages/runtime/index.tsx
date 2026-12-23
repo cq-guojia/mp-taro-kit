@@ -10,11 +10,11 @@ export default function RuntimePage() {
         <>
           <CellGroup>
             <Cell title="底层存储" value="Taro Storage" />
-            <Cell title="对外出口" value="createStorage / toStateStorage" />
+            <Cell title="对外出口" value="storage.createStorage / storage.toStateStorage" />
           </CellGroup>
           <View className="mptk-card__title">定义与使用</View>
           <CellGroup>
-            <Cell title="" value="const s = createStorage({ namespace: 'order' })" />
+            <Cell title="" value="const s = storage.createStorage({ namespace: 'order' })" />
             <Cell title="写入" value="s.set(key, value)" />
             <Cell title="读取" value="s.get(key)" />
             <Cell title="同步读取" value="s.getSync(key)" />
@@ -52,7 +52,7 @@ export default function RuntimePage() {
     if (id === 'cap-theme') {
       return (
         <CellGroup>
-          <Cell title="切换" value="setThemeMode('light' | 'dark' | 'auto')" />
+          <Cell title="切换" value="theme.setThemeMode('light' | 'dark' | 'auto')" />
           <Cell title="订阅" value="useThemeSnapshot() / useThemeDark()" />
           <Cell title="默认值" value="auto 构建跟随系统；固定单色构建已锁定" />
         </CellGroup>

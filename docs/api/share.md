@@ -35,8 +35,8 @@ function createShareHandler(pageKey?: string): (payload: unknown) => KitShareRes
 | `KitShareConfig.triggers` | `Record<string, KitShareTrigger>` | 否 | 键对应按钮 `data-share-key` | 按 trigger 名覆盖字段；菜单分享不匹配 `triggers` |
 | `KitShareTrigger` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| undefined)` | — | 同步函数 | 点击时求值，返回字段覆盖项；返回 `null` / `undefined` 表示该层不覆盖 |
 | `KitShareResolver` | `(context: KitShareContext) => KitShareConfig \| boolean \| null \| undefined` | — | 同步函数 | 页面 / 组件级动态配置，点击时求值；返回 `false` / `null` / `undefined` 表示不参与 |
-| `KitShareDefaults` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| false \| undefined)` | 否 | 同步函数 | `createKitApp({ kitPage: { share: { defaults } } })` 的默认值；函数形态点击时求值，只补默认字段、不打开分享 |
-| `KitShareOptions` | `{ defaults?: KitShareDefaults; transform?: KitShareTransform }` | 否 | — | `createKitApp({ kitPage: { share } })` 的应用级分享配置 |
+| `KitShareDefaults` | `KitShareFields \| ((context: KitShareContext) => KitShareFields \| null \| false \| undefined)` | 否 | 同步函数 | `app.createKitApp(App, { share: withShare({ defaults }) })` 的默认值；函数形态点击时求值，只补默认字段、不打开分享 |
+| `KitShareOptions` | `{ defaults?: KitShareDefaults; transform?: KitShareTransform }` | 否 | — | `app.createKitApp(App, { share: withShare(share) })` 的应用级分享配置 |
 | `KitShareTransform` | `(input: KitShareTransformContext) => KitShareResult \| null \| undefined` | 否 | 同步函数 | 分享结果后置钩子；返回新结果替换，`null` / `undefined` 保留原结果，抛错降级为原结果 |
 | `KitShareTransformContext` | `{ result: KitShareResult; fields: KitShareFields; context: KitShareContext }` | — | — | `result` 为内置字段结果，`fields` 为各层按字段命中的原始值（含 `meta` 透传），`context` 为点击上下文 |
 | `KitShareContext.from` | `'menu' \| 'button'` | — | 枚举 | 菜单分享为 `menu`，按钮分享为 `button` |
@@ -53,13 +53,13 @@ function createShareHandler(pageKey?: string): (payload: unknown) => KitShareRes
 
 | 场景 | 继承顺序（高 → 低） |
 |---|---|
-| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `createKitApp({ kitPage: { share: { defaults } } })` → 平台默认 |
+| 页面自身按钮 / 菜单 | 页面 `triggers[key]` → 页面顶层 → `app.createKitApp(App, { share: withShare({ defaults }) })` → 平台默认 |
 | 组件按钮 | 匹配组件的 `triggers[key]` → 组件顶层 → 页面顶层 → `defaults` → 平台默认 |
 
 - 组件配置必须写在组件内部；只有组件声明了匹配当前按钮 `data-share-key` 的 trigger 时，该按钮才命中这个组件。没有任何组件匹配（或按钮没有 `data-share-key`）时落回页面配置；组件的配置不会接管页面菜单或其他组件。
 - 同一页有多个组件命中同一个 trigger 名时，后登记（后挂载）的组件优先。
 - 页面与组件都没有打开分享、且没有组件 trigger 命中时，不返回分享结果，保持微信原生不可分享行为。
-- `createKitApp({ kitPage: { share: { defaults } } })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己调 `useShare(...)`。
+- `app.createKitApp(App, { share: withShare({ defaults }) })` 只是全局默认值，**不会打开任何页面分享**；页面 / 组件仍须自己调 `useShare(...)`。
 - `defaults` 可写字段对象，也可写 `(context) => KitShareFields | null | false | undefined` 的函数，点击时求值一次再参与上面的继承；返回 `false` / `null` / `undefined` 表示本次没有默认值，函数抛错只记日志。页面 / 组件都没有来源时默认值函数**不会**被调用（默认值不能打开分享）。
 - 总配置计入 `createKitApp` 的配置指纹，HMR / 重建后会重放。
 
@@ -80,7 +80,7 @@ trigger 层、组件顶层、页面顶层、`defaults` 走同一套规则；`par
 
 #### 后置钩子（`transform`）
 
-`kitPage.share.transform` 在页面 / 组件确实打开分享并求值出 `KitShareResult` 后调用，用来统一改写最终结果（例如把分享链接包一层中转页）。页面没有声明分享时不产出结果、也不会调用 transform。
+`withShare` 的 `transform` 在页面 / 组件确实打开分享并求值出 `KitShareResult` 后调用，用来统一改写最终结果（例如把分享链接包一层中转页）。页面没有声明分享时不产出结果、也不会调用 transform。
 
 - 入参为 `{ result, fields, context }`：`result` 是已做完 path 归一化与 `params` 拼接的结果，`context` 是点击上下文，`fields` 是各层按第一层命中的原始字段值（含 `meta` 透传字段）。
 - `meta` 是开放给宿主的透传字段：不参与内置字段解析，各层合并规则与其他字段一致，按第一层命中的值生效（不跨层合并对象内部键），在 `fields.meta` 中按写入的原值可读。宿主无需通过 `declare module 'mp-taro-kit/share'` 扩充 `KitShareFields`。
@@ -115,33 +115,29 @@ trigger 层、组件顶层、页面顶层、`defaults` 走同一套规则；`par
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app, { withShare } from 'mp-taro-kit/app'
 import { getSession } from './services/session'
 
-export default createKitApp(App, {
-  kitPage: {
-    share: {
-      defaults: {
-        imageUrl: '/assets/share-default.png',
-        params: { _inviter: getInviterId() },
-      },
+export default app.createKitApp(App, {
+  share: withShare({
+    defaults: {
+      imageUrl: '/assets/share-default.png',
+      params: { _inviter: getInviterId() },
     },
-  },
+  }),
 })
 ```
 
 默认值需要现算时：`defaults` 内写成函数（点击那一刻求值，全站一处定义）：
 
 ```tsx
-export default createKitApp(App, {
-  kitPage: {
-    share: {
-      defaults: () => ({
-        title: `某某应用 - ${getSession().user.name}`,
-        imageUrl: getSession().user.vip ? '/assets/vip.png' : '/assets/normal.png',
-      }),
-    },
-  },
+export default app.createKitApp(App, {
+  share: withShare({
+    defaults: () => ({
+      title: `某某应用 - ${getSession().user.name}`,
+      imageUrl: getSession().user.vip ? '/assets/vip.png' : '/assets/normal.png',
+    }),
+  }),
 })
 ```
 
@@ -149,16 +145,14 @@ export default createKitApp(App, {
 
 ```tsx
 // app.tsx
-export default createKitApp(App, {
-  kitPage: {
-    share: {
-      defaults: { imageUrl: '/assets/share-default.png' },
-      transform: ({ result, fields }) =>
-        fields.meta?.viaInit === true && result.path
-          ? { ...result, path: `/pages/main/init?_to=${encodeURIComponent(result.path)}` }
-          : result,
-    },
-  },
+export default app.createKitApp(App, {
+  share: withShare({
+    defaults: { imageUrl: '/assets/share-default.png' },
+    transform: ({ result, fields }) =>
+      fields.meta?.viaInit === true && result.path
+        ? { ...result, path: `/pages/main/init?_to=${encodeURIComponent(result.path)}` }
+        : result,
+  }),
 })
 ```
 
@@ -186,9 +180,9 @@ export default function PlainPage() {
 ```tsx
 // pages/custom.tsx
 import { useShareAppMessage } from '@tarojs/taro'
-import { createShareHandler, useShare } from 'mp-taro-kit/share'
+import share, { useShare } from 'mp-taro-kit/share'
 
-const handleShare = createShareHandler()
+const handleShare = share.createShareHandler()
 
 export default function CustomPage() {
   useShare({ title: '自定义接入' })
@@ -303,7 +297,7 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 
 ### 相关
 
-- [应用级接入](app.md)：`createKitApp` 的 `kitPage.share` 选项与页面壳 `KitPage`
+- [应用级接入](app.md)：`app.createKitApp` 的 `withShare` 集成与页面壳 `KitPage`
 - [对外出口](exports.md)：`mp-taro-kit/share` 出口登记与计数
 - [平台能力注入](platform.md)：运行时直连边界
 
@@ -319,3 +313,5 @@ Taro 插件已随 `mp-taro-kit/plugin` 接入。它在 `weapp` 下给页面加�
 - 2026-12-17 22:52:12：自定义接入示例回调返回类型改用显式字段断言，避免 as never
 - 2026-12-22：`params` 改为跨层合并（上层覆盖同名键、`undefined` / `null` 单键删除、`params: false` 截止继承），新增 `paramsReplace: true` 整体替换；`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套，新增结果后置钩子 `transform`（可读合并字段与宿主扩充的自定义字段，异常降级原结果）
 - 2026-12-22：`KitShareFields` 新增开放透传字段 `meta`（不参与内置解析，按第一层命中原样进入 `transform` 的 `fields.meta`），示例与说明改为 `meta`，不再需要 `declare module` 扩充 `KitShareFields`
+- 2026-12-23 12:46:53：应用级分享改 withShare，求值入口改默认 share 点用
+- 2026-12-23 14:45:03：相关链接说明改 app.createKitApp

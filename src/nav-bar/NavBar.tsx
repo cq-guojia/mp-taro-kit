@@ -1,7 +1,7 @@
 import { View, Text } from '@tarojs/components'
 import { useDidShow } from '@tarojs/taro'
 import { useReducer, type ReactNode } from 'react'
-import { router } from '../router/index.js'
+import router from '../router/index.js'
 import { Icon } from '../icon/Icon.js'
 import { getNavBarHomePolicy, resolveNavBarLeft, type NavBarHomeOptions } from './home.js'
 

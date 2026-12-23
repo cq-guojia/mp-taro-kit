@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { toCanonicalIR } from './kit-config-shape.mjs'
 import { pxToRpx } from './css-units.mjs'
-import { mixColor, onSolidInk, scaleLength, softOver } from './derive-color.mjs'
+import { mixColor, onSolidInk, parseColorValue, scaleLength, softOver } from './derive-color.mjs'
 
 export const GENERATED_HEADER = (what) =>
   `// 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（${what}）。\n` +
@@ -85,7 +85,7 @@ export function mergeConfig(defaults, overrides) {
  */
 export function resolveAlias(value, config, mode = 'light', seen = new Set()) {
   if (typeof value !== 'string') return value
-  const hit = /^@(light|dark)?:?([\w-]+)$/.exec(value)
+  const hit = /^@(?:(light|dark):)?([\w-]+)$/.exec(value)
   if (!hit) return value
   const palette = config.primitives[hit[1] ?? mode]
   if (!palette || !(hit[2] in palette)) {
@@ -100,8 +100,12 @@ export function resolveAlias(value, config, mode = 'light', seen = new Set()) {
 }
 
 function pxOf(value) {
-  const hit = /^(-?[\d.]+)px$/.exec(String(value).trim())
-  return hit ? Number(hit[1]) : null
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const text = String(value).trim()
+  const hit = /^((?:\d+(?:\.\d+)?|\.\d+))px$/.exec(text)
+  if (!hit) return null
+  const numeric = Number(hit[1])
+  return Number.isFinite(numeric) ? numeric : null
 }
 
 /**
@@ -202,12 +206,21 @@ export function validateConfig(config) {
     }
   }
   for (const mode of ['light', 'dark']) {
+    for (const [key, value] of Object.entries(config.surface ?? {})) {
+      try {
+        resolveAlias(value, config, mode)
+      } catch (error) {
+        errors.push(`surface.${key} ${error.message}`)
+      }
+      if (typeof value !== 'string') errors.push(`surface.${key} 必须是字符串值`)
+    }
     for (const [key, value] of Object.entries(config.window?.[mode] ?? {})) {
       try {
         resolveAlias(value, config, mode)
       } catch (error) {
         errors.push(`window.${mode}.${key} ${error.message}`)
       }
+      if (typeof value !== 'string') errors.push(`window.${mode}.${key} 必须是字符串值`)
     }
     // 色板项必须是字符串：写成对象时 resolveAlias 会把对象原样带进产物，CSS 里出现 [object Object]。
     for (const [key, value] of Object.entries(config.primitives?.[mode] ?? {})) {
@@ -233,7 +246,9 @@ export function validateConfig(config) {
       }
     }
   }
-  if (!(Number(config.runtime?.request?.timeout) > 0)) errors.push('runtime.request.timeout 必须 > 0')
+  if (!(Number.isFinite(config.runtime?.request?.timeout) && config.runtime.request.timeout > 0)) {
+    errors.push('runtime.request.timeout 必须是 > 0 的数值')
+  }
   if (typeof config.runtime?.request?.headers !== 'object' || config.runtime.request.headers === null || Array.isArray(config.runtime.request.headers)) {
     errors.push('runtime.request.headers 必须是对象')
   } else {
@@ -262,9 +277,12 @@ export function validateConfig(config) {
   }
   // JS 的退场移除计时与 CSS 的退场动画时长必须是同一个数：错开就会截断动画或让节点滞留。
   // CSS 允许 s / ms 两种写法，统一换算成 ms 再比对，不能只认字面上的 ms。
-  const enterDur = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(String(config.component?.['--mptk-c-toast-enter-dur'] ?? '').trim())
-  if (enterDur !== null) {
-    const enterMs = Math.round(Number(enterDur[1]) * (enterDur[2] === 's' ? 1000 : 1) * 1000) / 1000
+  const enterDur = /^(?:(\d+(?:\.\d+)?)|(\.\d+))(ms|s)$/.exec(String(config.component?.['--mptk-c-toast-enter-dur'] ?? '').trim())
+  if (enterDur === null) {
+    errors.push('component.--mptk-c-toast-enter-dur 必须是 ms / s 时长字面量')
+  } else {
+    const amount = Number(enterDur[1] ?? enterDur[2])
+    const enterMs = Math.round(amount * (enterDur[3] === 's' ? 1000 : 1) * 1000) / 1000
     if (enterMs !== toast?.exitDuration) {
       errors.push('runtime.toast.exitDuration 必须与 --mptk-c-toast-enter-dur 同值（s 换算成 ms）')
     }
@@ -287,15 +305,17 @@ export function validateConfig(config) {
   }
   // 这里必须是可解析的 hex/rgb：派生端 channelsOf 解析失败会静默改用硬编码深字，
   // 但输出仍写原字符串，导致 CSS 拿到非法值——门禁必须提前拦下。
-  const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$|^rgba?\(\s*\d{1,3}\s*[, ]\s*\d{1,3}\s*[, ]\s*\d{1,3}(?:\s*[,/]\s*[\d.]+)?\s*\)$/i
-  if (typeof bc?.inkOnBrightAccent !== 'string' || !COLOR_RE.test(bc.inkOnBrightAccent)) {
+  // 与派生端 / 运行时 parseColor 共用同一套解析函数，避免三处正则各自漂移。
+  const isSolidColor = (value) => parseColorValue(value)?.opaque === true
+  const isParsableColor = (value) => parseColorValue(value) !== undefined
+  if (!isSolidColor(bc?.inkOnBrightAccent)) {
     errors.push('runtime.buttonColor.inkOnBrightAccent 必须是可解析的 hex / rgb() 颜色')
   }
   for (const mode of ['light', 'dark']) {
     const rawBg = config.window?.[mode]?.bgColor
     let bg = rawBg
     try { bg = resolveAlias(rawBg, config, mode) } catch { /* 别名错误由已有校验报告 */ }
-    if (typeof bg !== 'string' || !COLOR_RE.test(bg)) {
+    if (!isSolidColor(bg)) {
       errors.push(`window.${mode}.bgColor 解析后必须是可解析的 hex / rgb() 颜色（按钮对比度校准依赖它）`)
     }
     if (!['light', 'dark'].includes(config.window?.[mode]?.bgTxtStyle)) {
@@ -323,7 +343,7 @@ export function validateConfig(config) {
     errors.push(`runtime.loading.variant 必须是 ${LOADER_VARIANTS.join('/')}`)
   }
   const loadingColor = config.runtime?.loading?.color
-  if (typeof loadingColor !== 'string' || !COLOR_RE.test(loadingColor)) {
+  if (!isParsableColor(loadingColor)) {
     errors.push('runtime.loading.color 必须是可解析的 hex / rgb() 颜色')
   }
   // 显隐延迟：0 合法（立刻亮、立刻收），负数与非数会让计时器行为不可预测。

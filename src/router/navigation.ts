@@ -70,20 +70,6 @@ export function beginGuardedNavigation(): NavigationBegin {
   return { status: 'ok', ticket }
 }
 
-/** 低层导航：守卫中直接取代并立即进入 dispatching（不跑守卫）；平台在飞返回 null（静默丢弃）。 */
-export function beginDirectNavigation(): NavigationTicket | null {
-  const current = state()
-  const active = current.active
-  if (active !== null) {
-    if (active.phase === 'dispatching') return null
-    active.cancel()
-  }
-  const ticket = createTicket(active === null ? 1 : active.depth + 1)
-  ticket.phase = 'dispatching'
-  current.active = ticket
-  return ticket
-}
-
 export function isCurrent(ticket: NavigationTicket): boolean {
   return state().active === ticket && !ticket.cancelled
 }

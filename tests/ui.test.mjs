@@ -954,14 +954,15 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
   for (const file of ['config/index.js', 'kit.config.mjs', 'app.config.ts', 'app.tsx']) {
     assert.ok(foundationSource.includes(file), `四处配置缺文件：${file}`)
   }
-  for (const opt of ['theme', 'commandHosts', 'startup', 'kitPage', 'share', 'navBar', 'behaviors', 'onLifecycleStop']) {
-    assert.ok(foundationSource.includes(opt), `createKitApp 缺选项：${opt}`)
+  for (const opt of ['theme', 'commandHosts', 'startup', 'share', 'navBar', 'behaviors', 'onLifecycleStop']) {
+    assert.match(foundationSource, new RegExp(`title="${opt}"`), `createKitApp 缺选项：${opt}`)
   }
   for (const dead of ['hostConfig', 'faces', 'core', 'storage', 'hosts']) {
     assert.doesNotMatch(foundationSource, new RegExp(`title="${dead}"`), `旧选项 ${dead} 已移除，不该再展示`)
   }
-  for (const group of ['基础配置', '应用启动', 'kitPage']) {
-    assert.match(foundationSource, new RegExp(`mptk-card__title">${group}`), `createKitApp 缺分组：${group}`)
+  for (const group of ['基础配置', '应用启动', 'withXxx']) {
+    const count = (foundationSource.match(new RegExp(`mptk-card__title">${group}<`, 'g')) ?? []).length
+    assert.equal(count, 1, `createKitApp 分组应恰好一组：${group}`)
   }
   assert.equal([...foundationSource.matchAll(/<Cell[\s>]/g)].length, 11, '四处配置 4 行 + createKitApp 7 行，共 11 行')
   assert.equal([...foundationSource.matchAll(/title="/g)].length, 11, '每行一标题')
@@ -1892,7 +1893,7 @@ test('网络请求页沿用 12-08 四示例结构，备注简短且缓存按组�
     assert.match(source, new RegExp(`title="${title}"`), `缓存组缺 ${title}`)
   }
   assert.match(source, /network \/ http \/ business \/ auth \/ timeout \/ cancelled \/ hook/, '错误类型与 ErrorKind 七档一致，含 business')
-  assert.match(source, /value="bearerAuth\(getToken\)"/, 'bearerAuth 签名按当前口径')
+  assert.match(source, /value="http\.bearerAuth\(getToken\)"/, 'bearerAuth 签名按当前口径')
   assert.doesNotMatch(
     source,
     /绝对 URL 不参与拼接|app 入口 core\.timeout|调用方提供取 token 函数|返回 header map，由库注入|false 给轮询\/埋点|后续钩子不执行|追加至已有链/,
@@ -1965,7 +1966,7 @@ test('kit-page 页按基础能力页的写法分块，标题与说明由 catalog
   assert.doesNotMatch(page, /<Card|CardHead|mptk-card__title/, '块内不该自建卡片与标题')
   assert.doesNotMatch(page, /demo-code|SAMPLE/, '演示站不展示代码块')
   assert.match(page, /<CellGroup>/, '总览块没用 CellGroup 列能力对照')
-  for (const label of ['createKitApp()', '<KitPage>', 'navBar', 'actions']) {
+  for (const label of ['app.createKitApp()', '<KitPage>', 'navBar', 'actions']) {
     assert.ok(page.includes(`label="${label}"`), `总览块缺 ${label} 对照`)
   }
   assert.match(page, /导航栏设置查看/, '缺导航栏设置按钮')

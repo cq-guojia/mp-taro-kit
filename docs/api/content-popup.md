@@ -10,7 +10,7 @@
 import { ContentPopup } from 'mp-taro-kit/content-popup'
 ```
 
-第一条 `layout/style` 是 `Popup` 底座的定位、层级与面板基线；只引组件级样式会得到一个不浮起的空壳。
+Popup 底座的定位、层级与面板基线样式随组件出口自动带入，消费方无需手写样式 import，也没有 `style` 子路径。
 
 ## 设计依据
 
@@ -319,3 +319,4 @@ interface ContentPopupFooterConfig {
 - 2026-12-07：深底头（`on-dark`）改用自己的固定白 token `--mptk-c-content-popup-head-ink-on-dark` / `-2` / `-divider-on-dark`，不再借 `--mptk-fg-on-accent`（后者会随主题取深墨，暗档在深渐变上不可读）；徽标色档 `yellow` 更名为 `orange`（值本来就是橙色渐变）；文档示例补 `mp-taro-kit/ui/layout/style`，只引组件级样式拿不到 Popup 底座的定位。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-23 15:36:08：修正 Popup 底座样式口径：随组件出口自动带入，无需手写 import

@@ -1,11 +1,7 @@
 import Taro from '@tarojs/taro'
+import type { TaroAppConfig } from '../utils/app-config.js'
 
-/** 只声明导航栏用到的 app 配置字段，不引入平台类型包。 */
-export interface TaroAppConfig {
-  pages?: readonly string[]
-  entryPagePath?: string
-  tabBar?: { list?: readonly { pagePath?: string }[] }
-}
+export type { TaroAppConfig }
 
 /**
  * 读 Taro 注入到 App 实例上的 app 配置。

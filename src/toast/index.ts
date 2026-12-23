@@ -1,7 +1,7 @@
 import './style/index.css'
 
 export { ToastHost, type ToastHostProps } from './ToastHost.js'
-export {
+import {
   showToast,
   hideToast,
   closeToast,
@@ -13,6 +13,18 @@ export {
   setToastConfig,
   getToastConfig,
 } from './commands.js'
+export default {
+  showToast,
+  hideToast,
+  closeToast,
+  clearToasts,
+  setToastExpansion,
+  releaseToastExpansion,
+  getToastExpansion,
+  subscribeToastExpansion,
+  setToastConfig,
+  getToastConfig,
+}
 export type { ToastOptions } from './commands.js'
 export type {
   ToastActionDescriptor,

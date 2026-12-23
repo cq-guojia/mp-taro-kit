@@ -14,14 +14,22 @@ const SOURCE_INPUTS = [
   'scripts/lib/kit-config-shape.mjs',
   'scripts/lib/derive-color.mjs',
   'scripts/lib/css-units.mjs',
+  'scripts/lib/dist-freshness.mjs',
   'scripts/plugin/index.cjs',
   'scripts/plugin/index.d.ts',
+  'scripts/plugin/virtual-config.d.ts',
 ]
 
 const MANIFEST_NAME = '.source-manifest.json'
 
 function normalize(relative) {
   return relative.split(path.sep).join('/')
+}
+
+/** 清单本身与原子落盘临时文件不算发布产物；check / build / 指纹三处共用同一口径。 */
+export function isManifestArtifact(relative) {
+  const name = normalize(relative)
+  return name === MANIFEST_NAME || name === `${MANIFEST_NAME}.tmp`
 }
 
 async function collectFiles(root) {
@@ -77,7 +85,7 @@ export async function collectArtifactHashes(root) {
     }
     if (!entry.isFile()) return
     const name = normalize(relative)
-    if (name === MANIFEST_NAME || name.endsWith('.tmp')) return
+    if (isManifestArtifact(name)) return
     const bytes = await readFile(full)
     hashes[name] = createHash('sha256').update(bytes).digest('hex')
   }

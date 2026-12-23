@@ -17,7 +17,7 @@
 | 出口 | 形态 | 说明 |
 |---|---|---|
 | `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/config/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
-| `mp-taro-kit/config/generated` | `.d.ts` + 空 stub（ESM/CJS） | 虚拟模块的静态契约：`HOST_KIT_CONFIG`。运行时由 `mp-taro-kit/plugin` 用 `resolveId` + `load` 提供字面量，不落文件；物理 stub 只为满足 exports 出口规则与 TS 解析。宿主 app 入口 `import { HOST_KIT_CONFIG } from 'mp-taro-kit/config/generated'`。 |
+| `mp-taro-kit/config/generated` | `.d.ts` + 空 stub（ESM/CJS） | 虚拟模块的静态契约：`HOST_KIT_CONFIG`。运行时由 `mp-taro-kit/plugin` 用 `resolveId` + `load` 提供字面量，不落文件；物理 stub 只为满足 exports 出口规则与 TS 解析。由 `createKitApp` 内部读取注入，宿主 app 入口无需手动 import。 |
 | `mp-taro-kit/plugin` | ESM / CJS / `.d.ts` | Taro 4 构建插件。`@tarojs/service` 用 `resolve.sync()` 加载插件，不认 `package.json#exports` 子路径，因此包根另有物理入口 `plugin/index.js` 转发到 `dist/plugin/index.cjs`；两条路是同一份实现。 |
 | `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。发布包默认 `--host`：用默认表 ⊕ 差异算出宿主三件套；`--print` 以 JSON 输出到 stdout 供 Taro 插件同步取用（不写盘），也是插件的常规通道；不带 `--print` 则仍落盘到 `--out`（仓库内迁移 / 排障用）。`--demo-assets` 单独生成演示页需要的 2 份展示数据；`--check` 按当前模式只比对不写盘，host 走内存产物。`--lib` 需要库源码模板，只在 mp-taro-kit 仓库内可用。三个模式互斥。CLI、纯函数依赖 `dist/config/lib/*` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
 | `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import 其他能力域，只读同层生成物。 |
@@ -31,7 +31,7 @@
 | 顶层键 | 形状 | 职责 |
 |---|---|---|
 | `schemaVersion` | `3` | 形状版本。旧九组形状不兼容（开发期未发布、无接入方），误传会报「未识别的顶层键」。 |
-| `theme` | `'auto'`（默认）/ `'light'` / `'dark'` | 构建期主题样式打包模式。`auto` 明暗两套都打包并支持 `setThemeMode` 切换；`light` / `dark` 只打对应一套、体积更小且不可切。 |
+| `theme` | `'auto'`（默认）/ `'light'` / `'dark'` | 构建期主题样式打包模式。`auto` 明暗两套都打包并支持 `theme.setThemeMode` 切换；`light` / `dark` 只打对应一套、体积更小且不可切。 |
 | `primitives` | `{ light, dark }` 两套色板 | 原始色值，只写一次；语义色用 `@name` 引用它。 |
 | `semantic` | `{ light, dark }`，内分 `palette` / `role` | `palette` 是色相与灰阶 API（组件可直接用），`role` 是语义角色（fg / surface / border / 业务色 / 控件轴）；两档键同名同数。 |
 | `foundation` | `typography` / `spacing` / `radius` / `size` / `motion` / `opacity` / `elevation` / `layer` / `border` / `internals` | 不随明暗变化的刻度与内部常量，生成到 `@mixin base`；`internals` 只减不增。 |
@@ -53,7 +53,7 @@
 | 配置层别名 | `'@blue'`、`'@light:gray-2'` | 生成时解析到当前 / 指定色板的字面量；别名成环当场报错。 |
 | 派生指令 | `{ derive: 'mix', from: '--mptk-blue', toward: '#000', amount: 0.15 }` | 构建期算出字面量，产物里不留指令。 |
 
-长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。生成物按去向分两种单位：落 `src/` 的 `app-theme.scss` 与 `dist/` 主产物保持 px，交给宿主 pxtransform 换算；插件拼进 `app-origin` 的注入形态在构建期就换成 rpx（晚于 pxtransform，留 px 会整站放大一倍），配置里始终只写 px，换算不归作者管。
+长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。生成物按去向分两种单位：库侧源模板 `src/design/_tokens.scss` 经构建编出的 `dist/theme/*.css` 等主产物保持 px，交给宿主 pxtransform 换算；插件拼进 `app-origin` 的注入形态（`dist/theme/*.rpx.css` 与宿主覆盖层）在构建期就换成 rpx（晚于 pxtransform，留 px 会整站放大一倍），配置里始终只写 px，换算不归作者管。
 
 ### 派生规则
 
@@ -79,13 +79,13 @@ export default {
 }
 ```
 
-宿主 app 入口只需一行 `createKitApp(App)`：`createKitApp` 自动读取插件生成的虚拟模块并注入配置，主题样式也由插件按 `theme` 自动打包；`src/` 里不放任何生成文件，也不需要手写 `import 'mp-taro-kit/theme/...'`：
+宿主 app 入口只需一行 `app.createKitApp(App)`：`createKitApp` 自动读取插件生成的虚拟模块并注入配置，主题样式也由插件按 `theme` 自动打包；`src/` 里不放任何生成文件，也不需要手写 `import 'mp-taro-kit/theme/...'`：
 
 ```ts
 // src/app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 
-export default createKitApp(App)
+export default app.createKitApp(App)
 ```
 
 `setKitConfig` 仍作为高级手动 API 保留。配置差异会在 `createKitApp` 其余装配读取前生效；若手动调用 `setKitConfig` 覆盖，则需自行保证在读取前完成。
@@ -125,7 +125,7 @@ export default {
 
 全局值对所有开了 `defaultUi` 的页面生效；单个 `KitPage` 可用 `loadingBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移只作用于默认角标的定位，不影响计数、显隐延迟与其它 loading 表现；全局和页面都为 0 时不写 inline 定位，位置与旧版完全一致。
 
-`runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http.instances` 与 `configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
+`runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
 `runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一次底层请求，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一份 `data` 引用**（各自包成独立 `Result`），各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。若 `beforeRequest` 给每条请求写入时间戳 / 签名头，key 会随值变化而不合并——这是预期，不要为了去重去掉签名；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
 
@@ -150,10 +150,10 @@ export default {
 | `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段（`bgColor` / `bgTxtStyle` / `navBgColor` / `navTxtStyle`）。**只有宿主 `app.config.ts` 写了 `darkmode: true` 且没有自带 `themeLocation`** 时，插件才把它 emit 到产物根，并给 `app.json` 补 `themeLocation` 与缺失的窗口背景 `@` 变量；宿主显式写过的字段不覆盖，导航栏字段不代写。没写 `darkmode` 时完全不碰 `app.json`。 |
 | `src/<宿主>/kit-config.generated.ts` | `--demo-assets`（可选） | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。普通宿主用不到，不生成。 |
 | 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 `createKitApp` 自动读取并交给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
-| 主题基础样式 `dist/theme/{light,dark,auto}.css` | `--host` + 插件 `generateBundle` | 按 `theme` 字段读取对应主题产物并前插到 `app-origin` 样式层；消费方无需手写主题 import。固定单色（`light`/`dark`）只打一套并在运行时锁定模式，`auto` 明暗都打并支持运行时切换。 |
+| 主题基础样式：主产物 `dist/theme/{light,dark,auto}.css` 由库构建产出并保持 px；插件注入层读同目录的 rpx 变体 `dist/theme/{light,dark,auto}.rpx.css` | 库构建产出主产物；`--host` + 插件 `generateBundle` 读取 rpx 变体并前插到 `app-origin` 样式层 | 按 `theme` 字段读取对应主题产物注入，消费方无需手写主题 import。固定单色（`light`/`dark`）只打一套并在运行时锁定模式，`auto` 明暗都打并支持运行时切换。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
 
-当前规模（生成器实测）：作者树 670 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
+当前规模（生成器实测）：作者树 672 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
 
 `--check` 不是「重跑生成器再字符串自比」：它用独立期望算法（不调渲染函数）比对产物，并做变异测试 —— 改一个键必须且只能 diff 目标声明。`--lib` / `--demo-assets` 仍按哨兵从落盘文件独立抽声明核对；`--host` 改在内存产物上核对（`themeCss` / `themeJson` / `runtimeTs`），不再要求消费方 `src/` 下有生成物。输入指纹（默认表 / 宿主差异 / 生成器核心 / 插件 / CLI 的 sha256）随 `--print` 输出，消费方产物刷新由构建链保证（改配置触发重编，`app.json` / `theme.json` / `app.wxss` 随配置变）；库侧产物刷新仍由 `dist/.source-manifest.json` 的源码/产物双指纹门禁守护。`scripts/check.mjs` 对三种模式各跑一次，纳入 `pnpm test` 与 `pnpm run guard`。
 
@@ -180,7 +180,7 @@ export default {
 | 演示资产 → `kit-config.generated.ts` / `kit-swatches.generated.scss` | 只有接演示页时显式跑 `mptk-gen-config --demo-assets`；本仓库 `pnpm run build` 已为 demo 自动执行 | 不接演示页则无需任何动作 |
 | CI 一次性构建 | 同一次 `taro build` 内完成 | 无需额外步骤 |
 
-消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` / `--host` / `--demo-assets` 三个入口，与 `pnpm run build` 的产物一致。
+消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` 与 `--demo-assets` 两个入口（宿主三件套不落盘，由演示站构建时插件经 `--host --print` 内存生成），与 `pnpm run build` 的产物一致。
 
 插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `useShare`（例如统一在本地自定义 hook 里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。
 
@@ -228,3 +228,8 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-17：说明 `runtime.request` / `runtime.http` 同样作用于 `createKitApp.http.instances` / `configureHttp` 建出的命名实例
 - 2026-12-18：HTTP 返回 Result 后，并发去重命中时两个调用方共享同一份 `data` 引用、`Result` 外壳各自独立
 - 2026-12-23 11:04:52：runtime.loading 新增 bottomOffset：角标底部额外上移量（默认 0，750 稿 rpx 口径，inline calc 叠加安全区/默认间距）；单页可用 KitPage loadingBottomOffset 覆盖
+- 2026-12-23 12:46:52：示例改 app.createKitApp 默认点用
+- 2026-12-23 13:19:06：示例与命名实例说明同步 `app.createKitApp` 与 `http: withHttp({ instances })` 写法
+- 2026-12-23 14:45:03：theme 打包模式说明改 theme.setThemeMode 点用
+- 2026-12-23 15:36:07：同步导出形态与目录默认出口：config/generated 由 createKitApp 内部注入；单位链改主产物 px + rpx 注入层；作者树 672 叶子；gen:config 仅 --lib 与 --demo-assets 两入口
+- 2026-12-23 16:02:04：修正输出表：主题主产物由库构建产出并保持 px，插件注入层读取 rpx 变体

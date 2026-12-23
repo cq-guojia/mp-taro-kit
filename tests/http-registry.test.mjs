@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-const { configure } = await import('../dist/platform/index.js')
+const { configure } = (await import('../dist/platform/index.js')).default
 const httpExports = await import('../dist/http/index.js')
-const { createHttp, configureHttp, getHttp, bearerAuth } = httpExports
+const { createHttp, configureHttp, getHttp, bearerAuth } = httpExports.default
 const { resetKitForTests } = await import('../dist/testing/index.js')
 
 function mkFaces(requestImpl, uploadImpl) {
@@ -30,13 +30,24 @@ function mkFaces(requestImpl, uploadImpl) {
   return { faces, calls, listeners }
 }
 
-test('http 出口只有命名注册表入口，没有默认门面 / 顶层散函数', () => {
+test('http 出口只有默认门面对象，没有顶层散函数 / 默认实例', () => {
+  assert.deepEqual(Object.keys(httpExports), ['default'], 'http 出口运行时只允许默认导出')
+  const http = httpExports.default
+  assert.equal(typeof http, 'object')
+  assert.deepEqual(
+    Object.keys(http).sort(),
+    [
+      'HttpError', 'RETRYABLE_METHODS', 'bearerAuth', 'configureHttp',
+      'createHttp', 'getHttp', 'isCancelled', 'normalizeError',
+    ],
+    'http 默认门面成员必须精确匹配',
+  )
   for (const name of ['http', 'get', 'post', 'put', 'patch', 'remove', 'head', 'upload']) {
-    assert.equal(httpExports[name], undefined, `http 出口不该再冒出顶层 ${name}`)
+    assert.equal(http[name], undefined, `http 默认门面不该再挂顶层 ${name}`)
   }
-  assert.equal(typeof httpExports.configureHttp, 'function')
-  assert.equal(typeof httpExports.getHttp, 'function')
-  assert.equal(typeof httpExports.createHttp, 'function')
+  assert.equal(typeof http.configureHttp, 'function')
+  assert.equal(typeof http.getHttp, 'function')
+  assert.equal(typeof http.createHttp, 'function')
 })
 
 test('getHttp：未配置名字抛错并列出当前可用名字', () => {

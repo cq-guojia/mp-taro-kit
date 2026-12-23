@@ -564,7 +564,7 @@ test('当前页 URL 平台默认值读 router/页面栈，只剔除 $taro* 系�
 test('公开出口 ./share 导出求值与自定义接入 API', async () => {
   reset()
   const { dispatchShare: publicDispatch, hasPageShare: publicHas, createShareHandler } =
-    await import('../dist/share/index.js')
+    (await import('../dist/share/index.js')).default
   const registration = registerPageShare(PAGE_KEY, () => ({
     title: '公开',
     triggers: { invite: { title: '邀请' } },
@@ -601,11 +601,20 @@ test('公开出口与唯一 hook owner：share 细出口、useShare、KitPage �
   for (const gone of ['registerShareSlot', 'useKitShare', 'byKey', 'overrides', 'variants']) {
     assert.doesNotMatch(read('src/share/index.ts'), new RegExp(`\\b${gone}\\b`), `旧 API 残留：${gone}`)
   }
+  const options = read('src/app/options.ts')
+  const shareIntegration = read('src/app/integrations/share.ts')
   const app = read('src/app/create-kit-app.tsx')
-  assert.match(app, /kitPage\?: KitPageDefaults/, 'CreateKitAppOptions 缺 kitPage 容器')
-  assert.match(app, /share\?: KitShareOptions/, 'KitPageDefaults 缺 share')
-  assert.match(app, /setGlobalShare\(options\.kitPage\?\.share\)/, 'createKitApp 没写入总配置')
-  assert.match(app, /setShareCurrentPagePathProvider\(currentPageUrlFromTaro\)/, 'createKitApp 没注入当前页 URL 读取')
+  assert.match(options, /share\?: KitIntegration<ShareIntegrationOptions>/, 'CreateKitAppOptions 缺 share 集成字段')
+  assert.match(shareIntegration, /replay: 'fingerprint'/, 'withShare 应随总指纹重放')
+  assert.match(shareIntegration, /setGlobalShare\(/, 'withShare 没写入总配置')
+  assert.doesNotMatch(
+    shareIntegration,
+    /setShareCurrentPagePathProvider|currentPageUrlFromTaro/,
+    'withShare 不该覆盖分享 platform provider，当前页 URL 走 core 注入的共享槽',
+  )
+  assert.match(shareIntegration, /cleanup: \(\) => setGlobalShare\(undefined\)/, 'withShare 缺席时要清空全局配置')
+  assert.doesNotMatch(app, /setGlobalShare|setShareCurrentPagePathProvider/, 'core 不该静态引入分享实现')
+  assert.match(read('src/share/platform.ts'), /currentPagePath: currentPageUrl/, '分享平台默认应回落共享当前页 URL 槽')
   assert.match(read('src/testing/reset.ts'), /resetShareForTests\(\)/, '测试复位没清分享注册表')
   assert.match(read('src/testing/reset.ts'), /deleteSingleton\('share'\)/, '测试复位没删分享单例')
 })
@@ -665,6 +674,145 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
       import { useShare } from './my-own-hook'
       export default function Local() { useShare({ title: 'local' }); return null }
     `)
+    writeFileSync(join(dir, 'pages/regex-url.tsx'), `
+      const url = /https?:\\/\\//; import { useShare } from 'mp-taro-kit/share'
+      export default function Regex() { useShare({ title: 'regex' }); return url }
+    `)
+    writeFileSync(join(dir, 'pages/string-token.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      const sample = 'useShare({ title: "sample" })'
+      const hookName = \`onShareAppMessage\`
+      export default function StringToken() { return sample + hookName }
+    `)
+    writeFileSync(join(dir, 'pages/template-call.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      export default function TemplateCall() {
+        const text = \`\${useShare({ title: 'tpl' }) ? 'on' : 'off'}\`
+        return text
+      }
+    `)
+    writeFileSync(join(dir, 'pages/nested-template.tsx'), `
+      const text = \`\${'x'}onShareAppMessage\`
+      export default function NestedTemplate() { return text }
+    `)
+    writeFileSync(join(dir, 'pages/if-regex.tsx'), `
+      export default function IfRegex(input) {
+        if (input) /{ onShareAppMessage: 1 }/.test(input)
+        return null
+      }
+    `)
+    writeFileSync(join(dir, 'pages/division-call.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      const state = { in: 4 }
+      export default function Division() {
+        const value = state.in/2;useShare({ title: String(value) }); return null
+      }
+    `)
+    writeFileSync(join(dir, 'pages/type-only.tsx'), `
+      import { type useShare } from 'mp-taro-kit/share'
+      export default function TypeOnly() { useShare({ title: 'type-only' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/type-mixed.tsx'), `
+      import { type useShare as ignored, useShare } from 'mp-taro-kit/share'
+      export default function TypeMixed() { useShare({ title: 'mixed' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/wrong-alias.tsx'), `
+      import { foo as useShare } from 'mp-taro-kit/share'
+      export default function WrongAlias() { useShare({ title: 'wrong' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/optional-call.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      export default function OptionalCall() { useShare?.({ title: 'optional' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/non-null-call.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      export default function NonNullCall() { useShare!({ title: 'non-null' }); return null }
+    `)
+    writeFileSync(join(dir, 'pages/member-control.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      const state = { if: () => 2, catch: () => 2 }
+      export default function MemberControl() {
+        const value = state.if(1) / 2; useShare({ title: String(value) }); return null
+      }
+    `)
+    writeFileSync(join(dir, 'pages/type-annotation.tsx'), `
+      interface PageConfig { onShareAppMessage: () => void }
+      export default function TypeAnnotation(onShareAppMessage: string) {
+        return PageConfig ? onShareAppMessage : null
+      }
+    `)
+    writeFileSync(join(dir, 'pages/colon-config.tsx'), `
+      const config = { onShareAppMessage: () => ({ title: 'own' }) }
+      export default config
+    `)
+    writeFileSync(join(dir, 'pages/object-method.tsx'), `
+      Page({ onShareAppMessage() { return { title: 'own' } } })
+    `)
+    writeFileSync(join(dir, 'pages/nested-types.tsx'), `
+      interface PageConfig<T extends Base> extends Other { onShareAppMessage(): void }
+      type Alias = { onShareAppMessage: () => void }
+      type ArrowReturn = () => { onShareAppMessage: () => void }
+      function ParamType(cfg: { onShareAppMessage: () => void }) { return cfg }
+      function ReturnType(): { onShareAppMessage: () => void } { return null }
+      const holder = { method(): { onShareAppMessage: () => void } { return null } }
+      export default { PageConfig, Alias, ArrowReturn, ParamType, ReturnType, holder }
+    `)
+    writeFileSync(join(dir, 'pages/destructure-share.tsx'), `
+      function ParamDestructure({ onShareAppMessage: cb }) { return cb }
+      function ParamDefault({ onShareAppMessage = cb }) { return onShareAppMessage }
+      const { onShareAppMessage: renamed } = props
+      const { onShareAppMessage = fallback } = props
+      const [{ onShareAppMessage: nested }] = list
+      export default { ParamDestructure, ParamDefault, renamed, nested }
+    `)
+    writeFileSync(join(dir, 'pages/nested-generics.tsx'), `
+      type Deep<T extends Bar<Baz>> = { onShareAppMessage: () => void }
+      interface Config<T = Bar> { onShareAppMessage(): void }
+      interface Bounded<T extends { a?: string }> { onShareAppMessage(): void }
+      interface Extended extends Bar<{ a: string }> { onShareAppMessage(): void }
+      class Generic<T, U> {}
+      type Intersect = { title: string } & { onShareAppMessage: () => void }
+      type Union = { title: string } | { onShareAppMessage: () => void }
+      type Parenthesized = (Foo & { onShareAppMessage: () => void })
+      export default { Deep, Config, Bounded, Extended, Generic, Intersect, Union, Parenthesized }
+    `)
+    writeFileSync(join(dir, 'pages/member-calls.tsx'), `
+      declare const state: any
+      state.onShareAppMessage({ title: 'member' })
+      state.useShareAppMessage({ title: 'member' })
+    `)
+    writeFileSync(join(dir, 'pages/deferred-forms.tsx'), `
+      function ParamDefaultValue(onShareAppMessage = fallback) { return onShareAppMessage }
+      function ParamDefaultObject(cfg = { onShareAppMessage: () => ({}) }) { return cfg }
+      function ParamTyped(a, onShareAppMessage: () => void): void { return }
+      const ArrowParam = (onShareAppMessage = fallback) => onShareAppMessage
+      const ArrowTyped = (a, onShareAppMessage: () => void): void => {}
+      const onShareAppMessage = () => ({ title: 'not-config' })
+      let otherShare = null
+      try { otherShare = 1 } catch (onShareAppMessage = fallback) { otherShare = 2 }
+      abstract class Base { abstract onShareAppMessage(): void }
+      declare class Declared { onShareAppMessage(): void }
+      class SignatureOnly { onShareAppMessage(): void; }
+      const holder = { method(a, onShareAppMessage: () => void) { return a } }
+      export default {
+        ParamDefaultValue, ParamDefaultObject, ParamTyped, ArrowParam, ArrowTyped,
+        onShareAppMessage, otherShare, Base, Declared, SignatureOnly, holder,
+      }
+    `)
+    writeFileSync(join(dir, 'pages/method-return-type.tsx'), `
+      Page({ onShareAppMessage(): { title: string } { return { title: 'own' } } })
+      class Handler { onShareAppMessage(): void { return } }
+      export { Handler }
+    `)
+    writeFileSync(join(dir, 'pages/jsx-text.tsx'), `
+      import { useShare } from 'mp-taro-kit/share'
+      export default function JsxText({ x }: { x: string }) {
+        const v = <View>{x}</View>
+        const text = <Text>Don't</Text>
+        useShare({ title: 'jsx' })
+        return <View>{v}{text}</View>
+      }
+    `)
     const plugin = createRequire(import.meta.url)(join(root, 'dist/plugin/index.cjs'))
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/declared.tsx')).declares, true)
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/plain.tsx')).declares, false)
@@ -681,6 +829,54 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/destructure.tsx')).declares, false, '解构默认值 share = {} 不算页面声明')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/alias-hook.tsx')).declares, true, 'useShare 别名导入要认')
     assert.equal(plugin.analyzePageShare(join(dir, 'pages/local-hook.tsx')).declares, false, '别的模块的同名 useShare 不认')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/regex-url.tsx')).declares, true,
+      '正则字面量里的 // 不能当注释吞掉后续 import / useShare')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/string-token.tsx')).declares, false,
+      '字符串里的 useShare( 不算调用')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/string-token.tsx')).customHook, false,
+      '字符串 / 模板里的 onShareAppMessage 不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/template-call.tsx')).declares, true,
+      '模板插值表达式里的 useShare() 是真实调用')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/nested-template.tsx')).customHook, false,
+      '嵌套模板字面片段里的 onShareAppMessage 不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/if-regex.tsx')).customHook, false,
+      'if (...) 后的正则字面量不能当标识符')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/division-call.tsx')).declares, true,
+      '属性名 .in 后的除号不能吞掉后续 useShare()')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/type-only.tsx')).declares, false,
+      'import { type useShare } 是类型导入，不算运行时调用')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/type-mixed.tsx')).declares, true,
+      '混写 type 与运行时导入时，运行时 useShare 仍要识别')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/wrong-alias.tsx')).declares, false,
+      'import { foo as useShare } 导入的不是本库 useShare，不认同名调用')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/optional-call.tsx')).declares, true,
+      '可选调用 useShare?.() 要认')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/non-null-call.tsx')).declares, true,
+      '非空断言调用 useShare!() 要认')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/member-control.tsx')).declares, true,
+      '成员方法 .if(...) / 2 的除号不能吞掉后续 useShare()')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/type-annotation.tsx')).customHook, false,
+      'interface 与函数参数里的 onShareAppMessage: 是类型标注，不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/colon-config.tsx')).customHook, true,
+      '对象字面量里的 onShareAppMessage: 仍算手写回调')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/object-method.tsx')).customHook, true,
+      '对象字面量里的 onShareAppMessage() 方法仍算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/nested-types.tsx')).customHook, false,
+      '泛型 / extends interface、type 别名、参数与返回值类型标注里的 onShareAppMessage 都不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/destructure-share.tsx')).customHook, false,
+      '参数与变量解构（含默认值、重命名、数组解构）里的 onShareAppMessage 都不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/nested-generics.tsx')).customHook, false,
+      '嵌套泛型 >>、接口泛型默认值/约束对象、extends 泛型实参与交叉/联合/括号类型字面量都不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/member-calls.tsx')).customHook, false,
+      '成员方法调用 foo.onShareAppMessage() / foo.useShareAppMessage() 不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/deferred-forms.tsx')).customHook, false,
+      '参数默认值/类型注解、箭头参数、变量声明、catch 参数、abstract / declare / 无函数体签名与参数方法类型都不算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/method-return-type.tsx')).customHook, true,
+      '带返回类型且有函数体的方法（含对象方法返回类型字面量）仍算手写生命周期')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/jsx-text.tsx')).declares, true,
+      'JSX 文本与闭标签之后的真实 useShare() 仍要识别')
+    assert.equal(plugin.analyzePageShare(join(dir, 'pages/jsx-text.tsx')).customHook, false,
+      'JSX 文本里的撇号不能把后续代码当字符串吞掉')
     // 白名单：页面自身没写 useShare 时，用它显式打开
     const normalized = plugin.normalizeSharePages(['pages/uses-dep', 'pages/plain.tsx'])
     assert.equal(plugin.matchesSharePages(join(dir, 'pages/uses-dep.tsx'), dir, normalized), true)
@@ -703,6 +899,42 @@ test('插件只对声明分享且没手写 Taro 分享生命周期的本地页�
     const injected = plugin.applyEnableShareAppMessage(loader)
     assert.match(injected, /component\.enableShareAppMessage = true\nvar inst = Page\(createPageConfig/)
     assert.equal(plugin.applyEnableShareAppMessage(injected), injected, '重复注入必须幂等')
+    const stringOnly = [
+      'var s = "enableShareAppMessage ="',
+      "var inst = Page(createPageConfig(component, 'pages/string-only', {root:{cn:[]}}, {}))",
+    ].join('\n')
+    const injectedStringOnly = plugin.applyEnableShareAppMessage(stringOnly)
+    assert.match(injectedStringOnly, /component\.enableShareAppMessage = true\nvar inst = Page/, '字符串里的 enableShareAppMessage = 不能阻止注入')
+    const comparisonOnly = [
+      'const ok = component.enableShareAppMessage === true',
+      'const fn = () => (enableShareAppMessage => 1)',
+      "var inst = Page(createPageConfig(component, 'pages/compare', {root:{cn:[]}}, {}))",
+    ].join('\n')
+    const injectedComparison = plugin.applyEnableShareAppMessage(comparisonOnly)
+    assert.match(injectedComparison, /component\.enableShareAppMessage = true\nvar inst = Page/, '=== 比较与箭头参数不能当既有赋值')
+    const templateOnly = [
+      'const tpl = `',
+      '  var inst = Page(createPageConfig(component, "pages/fake", {}, {}))',
+      '`',
+      'const value = tpl.length',
+    ].join('\n')
+    const originalWarn = console.warn
+    console.warn = () => {}
+    try {
+      assert.equal(plugin.applyEnableShareAppMessage(templateOnly, '/abs/page.tsx'), templateOnly,
+        '模板字面量里的 Page( 不能当注入点')
+    } finally {
+      console.warn = originalWarn
+    }
+    const indented = [
+      '    var config = {}',
+      "    var inst = Page(createPageConfig(component, 'pages/indented', {root:{cn:[]}}, config || {}))",
+    ].join('\n')
+    assert.match(
+      plugin.applyEnableShareAppMessage(indented),
+      /\n {4}component\.enableShareAppMessage = true\n {4}var inst = Page/,
+      '注入语句保持原行缩进',
+    )
     // 找不到注入点时不许硬拼到文件头（模板一变就是指向不存在标识符的语句）
     const unknownShape = 'const app = createApp()\n'
     assert.equal(plugin.applyEnableShareAppMessage(unknownShape, '/abs/page.tsx'), unknownShape)

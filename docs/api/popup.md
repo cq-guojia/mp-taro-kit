@@ -112,12 +112,12 @@
 
 ```ts
 import Taro from '@tarojs/taro'
-import { configureSafeArea } from 'mp-taro-kit/platform'
+import platform from 'mp-taro-kit/platform'
 
 const windowInfo = Taro.getWindowInfo()
 const menuButton = Taro.getMenuButtonBoundingClientRect()
 const safeArea = windowInfo.safeArea
-configureSafeArea({
+platform.configureSafeArea({
   statusBarHeight: windowInfo.statusBarHeight ?? 0,
   menuButton: { top: menuButton.top, height: menuButton.height },
   bottomInset: safeArea && typeof windowInfo.screenHeight === 'number'
@@ -156,6 +156,7 @@ configureSafeArea({
 一张图配一组按钮，**不是全屏看图器**——它是浮层里的一个配置式弹窗，图片只是表现形式。单图直出、多图自动 Swiper 翻页 + 原生红点，按钮跟着当前图变。底层就是 `surface="none"` 的居中 `Popup`，遮罩 / 浮起 / 关闭按钮全沿用。
 
 ```tsx
+import Taro from '@tarojs/taro'
 import { ImagePopup } from 'mp-taro-kit/image-popup'
 
 // 运营图：定宽自适应 + 文字按钮 + 图片按钮混排
@@ -164,7 +165,7 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
   slides={[{
     src: 'https://cdn.example.com/kv.png',
     width: 320,
-    onClick: () => navigateTo({ url: '/pages/detail/index' }),
+    onClick: () => Taro.navigateTo({ url: '/pages/detail/index' }),
     actions: [
       { text: '查看详情', type: 'primary', variant: 'solid', onClick: openDetail },
       { src: 'https://cdn.example.com/btn.png', height: 36, onClick: onImageBtn },
@@ -208,27 +209,27 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 命令式入口自 `2.1.0` 起提供。宿主侧的数据驱动动作（如 `ButtonTo` 回调）组装配置调命令即可，不必自己监听事件再渲染一份 `ImagePopup`：
 
 ```tsx
-import { showImagePopup, hideImagePopup, ImagePopupHost } from 'mp-taro-kit/image-popup'
+import imagePopup, { ImagePopupHost } from 'mp-taro-kit/image-popup'
 
-// app 入口：createKitApp(App, { commandHosts: [ImagePopupHost] })
+// app 入口：app.createKitApp(App, { commandHosts: [ImagePopupHost] })
 
-await showImagePopup({
+await imagePopup.showImagePopup({
   slides: [{ src: url, actions: [{ text: '查看详情', onClick: openDetail }] }],
   closePosition: 'below-center',
   onClose: () => track('close'),
   onExited: () => cleanup(),
 })
 
-hideImagePopup() // 关最新一条；幂等，无弹窗时返回 false
+imagePopup.hideImagePopup() // 关最新一条；幂等，无弹窗时返回 false
 ```
 
 | API | 签名 / 语义 |
 |---|---|
 | `showImagePopup` | `(options: ImagePopupOptions) => Promise<void>`；`ImagePopupOptions = Omit<ImagePopupProps, 'open'>`，`slides` / `actions` / 关闭与遮罩配置 / `onClose` / `onExited` 与声明式同名同义。Promise 在**逻辑关闭时** resolve（与 `alert` 同口径），不等退场动画 |
 | `hideImagePopup` | `() => boolean`：关最新一条仍打开的弹窗；重复调用返回 `false`，不抛错，也不检查宿主 |
-| `ImagePopupHost` | 与命令同一出口 import，传进 `createKitApp({ commandHosts: [...] })`；按发起页 scope 认领，一条载荷只归一个宿主。没挂宿主时 `showImagePopup` 同步抛带修复指引的 Error |
+| `ImagePopupHost` | 与命令同一出口 import，传进 `app.createKitApp(App, { commandHosts: [...] })`；按发起页 scope 认领，一条载荷只归一个宿主。没挂宿主时 `imagePopup.showImagePopup` 同步抛带修复指引的 Error |
 
-`onClose` 由关闭叉 / 点遮罩触发；`hideImagePopup()` 是命令关闭，不重复触发 `onClose`，但 `onExited` 仍在退场完成后触发。`slides` / `actions` 上的 `onClick` 等函数随载荷留在内存，不要求可序列化（与 toast 的 descriptor 不同）。多条同开时后进后出，`hideImagePopup()` 每次关最新一条。宿主卸载时仍打开的条目就地结算 Promise，不留悬挂。
+`onClose` 由关闭叉 / 点遮罩触发；`imagePopup.hideImagePopup()` 是命令关闭，不重复触发 `onClose`，但 `onExited` 仍在退场完成后触发。`slides` / `actions` 上的 `onClick` 等函数随载荷留在内存，不要求可序列化（与 toast 的 descriptor 不同）。多条同开时后进后出，`imagePopup.hideImagePopup()` 每次关最新一条。宿主卸载时仍打开的条目就地结算 Promise，不留悬挂。
 
 ### 图片尺寸模型
 
@@ -303,3 +304,5 @@ hideImagePopup() // 关最新一条；幂等，无弹窗时返回 false
 - 2026-12-11：关闭叉改由独立出口 `mp-taro-kit/close-glyph` 提供，Popup 按整体装配，不再引它目录下的私有零件
 - 2026-12-19 23:47:34：补 showImagePopup / hideImagePopup / ImagePopupHost 命令式入口与 Promise、回调语义
 - 2026-12-19 23:55:10：标注命令式入口自 2.1.0 起提供
+- 2026-12-23 12:46:53：图片弹窗命令改默认 imagePopup 点用
+- 2026-12-23 13:19:06：命令式弹窗示例与说明同步 `imagePopup.showImagePopup` / `imagePopup.hideImagePopup` 与 `app.createKitApp`

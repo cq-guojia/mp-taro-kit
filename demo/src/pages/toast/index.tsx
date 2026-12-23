@@ -3,7 +3,7 @@ import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
-import { showToast, setToastConfig, type ToastActionDescriptor, type ToastPosition, type ToastTone } from 'mp-taro-kit/toast'
+import toast, { type ToastActionDescriptor, type ToastPosition, type ToastTone } from 'mp-taro-kit/toast'
 
 import { catalogPages, pageTitleOf } from '../../catalog'
 import { DemoBlock } from '../../components/DemoBlock'
@@ -42,11 +42,11 @@ export default function ToastPage() {
 
   const changeDisplayMode = (next: DisplayMode) => {
     setDisplayMode(next)
-    setToastConfig({ enableStacking: next === 'stacked' })
+    toast.setToastConfig({ enableStacking: next === 'stacked' })
   }
 
   const emit = (options: EmitOptions) => {
-    void showToast({ ...options, position })
+    void toast.showToast({ ...options, position })
   }
 
   const openAction = (count: 1 | 2) => {

@@ -26,7 +26,7 @@ export interface KitStateStorage {
  */
 const persistSlot = createSingleton('persist-storage', () => ({ current: undefined as KitStateStorage | undefined }))
 
-export function setDefaultPersistStorage(storage: KitStateStorage | undefined): void {
+function setDefaultPersistStorage(storage: KitStateStorage | undefined): void {
   persistSlot.current = storage
 }
 
@@ -195,20 +195,20 @@ function withShallowGuard<T>(creator: KitInitializer<T>, immerMode: boolean): Ki
  * 同值 setState 不通知且 getState 引用稳定，可直接喂给 useSyncExternalStore。
  * persist 的落点默认用 createKitApp 注册的 Taro 存储；只有非 Taro 环境才需要显式传 storage。
  */
-export function createKitStore<T>(
+function createKitStore<T>(
   initializer: KitImmerInitializer<T>,
   options: KitStoreOptions<T> & { immer: true; subscribeWithSelector: true },
 ): KitImmerStoreWithSelector<T>
-export function createKitStore<T>(
+function createKitStore<T>(
   initializer: KitImmerInitializer<T>,
   options: KitStoreOptions<T> & { immer: true; subscribeWithSelector?: false },
 ): KitImmerStore<T>
-export function createKitStore<T>(
+function createKitStore<T>(
   initializer: KitInitializer<T>,
   options: KitStoreOptions<T> & { subscribeWithSelector: true },
 ): KitStoreWithSelector<T>
-export function createKitStore<T>(initializer: KitInitializer<T>, options: KitStoreOptions<T>): KitStore<T>
-export function createKitStore<T>(initializer: KitInitializer<T>, options: KitStoreOptions<T>): KitStoreWithSelector<T> {
+function createKitStore<T>(initializer: KitInitializer<T>, options: KitStoreOptions<T>): KitStore<T>
+function createKitStore<T>(initializer: KitInitializer<T>, options: KitStoreOptions<T>): KitStoreWithSelector<T> {
   const id = options.id
   if (typeof id !== 'string' || id.length === 0) {
     throw new Error('[mp-taro-kit/store] createKitStore 必须传非空 id；它是跨副本认出同一个 store 的唯一依据')
@@ -308,3 +308,5 @@ export function createKitStore<T>(initializer: KitInitializer<T>, options: KitSt
   registry.set(id, { store: api as KitStore<unknown>, signature })
   return api as KitStoreWithSelector<T>
 }
+
+export default { createKitStore, setDefaultPersistStorage }

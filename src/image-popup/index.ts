@@ -8,7 +8,8 @@ export {
   type ImagePopupActionsAlign,
 } from './ImagePopup.js'
 export { ImagePopupHost, type ImagePopupHostProps } from './ImagePopupHost.js'
-export { showImagePopup, hideImagePopup } from './commands.js'
+import { showImagePopup, hideImagePopup } from './commands.js'
+export default { showImagePopup, hideImagePopup }
 export type { ImagePopupOptions } from './commands.js'
 export type {
   ImageSizeInput,

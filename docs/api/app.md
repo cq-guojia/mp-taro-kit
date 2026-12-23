@@ -1,37 +1,60 @@
 # 应用级接入（`mp-taro-kit/app`）
 
-一条接入解决三件原本要在每个应用入口重复做的事：注入平台能力、装配命令式宿主、装配页面壳。这是唯一生成 Taro 默认实现的库入口（组件出口另有 5 处运行时直连，见[平台能力](platform.md)）；没有包根汇总口，命令 API 由调用方从精确子入口 import。宿主按能力显式配置（默认不挂）。
+一条接入解决三件原本要在每个应用入口重复做的事：注入平台能力、装配命令式宿主、装配页面共享槽（页面壳由每页自己挂 `<KitPage>`）。这是唯一生成 Taro 默认实现的库入口（组件出口另有 5 处运行时直连，见[平台能力](platform.md)）；没有包根汇总口，命令 API 由调用方从精确子入口 import。宿主按能力显式配置（默认不挂）。
 
 ## 一条接入
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 
 function App({ children }) { return <>{children}</> }
 
-export default createKitApp(App, {
+export default app.createKitApp(App, {
   theme: { mode: 'auto', onThemeChange: (dark) => {} },
 })
 ```
 
-`createKitApp` 内部依次做：
+可选能力通过 `mp-taro-kit/app` 具名导出的 `withXxx` 集成 builder 按需装配，未 import 的实现不进入依赖图。`CreateKitAppOptions` 是普通可变对象，支持对象字面量或分块赋值：
+
+```tsx
+import app, {
+  withHttp,
+  withNavBar,
+  withShare,
+  withBehaviors,
+  type CreateKitAppOptions,
+} from 'mp-taro-kit/app'
+import { ToastHost } from 'mp-taro-kit/toast'
+
+const options: CreateKitAppOptions = {
+  theme: { mode: 'light' },
+  commandHosts: [ToastHost],
+  startup: { init: async () => {} },
+}
+options.http = withHttp({ instances: { api: { baseURL: 'https://api.example.com' } } })
+options.share = withShare({ defaults: () => ({ title: '示例', path: 'pages/index/index' }) })
+options.navBar = withNavBar({ home: { path: 'pages/init/index' } })
+options.behaviors = withBehaviors({ entry: { scope: 'page', onLoad() {} } }, { default: ['entry'] })
+
+export default app.createKitApp(App, options)
+```
+
+`app.createKitApp` 核心只依赖平台、配置、主题、安全区、store/storage、命令宿主与启动门，内部依次做：
 
 1. 自动读取插件生成的 `HOST_KIT_CONFIG` 并写进运行时配置槽（`setKitConfig`）；无插件环境（测试 / 高级手动接入）保留此前注入或库默认表。这一步在后续任何配置读取之前完成，消费端不再需要 import 或传参。
-2. `configure(createTaroFaces())` —— 平台方法清单见 [PlatformFaces](platform.md)，全部走 Taro 默认实现；storage driver 未注册时由 `createKitApp` 注册 Taro 实现，并按 `runtime.storage.prefix` 装好 `setDefaultPersistStorage`（Taro 存储、persist 命名空间），业务只写 `persist.name`。
-3. `configureSafeArea` —— 取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()` 注入顶部真值，取 `screenHeight - safeArea.bottom` 注入底部横条真值（Skyline 下 `env()` 取不到）。
-4. 把窗口背景同步函数写进注册表：`KitPage` 在每次 `onShow` 时按当前主题重刷窗口色，颜色来自 `config.platform.weapp.window`。官方 DarkMode 配置按系统主题画首帧，用户自设主题与系统相反时会在页面滑入露出相反色；重刷覆盖这一帧。该行为固定开启，无开关。
-5. `setThemeMode(mode, faces)` —— 默认跟随系统，`theme.onThemeChange` 收到明暗结果变化；窗口背景同步始终执行。之后才写分享默认值，保证主题先就位。
-6. `setGlobalShare(options.kitPage?.share)` —— 写入应用级分享配置 `{ defaults?, transform? }`：`defaults` 提供默认字段（`title` / `imageUrl` / `path` / `params`），只作页面 / 组件的默认来源，**不打开任何页面分享**；`transform` 在页面 / 组件打开分享并求值后改写结果。计入配置指纹，变更或 HMR 整体重放。
-7. 装配应用级命名 http 实例表：`configureHttp(options.http)`，仅传了 `http` 时执行，独立指纹去重，让启动阶段就能按名取实例，见[应用级 http 实例](#应用级-http-实例)。
-8. 把命令宿主写进注册表；实际渲染由 `KitPage` 在每页页面树中完成。Taro 的 App 根节点不投影成页面可见子树，宿主留在 App 根节点会让命令「有返回但看不见」。随后注入当前页身份与路由读取器（`setPageKeyProvider` / `setPageRouteProvider`），供 `usePageLifecycle` / `usePageRoute` 取本页身份与路由。
-9. 注入分享当前页 URL 读取器（`setShareCurrentPagePathProvider`，实现在内部 `src/app/current-page-url.ts`）：每次调用重绑，平台默认 `path` 由此取当前页完整 URL（含当前参数，只剔除 `$taro*` 系统参数）；这一步也在配置指纹之外。
-10. 重设行为注册表：`kitPage.behaviors` 一个键、按对象形状分单套（一套配置）与多套（分组字典），多套的默认调度清单由 `kitPage.behaviorsDefault` 提供；每次调用整体替换、不传即清空；这一步在配置指纹之外，HMR 后新挂载的宿主直接读新实现。契约见[业务行为](behaviors.md)。
-11. 注入停止回调：`kitPage.onLifecycleStop` 每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
-12. 注入导航栏全局策略：`kitPage.navBar` 每次调用整体替换，注册首页（`entryPagePath ?? pages[0]`）与 `tabBar.list` 做成懒读闭包；这一步在配置指纹之外，改配置或 HMR 都能生效。
-13. 最后注册一轮应用启动：`init` 在 hosts、页面身份 / 路由读取器、分享 URL、行为注册表、停止回调、导航栏策略全部装配之后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
+2. 按当前配置先算出总指纹（纯计算、不产生全局副作用），并处理缺席集成：上一次携带、本次缺席的集成调用其 `cleanup` 清掉旧全局配置（如分享配置、导航栏策略、行为注册表）；无论有没有 `cleanup`，其独立指纹槽都会删除，保证以后重新加入时必须重放。缺席清理逐个提交：已清理成功的集成立即从待提交项移除，中途某项 `cleanup` 抛错时下次重试不会重复清理已清理项。
+3. 总指纹门（含 `fingerprint` 相位集成的配置）：总指纹变化时 `platform.configure(createTaroFaces())`（平台方法清单见 [PlatformFaces](platform.md)）；storage driver 未注册时由核心注册 Taro 实现，并按 `runtime.storage.prefix` 装好 `setDefaultPersistStorage`（Taro 存储、persist 命名空间），业务只写 `persist.name`。随后 `platform.configureSafeArea`（顶部取 `getWindowInfo().statusBarHeight` + `getMenuButtonBoundingClientRect()`，底部取 `screenHeight - safeArea.bottom`）、写窗口背景同步函数并 `theme.setThemeMode`（窗口色按 `config.platform.weapp.window` 在每次 `onShow` 重刷，固定开启）。
+4. 注入命令宿主注册表与共享平台槽：`setKitHosts` 写命令宿主（实际渲染由 `KitPage` 在每页页面树中完成），`setPageKeyProvider` / `setPageRouteProvider` 注入当前页身份与路由读取器，`setPageUrlProvider` 注入当前页 URL，`setAppConfigProvider` 注入 app 配置读取器（分享默认 `path` 与导航栏默认首页 / tabBar 清单不依赖 `withShare` / `withNavBar`，未配集成时照样可用）。
+5. `fingerprint` 相位：总指纹变化时执行 `withShare` 的 `apply`（写应用级分享默认值与 `transform`，**不打开任何页面分享**，计入配置指纹）。
+6. `independent` 相位：按各集成独立指纹槽执行 `withHttp` 的 `apply`（装配命名实例表，主题等无关配置变化不重建，见[应用级 http 实例](#应用级-http-实例)）。
+7. `install` 相位：每次调用执行幂等胶水（供扩展集成使用；内置四个 builder 当前都不需要安装步骤）。当前页 URL 由 core 注入共享平台槽 `setPageUrlProvider`，分享默认 `path` 直接回落读取该槽（只剔除 `$taro*` 系统参数），不再由 `withShare` 覆盖分享专用 provider。
+8. `always` 相位：每次调用整体重设，如 `withBehaviors` 重设行为注册表（按对象形状分单套与多套，多套默认调度由 `withBehaviors(groups, { default })` 第二个参数提供，不传即清空）与 `withNavBar` 注入导航栏全局策略（注册首页与 tabBar 清单未配时在解析阶段经 app 配置槽懒读）。
+9. 提交总指纹：四个集成相位都完成后再记录本轮指纹；任一清理或相位抛错时不提交并清空缓存（总指纹与各独立指纹槽），下次无论同配置重试还是回退旧配置都会完整重放，不会把半应用状态当成已应用。
+10. 注入停止回调 `options.onLifecycleStop`：每次调用整体替换、不传即清空，不进配置指纹；页面调用 `stop()` 且页面 `onLifecycleStop` 没返回 `false` 时执行。契约见[生命周期停止](lifecycle-stop.md)。
+11. 最后注册一轮应用启动：`init` 在全部宿主、身份 / 路由读取器与集成装配之后起跑，`background` 挂在 `init` 成功分支后；调度器跨副本幂等，HMR / 多 App 实例只跑一轮。详见[应用启动](#应用启动startup)。
 
-初始化按配置指纹去重：相同配置只做一次；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）整体重放，不静默吞掉新配置。
+初始化按总指纹与各集成独立指纹去重：相同配置不重放；配置变了（改主题 / 回调 / 统一配置，或 HMR 重载）按相位语义重放，不静默吞掉新配置。
 
 `KitPage` 依赖的浮动列定位样式随 `KitPage` **自带**：从 `mp-taro-kit/kit-page` 引 `KitPage` 即生效，没有单独样式子路径。只引 `createKitApp` 不带这份样式。
 
@@ -45,20 +68,19 @@ export default createKitApp(App, {
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto`；仅 `kit.config.mjs` 的 `theme` 为 `auto`（明暗都打包）时生效，固定单色构建会锁定到对应模式 |
 | `theme.onThemeChange` | 明暗结果变化回调，参数 `dark` 表示当前是否暗色；窗口背景同步始终执行，不由此回调替代 |
 | `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import、`ImagePopupHost` 从 `mp-taro-kit/image-popup` import |
-| `http` | 应用级命名 http 实例表 `{ instances: Record<string, HttpInstanceOptions> }`，**无默认实例**；任意模块 `getHttp(name)` 按名取完整实例。独立指纹：配置没变不重建，变化整体替换，不传不碰已有注册表。见[应用级 http 实例](#应用级-http-实例) |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
-| `kitPage` | kit-page 域的 app 级配置，子项见下表；消费方都在 `mp-taro-kit/kit-page`（`KitPage` 与三个生命周期 hook），页面级可覆盖 |
-
-`kitPage` 子项：
-
-| 子项 | 含义 |
-|---|---|
-| `share` | 应用级分享配置 `{ defaults?, transform? }`：`defaults` 为默认字段（字段对象或点击时求值的函数），只作为页面 / 组件默认来源，**不打开任何页面分享**；`transform` 为求值结果的后置改写钩子，见[分享配置与透传](share.md#后置钩子transform)；计入配置指纹 |
-| `navBar` | 导航栏回首页策略（全局默认）：`home` 全局首页，`isRoot` / `resolveHome` / `onHome` 整体接管，`homeIcon` 图标，`entryPage` / `tabPages` 可显式覆盖注册首页与 tab 清单；不传也能用，两项自动从 app 配置读 |
-| `behaviors` | 业务行为：一个键两种形状——一套配置（含 `scope` / `methods` / 任一钩子键）对页面与组件全局生效、方法随 hook 返回平铺成 `behaviors.<方法>()`；分组字典（键为分组名）由页面用数组调度分组、用对象覆盖默认调度参数，方法挂 `behaviors.<分组>.<方法>()`。页面渲染 `<KitPage>` 即自动执行默认行为；形状判别只认键名，分组名不能用 `scope` / `methods` / 钩子名。见[业务行为](behaviors.md) |
-| `behaviorsDefault` | 多套行为的默认调度清单：页面 / 组件不写 `behaviors` 时按顺序执行；条目可写组名字符串或 `[组名, 参数?]` 元组并混写。只与多套 `behaviors` 同用，引用未注册分组 / 重复分组当场抛。见[业务行为](behaviors.md) |
 | `onLifecycleStop` | 生命周期停止的全局兜底：页面调 `stop()` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
+| `http` | `withHttp({ instances })` 创建的集成，独立于总指纹；应用级命名 http 实例表，**无默认实例**，见[应用级 http 实例](#应用级-http-实例) |
+| `share` | `withShare({ defaults?, transform? })` 创建的集成，随总指纹重放；应用级分享默认值与结果后置钩子，见[分享配置与透传](share.md) |
+| `navBar` | `withNavBar(options?)` 创建的集成，每次重设；导航栏回首页策略，见[NavBar API](nav-bar.md) |
+| `behaviors` | `withBehaviors(groups, { default })` 创建的集成，每次重设；业务行为注册与多套默认调度，见[业务行为](behaviors.md) |
+
+### 集成契约（新增 `withXxx` 的扩展位）
+
+`app.createKitApp` 核心只认 `src/app/integrations/contract.ts` 的统一契约：`withXxx()` 返回带 `KIT_INTEGRATION`（`Symbol.for('mptk.kit-integration')`，跨主包 / 分包副本一致）品牌的对象，包含 `name` / `order` / `replay` / `options` 及可选 `install` / `apply` / `cleanup` / `fingerprint`。核心按总指纹、独立指纹、`install`、`always` 四个相位统一调度，不为具体域名写静态分支；三种 `replay` 覆盖现有语义：`always`（每次重设，behaviors / navBar）、`fingerprint`（总指纹变化重放，share）、`independent`（独立指纹槽，http）。集成本次缺席时调用其 `cleanup` 清理全局残留并删除独立指纹槽（没有 `cleanup` 的集成也删槽强制下次重放），重名集成直接抛错。
+
+新增 `withFoo` 的步骤：① 新建 `src/app/integrations/foo.ts`，重量实现只由该文件 import，导出 `withFoo()` 返回 `defineKitIntegration(...)`；② 在 `src/app/options.ts` 加一行 `import type` 与可选字段；③ 在 `src/app/index.ts` 加一行具名转出（不需要新增 `package.json` exports 键）；④ 在 `tests/tree-shaking.test.mjs` 补「未用时 core 不带入该域 / 使用后才带入」两条断言，并补 replay 与指纹测试、同步本文档与 [exports.md](exports.md)。红线：不把可选域静态 import 回 `create-kit-app.tsx` 或 `contract.ts`，不加字符串 / 数字能力开关，不做全局可变注册单例。
 
 ## 应用启动（startup）
 
@@ -67,7 +89,7 @@ export default createKitApp(App, {
 ```tsx
 // app.tsx
 import type { ReactNode } from 'react'
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 import { ToastHost } from 'mp-taro-kit/toast'
 import { loadConfig, ensureSession, downloadAssets, prefetchHome } from './services'
 import type { Session } from './services'
@@ -78,7 +100,7 @@ function App({ children }: { children?: ReactNode }) {
   return <>{children}</>
 }
 
-export default createKitApp(App, {
+export default app.createKitApp(App, {
   theme: { mode: 'auto', onThemeChange: (dark) => {} },
   commandHosts: [ToastHost],
   startup: {
@@ -104,7 +126,7 @@ import { useState } from 'react'
 import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { KitPage, usePageLifecycle } from 'mp-taro-kit/kit-page'
-import { showToast } from 'mp-taro-kit/toast'
+import toast from 'mp-taro-kit/toast'
 import { fetchList, refreshBadge } from './services'
 
 export default function Home() {
@@ -127,14 +149,14 @@ export default function Home() {
     <KitPage>
       <View className="home">
         <Text>{`列表 ${list.length} 项 · 角标 ${badge}`}</Text>
-        <Button onClick={() => void showToast('已刷新')}>刷新</Button>
+        <Button onClick={() => void toast.showToast('已刷新')}>刷新</Button>
       </View>
     </KitPage>
   )
 }
 ```
 
-`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
+`usePageLifecycle` 把 `启动门 → load → ready → show` 串成一条 promise 链，`hide` / `unload` 作为页面事件排在同一队列：`onLoad` 在 `startup.init` 完成后才调用，`onReady` 等 `onLoad` 结束，`onShow` 每次显示都跑、首次显示先等 `onReady` 结束；等待用 `await`，不阻塞主线程；钩子抛错会记录日志并继续后续相位。`startup.init` 失败则钩子一个都不调用，本页作用域标记为已停止，仍在等相位的子组件直接跳过。正常卸载先同步清本页资源并停止后续相位，再执行 `onUnload` 相位后收口；`stop()` 后的卸载只清理，不再跑卸载钩子。`KitPage` 与 `usePageLifecycle` 从 `mp-taro-kit/kit-page` 引入；`Button` 从 `mp-taro-kit/button` 引入，`toast.showToast` 与它的宿主从 `mp-taro-kit/toast` 引入并在 app 入口挂上 `ToastHost`。
 
 返回值包含 `route`、`stop(payload?)`、`behaviors` 与六个可写的生命周期钩子字段（`onLoad` / `onReady` / `onShow` / `onHide` / `onUnload` / `onLifecycleStop`）：`route` 是本页路由（`onLoad` 认领本页身份时同步固定，之前为空串，之后不随导航漂移），`stop(payload?)` 停后续相位（见[生命周期停止](lifecycle-stop.md)），`behaviors` 是行为方法句柄（见[业务行为](behaviors.md)）。生命周期钩子统一接收 `ctx = { route, params }`，页面级 `ctx.params` 可直接改并立即生效，`ctx` 外壳与 `ctx.route` 只读；钩子支持两种写法：入参写法 `usePageLifecycle({ onLoad() {} })`，或先取返回值再属性赋值 `const page = usePageLifecycle(); page.onLoad = (ctx) => {}`（推荐写法）；两种写法可混用，属性赋值优先级高于入参，重新赋值立即生效（下一次相位用新闭包），`route` / `stop` / `behaviors` 保持只读。属性赋值具有粘性：先用属性赋值后再改回入参写法，入参不会覆盖已设置的属性赋值钩子；要回退到入参钩子，需显式清除，例如 `page.onLoad = undefined`（其他钩子同理）。属性赋值同样遵循重复 hook 约定：仅首个认领的 hook 生效，非首个的赋值会被忽略并告警一次。返回值对象引用跨渲染保持稳定，可直接放进依赖数组或传给 memo 子组件；字段值始终反映当前页面核心（隐藏页身份认领后自动跟新核心走）。页面不调 `usePageLifecycle` 时，`<KitPage>` 自动驱动同一套页面核心，默认行为照常执行；两者共存时共用核心、不会重复触发。`<KitPage>` 必须首帧挂载，`usePageLifecycle` 必须在页面组件顶层调用并先于 `<KitPage>` 渲染；单套行为只给页面用时写 `scope: 'page'`（不写默认 `both`，组件也会执行），边界见[业务行为](behaviors.md#边界)。
 
@@ -174,51 +196,51 @@ export default function OrderPanel({ id }: { id: string }) {
 
 要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。要拿本页路由参数用 `usePageParams()`：`load` 相位兑现（页面级行为 / 页面钩子直接修改后的结果）后返回本页参数快照，`load` 前为空对象；后续相位再改参数时通过参数订阅拿到最新冻结快照；同样按页面 key 只读本页作用域，无 context 时首帧保持空对象（不读栈顶，避免闪一帧上一页参数），页面 `onLoad` 后按本页 key 读取本页作用域快照；返回类型 `PageParams` 从同一出口导出。
 
-业务行为在 `createKitApp` 的 `kitPage.behaviors` 里注册（写一套配置即单套，写分组字典即多套），多套默认调度写在 `kitPage.behaviorsDefault`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到 `{ route, params }`，不绑定宿主；页面级行为的 `params` 可直接改并立即生效，组件级行为的 `params` 是冻结只读快照；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
+业务行为通过 `createKitApp` 的 `behaviors: withBehaviors(groups, schedule?)` 注册（写一套配置即单套，写分组字典即多套），多套默认调度写在第二个参数 `{ default: [...] }`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到 `{ route, params }`，不绑定宿主；页面级行为的 `params` 可直接改并立即生效，组件级行为的 `params` 是冻结只读快照；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
 
-页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在 `kitPage.onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
+页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在顶层 `onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
 
 ## 应用级 http 实例
 
-`createKitApp` 的顶层 `http` 选项在应用入口配一次命名实例表，任意模块 `getHttp(name)` 取同一个完整实例，不必自己造实例再层层传递：
+`app.createKitApp` 的顶层 `http: withHttp({ instances })` 在应用入口配一次命名实例表，任意模块 `http.getHttp(name)` 取同一个完整实例，不必自己造实例再层层传递：
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
-import { getHttp, bearerAuth } from 'mp-taro-kit/http'
+import app, { withHttp } from 'mp-taro-kit/app'
+import http from 'mp-taro-kit/http'
 
-export default createKitApp(App, {
-  http: {
+export default app.createKitApp(App, {
+  http: withHttp({
     instances: {
       api: {
         baseURL: 'https://api.example.com',
-        auth: bearerAuth(() => getToken()),
+        auth: http.bearerAuth(() => getToken()),
         defaultCacheFor: 5 * 60_000,
       },
       file: { baseURL: 'https://file.example.com' },
     },
-  },
+  }),
   startup: {
     async init() {
       // http 已在 configure 之后、startStartup 之前装配好，init 里即可按名取
-      await getHttp('api').get('/config')
+      await http.getHttp('api').get('/config')
     },
   },
 })
 ```
 
-- 形状是 `{ instances: Record<string, HttpInstanceOptions> }`，**没有 `default`**：按名字选即可，名字未配置 `getHttp` 抛错并列出可用名。也没有 `http` 门面或顶层 `get` / `post` / `upload` 散函数；动态 baseURL / 多租户仍用 `createHttp()`，它不进全局表。
+- 形状是 `{ instances: Record<string, HttpInstanceOptions> }`，**没有 `default`**：按名字选即可，名字未配置 `getHttp` 抛错并列出可用名。默认对象也不挂 `get` / `post` / `upload` 散函数；动态 baseURL / 多租户仍用 `http.createHttp()`，它不进全局表。
 - 各命名实例独立持有 baseURL、auth、hooks、缓存、在飞去重与鉴权在飞；`getHttp('api').invalidateCache()` 只清 api 实例。实例参数与请求级字段见[请求能力](http.md)。
-- 独立指纹：选项没变不重建（缓存 / 去重 / 鉴权状态保留），变化才整体替换；不传 `http` 不碰已有注册表。低层宿主不走 `createKitApp` 时用 `configureHttp({ instances })`，每次调用整体替换（先建好并校验全部实例，非法则旧表不变）。
+- 独立指纹：选项没变不重建（缓存 / 去重 / 鉴权状态保留），变化才整体替换；不传 `http` 不碰已有注册表。低层宿主不走 `createKitApp` 时用 `http.configureHttp({ instances })`，每次调用整体替换（先建好并校验全部实例，非法则旧表不变）。
 - `runtime.request` / `runtime.http` 同样作用于命名实例，见[统一配置](config.md)。
 
 ## 分享配置
 
-页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型、`useShare` 与点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）统一承载，`params` 跨层合并、字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`createKitApp({ kitPage: { share: { defaults, transform } } })` 提供全局默认值与结果后置钩子（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
+页面 / 组件的分享配置由 `mp-taro-kit/share` 的类型、`useShare` 与点击求值入口（`dispatchShare` / `hasPageShare` / `createShareHandler`）统一承载，`params` 跨层合并、字段继承、`triggers` 按钮归属、`false` 回平台默认与平台默认值见[分享配置与透传](share.md)。这里的应用级入口只负责两件事：`app.createKitApp(App, { share: withShare({ defaults, transform }) })` 提供全局默认值与结果后置钩子（本身不启用分享），以及注入当前页 URL 读取器供平台默认 `path` 使用。
 
 - 页面与组件都用 `mp-taro-kit/share` 的 `useShare(...)` 登记；页面内组件须在 `<KitPage>` 子树中才按组件登记。
-- 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。自定义接入（自己接平台回调）用 `createShareHandler()` 取求值结果，见[分享配置与透传](share.md)。
-- `share.defaults` 可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）；`share.transform` 在求值出结果后改写最终结果，可读取 `meta` 透传字段，见[分享配置与透传](share.md#后置钩子transform)。
+- 不用 `<KitPage>` 壳的页面：再调一次 `mp-taro-kit/kit-page` 的 `usePageShare()` 把回调接进页面；已用壳的页面不要调。自定义接入（自己接平台回调）用 `share.createShareHandler()` 取求值结果，见[分享配置与透传](share.md)。
+- `withShare` 的 `defaults` 可写字段对象，也可写 `() => KitShareFields | null | false` 的函数（点击时求值，只补默认字段、不打开分享）；`withShare` 的 `transform` 在求值出结果后改写最终结果，可读取 `meta` 透传字段，见[分享配置与透传](share.md#后置钩子transform)。
 - `<KitPage>` 的分享桥接按登记条件挂载：页面用 `useShare(...)` 登记后，`<KitPage>` 才把回调接进页面。声明了分享的页面（或自己写了 Taro 分享生命周期）由 `mp-taro-kit/plugin` 在 `weapp` 构建时补 `enableShareAppMessage`，无需手写。
 
 ## 用哪个挂哪个（按能力）
@@ -227,51 +249,51 @@ export default createKitApp(App, {
 
 | 宿主 | 出口 | 能力 | 遮罩 |
 |---|---|---|---|
-| `ToastHost` | `mp-taro-kit/toast` | `showToast` / `hideToast` / `closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
-| `DialogHost` | `mp-taro-kit/dialog` | `alert` / `confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
-| `ImagePopupHost` | `mp-taro-kit/image-popup` | `showImagePopup` / `hideImagePopup` | 有（基于 `Popup` 底座，关闭与遮罩配置随 `ImagePopupProps`） |
+| `ToastHost` | `mp-taro-kit/toast` | `toast.showToast` / `toast.hideToast` / `toast.closeToast` | 无（全屏定位层，同一时刻只有当前页宿主渲染） |
+| `DialogHost` | `mp-taro-kit/dialog` | `dialog.alert` / `dialog.confirm` | 有（基于 `ContentPopup` 底座，遮罩与锁滚动随浮层） |
+| `ImagePopupHost` | `mp-taro-kit/image-popup` | `imagePopup.showImagePopup` / `imagePopup.hideImagePopup` | 有（基于 `Popup` 底座，关闭与遮罩配置随 `ImagePopupProps`） |
 
-Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
+Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值）：`loading.beginLoading` 记句柄，`useLoadingState()` 订阅。默认库不参与渲染；只有显式打开 `runtime.loading.defaultUi` 时，才由 `KitPage` 渲染一份内置的等待提示（见下文）。
 
 两件宿主共用 `mp-taro-kit/toast` 样式里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这两件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。两份样式随各自出口带入，调用页与 `app` 入口都不用再引任何 style。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`app.createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `commandHosts`：
 
 ```tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 import { DialogHost } from 'mp-taro-kit/dialog'
 
-export default createKitApp(App, {
+export default app.createKitApp(App, {
   commandHosts: [DialogHost],  // 只挂 Dialog
 })
 ```
 
-`commandHosts` 控制的是 Toast / Dialog / ImagePopup 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（`showToast` / `hideToast` / `closeToast` / `ToastHost`）、`mp-taro-kit/dialog`（`alert` / `confirm` / `DialogHost`）、`mp-taro-kit/image-popup`（`showImagePopup` / `hideImagePopup` / `ImagePopupHost`，与声明式 `ImagePopup` 同口）、`mp-taro-kit/loading`（`beginLoading` / `withLoading`）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`commandHosts` 控制的是 Toast / Dialog / ImagePopup 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（默认 `toast` + 具名 `ToastHost`）、`mp-taro-kit/dialog`（默认 `dialog` + 具名 `DialogHost`）、`mp-taro-kit/image-popup`（默认 `imagePopup` + 具名 `ImagePopupHost` / `ImagePopup`）、`mp-taro-kit/loading`（默认 `loading` + 具名组件与 hook）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
 Loading 有两种写法，按「谁来保证关掉」选：
 
 | 写法 | 谁负责关 | 适用 |
 |---|---|---|
-| `withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
-| `beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
+| `loading.withLoading(task)` | 库：正常返回、同步抛错、异步 reject 都在 `finally` 里关 | **默认选它**，尤其异步提交 |
+| `loading.beginLoading()` → `{ id, close() }` | 调用方，`close()` 幂等 | 关的时机在别的回调里（上传取消、多段流程） |
 
 句柄记在发起页名下，页面核心卸载时统一回收本页（不单独由 `KitPage` 清）；拿不到页面身份的空 scope 是共用桶，不自动回收，靠调用方 `close()` 收口。启动阶段（页面栈为空）打开的句柄就在这个空桶里，`startup.init` 失败时由启动层统一回收；页面核心的清理仍不碰空桶，避免误伤 app 级 loading。读取用 `useLoadingState(pageKey?)`（`mp-taro-kit/loading`）：在 `KitPage` 子树内不传就自动按本页读，显式传 id 只读那一页，传 `null` 是显式读全局快照（在 `KitPage` 外仍退回全局快照）；返回 `active` 与 `count`。`count` 按句柄计，请求自动计数打开后单个请求只持一个句柄（重试 / 鉴权重发不重复计）。写入和渲染互不依赖。
 
-**请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
+**请求自动计数是网络请求层的开关，不是「打开 loading 功能」**——`beginLoading` / `useLoadingState` 的计数能力一直都在，这个开关只决定请求要不要自动接入：在 `kit.config.mjs` 写 `runtime.http.loading: true`，所有 `http.createHttp` 实例发出的请求自动 +1 / −1，默认 `false`，只能手动打开，库不会自作主张开启。它**只计数、不画任何界面**——只写配置、不订阅且不自己渲染，界面上零变化，这是预期行为；界面可由消费端订阅 `useLoadingState()` 自绘，或由下面这个独立开关打开库的内置提示。
 
-三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `createHttp({ loading: true })` > 配置 `runtime.http.loading`。
+三级覆盖，优先级从高到低：单次请求 `api.get(url, { loading: false })` > 实例 `http.createHttp({ loading: true })` > 配置 `runtime.http.loading`。
 
 **内置等待 UI 是另一个独立开关**：`runtime.loading.defaultUi`（默认 `false`）。打开后 `KitPage` 按本页计数显示一个全透明点击拦截层 + 左下角角标（`mp-taro-kit/kit-page`）：角标只在 `active` 持续 `runtime.loading.showDelay`（默认 120ms）后出现，归零后再等 `runtime.loading.hideDelay`（默认 120ms）才消失，期间重开就取消隐藏（串行请求不闪）；两个延迟的取值口径见[统一配置](config.md)。角标可见时点击被拦截，角标像弹珠一样弹起落地、再连着回弹两下（一次起跳 14px、两次回弹 10px / 7px，落差接近、总长 820ms），提示「仍在等待、点不动」；动画没跑完时再点不重放，只有停稳后再点才再演一次。它跟随**同一个计数槽**，所以手动 `beginLoading()` 和请求自动计数都能点亮；消费端 app.ts 与页面都不需要引任何 UI，也不用进 `commandHosts`。不用 `KitPage` 的页面不会显示。角标外观同属配置：`runtime.loading.variant` 选 Loader 形态（`ring` 圆环 / `blocks` 三块，默认 `ring`），`runtime.loading.color` 给角标底衬色（默认中性灰 `#767d87`，明暗两套底共用同一个色值），底衬按固定 80% 不透明度绘制，明档被浅底冲淡、暗档被深底压深，图标固定纯白且透明度不受影响——底衬让图标不和页面文字、图片叠在一起，弹跳时底衬与图标同一节点整块一起动。底衬形状随形态走：`ring` 是正圆（36×36）、`blocks` 是横向圆角条（36×24，圆角 `xs` / 4px）；这两项只改外观，不开不关内置 UI。角标尺寸随形态走：`ring` 用 Loader `xs`、`blocks` 用 `md`（24px，2026-12-08 从 `xl` 的 36px 按用户反馈缩到 2/3），所以切样式时角标大小会变，这是预期。这些项都是入口注入值：`setKitConfig` 只换生效槽、不广播，运行期改完需要宿主自己触发一次重渲染才会画到界面上；两个延迟在 `active` 翻转时才读取，改完不影响已经起跳的计时，从下一轮生效。
 
-header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: false`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
+header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴权头。鉴权头由库注入且优先级最高，要自己控制 `Authorization` 就用 `auth: false`。只有未传（`undefined`）才降级，显式 `false` 是有效覆盖——轮询、埋点、静默刷新这类请求写 `{ loading: false }` 临时关掉，全局关着但某一条要计数就写 `{ loading: true }`。手动 `loading.beginLoading()` 的句柄与请求自动句柄共用同一个槽，计数会叠加。
 
 打开后每个请求发出前 +1、结束时（成功 / 失败 / 取消 / hook 短路）在 `finally` 里 −1，并发累加、全部结束才归零；重试与鉴权重发只算一个请求。计数记在请求发出那一刻的**栈顶页**名下，切页返回不迁移；页面卸载会回收本页句柄，全局快照可能早于请求结束归零，当前页的 `useLoadingState()` 也看不到这次请求的等待（要读全局快照）。拿不到页面身份时记在空 scope：它不随页面卸载回收，只由 `finally` 在请求结束时关掉，读全局快照可见、按页读不可见。
 
 `beginLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
 
-`showToast` / `alert` / `confirm` / `showImagePopup` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。ImagePopup 与 Dialog 一样按发起页认领，不跨页交接；`hideImagePopup()` 在没有打开弹窗时幂等返回 `false`。Loading 不涉及挂载校验。
+`toast.showToast` / `dialog.alert` / `dialog.confirm` / `imagePopup.showImagePopup` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`toast.showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。ImagePopup 与 Dialog 一样按发起页认领，不跨页交接；`imagePopup.hideImagePopup()` 在没有打开弹窗时幂等返回 `false`。Loading 不涉及挂载校验。
 
 ## 页面壳（`KitPage`）
 
@@ -334,7 +356,7 @@ function MyPage() {
 
 ## 导航栏左侧按钮与回首页
 
-左侧按钮由 `NavBar` 自己判断，`KitPage` 只透传配置。独立引 `NavBar` 也是同一套行为：全局默认仍来自 `createKitApp` 的 `navBar`（直接 `configure` 的宿主自己调 `setNavBarHomePolicy`），页面级 props 直接传。页面与全局都没配时，`createKitApp` 仍会注入注册首页（`entryPagePath ?? pages[0]`），只有直接 `configure` 且读不到注册首页时，栈深 1 才不渲染；栈深 > 1 一律出返回键。策略是 app 级单槽，`createKitApp` 每次调用整体替换，不叠加。
+左侧按钮由 `NavBar` 自己判断，`KitPage` 只透传配置。独立引 `NavBar` 也是同一套行为：全局默认仍来自 `withNavBar`（直接 `platform.configure` 的宿主自己调 `setNavBarHomePolicy`），页面级 props 直接传。页面与全局都没配时，`app.createKitApp` 仍会在装配时注入 app 配置读取器，解析阶段懒读 `entryPagePath ?? pages[0]`；不传 `withNavBar` 也能拿到注册首页。策略是 app 级单槽，`withNavBar` 每次调用整体替换，不传即清空回默认懒读，不叠加。
 
 | 页面栈 | 本页身份 | 左侧 |
 |---|---|---|
@@ -343,19 +365,18 @@ function MyPage() {
 | 深度 = 1 | 有可回目标 | 首页键 |
 | 深度 = 1 | 无可回目标（没配全局、也读不到注册首页） | 不渲染 |
 
-回首页目标按「本页 `resolveHome` / `home` → 全局 `resolveHome` / `home` → 注册首页」逐页解析，不读页面栈、不存跨页状态；哪一级算出的目标等于本页就跳过、继续下一级。左键判定每次渲染重算，并在页面重新显示时再算一次：被压在栈下的页在隐藏期间重渲染不会留下过期的返回键。`home` / `resolveHome` 既接受路径字符串，也接受 `{ path, params }`；`params` 原样交给 `router.reLaunch` 拼查询串，库不解析业务含义。注册首页取 app 配置的 `entryPagePath ?? pages[0]`，tabBar 清单取 `tabBar.list`，都由 `createKitApp` 懒读注入；取不到时按无目标降级，不抛错。默认动作是 `router.reLaunch(目标)`，tab 与非 tab 页都成立，要换跳转方式用 `onHome`。
+回首页目标按「本页 `resolveHome` / `home` → 全局 `resolveHome` / `home` → 注册首页」逐页解析，不读页面栈、不存跨页状态；哪一级算出的目标等于本页就跳过、继续下一级。左键判定每次渲染重算，并在页面重新显示时再算一次：被压在栈下的页在隐藏期间重渲染不会留下过期的返回键。`home` / `resolveHome` 既接受路径字符串，也接受 `{ path, params }`；`params` 原样交给 `router.reLaunch` 拼查询串，库不解析业务含义。注册首页取 app 配置的 `entryPagePath ?? pages[0]`，tabBar 清单取 `tabBar.list`，解析时经 `app.createKitApp` 注入的 app 配置读取器懒读；取不到时按无目标降级，不抛错。默认动作是 `router.reLaunch(目标)`，tab 与非 tab 页都成立，要换跳转方式用 `onHome`。
 
 全局默认在 app 入口配一次，页面级同名键优先：
 
 ```tsx
-import { createKitApp } from 'mp-taro-kit/app'
-import { router } from 'mp-taro-kit/router'
+import app, { withNavBar } from 'mp-taro-kit/app'
+import router from 'mp-taro-kit/router'
 import { Icon } from 'mp-taro-kit/icon'
 import { KitPage } from 'mp-taro-kit/kit-page'
 
-createKitApp(App, {
-  kitPage: {
-    navBar: {
+app.createKitApp(App, {
+  navBar: withNavBar({
       home: '/pages/home/index',
       // 以下都是逃生口，不写就按默认
       resolveHome: (route) => route.startsWith('pages/game/') ? '/pages/game/index' : undefined,
@@ -363,8 +384,7 @@ createKitApp(App, {
       onHome: ({ target }) => { void router.switchTab(target.path, target.params) },
       isRoot: (route) => route === 'pages/splash/index' ? true : undefined,
       homeIcon: <Icon name="common.base:home" />,
-    },
-  },
+    }),
 })
 
 <KitPage navBar={{ title: '游戏详情', home: '/pages/game/index' }} />
@@ -377,7 +397,7 @@ createKitApp(App, {
 登录 UI 不进核心库：库不提供登录弹窗，也不导出 `setLoginDialog` / `requireLogin` 这类调度协议。
 
 - 登录界面用 `mp-taro-kit/popup` / `mp-taro-kit/content-popup` 自建，放在自己的页面或浮层容器里。
-- 登录态失效（401）由 `createHttp` 的 `auth` 处理：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效都落成 `Result` 的 `error.kind === 'auth'`（`onError` 钩子里拿到的仍是 `HttpError`），业务按 `error.kind` 跳登录页即可，见[请求能力](http.md)。
+- 登录态失效（401）由 `http.createHttp` 的 `auth` 处理：不可重发的通道首轮即失效、重取 token 失败、重取后重发仍失效都落成 `Result` 的 `error.kind === 'auth'`（`onError` 钩子里拿到的仍是 `HttpError`），业务按 `error.kind` 跳登录页即可，见[请求能力](http.md)。
 - 页面级权限用 `mp-taro-kit/router` 的守卫拦，见[路由操作](router.md)。
 
 ## 按场景接入示例
@@ -388,11 +408,11 @@ createKitApp(App, {
 
 ```tsx
 // app.tsx
-import { createKitApp } from 'mp-taro-kit/app'
+import app from 'mp-taro-kit/app'
 
 function App({ children }) { return <>{children}</> }
 
-export default createKitApp(App, {
+export default app.createKitApp(App, {
   theme: { mode: 'auto' },
 })
 ```
@@ -425,7 +445,7 @@ export default function IndexPage() {
 // pages/settings/index.tsx
 import { ScrollView, View } from '@tarojs/components'
 import { KitPage } from 'mp-taro-kit/kit-page'
-import { alert } from 'mp-taro-kit/dialog'
+import dialog from 'mp-taro-kit/dialog'
 
 export default function SettingsPage() {
   return (
@@ -435,7 +455,7 @@ export default function SettingsPage() {
         {
           id: 'help',
           icon: 'common.base:bangzhu',
-          onClick: () => void alert('帮助中心'),
+          onClick: () => void dialog.alert('帮助中心'),
         },
       ]}
     >
@@ -472,7 +492,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 <ContentPopup
   open={loginOpen}
   title="登录"
-  actions={[{ key: 'login', text: '微信登录', onClick: () => login() }]}
+  actions={[{ text: '微信登录', onClick: () => login() }]}
   onClose={() => setLoginOpen(false)}
 />
 ```
@@ -566,3 +586,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 22:55:18：behaviors 参数改为直接修改 `ctx.params` 生效、移除 return 补丁；页面 / 组件生命周期钩子统一接收 `ctx = { route, params }`（页面可写、组件只读）；推荐示例改用属性赋值写法；`usePageParams` 跟随后续相位修改更新
 - 2026-12-22：`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套配置（移除字段对象 / 函数直接写法）；`defaults` 的 `params` 跨层合并；新增 `transform` 结果后置钩子；导航栏 `onHome` 示例改用带参 `router.switchTab`
 - 2026-12-23 11:04:52：KitPage props 新增 loadingBottomOffset：页面级角标底部偏移，未传回落全局 runtime.loading.bottomOffset、显式 0 覆盖全局为 0
+- 2026-12-23 12:46:52：createKitApp 改为核心 + 具名 withXxx 统一集成契约，补充 replay 语义与扩展 SOP
+- 2026-12-23 13:19:06：装配步骤对齐实际顺序（核心 → 共享槽 → 四相位 → 提交指纹 → 停止回调 → startup），补缺席 cleanup / 跨副本品牌 / 指纹失败重试；导航栏与分享默认行为改述为共享平台槽懒读，不依赖是否传 withXxx；命令与配置写法同步默认对象点用
+- 2026-12-23 14:45:03：补充正文剩余旧写法：低层宿主改写 platform.configure
+- 2026-12-23 15:36:07：补缺席清理逐个提交语义；修正 ContentPopup 示例去掉不存在的 key 字段

@@ -1,4 +1,4 @@
-import { createKitStore } from '../store/index.js'
+import kitStore from '../store/index.js'
 import { nextGlobalSeq } from '../utils/singleton.js'
 
 /**
@@ -87,5 +87,5 @@ export function createOverlayStack<T>(): OverlayStack<T> {
 }
 
 function createStore<T>(id: string) {
-  return createKitStore<StackData<T>>(() => ({ entries: [] }), { id })
+  return kitStore.createKitStore<StackData<T>>(() => ({ entries: [] }), { id })
 }

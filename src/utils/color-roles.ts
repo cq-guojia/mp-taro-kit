@@ -52,7 +52,14 @@ interface ParsedColor {
 }
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
-const RGB_RE = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/i
+const CHANNEL = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|\\d{1,2})'
+const ALPHA = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)%?'
+// 与 scripts/lib/derive-color.mjs 同口径：逗号式与空格式各自成套，alpha 兼容小数与百分比。
+const RGB_RE = new RegExp(
+  `^rgba?\\(\\s*(?:(${CHANNEL})\\s*,\\s*(${CHANNEL})\\s*,\\s*(${CHANNEL})(?:\\s*,\\s*(${ALPHA}))?` +
+  `|(${CHANNEL})\\s+(${CHANNEL})\\s+(${CHANNEL})(?:\\s*\\/\\s*(${ALPHA}))?)\\s*\\)$`,
+  'i',
+)
 
 /**
  * 解析 `#rgb` / `#rrggbb` / `rgb()` / `rgba()`；其他写法（var()/色名/渐变）返回 undefined。
@@ -76,11 +83,14 @@ function parseColor(color: string): ParsedColor | undefined {
   }
   const rgb = RGB_RE.exec(text)
   if (rgb === null) return undefined
-  const channels: RGB = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
-  if (channels.some((value) => value > 255)) return undefined
+  const comma = rgb[1] !== undefined
+  const channels: RGB = comma
+    ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+    : [Number(rgb[5]), Number(rgb[6]), Number(rgb[7])]
+  const alphaText = comma ? rgb[4] : rgb[8]
   let alpha = 1
-  if (rgb[4] !== undefined) {
-    alpha = rgb[4].endsWith('%') ? Number(rgb[4].slice(0, -1)) / 100 : Number(rgb[4])
+  if (alphaText !== undefined) {
+    alpha = alphaText.endsWith('%') ? Number(alphaText.slice(0, -1)) / 100 : Number(alphaText)
   }
   return Number.isFinite(alpha) && alpha >= 0 && alpha <= 1 ? { rgb: channels, alpha } : undefined
 }

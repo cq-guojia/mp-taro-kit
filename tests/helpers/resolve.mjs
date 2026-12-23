@@ -37,7 +37,9 @@ export function makeResolver(root) {
     if (existsSync(pnpm)) {
       const name = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
       const sub = specifier.slice(name.length)
-      const hit = readdirSync(pnpm).find((entry) => entry === name || entry.startsWith(`${name}@`))
+      const storeName = name.replace('/', '+')
+      const hit = readdirSync(pnpm).find((entry) => entry === name || entry.startsWith(`${name}@`)
+        || entry === storeName || entry.startsWith(`${storeName}@`))
       if (hit !== undefined) {
         const dir = join(pnpm, hit, 'node_modules', name)
         const file = sub === '' ? join(dir, 'index.js') : NAMED.has(sub) ? join(dir, NAMED.get(sub)) : join(dir, sub.slice(1))
