@@ -105,6 +105,12 @@ export interface KitPageProps {
    * 状态栏高度与胶囊几何取自 createKitApp 注入的安全区真值，调用方只传标题、图标与返回行为。
    */
   navBar?: KitPageNavBarProps | false
+  /**
+   * 内置等待角标相对默认位置的额外底部上移量，750 设计稿口径（数值 120 = 120rpx，与自定义 tabBar 同单位），
+   * 叠加在安全区 / 默认间距之上。不传（undefined）时用全局 runtime.loading.bottomOffset；显式传 0 覆盖全局为 0。
+   * 只影响本页默认 loading 角标（runtime.loading.defaultUi 开启时），不动其它 loading 行为。
+   */
+  loadingBottomOffset?: number
 }
 
 /**
@@ -243,6 +249,8 @@ export function KitPage({
   hideActions = [],
   position = 'bottom-right',
   navBar,
+  // 不给默认值：undefined 是「未传」，要保留给 LoadingFollowCount 回落全局；显式 0 仍须覆盖全局。
+  loadingBottomOffset,
 }: KitPageProps) {
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
@@ -384,7 +392,9 @@ export function KitPage({
           ) : null}
           {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
           {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
-          {getKitConfig().runtime.loading.defaultUi ? <LoadingFollowCount /> : null}
+          {getKitConfig().runtime.loading.defaultUi
+            ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
+            : null}
           {navBarProps === null ? null : <NavBar {...navBarProps} />}
           {renderedChildren}
           {items.length === 0 ? null : (

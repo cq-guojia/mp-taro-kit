@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import Taro from '@tarojs/taro'
 import * as generatedConfig from 'mp-taro-kit/config/generated'
-import { configure } from '../platform/index.js'
+import { configure } from '../platform/configure.js'
 import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
 import { setThemeLock, setThemeMode, type ThemeMode } from '../theme/theme.js'
 import { configureSafeArea } from '../utils/safe-area.js'

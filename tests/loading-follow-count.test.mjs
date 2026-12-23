@@ -288,9 +288,45 @@ test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬�
 
 test('内置 UI 按配置挂在 KitPage 内，命令入口不带界面', () => {
   const kitPage = read('src/kit-page/KitPage.tsx')
-  assert.match(kitPage, /runtime\.loading\.defaultUi \? <LoadingFollowCount \/>/)
+  assert.match(
+    kitPage,
+    /runtime\.loading\.defaultUi[\s\S]*?<LoadingFollowCount bottomOffset=\{loadingBottomOffset\} \/>/,
+    'KitPage 必须把页面级 loadingBottomOffset 透传给角标',
+  )
   assert.match(kitPage, /PageKeyContext\.Provider/)
   const commands = read('src/loading/commands.ts')
   assert.doesNotMatch(commands, /LoadingFollowCount/, '计数命令不得连带 UI')
+})
+
+test('角标底部偏移：页面级 > 全局，rpx 叠加在安全区/默认基线之上，全 0 不进 calc', () => {
+  const js = read('dist/kit-page/LoadingFollowCount.js')
+  // 只有 undefined 算未传：显式 0 必须走页面值压过全局。
+  assert.match(js, /pageBottomOffset === undefined \? loadingConfig\.bottomOffset : pageBottomOffset/)
+  // 非法/负值收口为 0，不拼无效 calc。
+  assert.match(js, /Number\.isFinite\(effectiveBottomOffset\) && effectiveBottomOffset > 0/)
+  // 无安全区真值：inline bottom 会覆盖样式表声明，calc 必须写回 var(--mptk-space-4) 基线并加 rpx 偏移。
+  assert.match(
+    js,
+    /calc\(var\(--mptk-space-4\) \+ \$\{String\(bottomOffsetRpx\)\}rpx\)/,
+    '默认基线分支必须是 var(--mptk-space-4) + N rpx，不能用固定 px',
+  )
+  // 有安全区真值：px 安全区值 + rpx 偏移混算，偏移是叠加不是替代。
+  assert.match(
+    js,
+    /calc\(\$\{String\(bottom\)\}px \+ \$\{String\(bottomOffsetRpx\)\}rpx\)/,
+    '安全区分支必须保留 px 安全区基线再叠加 rpx',
+  )
+  // 零偏移沿用既有两个字符串分支，不产出 calc(... + 0rpx)，默认表现不变。
+  assert.match(js, /bottomOffsetRpx > 0 \? `calc\(\$\{String\(bottom\)\}px \+/)
+  assert.doesNotMatch(js, /bottom: `calc\(var\(--mptk-space-4\) \+ 0rpx\)`/)
+
+  const kitJs = read('dist/kit-page/KitPage.js')
+  assert.match(kitJs, /bottomOffset: loadingBottomOffset/)
+  const kitDts = read('dist/kit-page/KitPage.d.ts')
+  assert.match(kitDts, /loadingBottomOffset\?: number/)
+
+  // 样式表仍保留默认基线 bottom: var(--mptk-space-4)，偏移只由 inline calc 叠加，不写死在类里。
+  const scss = read('src/kit-page/style/loading-follow-count.scss')
+  assert.match(scss, /\.mptk-fb-loading-follow\s*\{[^}]*bottom:\s*var\(--mptk-space-4\)/)
 })
 

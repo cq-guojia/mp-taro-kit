@@ -1,6 +1,6 @@
 import { View } from '@tarojs/components'
 import type { CSSProperties } from 'react'
-import { Spinner } from './index.js'
+import { Spinner } from './Spinner.js'
 
 /** 形态：`ring` 圆环旋转 / `blocks` 三块脉动。 */
 export type LoaderVariant = 'ring' | 'blocks'

@@ -64,6 +64,7 @@ export const HOST_KIT_CONFIG = {
       "color": "#767d87",
       "showDelay": 120,
       "hideDelay": 120,
+      "bottomOffset": 0,
     },
   },
   "window": {

@@ -117,6 +117,14 @@ export default {
 
 取值校验发生在**构建期**（`kit.config.mjs` 及宿主差异文件，`-1` / 字符串当场报错，`0` 合法）；运行时 `setKitConfig()` 与其它键一样只写生效槽、不做校验，直接传非法值会原样进计时器。
 
+`runtime.loading.bottomOffset`（默认 `0`）给内置角标一个额外的底部上移量，解决自定义 tabBar（如 120rpx）遮住左下角角标的问题：
+
+| 键 | 含义 | 取值 |
+|---|---|---|
+| `bottomOffset` | 角标 `bottom` 在现有基线（注入的安全区值；无安全区真值时是 `--mptk-space-4`）之上额外叠加的上移量。运行时以 `${n}rpx` 进 inline `calc()`，与 750 稿 / 自定义 tabBar 同单位，不用固定 px | `>= 0` 的有限数，默认 `0` = 不偏移 |
+
+全局值对所有开了 `defaultUi` 的页面生效；单个 `KitPage` 可用 `loadingBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移只作用于默认角标的定位，不影响计数、显隐延迟与其它 loading 表现；全局和页面都为 0 时不写 inline 定位，位置与旧版完全一致。
+
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http.instances` 与 `configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
 `runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一次底层请求，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一份 `data` 引用**（各自包成独立 `Result`），各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。若 `beforeRequest` 给每条请求写入时间戳 / 签名头，key 会随值变化而不合并——这是预期，不要为了去重去掉签名；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
@@ -219,3 +227,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-16 16:11:32：主题注入路径改为 rpx 变体，并补 H5 无 app-origin、需自行 import 的边界
 - 2026-12-17：说明 `runtime.request` / `runtime.http` 同样作用于 `createKitApp.http.instances` / `configureHttp` 建出的命名实例
 - 2026-12-18：HTTP 返回 Result 后，并发去重命中时两个调用方共享同一份 `data` 引用、`Result` 外壳各自独立
+- 2026-12-23 11:04:52：runtime.loading 新增 bottomOffset：角标底部额外上移量（默认 0，750 稿 rpx 口径，inline calc 叠加安全区/默认间距）；单页可用 KitPage loadingBottomOffset 覆盖

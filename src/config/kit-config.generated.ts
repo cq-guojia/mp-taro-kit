@@ -1,4 +1,4 @@
-// @mptk-inputs:0ddfe6472fd2
+// @mptk-inputs:c0c42c9fe535
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -41,6 +41,7 @@ export interface KitConfigDefaults {
       color: string
       showDelay: number
       hideDelay: number
+      bottomOffset: number
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -109,6 +110,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "color": "#767d87",
         "showDelay": 120,
         "hideDelay": 120,
+        "bottomOffset": 0,
       },
     },
     "window": {

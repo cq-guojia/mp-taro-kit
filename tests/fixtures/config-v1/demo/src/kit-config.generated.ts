@@ -4644,6 +4644,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "loading.hideDelay",
     },
     {
+      "key": "runtime.loading.bottomOffset",
+      "label": "运行时默认 · loading.bottomOffset",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "0",
+      "alias": "",
+      "unit": "",
+      "note": "loading.bottomOffset",
+    },
+    {
       "key": "platform.weapp.window.light.bgColor",
       "label": "窗口主题 · light · bgColor",
       "group": "window",

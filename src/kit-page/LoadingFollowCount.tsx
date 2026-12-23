@@ -35,8 +35,11 @@ interface PendingTimer {
 /**
  * 跟随计数的内置等待提示：全透明拦截点击 + 左下角低调角标；角标可见时被点击才蹦三下（起跳后连着两下高度接近的回弹）。
  * 只读 useLoadingState() 的 active 边沿，显示/隐藏的延迟取值是本地状态，不进计数槽。
+ *
+ * bottomOffset 是页面级底部上移量（750 稿口径，运行时按 rpx 进 inline calc）：
+ * 由 KitPage 的 loadingBottomOffset 透传；不传（undefined）回落全局 runtime.loading.bottomOffset。
  */
-export function LoadingFollowCount() {
+export function LoadingFollowCount({ bottomOffset: pageBottomOffset }: { bottomOffset?: number } = {}) {
   // null / undefined 都落到空 scope：页身份未就绪时不能退回全局快照，否则别页等待会点亮本页。
   const contextKey = useContext(PageKeyContext)
   const { active } = useLoadingState(contextKey ?? '')
@@ -113,10 +116,26 @@ export function LoadingFollowCount() {
     }, BUMP_DURATION_MS)
   }
 
+  const loadingConfig = getKitConfig().runtime.loading
+  /* 页面级 > 全局：只有 undefined 是「未传」，页面显式传 0 也要压过全局偏移。 */
+  const effectiveBottomOffset = pageBottomOffset === undefined ? loadingConfig.bottomOffset : pageBottomOffset
+  // 非法值（NaN / Infinity / 负数）收口为 0，避免拼出无效 calc 使整条 bottom 声明被丢弃。
+  const bottomOffsetRpx = Number.isFinite(effectiveBottomOffset) && effectiveBottomOffset > 0
+    ? effectiveBottomOffset
+    : 0
   const bottom = resolveBottomInset(getSafeAreaSnapshot()).paddingBottom
-  const badgeStyle: CSSProperties = bottom === 0 ? {} : { bottom: `${String(bottom)}px` }
+  let badgeStyle: CSSProperties = {}
+  if (bottom > 0) {
+    // 安全区真值是运行时逻辑 px，偏移是 750 稿 rpx：calc 允许混单位相加，偏移叠加在安全区 bottom 之上。
+    badgeStyle = {
+      bottom: bottomOffsetRpx > 0 ? `calc(${String(bottom)}px + ${String(bottomOffsetRpx)}rpx)` : `${String(bottom)}px`,
+    }
+  } else if (bottomOffsetRpx > 0) {
+    // 无安全区真值时基线落在样式表 bottom: var(--mptk-space-4)；inline bottom 会整条覆盖样式声明，calc 里必须把基线写回。
+    badgeStyle = { bottom: `calc(var(--mptk-space-4) + ${String(bottomOffsetRpx)}rpx)` }
+  }
   /* 形态与主色来自配置：主色是具体色值，不跟随主题。 */
-  const { variant, color } = getKitConfig().runtime.loading
+  const { variant, color } = loadingConfig
   return (
     <>
       <Overlay

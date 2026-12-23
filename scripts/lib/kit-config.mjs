@@ -331,6 +331,12 @@ export function validateConfig(config) {
     const value = config.runtime?.loading?.[key]
     if (!(Number.isFinite(value) && value >= 0)) errors.push(`runtime.loading.${key} 必须是 >= 0 的毫秒数`)
   }
+  // 角标底部偏移：长度口径与 kit.config 其它长度一致（750 设计稿数值，运行时按 rpx 进 inline calc），
+  // 只接受 >= 0 的有限数；负数 / 字符串会在运行时拼出无效 calc。
+  const loadingBottomOffset = config.runtime?.loading?.bottomOffset
+  if (!(Number.isFinite(loadingBottomOffset) && loadingBottomOffset >= 0)) {
+    errors.push('runtime.loading.bottomOffset 必须是 >= 0 的数值（750 设计稿口径，运行时按 rpx 上移）')
+  }
   // runtime 会被每种模式序列化成字面量；循环引用在这里拦下，避免某个入口不遍历它就栈溢出。
   const visitRuntime = (node, trail, seen = new Set()) => {
     if (seen.has(node)) {
@@ -475,6 +481,7 @@ export function renderRuntimeGenerated(config) {
     `      color: string\n` +
     `      showDelay: number\n` +
     `      hideDelay: number\n` +
+    `      bottomOffset: number\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +

@@ -316,6 +316,45 @@ test('runtime.loading 的显隐延迟：0 合法、负数与非数拦下、生�
   assert.match(declaration, /hideDelay: number/)
 })
 
+test('runtime.loading.bottomOffset：默认 0、非负数值校验、形状白名单、生成表与宿主补丁同源', async () => {
+  assert.equal(defaults.runtime.loading.bottomOffset, 0, '库默认不偏移，保持现有位置')
+  const mutate = (patch) => {
+    const config = structuredClone(defaults)
+    Object.assign(config.runtime.loading, patch)
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate({ bottomOffset: 0 })), '0 合法（不偏移）')
+  assert.doesNotThrow(() => validateConfig(mutate({ bottomOffset: 120 })), '120 即 120rpx，对齐自定义 tabBar 高度')
+  assert.throws(() => validateConfig(mutate({ bottomOffset: -1 })), /runtime\.loading\.bottomOffset/)
+  assert.throws(() => validateConfig(mutate({ bottomOffset: '120' })), /runtime\.loading\.bottomOffset/)
+  assert.throws(() => validateConfig(mutate({ bottomOffset: Number.NaN })), /runtime\.loading\.bottomOffset/)
+  assert.throws(
+    () => toCanonicalIR({ runtime: { loading: { bottomOfset: 1 } } }),
+    /未识别的键：runtime\.loading\.bottomOfset/,
+    '子块键名拼错必须当场报错，mergeConfig 只认默认表已有键',
+  )
+
+  const generated = read('demo/src/kit-config.generated.ts')
+  assert.match(generated, /"key": "runtime\.loading\.bottomOffset"/)
+  assert.match(generated, /"label": "运行时默认 · loading\.bottomOffset"/)
+  assert.match(generated, /"key": "runtime\.loading\.bottomOffset",[\s\S]*?"value": "0"/)
+
+  const patched = mergeConfig(defaults, { runtime: { loading: { bottomOffset: 120 } } })
+  assert.equal(patched.runtime.loading.bottomOffset, 120)
+  assert.equal(patched.runtime.loading.defaultUi, false, '改偏移不能顺手打开内置 UI')
+  assert.match(renderRuntimePatchGenerated(patched), /"bottomOffset": 120/)
+
+  const declaration = read('src/config/kit-config.generated.ts')
+  assert.match(declaration, /bottomOffset: number/)
+
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
+  setKitConfig({ runtime: { loading: { bottomOffset: 120 } } })
+  assert.equal(getKitConfig().runtime.loading.bottomOffset, 120)
+  setKitConfig({ runtime: { loading: { defaultUi: true } } })
+  assert.equal(getKitConfig().runtime.loading.bottomOffset, 120, '改别的 loading 键不能抹掉已生效的偏移')
+  assert.equal(getKitConfig().runtime.loading.defaultUi, true)
+})
+
 test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼错当场报错', () => {
   const mutate = (value) => {
     const config = structuredClone(defaults)

@@ -98,4 +98,5 @@
   #{kf.$mptk-kf-full} { transform: translateY(0) scaleX(1) scaleY(1); }
 }
 
-/* shortcut: 原生 tabBar 高度没有平台真值，宿主页面的角标如需上移请自行给 bottom 加 offset，库不猜。 */
+/* 底部上移不写死在样式里：全局 runtime.loading.bottomOffset 与单页 KitPage loadingBottomOffset（750 稿 rpx）
+   由 LoadingFollowCount 经 inline calc 叠加到这条 bottom 基线（含安全区真值时叠加到 px 安全区值），宿主无需覆写本类。 */

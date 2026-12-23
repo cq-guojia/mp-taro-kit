@@ -35,7 +35,7 @@ const AUTHOR_SHAPE = {
   runtimeRouter: ['warn'],
   runtimeStorage: ['prefix'],
   runtimeHttp: ['loading', 'dedupe'],
-  runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay'],
+  runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay', 'bottomOffset'],
   runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
   platform: ['page', 'surface', 'weapp'],
   platformWeapp: ['window'],

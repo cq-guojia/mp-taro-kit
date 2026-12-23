@@ -40,6 +40,7 @@ export interface KitConfigDefaults {
       color: string
       showDelay: number
       hideDelay: number
+      bottomOffset: number
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -108,6 +109,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "color": "#767d87",
         "showDelay": 120,
         "hideDelay": 120,
+        "bottomOffset": 0,
       },
     },
     "window": {

@@ -1,6 +1,6 @@
 import { Text } from '@tarojs/components'
 import type { CSSProperties } from 'react'
-import { iconClass } from './index.js'
+import { iconClass } from './registry.js'
 
 /**
  * 尺寸档：图标不另立一套数字，档位名与取值都直接取字号档 `--mptk-font-*`，

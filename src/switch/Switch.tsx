@@ -1,12 +1,12 @@
 import { View } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
-import { CONTROL_SIZE_DEFAULT } from '../design/index.js'
+import { CONTROL_SIZE_DEFAULT } from '../design/kit-config.generated.js'
 import { getKitConfig } from '../config/kit-config.js'
 import { resolveControlColor, resolveControlInk, type ControlColor } from '../utils/control-color.js'
 import { buttonColorPolicyFromKitConfig } from '../utils/color-roles.js'
 import { useAsyncChange } from '../hooks/use-async-change.js'
 import { useGate } from '../hooks/use-layer-lock.js'
-import { Spinner } from '../loading/index.js'
+import { Spinner } from '../loading/Spinner.js'
 
 /** 控件高度档，取值来自 --mptk-control-h-*。 */
 export type SwitchSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'

@@ -74,6 +74,7 @@ setRenderer({ React, createRoot, act: React.act })
 const h = React.createElement
 
 const { resetKitForTests } = await import('../dist/testing/index.js')
+const { setKitConfig } = await import('../dist/config/kit-config.js')
 const { pageKeyOf } = await import('../dist/app/current-page.js')
 const { setPageKeyProvider, setPageRouteProvider, currentPageRoute } = await import('../dist/utils/page-route.js')
 const { KitPage, useComponentLifecycle, usePageLifecycle, usePageParams, usePageRoute } = await import(
@@ -1805,6 +1806,135 @@ test('behaviors.onLoad 直接写入危险键：不污染原型、不写入 __pro
   assert.equal(Object.hasOwn(hostParams, 'prototype'), false, 'prototype 被跳过')
   assert.equal(hostParams.polluted, undefined, '没有原型污染残留')
   assert.deepEqual(hostParams, { id: 9, qrcode: 'QR_789' }, '正常字段照常写入')
+  view.unmount()
+  await flush()
+})
+
+// ---------- LoadingFollowCount 底部偏移：全局默认 + 页面级覆盖（真实 DOM） ----------
+
+/** 先在当前页 scope 点亮计数，再挂载角标；showDelay=0 时两拍内角标必可见。 */
+async function mountLoadingBadge(pageProps) {
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  sharedLoadingSlot().show(scope)
+  const view = mount(h(KitPage, pageProps ?? {}, h('mptk-view', null, 'page')))
+  await flush()
+  await flush()
+  return view
+}
+
+function loadingBadges(container) {
+  // 本 harness 用 mptk- 前缀自定义元素 + react-dom 18：className 会落到小写 classname 属性
+  // （React 18 对自定义元素走逐属性 setAttribute），不能用 .class 选择器；~= 按完整 token 匹配，
+  // 不会误中 mptk-fb-loading-follow__badge 等子类节点。真实小程序走 Taro 渲染器，类名不受影响。
+  return [...container.querySelectorAll('[classname~="mptk-fb-loading-follow"]')]
+}
+
+function inlineStyle(el) {
+  return el.getAttribute('style') ?? ''
+}
+
+test('等待角标偏移：默认 0 不写 inline bottom，位置完全沿用样式表基线', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: true, showDelay: 0, hideDelay: 0 } } })
+  const view = await mountLoadingBadge()
+  const badges = loadingBadges(view.container)
+  assert.equal(badges.length, 1, '前置：默认 UI 已挂载且角标可见')
+  assert.equal(inlineStyle(badges[0]), '', '全局与页面都为 0 时不得新增任何 inline 定位声明')
+  view.unmount()
+  await flush()
+})
+
+test('等待角标偏移：仅全局 bottomOffset 时所有未显式传值的 KitPage 都叠加同一 rpx 偏移', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: true, showDelay: 0, hideDelay: 0, bottomOffset: 120 } } })
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  sharedLoadingSlot().show(scope)
+  // 同一页两棵 KitPage 模拟两个页面实例：都不传 prop，必须一致吃到全局值。
+  const view = mount(h(
+    React.Fragment,
+    null,
+    h(KitPage, null, h('mptk-view', null, 'a')),
+    h(KitPage, null, h('mptk-view', null, 'b')),
+  ))
+  await flush()
+  await flush()
+  const badges = loadingBadges(view.container)
+  assert.equal(badges.length, 2)
+  for (const badge of badges) {
+    assert.match(
+      inlineStyle(badge),
+      /bottom:\s*calc\(var\(--mptk-space-4\) \+ 120rpx\)/,
+      '120 是 750 稿口径，必须以 120rpx 进 calc 叠加在默认间距上，不能是固定 px',
+    )
+  }
+  view.unmount()
+  await flush()
+})
+
+test('等待角标偏移：页面级值只作用于当前 KitPage，未传的另一棵仍吃全局值', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: true, showDelay: 0, hideDelay: 0, bottomOffset: 120 } } })
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  sharedLoadingSlot().show(scope)
+  const view = mount(h(
+    React.Fragment,
+    null,
+    h(KitPage, { loadingBottomOffset: 200 }, h('mptk-view', null, 'with-prop')),
+    h(KitPage, null, h('mptk-view', null, 'without-prop')),
+  ))
+  await flush()
+  await flush()
+  const badges = loadingBadges(view.container)
+  assert.equal(badges.length, 2)
+  assert.match(inlineStyle(badges[0]), /bottom:\s*calc\(var\(--mptk-space-4\) \+ 200rpx\)/)
+  assert.doesNotMatch(inlineStyle(badges[0]), /120rpx/, '页面值必须替换（而非追加）全局偏移')
+  assert.match(inlineStyle(badges[1]), /bottom:\s*calc\(var\(--mptk-space-4\) \+ 120rpx\)/)
+  view.unmount()
+  await flush()
+})
+
+test('等待角标偏移：页面显式传 0 覆盖全局偏移，回到样式表基线', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: true, showDelay: 0, hideDelay: 0, bottomOffset: 120 } } })
+  const view = await mountLoadingBadge({ loadingBottomOffset: 0 })
+  const badges = loadingBadges(view.container)
+  assert.equal(badges.length, 1)
+  assert.equal(inlineStyle(badges[0]), '', '只有 undefined 算未传；显式 0 必须压过全局 120，不残留 calc')
+  view.unmount()
+  await flush()
+})
+
+test('等待角标偏移：页面级非法值（NaN / 负数）收口为零偏移，不产出无效 calc', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: true, showDelay: 0, hideDelay: 0, bottomOffset: 120 } } })
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  sharedLoadingSlot().show(scope)
+  const view = mount(h(
+    React.Fragment,
+    null,
+    h(KitPage, { loadingBottomOffset: Number.NaN }, h('mptk-view', null, 'nan')),
+    h(KitPage, { loadingBottomOffset: -30 }, h('mptk-view', null, 'negative')),
+  ))
+  await flush()
+  await flush()
+  const badges = loadingBadges(view.container)
+  assert.equal(badges.length, 2, '前置：两棵 KitPage 的角标都可见')
+  for (const badge of badges) {
+    assert.equal(inlineStyle(badge), '', '非法页面值按 0 处理，且不得回退去吃全局 120')
+  }
+  view.unmount()
+  await flush()
+})
+
+test('等待角标偏移：defaultUi 关闭或非 KitPage 树都不渲染角标，偏移无消费者', async () => {
+  setKitConfig({ runtime: { loading: { defaultUi: false, bottomOffset: 120 } } })
+  const scope = pageKeyOf(globalThis.__mptkDomPage)
+  sharedLoadingSlot().show(scope)
+
+  const plain = mount(h('mptk-view', null, 'not-a-page'))
+  await flush()
+  assert.equal(loadingBadges(plain.container).length, 0, '非 KitPage 不挂内置角标，全局偏移不影响它')
+  plain.unmount()
+
+  const view = mount(h(KitPage, { loadingBottomOffset: 200 }, h('mptk-view', null, 'page')))
+  await flush()
+  await flush()
+  assert.equal(loadingBadges(view.container).length, 0, 'defaultUi=false 时即使传了页面偏移也不渲染角标')
   view.unmount()
   await flush()
 })

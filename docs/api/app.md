@@ -328,6 +328,9 @@ function MyPage() {
 | `hideActions` | `[]` | 按 id 屏蔽业务项；默认回顶用 `backToTop={false}` 关 |
 | `position` | `bottom-right` | 浮动列位置档 |
 | `navBar` | 不传 | 自定义导航栏配置；不传或 `false` 不渲染，几何取注入的安全区真值 |
+| `loadingBottomOffset` | 不传 | 内置等待角标底部额外上移量，750 稿数值即 rpx（如 `120` 对齐 120rpx 自定义 tabBar），calc 叠加在安全区 / 默认间距之上；不传回落全局 `runtime.loading.bottomOffset`，显式 `0` 覆盖全局为 0；只影响本页默认角标 |
+
+内置等待角标（`runtime.loading.defaultUi` 开启时）默认贴左下角安全区 / 间距，被自定义 tabBar 遮挡时：全局在 `kit.config.mjs` 配 `runtime.loading.bottomOffset`（所有页面生效），单页用本 prop 覆盖。偏移是在当前 bottom 基线上做 calc 叠加而非替代基线，且只影响默认角标；配置键的校验与生成口径见[统一配置](config.md)。
 
 ## 导航栏左侧按钮与回首页
 
@@ -562,3 +565,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-21 21:42:00：文档补充：属性赋值钩子具有粘性，改回入参写法不会自动覆盖，需显式 page.onLoad = undefined（组件同理 comp.onLoad = undefined）回退
 - 2026-12-21 22:55:18：behaviors 参数改为直接修改 `ctx.params` 生效、移除 return 补丁；页面 / 组件生命周期钩子统一接收 `ctx = { route, params }`（页面可写、组件只读）；推荐示例改用属性赋值写法；`usePageParams` 跟随后续相位修改更新
 - 2026-12-22：`kitPage.share` 收敛为 `{ defaults?, transform? }` 一套配置（移除字段对象 / 函数直接写法）；`defaults` 的 `params` 跨层合并；新增 `transform` 结果后置钩子；导航栏 `onHome` 示例改用带参 `router.switchTab`
+- 2026-12-23 11:04:52：KitPage props 新增 loadingBottomOffset：页面级角标底部偏移，未传回落全局 runtime.loading.bottomOffset、显式 0 覆盖全局为 0
