@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261222-0626-999d-收敛底座导出形态为目录默认出口对象": {"category": "重构", "created": "2026-12-22 06:26:24", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-22 08:18:07", "status": "doing", "tags": ["导出规范", "目录出口", "门面对象", "代码结构"], "title": "收敛底座导出形态为目录默认出口对象", "updated": "2026-12-23 04:49:25", "worklog": "worklog/202612/22-0626-999d-收敛底座导出形态为目录默认出口对象.md"}
+    "20261222-0626-999d-收敛底座导出形态为目录默认出口对象": {"category": "重构", "created": "2026-12-22 06:26:24", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-22 08:18:07", "status": "doing", "tags": ["导出规范", "目录出口", "门面对象", "代码结构"], "title": "收敛底座导出形态为目录默认出口对象", "updated": "2026-12-23 05:23:00", "worklog": "worklog/202612/22-0626-999d-收敛底座导出形态为目录默认出口对象.md"}
   },
   "version": "20261022000000"
 }
