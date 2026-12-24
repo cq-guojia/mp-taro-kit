@@ -127,7 +127,7 @@ export default {
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
-`runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一次底层请求，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一份 `data` 引用**（各自包成独立 `Result`），各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。若 `beforeRequest` 给每条请求写入时间戳 / 签名头，key 会随值变化而不合并——这是预期，不要为了去重去掉签名；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
+`runtime.http.dedupe` 是请求层的并发去重开关（`boolean`，默认 `true`）：同一 `createHttp` 实例里 transport 口径完全相同（方法、最终 URL（含 `params`）、`data`、请求头、`timeout`、`responseType` / `dataType` / `enableCache`）的 GET / HEAD 同时在飞时只发一次，后到的调用方共享同一次底层请求，settle 即拆（只合并「在飞」，不是缓存）。命中时两个调用方拿到**同一份 `data` 引用**（各自包成独立 `Result`），各自的后处理必须按只读对待，不要就地改 `ctx.data`。带 `signal` 的请求不参与；POST / PUT / PATCH / DELETE 与上传一律不合并。覆盖顺序是单次 `api.get(url, { dedupe: false })` > 实例 `createHttp({ dedupe })` > 配置 `runtime.http.dedupe`，`false` 是有效覆盖值。`beforeRequest` / `beforeSend` 注入的时间戳 / 签名头不进缓存键与去重键，不会为此拆开合并；`enableCache: false` 与不传、`dataType: 'json'` 与省略同理，都会因口径不同而保守拆分。它和平台缓存（`enableCache`）是两件事：前者省掉重复的并发发送，后者让微信网络栈按响应头复用已经落地的响应。行为口径见[对外出口](exports.md)。
 
 `--host` / `--demo-assets` 共用以下可选参数（插件已按 Taro 项目结构自动传好，只有非标准目录才需要显式声明）：
 
@@ -233,3 +233,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-23 14:45:03：theme 打包模式说明改 theme.setThemeMode 点用
 - 2026-12-23 15:36:07：同步导出形态与目录默认出口：config/generated 由 createKitApp 内部注入；单位链改主产物 px + rpx 注入层；作者树 672 叶子；gen:config 仅 --lib 与 --demo-assets 两入口
 - 2026-12-23 16:02:04：修正输出表：主题主产物由库构建产出并保持 px，插件注入层读取 rpx 变体
+- 2026-12-24 09:56:38：去重口径修正：beforeRequest / beforeSend 注入的易变头不进缓存与去重键

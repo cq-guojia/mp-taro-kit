@@ -26,7 +26,7 @@ docs/                                               # 项目文档库入口
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本区间
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
-│   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、retryOnAuth 覆盖语义、上传不重发、Result 返回与错误口径
+│   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、beforeRequest / beforeSend 钩子分层、refreshOnExpired / retryOnExpired 过期刷新与重发、上传只刷新不重发、Result 返回与错误口径
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
@@ -143,3 +143,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-22：share.md 索引说明补 params 跨层合并 / paramsReplace / transform 后置钩子；router.md 索引说明补 switchTab 带参信道；同步 app.md / exports.md / build-and-test.md
 - 2026-12-22：share.md 索引说明补 `meta` 透传；app.md / exports.md / build-and-test.md 同步
 - 2026-12-23 12:46:52：出口形态收敛：索引同步 withBehaviors 与 withXxx 口径
+- 2026-12-24 09:56:38：索引 http.md 说明同步 beforeSend 与 refreshOnExpired / retryOnExpired

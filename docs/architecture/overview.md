@@ -51,7 +51,7 @@
 1. 宿主用 `app.createKitApp` 在 app 入口一次装配（内部自动注入配置并调用 `platform.configure(faces)`），注入平台方法（清单见 [PlatformFaces](../api/platform.md)）；直接调 `platform.configure` 是低层路径，storage driver 由 `app.createKitApp` 注册。
 2. 配置槽走跨副本单例，`platform` / `http` / `router` / `native` 的调用点通过 `platform.getFaces()` 取平台实现、通过 `config.getKitConfig()` 取统一配置。
 3. 缺字段或非对象当场抛；未配置时每次调用抛带修复指引的 Error。可选 `invoke(name, ...args)` 是库调用任意 Taro 方法的唯一泛型通道（参数按位置透传），只有用 `weapp.call` / `weapp.callSync` 的宿主才需要（`createKitApp` 默认提供）；没注入时这两个入口每次调用都抛，不降级。对象上的方法（`getUserCryptoManager().getLatestUserKey` 这类）走 `weapp.callOn` / `callOnSync`：不需要宿主注入，调用方把对象交进来即可。可选 `upload(options)` 由 `HttpInstance.upload` 使用，返回 `{ task, response }`，未注入时上传调用抛带修复指引的 Error。
-4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `Result<T>` 的失败（`error.kind: 'native'`，原始错误放 `cause`，`message` 取 `Error.message` / 对象 `errMsg` / `String(error)`，不解析业务语义）；路由导航同口径翻成 `Result<RouteOutcome>`（错误分类见路由文档）；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），请求成败统一翻成 `Result<T>`（`HttpError` → `ResultError`，非 `HttpError` 缺陷照抛），不解析业务信封。
+4. 平台异常与脏数据：storage 等按约定返回兜底值或结果对象；`weapp` 把调用层抛错与 reject 折成 `Result<T>` 的失败（`error.kind: 'native'`，原始错误放 `cause`，`message` 取 `Error.message` / 对象 `errMsg` / `String(error)`，不解析业务语义）；路由导航同口径翻成 `Result<RouteOutcome>`（错误分类见路由文档）；HTTP 内核 `createHttp` 的请求与上传共用同一条链路（`beforeRequest` → 鉴权 → 缓存 / 去重 → `beforeSend` → 发送 → 过期处理（`refreshOnExpired` / `retryOnExpired`）→ hooks），发送层对 transport 口径完全相同的 GET / HEAD 做在飞去重（`runtime.http.dedupe`，默认开），请求成败统一翻成 `Result<T>`（`HttpError` → `ResultError`，非 `HttpError` 缺陷照抛），不解析业务信封。
 
 ### 3.3 命令式反馈
 
@@ -151,3 +151,4 @@
 - 2026-12-23 13:19:06：同步共享平台槽（当前页 URL / app 配置）与集成四相位 / 缺席 cleanup / 指纹提交顺序；清理 kitPage 旧回调名，命令与平台调用改默认对象点用
 - 2026-12-23 14:45:03：主题状态机说明改 theme.setThemeMode
 - 2026-12-23 15:36:07：同步 behaviors 页面级 params 可写口径与构建链：gen:config 分段执行、宿主三件套不落盘、guard 校验 http/cache 三件套与配置/插件产物
+- 2026-12-24 09:56:38：HTTP 链路补 beforeRequest / beforeSend 与过期处理

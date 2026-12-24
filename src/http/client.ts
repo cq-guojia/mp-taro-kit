@@ -12,6 +12,7 @@ import { cacheKeyOf, cacheScopeOf, createHttpCache } from './cache.js'
 import { HttpError, normalizeError } from './error.js'
 import {
   RETRYABLE_METHODS,
+  type AuthErrorReason,
   type AuthExhaustedInfo,
   type AuthInspectContext,
   type ErrorKind,
@@ -62,7 +63,7 @@ function wrapResult<T>(pending: Promise<T>): Promise<Result<T>> {
 
 /** upload 不支持的请求字段：与 UploadOverrides 的 Omit 清单同源，运行时同样拒绝显式传入。 */
 const UPLOAD_FORBIDDEN_KEYS: readonly string[] = [
-  'data', 'responseType', 'retryOnAuth', 'enableCache', 'dedupe', 'cacheFor', 'force', 'invalidates',
+  'data', 'responseType', 'retryOnExpired', 'enableCache', 'dedupe', 'cacheFor', 'force', 'invalidates',
 ]
 
 interface Slot {
@@ -76,6 +77,18 @@ function pickAuthorization(header: Record<string, string> | undefined): string |
     if (name.toLowerCase() === 'authorization') return value
   }
   return undefined
+}
+
+/** 刷新返回的鉴权头是否与本次发送所用凭证等价（统一大小写与键值）。 */
+function sameHeaderSet(a: Record<string, string>, b: Record<string, string>): boolean {
+  const left = mergeHeaders(a)
+  const right = mergeHeaders(b)
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) return false
+  for (const key of leftKeys) {
+    if (left[key] !== right[key]) return false
+  }
+  return true
 }
 
 function slot(): Slot {
@@ -139,6 +152,7 @@ function mergeHooks(base: Hooks, perInstance: Hooks | undefined, perRequest: Req
   }
   return {
     beforeRequest: mergeStage('beforeRequest'),
+    beforeSend: mergeStage('beforeSend'),
     onResponse: mergeStage('onResponse'),
     onError: mergeStage('onError'),
     onComplete: mergeStage('onComplete'),
@@ -195,8 +209,8 @@ async function singleFlight(
   return promise
 }
 
-function overridesRetryable(method: HttpMethod, config: RequestOverrides): boolean {
-  if (config.retryOnAuth !== undefined) return config.retryOnAuth
+function overridesRetryExpired(method: HttpMethod, config: RequestOverrides): boolean {
+  if (config.retryOnExpired !== undefined) return config.retryOnExpired
   return RETRYABLE_METHODS.includes(method)
 }
 
@@ -264,25 +278,31 @@ function parseUploadBody(data: unknown): unknown {
   }
 }
 
+/** 每次真正发送前的最后加工：执行 beforeSend，返回仅作用于本次发送的最终头（鉴权头仍最高优先）。 */
+type PrepareSend = (actualUrl: string, header: Record<string, string>) => Promise<Record<string, string>>
+
 /**
- * 一次传输的差异点。请求与上传共用同一条链路（hooks → 鉴权 → 发送 → 失效处理 → hooks），
+ * 一次传输的差异点。请求与上传共用同一条链路（beforeRequest → 鉴权 → 缓存 / 去重 → beforeSend → 发送 → 失效处理 → hooks），
  * 只有「怎么发」「失效怎么判」「能不能重发」三处不同；分开写两份会让鉴权与计数迟早走岔。
  */
+interface SendArgs {
+  effective: RequestOverrides
+  timeout: number | undefined
+  dedupe: boolean
+  identity: SendIdentity
+  prepare: PrepareSend
+}
+
 interface Dispatch {
   method: HttpMethod
-  /** 登录态失效后是否允许重发：请求按方法白名单，上传固定 false（文件句柄可能已被消费）。 */
-  retryOnAuth: boolean
+  /** 刷新成功后是否允许重发：请求按方法白名单，上传固定 false（文件句柄可能已被消费）。 */
+  retryOnExpired: boolean
   target: { url: string; method: HttpMethod }
   /** 判定响应是否表示登录态失效；undefined 表示这条通道不判失效（未配置 auth 时）。 */
   expiredOf?: (ctx: AuthInspectContext) => boolean | Promise<boolean>
   /** 上传不继承请求超时：10 秒的默认值套在文件传输上只会制造必然的超时。 */
   ownTimeoutOnly?: boolean
-  send: (
-    effective: RequestOverrides,
-    timeout: number | undefined,
-    dedupe: boolean,
-    identity: SendIdentity,
-  ) => Promise<PlatformResponse<unknown>>
+  send: (args: SendArgs) => Promise<PlatformResponse<unknown>>
 }
 
 /** 发送身份：稳定头 + 稳定作用域，两者都不随请求时间变化。 */
@@ -323,6 +343,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   const minActiveSeq = (): number | undefined => activeSeqs.size === 0 ? undefined : Math.min(...activeSeqs)
   const baseHooks: Hooks = {
     beforeRequest: [...(defaults.hooks?.beforeRequest ?? [])],
+    beforeSend: [...(defaults.hooks?.beforeSend ?? [])],
     onResponse: [...(defaults.hooks?.onResponse ?? [])],
     onError: [...(defaults.hooks?.onError ?? [])],
     onComplete: [...(defaults.hooks?.onComplete ?? [])],
@@ -375,21 +396,27 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     timeout: number | undefined,
     dedupe: boolean,
     identity: SendIdentity,
+    prepare: PrepareSend,
   ): Promise<PlatformResponse<unknown>> {
     const faces = getFaces()
+    const draftHeader = mergeHeaders(overrides.header)
     const outgoing: PlatformRequestOptions = {
       url: withQuery(joinUrl(options.baseURL, url), overrides.params),
       method,
       data: overrides.data,
       // effective.header 是最终链：base/app/实例/单次/hook/鉴权，调用方不再二次合并。
-      header: mergeHeaders(overrides.header),
+      header: draftHeader,
       timeout: overrides.timeout === null ? undefined : overrides.timeout ?? timeout,
       signal: overrides.signal,
       responseType: overrides.responseType,
       dataType: overrides.dataType,
       enableCache: overrides.enableCache,
     }
-    if (!dedupe) return faces.request<unknown>(outgoing)
+    const send = async (): Promise<PlatformResponse<unknown>> => {
+      const header = await prepare(outgoing.url, draftHeader)
+      return faces.request<unknown>({ ...outgoing, header })
+    }
+    if (!dedupe) return send()
     let key: string
     try {
       key = dedupeKey({
@@ -406,13 +433,14 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       })
     } catch {
       // 循环引用等无法稳定序列化的请求体：宁可不合并，也不能让去重把请求拦下来
-      return faces.request<unknown>(outgoing)
+      return send()
     }
     const existing = inFlight.get(key)
     if (existing !== undefined) return existing.promise
-    // finally 里要按对象身份判断「是不是自己这条」，否则失效摘表后重发的新条目会被旧请求误删
+    // finally 里要按对象身份判断「是不是自己这条」，否则失效摘表后重发的新条目会被旧请求误删。
+    // prepare 放在 register 之后：被合并方直接复用 promise，不会重复执行 beforeSend。
     let entry: { url: string; promise: Promise<PlatformResponse<unknown>> } | null = null
-    const promise = Promise.resolve().then(() => faces.request<unknown>(outgoing)).finally(() => {
+    const promise = Promise.resolve().then(send).finally(() => {
       if (entry !== null && inFlight.get(key) === entry) inFlight.delete(key)
     })
     entry = { url: outgoing.url, promise }
@@ -434,6 +462,8 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     // 与 loading 同一条覆盖链：单次 > 实例 > 配置。一次请求只判定一次。
     // 带 signal 的请求要能单独取消，不参与合流（合并后 A 取消会把 B 一起 abort）。
     const autoDedupe = config.dedupe ?? options.dedupe ?? kit.http.dedupe
+    // 过期是否刷新：单次 > 实例 > 默认 true。重发以刷新为前提，不刷新时也不重发。
+    const refreshOnExpired = config.refreshOnExpired ?? options.refreshOnExpired ?? true
     // 缓存参数先收口：写方法传 cacheFor、读方法传 invalidates 都是调用错误，不能静默吞掉。
     // cacheFor：不传不用缓存，true 用实例 defaultCacheFor，正数用该时长。
     const force = config.force === true
@@ -459,6 +489,10 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     let attemptNo = 1
     let lastStatus = 0
     let lastHeader: Record<string, string> = {}
+    /** 本次发送的鉴权头：beforeSend 之后再合并一次，保证库注入鉴权始终最高优先。 */
+    let currentAuthHeader: Record<string, string> = {}
+    /** beforeSend 失败时的状态码：首次 0；过期重发前失败沿用触发失效那次响应的状态码。 */
+    let sendFailureStatus = 0
     const faces = getFaces()
 
     const sharedCtx: HookContext = {
@@ -502,13 +536,14 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       kind: ErrorKind,
       message: string,
       statusCode: number,
-      extra: { header?: Record<string, string>; data?: unknown; cause?: unknown } = {},
+      extra: { header?: Record<string, string>; data?: unknown; cause?: unknown; reason?: AuthErrorReason } = {},
     ): HttpError => new HttpError(kind, message, {
       statusCode,
       data: extra.data,
       header: extra.header,
       request: { url: config.url, method },
       cause: extra.cause,
+      reason: extra.reason,
     })
     /**
      * 钩子失败的唯一构造入口。对齐 ky / ofetch / axios：钩子抛出的 HttpError
@@ -530,6 +565,27 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         ...extra,
         cause: run.reason === 'invalid' ? run.value : undefined,
       })
+    }
+    /**
+     * 每次真正发送前的最后加工：执行 beforeSend（data 只读、header 只作用于本次发送），
+     * 钩子失败走统一 hookFailure；鉴权头在钩子之后按最高优先级再合并一次。
+     */
+    const prepareSend: PrepareSend = async (actualUrl, finalHeader) => {
+      const sendCtx: HookContext = {
+        url: actualUrl,
+        method,
+        attempt: attemptNo,
+        requestId,
+        data: ctxData,
+        header: mergeHeaders(finalHeader),
+        statusCode: 0,
+        responseHeader: {},
+        state,
+        faces: sharedCtx.faces,
+      }
+      const prepared = await runHooks(hooks.beforeSend, () => sendCtx)
+      if (!prepared.ok) throw hookFailure(prepared, sendFailureStatus)
+      return mergeHeaders(sendCtx.header, currentAuthHeader)
     }
     const failWith = async (err: HttpError): Promise<never> => {
       lastStatus = err.statusCode
@@ -560,6 +616,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       // 真的带上了鉴权头才算「会话可用」的证据：ensureAuth 返回 {} 时（空 token / 已登出），
       // 2xx 只说明这个端点不需要登录，不能拿它复位失效通知。
       let authInjected = Object.keys(authHeader).length > 0
+      currentAuthHeader = authHeader
       // 鉴权头由库注入，优先级最高：避免手配的 Authorization 盖掉刷新后的 token。
       effective.header = mergeHeaders(sharedCtx.header, authHeader)
 
@@ -608,7 +665,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
 
       let response: PlatformResponse<unknown>
       try {
-        response = await run.send(effective, timeout, dedupe, identity)
+        response = await run.send({ effective, timeout, dedupe, identity, prepare: prepareSend })
       } catch (err) {
         return failWith(normalizeError(err, run.target))
       }
@@ -617,17 +674,17 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
         const expiredOf = run.expiredOf
         let expired = false
         try {
-          // 不能重发的通道（POST / 上传）第一次判定就已经没有刷新机会了
-          expired = await expiredOf(inspectOf(response, attemptNo, false, !run.retryOnAuth))
+          // exhausted：本次判定后是否已无刷新机会；关闭刷新时首轮就没有机会
+          expired = await expiredOf(inspectOf(response, attemptNo, false, !refreshOnExpired))
         } catch (error) {
           return failWith(hookFailure({ ok: false, reason: 'threw', error }, response.statusCode, {
             header: response.header, data: response.data,
           }))
         }
         if (expired) {
-          if (!run.retryOnAuth) {
+          if (!refreshOnExpired) {
             return failWith(makeError('auth', '登录态失效', response.statusCode, {
-              header: response.header, data: response.data,
+              header: response.header, data: response.data, reason: 'token-expired',
             }))
           }
           let refreshed: Record<string, string>
@@ -644,24 +701,46 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
               error: err,
             })
             return failWith(makeError('auth', '登录态失效（重新获取失败）', response.statusCode, {
-              header: response.header, data: response.data, cause: err,
+              header: response.header, data: response.data, cause: err, reason: 'refresh-failed',
+            }))
+          }
+          // 空头或与本次发送等价的旧凭证都说明刷新没拿到可用新凭证：
+          // 按刷新失败收口，避免「请重试 → 再次过期 → 再请重试」的死循环。
+          if (
+            Object.keys(mergeHeaders(refreshed)).length === 0
+            || sameHeaderSet(refreshed, currentAuthHeader)
+          ) {
+            notifyExhausted({
+              reason: 'refresh-failed',
+              url: run.target.url,
+              method,
+              statusCode: response.statusCode,
+            })
+            return failWith(makeError('auth', '登录态失效（刷新未返回新凭证）', response.statusCode, {
+              header: response.header, data: response.data, reason: 'refresh-failed',
+            }))
+          }
+          if (!run.retryOnExpired) {
+            // 只刷新不重发：凭证已刷新，调用方重试本次业务操作即可；不通知失效、不写缓存、不清前缀
+            return failWith(makeError('auth', '登录态已刷新，请重试', response.statusCode, {
+              header: response.header, data: response.data, reason: 'token-refreshed',
             }))
           }
           // 重发用「刷新结果」重建鉴权头，而不是在首发 header 上叠加：
-          // ensureAuth 这次返回空头（token 被清掉 / 已登出）就说明没有可用凭证，
-          // 继续沿用已被拒的旧 token 只是再拿废凭证试一次，也会让 2xx 被误判成会话恢复。
-          // 这里也不能顺手复位通知标记：刷新可能把同一个旧 token 原样返回，
-          // 提前复位会让「重发后仍失效」再通知一次，同一死会话反复弹登录页。
+          // 刷新结果已保证非空且不是旧凭证；这里也不顺手复位通知标记，
+          // 否则「重发后仍失效」会再通知一次，同一死会话反复弹登录页。
           attemptNo = 2
+          sendFailureStatus = response.statusCode
+          currentAuthHeader = refreshed
           effective.header = mergeHeaders(sharedCtx.header, refreshed)
-          authInjected = Object.keys(refreshed).length > 0
+          authInjected = Object.keys(mergeHeaders(refreshed)).length > 0
           // 重发用的是新身份：键跟着换，旧 token 下的命中与回写都不能算到新会话头上。
           refreshCacheKey(refreshed)
           sendSeq = cache.nextSeq()
           activeSeqs.add(sendSeq)
           ownedSeqs.push(sendSeq)
           try {
-            response = await run.send(effective, timeout, dedupe, identity)
+            response = await run.send({ effective, timeout, dedupe, identity, prepare: prepareSend })
           } catch (err) {
             return failWith(normalizeError(err, run.target))
           }
@@ -682,7 +761,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
               statusCode: response.statusCode,
             })
             return failWith(makeError('auth', '登录态失效（重新登录后仍失效）', response.statusCode, {
-              header: response.header, data: response.data,
+              header: response.header, data: response.data, reason: 'still-expired',
             }))
           }
         }
@@ -738,24 +817,25 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const method = config.method ?? 'GET'
     return dispatch<T>(config, {
       method,
-      retryOnAuth: overridesRetryable(method, config),
+      retryOnExpired: overridesRetryExpired(method, config),
       target: { url: config.url, method },
       expiredOf: auth === undefined ? undefined : (ctx) => auth.isExpired(ctx),
-      send: (effective, timeout, dedupe, identity) => sendOnce(config.url, method, effective, timeout, dedupe, identity),
+      send: ({ effective, timeout, dedupe, identity, prepare }) =>
+        sendOnce(config.url, method, effective, timeout, dedupe, identity, prepare),
     })
   }
 
   /**
    * multipart 上传：与请求共用鉴权、hooks、错误与等待计数，额外给进度、取消和文件字段。
    * 与 request 的差异都是刻意的：不吃请求超时（走平台默认 60 秒，单次可传）、
-   * 401 不自动重发（重发上传会消费掉已经用过的文件句柄）、`name` 必填（库不猜默认值）。
+   * 过期只刷新不重发（重发上传会消费掉已经用过的文件句柄）、`name` 必填（库不猜默认值）。
    */
   async function upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<T> {
     const { filePath, name, formData, onProgress, ...rest } = overrides
     // 类型层的 Omit 只挡对象字面量；变量形式与 JS 调用仍可能带进来，必须在入口按同一清单拒绝。
     for (const key of Object.keys(rest)) {
       if (UPLOAD_FORBIDDEN_KEYS.includes(key)) {
-        throw new TypeError(`[mp-taro-kit/http] upload 不支持 ${key}：上传不暴露请求缓存与去重字段`)
+        throw new TypeError(`[mp-taro-kit/http] upload 不支持 ${key}：上传不重发，也不暴露请求缓存与去重字段`)
       }
     }
     if (typeof filePath !== 'string' || filePath === '') {
@@ -771,7 +851,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     }
     return dispatch<T>({ ...rest, url }, {
       method: 'POST',
-      retryOnAuth: false,
+      retryOnExpired: false,
       target: { url, method: 'POST' },
       ownTimeoutOnly: true,
       // 未配 auth 时上传不判失效（与 request 同口径：401 就是普通 HTTP 错）；
@@ -779,14 +859,16 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
       expiredOf: auth === undefined
         ? undefined
         : (ctx) => ctx.statusCode === 401 || auth.isExpired(ctx),
-      send: async (effective, timeout) => {
-        // 上传不参与去重（POST 一次调用就是一次意图），identity 用不到，不必声明
+      send: async ({ effective, timeout, prepare }) => {
+        // 上传不参与去重（POST 一次调用就是一次意图），identity 用不到
+        const actualUrl = withQuery(joinUrl(options.baseURL, url), effective.params)
+        const header = await prepare(actualUrl, mergeHeaders(effective.header))
         const handle = uploadFace({
-          url: withQuery(joinUrl(options.baseURL, url), effective.params),
+          url: actualUrl,
           filePath,
           name,
           formData,
-          header: mergeHeaders(effective.header),
+          header,
           timeout,
           signal: effective.signal,
         })

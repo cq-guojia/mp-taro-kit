@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/http` 默认导出 `http` 门面对象（8 个运行时值：`createHttp` / `configureHttp` / `getHttp` / `bearerAuth` / `HttpError` / `normalizeError` / `isCancelled` / `RETRYABLE_METHODS`），类型继续具名。
+`mp-taro-kit/http` 默认导出 `http` 门面对象（8 个运行时值：`createHttp` / `configureHttp` / `getHttp` / `bearerAuth` / `HttpError` / `normalizeError` / `isCancelled` / `RETRYABLE_METHODS`），类型（含 `AuthErrorReason`）继续具名。
 
 `http.createHttp(options)` 返回实例；`instance.request(config)` 与 `get` / `post` / `put` / `patch` / `remove` / `head` 统一返回 `Promise<Result<T>>`：2xx 且 hooks 未抛错为成功，其余为失败对象，不抛 `http.HttpError`；参数非法等开发者缺陷照抛 `TypeError`。`instance.invalidateCache(urls?)` 手动清请求缓存。`instance.upload(url, overrides)` 复用同一链路，返回 `Promise<Result<T>>`。鉴权助手是 `http.bearerAuth(getToken, isExpired?, { header?, scheme? })`。平台原生 HTTP 不另作封装，业务直接调 Taro。导出面与子路径见[导出总览](exports.md)。
 
@@ -57,24 +57,43 @@ await http.getHttp('file').upload('/up', { filePath, name: 'file' })
 | `force` | `boolean` | 否 | 仅 GET / HEAD；需要本次 `cacheFor` 数字或实例 `defaultCacheFor`；`upload` 不支持 | 跳过读缓存，成功后仍按同一时长回写；不参与在飞去重 |
 | `invalidates` | `readonly string[]` | 否 | 仅写请求；GET / HEAD 传它抛 `TypeError`；`upload` 不支持 | 写请求 2xx 后按规范化后的最终 URL 前缀清 GET 缓存并摘同前缀在飞条目；失败不清 |
 | `auth` | `false` | 否 | 只有 `false` 是有效覆盖，不传 = 继承实例鉴权 | 本次跳过 token 注入；取 token 的端点必须传 `false` 防递归 |
-| `retryOnAuth` | `boolean` | 否 | 只决定「登录态失效」是否重放 | 见下表；`upload` 不暴露该字段，固定不重放 |
+| `refreshOnExpired` | `boolean` | 否 | 仅 `auth` 生效且判定过期时生效；实例可配默认 | 过期时是否刷新一次凭证；默认 `true`；`upload` 支持 |
+| `retryOnExpired` | `boolean` | 否 | 刷新成功后生效；不传按方法白名单 | 是否重发原请求一次；原 `retryOnAuth` 改名；`upload` 不暴露该字段，固定不重发 |
 | `loading` | `boolean` | 否 | `false` 是有效覆盖 | 只控制全局等待计数，界面由消费端订阅 |
-| `hooks` | `{ beforeRequest?, onResponse?, onError?, onComplete? }` | 否 | 数组追加 / `null` 清空 / 函数重算 | 单次补丁叠加到实例与配置链上 |
+| `hooks` | `{ beforeRequest?, beforeSend?, onResponse?, onError?, onComplete? }` | 否 | 数组追加 / `null` 清空 / 函数重算 | 单次补丁叠加到实例与配置链上 |
 
-`retryOnAuth` 的完整口径：
+### 过期处理：先刷新，再决定重发
 
-| 项 | 口径 |
-|---|---|
-| 字段名 | `retryOnAuth?: boolean`，request-level，仅 `RequestOverrides` 提供 |
-| 默认值 | 不传时按方法判定：白名单 `GET` / `PUT` / `HEAD` / `DELETE` 为 `true`，其余方法为 `false` |
-| 白名单 | `GET` / `PUT` / `HEAD` / `DELETE`，与 `RETRYABLE_METHODS` 同源 |
-| `true` | 显式打开重放：如 POST 确认幂等后传 `true`；白名单方法传 `true` 与默认一致 |
-| `false` | 显式关闭重放：即使白名单方法也不重放，登录态失效直接抛 `kind:'auth'` |
-| `POST` / `PATCH` | 默认不重放；要重放必须先确认幂等，再由调用点写明 `retryOnAuth: true` |
-| `upload` | 固定不重放，没有该字段；文件句柄可能已消费，失败由调用方捕获并提示 |
-| 与普通网络 retry 的区别 | 本字段只在「鉴权判定为登录态失效」后生效：重取 token 一次、重发一次、再判一次；网络错误 / 超时 / 取消 / HTTP 5xx 不会因它重试，也不提供通用网络重试 |
+只在实例配了 `auth`、本次不是 `auth:false`、且 `isExpired` 判定过期时生效。两个参数各管一步：
 
-重放前置条件：实例配了 `auth`、本次不是 `auth:false`。重取 token 失败或重发后仍失效会触发 `onExhausted`（一轮一次），并抛 `kind:'auth'`；`isExpired` 只看响应，不能按 `request.attempt` 分支。
+| 参数 | 位置 | 默认 | 负责 |
+|---|---|---|---|
+| `refreshOnExpired` | `RequestOverrides` + `HttpInstanceOptions` | `true` | 过期时是否调用 `ensureAuth('expired')` 刷新一次凭证（实例 `expired` 单飞） |
+| `retryOnExpired` | `RequestOverrides`，原 `retryOnAuth` 改名 | 白名单 `GET` / `PUT` / `HEAD` / `DELETE` 为 `true`，其余与 `upload` 为 `false` | 刷新成功后是否重发原请求一次 |
+
+| `refreshOnExpired` | `retryOnExpired` | 行为 |
+|---|---|---|
+| `true` | `true` | 刷新 → 重发一次 → 再判一次是否过期，仍过期按 `still-expired` |
+| `true` | `false` | 刷新 → 不重发 → 返回 `kind:'auth'`、`cause.reason='token-refreshed'`「登录态已刷新，请重试」 |
+| `false` | 任意 | 不刷新；重发以刷新为前提，所以也不重发，直接返回 `reason='token-expired'` 的 `auth` 失败 |
+
+- `refreshOnExpired` 默认 `true`：POST / PATCH / upload 默认走「刷新但不重发」，调用方确认幂等后才在请求上写 `retryOnExpired: true`；`upload` 不暴露 `retryOnExpired`，传了按禁传字段拒绝。
+- 刷新失败（`ensureAuth('expired')` 抛错、返回空头、或返回与本次发送等价的旧凭证）按认证失败处理：触发 `onExhausted`（一轮一次，`reason:'refresh-failed'`）并返回 `kind:'auth'`、`cause.reason='refresh-failed'`；刷新成功不触发 `onExhausted`，也不写缓存、不执行 `invalidates`。
+- 该路径只处理登录态过期，不做通用网络重试：网络错误 / 超时 / 取消 / HTTP 5xx 不会触发刷新或重发。
+- `isExpired` 只看响应（`statusCode` / `data` / `header`），不能按 `request.attempt` 分支；`ctx.auth.exhausted` 表示「本次判定后已无刷新机会」：`refreshOnExpired:false` 首次为 `true`，`refreshOnExpired:true` 首次为 `false`，`retryOnExpired:true` 重发后二次判定为 `true`。
+
+### 请求钩子：beforeRequest 与 beforeSend
+
+| 钩子 | 时机 | 次数 | 用途 |
+|---|---|---|---|
+| `beforeRequest` | 逻辑请求建立后、鉴权注入前、缓存查询前 | 每逻辑请求 1 次（命中缓存也跑） | 日志 / 埋点、改 `data`、加固定业务头、拦截短路 |
+| `beforeSend` | 每次真正调用平台发送前，最终头（含鉴权头）已拼好 | 每次实际发送 1 次：首发 `attempt=1`、过期重发 `attempt=2`、upload 一次；缓存命中、被去重合并、过期不重发均 0 次 | 时间戳 / 签名 / nonce 等每次发送都可能变的报文头 |
+| `ensureAuth('expired')` | 过期刷新时 | 单飞一次 | 只刷新凭证并返回鉴权头，不计算签名 |
+
+- `beforeSend` 的 `ctx`：`attempt`（`1` / `2`）、`url`（实际发送 URL，含 `params`）、`header`（本次最终头，含 `beforeRequest` 改动与鉴权头，键小写，可直接改）、`data`（只读，改不生效）、`state`（与 `beforeRequest` 等共享的跨尝试状态）。
+- `beforeSend` 对 `ctx.header` 的修改只作用于本次发送，不回写共享 `header`，也不改变 `onResponse` 等后续钩子看到的请求头；库注入的鉴权头在 `beforeSend` 之后仍按最高优先级合并，`beforeSend` 不能覆盖 `Authorization`；要自己控制鉴权头用 `auth: false`。
+- 返回 / 抛错与其它请求钩子一致：`false` 短路为 `kind:'hook'`，抛 `HttpError` 原样透传，普通 Error 归 `hook`；不触发 `onExhausted`。
+- `beforeRequest` / `beforeSend` 注入的 `TS` / 签名 / trace id 等易变头都不进入缓存键与去重键（见下方「请求缓存」）。
 
 ### 请求缓存
 
@@ -94,16 +113,16 @@ await http.getHttp('file').upload('/up', { filePath, name: 'file' })
 
 - 只缓存成功响应；失败 / 取消 / hook 短路不写。
 - `cacheFor` 是**写入时寿命**：TTL 从成功写回那一刻起算，网络耗时不计入；读取只看条目自己的过期时间，本次传的时长不会改变已有条目的寿命。一个接口只应有一个 TTL；要不同新鲜度用不同 URL / 参数或 `force`。
-- 缓存键只含方法、最终 URL（含 `params`，键内按参数键排序归一，不改实际发送 URL）、请求体、显式请求头、身份 scope，以及 `responseType` / `dataType`（按归一口径入键：显式写 `dataType:'json'` / `responseType:'text'` 与不写等价）；`beforeRequest` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。归一后 `dataType:'json'` 与 `'text'`、`responseType:'text'` 与 `'arraybuffer'` 仍是不同的键。
+- 缓存键只含方法、最终 URL（含 `params`，键内按参数键排序归一，不改实际发送 URL）、请求体、显式请求头、身份 scope，以及 `responseType` / `dataType`（按归一口径入键：显式写 `dataType:'json'` / `responseType:'text'` 与不写等价）；`beforeRequest` / `beforeSend` 注入的 `TS` / 签名 / trace id 不进键，否则每请求必 miss。归一后 `dataType:'json'` 与 `'text'`、`responseType:'text'` 与 `'arraybuffer'` 仍是不同的键。
 - 身份 scope 默认取鉴权头指纹，换 token 即换键，不会串号；实例 `cacheScope` 可传固定值或函数覆盖。
-- 并发去重键与缓存键同源：方法、URL（含 `params`）、请求体、**调用方显式写的头**、身份 scope、最终 `authorization`（hook 里换 token 也能分键）与 `timeout` / `responseType` / `dataType` / `enableCache`；`beforeRequest` 注入的签名 / 时间戳 / trace id 不进键，否则每请求签名就等于把去重关掉。显式头仍分键；只在 hook 里按租户 / 灰度改其它头的请求不会自动分键，需要按身份区分时用实例 `cacheScope`（它同时决定缓存键与去重键的 scope）。失效（`invalidateCache`、写请求的 `invalidates`）同时摘掉同前缀的在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应。
-- 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行。命中值与缓存条目共享同一个引用，按只读对待；要改先复制，直接改会污染后续命中。
+- 并发去重键与缓存键同源：方法、URL（含 `params`）、请求体、**调用方显式写的头**、身份 scope、最终 `authorization`（hook 里换 token 也能分键）与 `timeout` / `responseType` / `dataType` / `enableCache`；`beforeRequest` / `beforeSend` 注入的签名 / 时间戳 / trace id 不进键，否则每请求签名就等于把去重关掉。显式头仍分键；只在 hook 里按租户 / 灰度改其它头的请求不会自动分键，需要按身份区分时用实例 `cacheScope`（它同时决定缓存键与去重键的 scope）。失效（`invalidateCache`、写请求的 `invalidates`）同时摘掉同前缀的在飞条目，否则失效后新发的同键 GET 会拿回失效前的旧响应。
+- 命中不重跑 `onResponse`；`beforeRequest`、鉴权注入、`onComplete` 与全局等待计数照常执行，`beforeSend` 不执行。命中值与缓存条目共享同一个引用，按只读对待；要改先复制，直接改会污染后续命中。
 - 回写按发送序裁决，后发出的强刷不会被更早发出的旧响应覆盖；失效按**规范化后的最终 URL 前缀**匹配：`invalidateCache` 与写请求 `invalidates` 的前缀、缓存记录、晚到回写判断、在飞去重条目全部共用同一套 query 按键排序归一（与缓存键同口径），query 顺序不同也命中，不相干前缀不压制在飞回写。归一只用于比对，实际发送 URL 不变；路径前缀语义不变（`/user` 仍匹配 `/user?...`），要清一族就传不带 query 的路径前缀。
 - 存储在实例内存（默认 100 条，LRU，满了淘汰最久未用），不跨冷启动；实例 `maxCacheEntries` 可调。
 - `resetKitForTests()` 只复位全局槽与单例，不触碰已创建 `createHttp()` 实例的缓存；测试要么每例新建实例，要么显式调用该实例的 `invalidateCache()`。
 - 请求体无法稳定序列化（二进制 / 类实例 / 循环引用）时放弃本次缓存：请求照常发送，但不读旧条目也不写新条目，避免不同内容撞成假命中。
 - 平台 `enableCache` 是另一套：缓存键、过期、失效由平台与服务端响应头控制，JS 侧看不见也清不了，不能替代这里的 JS 级缓存。去重键只把「不写」与显式 `false` 视为同一口径，显式 `true` 仍是不同键；实际透传给平台的字段保持原值。
-- `upload` 不接受 `cacheFor` / `force` / `invalidates` / `enableCache` / `dedupe` 等请求字段；JS 侧显式传入按 `TypeError` 拒绝，不静默忽略。
+- `upload` 不接受 `cacheFor` / `force` / `invalidates` / `enableCache` / `dedupe` / `retryOnExpired` 等请求字段；JS 侧显式传入按 `TypeError` 拒绝，不静默忽略；`refreshOnExpired` 可用，默认同样为 `true`。
 
 ### 返回 / 输出
 
@@ -114,11 +133,20 @@ await http.getHttp('file').upload('/up', { filePath, name: 'file' })
 | 2xx 且 hooks 未抛错 | `true` | hooks 处理后的最终响应体 | `{ kind: '', message: '' }` |
 | 网络 / 超时 / 取消 | `false` | `undefined` | `kind` 为 `network` / `timeout` / `cancelled`，`code` 省略 |
 | HTTP 非 2xx | `false` | `undefined` | `kind: 'http'`，`code` 为状态码，`detail` 为响应体 |
-| 鉴权失效 | `false` | `undefined` | `kind: 'auth'`，`code` 为状态码（`statusCode > 0` 才写） |
+| 鉴权失效 | `false` | `undefined` | `kind: 'auth'`，`code` 为状态码（`statusCode > 0` 才写），`cause.reason` 区分原因 |
 | hook 抛 `HttpError` | `false` | `undefined` | 原样映射 `kind` / `message`，`detail = err.data`，`cause` 为原 `HttpError` |
 | 参数非法 `TypeError` | — | — | 原样抛出，不折成 `Result` |
 
 `error.cause` 保留完整 `HttpError`（含 `header` / `request` / `statusCode`）；`code` 只在 `statusCode > 0` 时填写。`invalidateCache` 仍是同步 `void`。
+
+鉴权失败在 `HttpError` 上带标准化 `reason`（类型 `AuthErrorReason`），宿主用 `error.cause.reason` 判定，不解析响应体 `detail`：
+
+| `reason` | 含义 | `onExhausted` |
+|---|---|---|
+| `token-expired` | 判定过期但 `refreshOnExpired:false`，未刷新未重发 | 不触发 |
+| `token-refreshed` | 已刷新凭证但 `retryOnExpired:false` 未重发，调用方应重试本次业务操作 | 不触发 |
+| `refresh-failed` | 刷新抛错、返回空头或返回与本次发送等价的旧凭证 | 触发一次 |
+| `still-expired` | 刷新并重发后仍被判定过期 | 触发一次 |
 
 ### 示例
 
@@ -131,11 +159,22 @@ const api = http.createHttp({
   auth: http.bearerAuth(() => getTokenFromStorage()),
   onExhausted: (info) => goLogin(info.reason),
   defaultCacheFor: 5 * 60_000, // 只是默认时长，不默认开启缓存
+  // refreshOnExpired 默认就是 true；要彻底关闭过期刷新可在实例或单次请求写 false
+  hooks: {
+    // 每次真正发送前重算时间敏感签名头（首发与过期重发都会执行）
+    beforeSend: [(ctx) => {
+      ctx.header.ts = String(Date.now())
+      ctx.header.crypto = signRequest(ctx.data, ctx.header.ts)
+    }],
+  },
 })
 
 const profile = await api.get<{ name: string }>('/profile') // 不传 = 不缓存
 if (!profile.success) {
   console.log(profile.error.kind, profile.error.code, profile.error.message)
+  if (profile.error.cause instanceof http.HttpError && profile.error.cause.reason === 'token-refreshed') {
+    // 凭证已刷新但本请求按策略未重发，业务层重新发起即可
+  }
 } else {
   console.log(profile.data.name)
 }
@@ -145,11 +184,12 @@ await api.post('/profile', { data: { name: 'x' }, invalidates: ['/profile'] }) /
 // enableCache 只把平台 HTTP 缓存开关打开，缓存键 / 过期 / 失效由平台控制，JS 清不了
 await api.get('/profile', { enableCache: true })
 
-// 确认幂等后才显式打开 POST 的鉴权重放
-await api.post('/report/view', { data: { id: '42' }, retryOnAuth: true })
+// POST / PATCH / upload 默认「过期只刷新不重发」，返回 token-refreshed 由业务层重试；
+// 确认幂等后才显式打开 POST 的过期重发
+await api.post('/report/view', { data: { id: '42' }, retryOnExpired: true })
 
-// 不管白名单方法，本次失效一律不重放
-await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
+// 本次失效不刷新也不重发
+await api.put('/profile', { data: { name: 'x' }, refreshOnExpired: false })
 ```
 
 ### 错误 / 失败
@@ -158,9 +198,9 @@ await api.put('/profile', { data: { name: 'x' }, retryOnAuth: false })
 
 | `error.kind` | 触发 | 说明 |
 |---|---|---|
-| `auth` | token 失效、重取失败或重发后仍失效 | 重取失败的原始错误在 `error.cause`（`HttpError`）的 `cause` 上 |
-| `http` | 状态码不在 2xx | 不因 `retryOnAuth` 重放 |
-| `business`（或宿主自定义 `kind`） | `beforeRequest` / `onResponse` / `isExpired` 中主动抛 `HttpError` | **原样透传**：kind / message / data / cause 一律不改写 |
+| `auth` | token 失效、刷新失败、刷新后未重发或重发后仍失效 | `error.cause` 为 `HttpError`，`reason` 取 `token-expired` / `token-refreshed` / `refresh-failed` / `still-expired`；刷新失败的原始错误在 `error.cause.cause` 上 |
+| `http` | 状态码不在 2xx | 不因 `refreshOnExpired` / `retryOnExpired` 重放 |
+| `business`（或宿主自定义 `kind`） | `beforeRequest` / `beforeSend` / `onResponse` / `isExpired` 中主动抛 `HttpError` | **原样透传**：kind / message / data / cause 一律不改写 |
 | `hook` | 钩子返回非法值，或钩子抛普通 `Error` / 非 Error 值 | 原始 message 保留，原始错误在 `cause`；`onComplete` 仍会执行 |
 | `network` / `timeout` / `cancelled` | 平台层失败 | 通用网络重试不在本库范围内 |
 
@@ -210,3 +250,5 @@ const api = http.createHttp({
 - 2026-12-18：修正 `onResponse` 拆信封示例：先判 `flag`，成功再改 `ctx.data`，业务失败抛 `HttpError('business', msg, { data: body })` 以保留服务端 `flag`
 - 2026-12-23 12:46:53：http 出口改默认门面对象，应用级装配改 withHttp
 - 2026-12-23 13:19:06：平台注入与配置生效时机改述为 `platform.configure` 默认点用
+- 2026-12-24 09:56:38：过期处理改为 refreshOnExpired / retryOnExpired 两步；新增 beforeSend 每次实际发送前钩子与 HttpError.reason 标准化
+- 2026-12-24 13:32:03：示例签名头改用小写键，接口说明补 AuthErrorReason 具名类型

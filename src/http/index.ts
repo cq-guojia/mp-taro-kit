@@ -16,6 +16,7 @@ export default {
   RETRYABLE_METHODS,
 }
 export type {
+  AuthErrorReason,
   AuthExhaustedInfo,
   AuthInspectContext,
   EnsureAuth,

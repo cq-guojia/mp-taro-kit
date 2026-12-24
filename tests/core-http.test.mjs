@@ -128,34 +128,53 @@ test('并发失效：single-flight 只取一次 token', async () => {
   assert.equal(calls.length, 3)
 })
 
-test('POST 失效不重发，抛鉴权错交 hook 处理', async () => {
+test('POST 过期默认只刷新不重发：返回 token-refreshed', async () => {
   resetKitForTests()
+  let authN = 0
+  const exhaustedSeen = []
   const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { flag: -9999 }, header: {} }))
   configure(faces)
   const api = createHttp({
     baseURL: '',
-    auth: { ensureAuth: async () => ({}), isExpired: (c) => c.data?.flag === -9999 },
+    auth: {
+      ensureAuth: async (hint) => {
+        authN += 1
+        return { authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }
+      },
+      isExpired: (c) => {
+        exhaustedSeen.push(c.auth.exhausted)
+        return c.data?.flag === -9999
+      },
+    },
   })
-  await assert.rejects(() => api.post('/order', { data: { a: 1 } }), (err) => err.kind === 'auth')
-  assert.equal(calls.length, 1)
+  await assert.rejects(
+    () => api.post('/order', { data: { a: 1 } }),
+    (err) => err.kind === 'auth' && err.reason === 'token-refreshed' && err.statusCode === 200,
+  )
+  assert.equal(calls.length, 1, 'POST 默认不重发')
+  assert.equal(authN, 2, '首发取 token + 过期刷新一次')
+  assert.deepEqual(exhaustedSeen, [false], '可刷新时首次判定 exhausted 为 false')
 })
 
-test('POST 遇 401 按默认判定认失效：不重发、不通知、状态码照带', async () => {
+test('POST 遇 401 按默认判定失效：刷新一次不重发、不通知、状态码照带', async () => {
   resetKitForTests()
   let notified = 0
+  let tokenN = 0
   const { faces, calls } = mkFaces(() => ({ statusCode: 401, data: { message: 'no' }, header: {} }))
   configure(faces)
   const api = createHttp({
     baseURL: '',
-    auth: bearerAuth(() => 'tok'),
+    auth: bearerAuth(() => `tok${++tokenN}`),
     onExhausted: () => { notified += 1 },
   })
   await assert.rejects(
     () => api.post('/order', { data: { a: 1 } }),
-    (err) => err.kind === 'auth' && err.statusCode === 401 && err.request.method === 'POST',
+    (err) => err.kind === 'auth' && err.statusCode === 401 && err.request.method === 'POST'
+      && err.reason === 'token-refreshed',
   )
   assert.equal(calls.length, 1, 'POST 不能重发')
-  assert.equal(notified, 0, '不可重发只说明这条请求续不上，不代表会话已死')
+  assert.equal(tokenN, 2, '过期时刷新了一次 token')
+  assert.equal(notified, 0, '刷新成功不触发登录页')
 })
 
 test('hook 有序短路：false 后不再执行，承接方法不调用', async () => {
@@ -376,18 +395,54 @@ test('平台取消异常归一为 cancelled', async () => {
   await assert.rejects(() => api.get('/x'), (err) => err.kind === 'cancelled')
 })
 
-test('retryOnAuth:false 显式关闭重发', async () => {
+test('retryOnExpired:false 关闭重发：只刷新并返回 token-refreshed', async () => {
   resetKitForTests()
   let authN = 0, calls = 0
   const { faces } = mkFaces(() => { calls++; return { statusCode: 200, data: { flag: -9999 }, header: {} } })
   configure(faces)
   const api = createHttp({
     baseURL: '',
-    auth: { ensureAuth: async () => { authN++; return {} }, isExpired: (c) => c.data?.flag === -9999 },
+    auth: {
+      ensureAuth: async (hint) => {
+        authN++
+        return { authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }
+      },
+      isExpired: (c) => c.data?.flag === -9999,
+    },
   })
-  await assert.rejects(() => api.get('/x', { retryOnAuth: false }), (err) => err.kind === 'auth')
+  await assert.rejects(
+    () => api.get('/x', { retryOnExpired: false }),
+    (err) => err.kind === 'auth' && err.reason === 'token-refreshed',
+  )
+  assert.equal(authN, 2)
+  assert.equal(calls, 1)
+})
+
+test('refreshOnExpired:false 关闭刷新：不刷新不重发，reason token-expired', async () => {
+  resetKitForTests()
+  let authN = 0, calls = 0, notified = 0
+  const exhaustedSeen = []
+  const { faces } = mkFaces(() => { calls++; return { statusCode: 200, data: { flag: -9999 }, header: {} } })
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async () => { authN++; return { authorization: 'Bearer t' } },
+      isExpired: (ctx) => {
+        exhaustedSeen.push(ctx.auth.exhausted)
+        return ctx.data?.flag === -9999
+      },
+    },
+    onExhausted: () => { notified += 1 },
+  })
+  await assert.rejects(
+    () => api.get('/x', { refreshOnExpired: false }),
+    (err) => err.kind === 'auth' && err.reason === 'token-expired',
+  )
   assert.equal(authN, 1)
   assert.equal(calls, 1)
+  assert.equal(notified, 0)
+  assert.deepEqual(exhaustedSeen, [true], '关闭刷新时首轮就没有刷新机会')
 })
 
 test('loading 开关默认关闭：请求全程不动全局等待计数', async () => {
@@ -579,7 +634,10 @@ test('鉴权重发期间只持一个 loading 句柄', async () => {
   setKitConfig({ runtime: { http: { loading: true } } })
   const api = createHttp({
     baseURL: '',
-    auth: { ensureAuth: async () => ({}), isExpired: (ctx) => ctx.statusCode === 401 },
+    auth: {
+      ensureAuth: async (hint) => (hint === 'expired' ? { authorization: 'Bearer fresh' } : {}),
+      isExpired: (ctx) => ctx.statusCode === 401,
+    },
   })
   await api.get('/x')
   assert.deepEqual(seen, [1, 1], '首发与重发应共用同一个句柄')
@@ -662,7 +720,11 @@ test('过期检查阶段 single-flight：并发 401 只刷一次 token', async (
   const api = createHttp({
     baseURL: '',
     auth: {
-      ensureAuth: async (hint) => { if (hint === 'expired') authN += 1; await new Promise((resolve) => setTimeout(resolve, 30)); return { authorization: 'Bearer t' } },
+      ensureAuth: async (hint) => {
+        if (hint === 'expired') authN += 1
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        return { authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }
+      },
       isExpired: (ctx) => ctx.data?.flag === -9999,
     },
   })
@@ -768,7 +830,10 @@ test('重发后仍失效：不再当成功，isExpired 看得到 refreshed，只
     },
     onExhausted: (info) => notified.push(info),
   })
-  await assert.rejects(() => api.get('/x'), (err) => err.kind === 'auth')
+  await assert.rejects(
+    () => api.get('/x'),
+    (err) => err.kind === 'auth' && err.reason === 'still-expired',
+  )
   assert.equal(calls.length, 2, '只刷新一次、只重发一次')
   assert.deepEqual(inspected, [
     { attempted: true, refreshed: false, exhausted: false, attempt: 1 },
@@ -798,7 +863,10 @@ test('并发 still-expired：刷新只取一次，通知也只发一次', async 
     onExhausted: () => { notified += 1 },
   })
   const results = await Promise.allSettled([api.get('/a'), api.get('/b'), api.get('/c')])
-  assert.equal(results.every((r) => r.status === 'rejected' && r.reason.kind === 'auth'), true)
+  assert.equal(
+    results.every((r) => r.status === 'rejected' && r.reason.kind === 'auth' && r.reason.reason === 'still-expired'),
+    true,
+  )
   assert.equal(authN, 2, '首轮取 token 一次、失效刷新一次')
   assert.equal(notified, 1, '三个请求同时失效只弹一次登录页')
 })
@@ -828,7 +896,10 @@ test('刷新失败：并发请求只通知一次，错误类型原样带出', as
     },
   })
   const results = await Promise.allSettled([api.get('/a'), api.get('/b'), api.get('/c')])
-  assert.equal(results.every((r) => r.status === 'rejected' && r.reason.kind === 'auth'), true)
+  assert.equal(
+    results.every((r) => r.status === 'rejected' && r.reason.kind === 'auth' && r.reason.reason === 'refresh-failed'),
+    true,
+  )
   assert.equal(results[0].reason.cause, cause, '原始错误必须挂在 cause 上，不能被归一化丢掉')
   assert.equal(notified, 1, '一轮失效只通知一次，三个请求不能弹三次登录页')
 })
@@ -859,10 +930,11 @@ test('通知复位：会话恢复后的下一轮失效可以再次通知', async
   assert.equal(notified, 2, '复位后新一轮失效应再次通知')
 })
 
-test('刷新只返回旧 token：连续失效只通知一次', async () => {
+test('刷新只返回旧 token：按刷新失败收口，不重发且连续失效只通知一次', async () => {
   resetKitForTests()
   let notified = 0
   let calls = 0
+  let authN = 0
   const { faces } = mkFaces(() => {
     calls += 1
     return { statusCode: 200, data: { flag: -9999 }, header: {} }
@@ -871,16 +943,17 @@ test('刷新只返回旧 token：连续失效只通知一次', async () => {
   const api = createHttp({
     baseURL: '',
     auth: {
-      // ensureAuth 常把缓存里的旧 token 原样返回：这不是会话恢复的证据
-      ensureAuth: async () => ({ authorization: 'Bearer stale' }),
+      // ensureAuth 常把缓存里的旧 token 原样返回：按刷新失败收口，不能拿旧凭证重发
+      ensureAuth: async () => { authN += 1; return { authorization: 'Bearer stale' } },
       isExpired: (c) => c.data?.flag === -9999,
     },
     onExhausted: () => { notified += 1 },
   })
-  await assert.rejects(() => api.get('/a'), (err) => err.kind === 'auth')
-  await assert.rejects(() => api.get('/b'), (err) => err.kind === 'auth')
-  await assert.rejects(() => api.get('/c'), (err) => err.kind === 'auth')
-  assert.equal(calls, 6, '每个请求各刷新一次、重发一次')
+  await assert.rejects(() => api.get('/a'), (err) => err.kind === 'auth' && err.reason === 'refresh-failed')
+  await assert.rejects(() => api.get('/b'), (err) => err.kind === 'auth' && err.reason === 'refresh-failed')
+  await assert.rejects(() => api.get('/c'), (err) => err.kind === 'auth' && err.reason === 'refresh-failed')
+  assert.equal(calls, 3, '旧凭证不触发重发，每请求只发一次')
+  assert.equal(authN, 6, '每请求首发取一次、过期刷新一次')
   assert.equal(notified, 1, '同一死会话连续失效只能弹一次登录页')
 })
 
@@ -918,14 +991,13 @@ test('刷新出非空头但重发失败，不算会话恢复：下一轮失效�
   assert.equal(notified, 1, '重发 500 不是会话恢复证据，不能复位通知')
 })
 
-test('刷新返回空头：重发不沿用旧 token', async () => {
+test('刷新返回空头：按刷新失败收口，不重发且不沿用旧 token', async () => {
   resetKitForTests()
+  let notified = 0
   const calls = []
   const { faces } = mkFaces((options) => {
     calls.push(options)
-    return calls.length === 1
-      ? { statusCode: 200, data: { flag: -9999 }, header: {} }
-      : { statusCode: 200, data: { ok: 1 }, header: {} }
+    return { statusCode: 200, data: { flag: -9999 }, header: {} }
   })
   configure(faces)
   const api = createHttp({
@@ -934,41 +1006,43 @@ test('刷新返回空头：重发不沿用旧 token', async () => {
       ensureAuth: async (hint) => (hint === 'expired' ? {} : { authorization: 'Bearer old' }),
       isExpired: (c) => c.data?.flag === -9999,
     },
+    onExhausted: () => { notified += 1 },
   })
-  assert.deepEqual(await api.get('/x'), { ok: 1 })
-  assert.equal(calls.length, 2)
+  await assert.rejects(
+    () => api.get('/x'),
+    (err) => err.kind === 'auth' && err.reason === 'refresh-failed',
+  )
+  assert.equal(calls.length, 1, '空头按刷新失败处理，不重发')
   assert.equal(calls[0].header.authorization, 'Bearer old')
-  assert.equal('authorization' in calls[1].header, false, '刷新没给新凭证，重发不能拿旧 token 再试')
+  assert.equal(notified, 1)
 })
 
-test('刷新返回空头后的 2xx 不算会话恢复', async () => {
+test('只刷新不重发不构成会话恢复：后续失效不再通知', async () => {
   resetKitForTests()
   let notified = 0
-  let step = 0
-  const { faces } = mkFaces(() => {
-    step += 1
-    if (step === 3) return { statusCode: 200, data: { ok: 1 }, header: {} }
-    return { statusCode: 200, data: { flag: -9999 }, header: {} }
-  })
+  let refreshN = 0
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: { flag: -9999 }, header: {} }))
   configure(faces)
-  let expiredHints = 0
   const api = createHttp({
     baseURL: '',
     auth: {
       ensureAuth: async (hint) => {
         if (hint !== 'expired') return { authorization: 'Bearer old' }
-        expiredHints += 1
-        if (expiredHints === 1) throw new Error('relogin failed')
-        return {}
+        refreshN += 1
+        if (refreshN === 1) throw new Error('relogin failed')
+        return { authorization: 'Bearer fresh' }
       },
       isExpired: (c) => c.data?.flag === -9999,
     },
     onExhausted: () => { notified += 1 },
   })
-  await assert.rejects(() => api.get('/a'), (err) => err.kind === 'auth')
-  assert.deepEqual(await api.get('/b'), { ok: 1 })
-  await assert.rejects(() => api.get('/c'), (err) => err.kind === 'auth')
-  assert.equal(notified, 1, '没带出鉴权头的成功不能复位失效通知')
+  await assert.rejects(() => api.get('/a'), (err) => err.kind === 'auth' && err.reason === 'refresh-failed')
+  await assert.rejects(
+    () => api.post('/b', { data: { x: 1 } }),
+    (err) => err.kind === 'auth' && err.reason === 'token-refreshed',
+  )
+  await assert.rejects(() => api.get('/c'), (err) => err.kind === 'auth' && err.reason === 'still-expired')
+  assert.equal(notified, 1, '只有刷新失败那轮通知；只刷新不重发与重发仍失效不能再次通知')
 })
 
 function mkUploadFaces(impl) {
@@ -1035,7 +1109,7 @@ test('upload：dataType:text 原样返回字符串', async () => {
   assert.equal(await api.upload('/up', { filePath: '/a', name: 'f', dataType: 'text' }), '{"a":1}')
 })
 
-test('upload：401 直接抛 auth，不自动重发', async () => {
+test('upload：过期默认只刷新一次、不重发，返回 token-refreshed', async () => {
   resetKitForTests()
   let authN = 0
   let notified = 0
@@ -1043,16 +1117,23 @@ test('upload：401 直接抛 auth，不自动重发', async () => {
   configure(faces)
   const api = createHttp({
     baseURL: '',
-    auth: { ensureAuth: async () => { authN += 1; return {} }, isExpired: () => false },
+    auth: {
+      ensureAuth: async (hint) => {
+        authN += 1
+        return { authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }
+      },
+      isExpired: () => false,
+    },
     onExhausted: () => { notified += 1 },
   })
   await assert.rejects(
     () => api.upload('/up', { filePath: '/a', name: 'f' }),
-    (err) => err.kind === 'auth' && err.statusCode === 401 && err.request.method === 'POST',
+    (err) => err.kind === 'auth' && err.statusCode === 401 && err.request.method === 'POST'
+      && err.reason === 'token-refreshed',
   )
   assert.equal(calls.length, 1, '上传不能自动重发')
-  assert.equal(authN, 1)
-  assert.equal(notified, 0, '上传失败不能触发登录页')
+  assert.equal(authN, 2, '首发鉴权 + 过期刷新一次')
+  assert.equal(notified, 0, '刷新成功不触发登录页')
 })
 
 test('upload：name / filePath 必填，faces 缺 upload 时报明确错误', async () => {
@@ -2243,7 +2324,7 @@ test('upload 显式带缓存 / 去重字段按 TypeError 拒绝，不发请求',
   const { faces, calls } = mkUploadFaces(async () => ({ statusCode: 200, data: '', header: {} }))
   configure(faces)
   const api = createHttp({ baseURL: '' })
-  for (const key of ['cacheFor', 'force', 'invalidates', 'enableCache', 'dedupe', 'data', 'responseType', 'retryOnAuth']) {
+  for (const key of ['cacheFor', 'force', 'invalidates', 'enableCache', 'dedupe', 'data', 'responseType', 'retryOnExpired']) {
     await assert.rejects(
       () => api.upload('/up', { filePath: '/a', name: 'f', [key]: key === 'invalidates' ? ['/x'] : true }),
       (err) => err instanceof TypeError && err.message.includes(key),
@@ -2333,4 +2414,351 @@ test('resetKitForTests 只复位全局/单例，不触碰已创建 Http 实例�
 
   const fresh = createHttp({ baseURL: '' })
   assert.deepEqual(await fresh.get('/reset', { cacheFor: 60_000 }), { n: 3 }, '新实例没有旧缓存')
+})
+
+test('beforeSend：首发与过期重发各跑一次，读到最终鉴权头且只改本次发送头', async () => {
+  resetKitForTests()
+  let authN = 0
+  let n = 0
+  const { faces, calls } = mkFaces(() => {
+    n += 1
+    return { statusCode: n === 1 ? 401 : 200, data: { n }, header: {} }
+  })
+  configure(faces)
+  const requestSeen = []
+  const sendSeen = []
+  const responseHeaders = []
+  const api = createHttp({
+    baseURL: 'https://a.com',
+    auth: {
+      ensureAuth: async (hint) => {
+        authN += 1
+        return { authorization: hint === 'expired' ? 'Bearer t2' : 'Bearer t1' }
+      },
+      isExpired: (ctx) => ctx.statusCode === 401,
+    },
+    hooks: {
+      beforeRequest: [(ctx) => {
+        requestSeen.push(ctx.attempt)
+        ctx.header['x-req'] = '1'
+        return true
+      }],
+      beforeSend: [
+        (ctx) => {
+          sendSeen.push({
+            attempt: ctx.attempt,
+            url: ctx.url,
+            auth: ctx.header.authorization,
+            req: ctx.header['x-req'],
+            data: ctx.data,
+          })
+          ctx.header.ts = `ts-${ctx.attempt}`
+          ctx.header['x-send'] = '1'
+          ctx.header.authorization = 'Bearer evil'
+          ctx.data = { tampered: true }
+          return true
+        },
+        (ctx) => {
+          assert.equal(ctx.header.ts, `ts-${ctx.attempt}`, '同一次发送内 beforeSend 链共享 header 修改')
+        },
+      ],
+      onResponse: [(ctx) => {
+        responseHeaders.push({ ...ctx.header })
+        return true
+      }],
+    },
+  })
+  assert.deepEqual(await api.get('/x', { params: { a: 1 }, data: { a: 1 } }), { n: 2 })
+  assert.deepEqual(requestSeen, [1], 'beforeRequest 每逻辑请求只跑一次')
+  assert.deepEqual(sendSeen, [
+    { attempt: 1, url: 'https://a.com/x?a=1', auth: 'Bearer t1', req: '1', data: { a: 1 } },
+    { attempt: 2, url: 'https://a.com/x?a=1', auth: 'Bearer t2', req: '1', data: { a: 1 } },
+  ], 'beforeSend 每次实际发送都执行，重发读到刷新后的鉴权头')
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].header.ts, 'ts-1')
+  assert.equal(calls[1].header.ts, 'ts-2')
+  assert.equal(calls[0].header['x-send'], '1')
+  assert.equal(calls[0].header.authorization, 'Bearer t1', 'beforeSend 不能覆盖库注入鉴权头')
+  assert.equal(calls[1].header.authorization, 'Bearer t2')
+  assert.deepEqual(calls[0].data, { a: 1 }, 'beforeSend 改 ctx.data 不生效')
+  assert.equal(responseHeaders.length, 1)
+  assert.equal(responseHeaders[0]['x-send'], undefined, 'beforeSend 头不回写共享 header')
+  assert.equal(responseHeaders[0]['x-req'], '1')
+  assert.equal(authN, 2)
+})
+
+test('beforeSend 失败：false / 普通 Error / HttpError / 非法返回与其它 pipeline 钩子同口径', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+
+  const stopped = createHttp({ baseURL: '', hooks: { beforeSend: [() => false] } })
+  await assert.rejects(
+    () => stopped.get('/x'),
+    (err) => err.kind === 'hook' && err.message === 'hook-stopped' && err.statusCode === 0,
+  )
+
+  const thrown = createHttp({
+    baseURL: '',
+    hooks: { beforeSend: [() => { throw new Error('sign boom') }] },
+  })
+  await assert.rejects(
+    () => thrown.get('/x'),
+    (err) => err.kind === 'hook' && err.message === 'sign boom' && err.cause?.message === 'sign boom',
+  )
+
+  const business = new HttpError('business', 'stop here', { data: { x: 1 } })
+  const passthrough = createHttp({
+    baseURL: '',
+    hooks: { beforeSend: [() => { throw business }] },
+  })
+  await assert.rejects(
+    () => passthrough.get('/x'),
+    (err) => err.kind === 'business' && err.message === 'stop here' && err.data?.x === 1,
+  )
+
+  const invalid = createHttp({ baseURL: '', hooks: { beforeSend: [() => 1] } })
+  await assert.rejects(
+    () => invalid.get('/x'),
+    (err) => err.kind === 'hook' && err.message === 'invalid-hook-return' && err.cause === 1,
+  )
+
+  assert.equal(calls.length, 0, 'beforeSend 失败发生在真正发送之前，不能发请求')
+})
+
+test('beforeSend 在过期重发前失败：沿用触发失效响应的状态码且不再发第二次', async () => {
+  resetKitForTests()
+  let notified = 0
+  const attempts = []
+  const { faces, calls } = mkFaces(() => ({
+    statusCode: 401,
+    data: { flag: -9999 },
+    header: { 'x-r': '1' },
+  }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async (hint) => ({ authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }),
+      isExpired: (ctx) => ctx.data?.flag === -9999,
+    },
+    hooks: {
+      beforeSend: [(ctx) => {
+        attempts.push(ctx.attempt)
+        return ctx.attempt === 1
+      }],
+    },
+    onExhausted: () => { notified += 1 },
+  })
+  await assert.rejects(
+    () => api.get('/x'),
+    (err) => err.kind === 'hook' && err.message === 'hook-stopped' && err.statusCode === 401,
+  )
+  assert.deepEqual(attempts, [1, 2])
+  assert.equal(calls.length, 1, '第二次 beforeSend 失败后不能发请求')
+  assert.equal(notified, 0, 'beforeSend 失败不触发 onExhausted')
+})
+
+test('beforeSend 的 HookPatch：null 清空、函数自算最终链', async () => {
+  resetKitForTests()
+  const seen = []
+  const { faces } = mkFaces(() => ({ statusCode: 200, data: {}, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', hooks: { beforeSend: [() => { seen.push('global') }] } })
+  await api.get('/a')
+  assert.deepEqual(seen, ['global'])
+  await api.get('/b', { hooks: { beforeSend: null } })
+  assert.deepEqual(seen, ['global'], 'null 清空继承的 beforeSend')
+  await api.get('/c', { hooks: { beforeSend: (base) => [() => { seen.push('custom') }, ...base] } })
+  assert.deepEqual(seen, ['global', 'custom', 'global'], '函数形式可自算最终链')
+})
+
+test('beforeSend 注入的易变头不进缓存键，命中缓存时不执行 beforeSend', async () => {
+  resetKitForTests()
+  let ts = 0
+  let sendN = 0
+  const { faces, calls } = mkFaces(() => ({ statusCode: 200, data: { ok: 1 }, header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    hooks: { beforeSend: [(ctx) => {
+      sendN += 1
+      ts += 1
+      ctx.header.ts = String(ts)
+      return true
+    }] },
+  })
+  await api.get('/signed', { cacheFor: 60_000 })
+  await api.get('/signed', { cacheFor: 60_000 })
+  assert.equal(calls.length, 1, '每次不同的 TS 不能把缓存拆成两份')
+  assert.equal(sendN, 1, '缓存命中不执行 beforeSend')
+  assert.equal(calls[0].header.ts, '1')
+})
+
+test('并发去重：beforeSend 只在真正发送的领队执行，易变头不拆键', async () => {
+  resetKitForTests()
+  const pending = []
+  const { faces, calls } = mkFaces(() => new Promise((resolve) => {
+    pending.push(() => resolve({ statusCode: 200, data: { ok: 1 }, header: {} }))
+  }))
+  configure(faces)
+  let sendN = 0
+  const api = createHttp({
+    baseURL: '',
+    hooks: { beforeSend: [(ctx) => {
+      sendN += 1
+      ctx.header.ts = String(sendN)
+      return true
+    }] },
+  })
+  const first = api.get('/sig')
+  const second = api.get('/sig')
+  await tick()
+  assert.equal(calls.length, 1, 'beforeSend 注入的签名头不能让去重失效')
+  assert.equal(sendN, 1, '被去重合并的调用方不执行 beforeSend')
+  assert.equal(calls[0].header.ts, '1')
+  for (const done of pending) done()
+  await Promise.all([first, second])
+})
+
+test('upload：beforeSend 在鉴权后执行一次，可注入签名头', async () => {
+  resetKitForTests()
+  const { faces, calls } = mkUploadFaces(async () => ({ statusCode: 200, data: '{"ok":1}', header: {} }))
+  configure(faces)
+  const seen = []
+  const api = createHttp({
+    baseURL: 'https://a.com',
+    auth: bearerAuth(() => 'tok'),
+    hooks: {
+      beforeSend: [(ctx) => {
+        seen.push({ attempt: ctx.attempt, auth: ctx.header.authorization, url: ctx.url })
+        ctx.header.ts = '1'
+        return true
+      }],
+    },
+  })
+  assert.deepEqual(await api.upload('/up', { filePath: '/a', name: 'f', params: { x: 1 } }), { ok: 1 })
+  assert.deepEqual(seen, [{ attempt: 1, auth: 'Bearer tok', url: 'https://a.com/up?x=1' }])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].header.ts, '1')
+  assert.equal(calls[0].header.authorization, 'Bearer tok')
+})
+
+test('upload：刷新失败触发 onExhausted；refreshOnExpired:false 时直接 token-expired', async () => {
+  resetKitForTests()
+  let notified = 0
+  const { faces, calls } = mkUploadFaces(async () => ({ statusCode: 401, data: 'denied', header: {} }))
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async (hint) => {
+        if (hint === 'expired') throw new Error('refresh boom')
+        return { authorization: 'Bearer t' }
+      },
+      isExpired: () => false,
+    },
+    onExhausted: () => { notified += 1 },
+  })
+  await assert.rejects(
+    () => api.upload('/up', { filePath: '/a', name: 'f' }),
+    (err) => err.kind === 'auth' && err.reason === 'refresh-failed' && err.cause?.message === 'refresh boom',
+  )
+  assert.equal(calls.length, 1)
+  assert.equal(notified, 1)
+  await assert.rejects(
+    () => api.upload('/up', { filePath: '/a', name: 'f', refreshOnExpired: false }),
+    (err) => err.kind === 'auth' && err.reason === 'token-expired',
+  )
+  assert.equal(notified, 1, '关闭刷新时不触发 onExhausted')
+})
+
+test('refreshOnExpired 覆盖链：实例 false 可被单次 true 打开，默认 true 可被单次 false 关闭', async () => {
+  resetKitForTests()
+  let authN = 0
+  let calls = 0
+  const { faces } = mkFaces(() => {
+    calls += 1
+    return { statusCode: 401, data: {}, header: {} }
+  })
+  configure(faces)
+  const auth = {
+    ensureAuth: async (hint) => {
+      authN += 1
+      return { authorization: hint === 'expired' ? `Bearer fresh${authN}` : 'Bearer old' }
+    },
+    isExpired: (ctx) => ctx.statusCode === 401,
+  }
+  const off = createHttp({ baseURL: '', auth, refreshOnExpired: false, onExhausted: () => {} })
+  await assert.rejects(
+    () => off.post('/x', { data: 1 }),
+    (err) => err.kind === 'auth' && err.reason === 'token-expired',
+  )
+  assert.equal(authN, 1)
+  assert.equal(calls, 1)
+  await assert.rejects(
+    () => off.post('/x', { data: 1, refreshOnExpired: true }),
+    (err) => err.kind === 'auth' && err.reason === 'token-refreshed',
+  )
+  assert.equal(authN, 3)
+  assert.equal(calls, 2)
+  const on = createHttp({ baseURL: '', auth, onExhausted: () => {} })
+  await assert.rejects(
+    () => on.get('/x', { refreshOnExpired: false }),
+    (err) => err.kind === 'auth' && err.reason === 'token-expired',
+  )
+  assert.equal(authN, 4)
+  assert.equal(calls, 3)
+})
+
+test('POST 显式 retryOnExpired:true：确认幂等后刷新并重发', async () => {
+  resetKitForTests()
+  let n = 0
+  let authN = 0
+  const { faces, calls } = mkFaces(() => {
+    n += 1
+    return { statusCode: n === 1 ? 401 : 200, data: { ok: 1 }, header: {} }
+  })
+  configure(faces)
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async () => {
+        authN += 1
+        return { authorization: `Bearer t${authN}` }
+      },
+      isExpired: (ctx) => ctx.statusCode === 401,
+    },
+  })
+  assert.deepEqual(await api.post('/report', { data: { id: 1 }, retryOnExpired: true }), { ok: 1 })
+  assert.equal(calls.length, 2)
+  assert.equal(authN, 2)
+  assert.equal(calls[0].header.authorization, 'Bearer t1')
+  assert.equal(calls[1].header.authorization, 'Bearer t2')
+})
+
+test('PATCH 过期默认只刷新不重发：beforeSend 只跑一次', async () => {
+  resetKitForTests()
+  let authN = 0
+  const { faces, calls } = mkFaces(() => ({ statusCode: 401, data: {}, header: {} }))
+  configure(faces)
+  let sendN = 0
+  const api = createHttp({
+    baseURL: '',
+    auth: {
+      ensureAuth: async (hint) => {
+        authN += 1
+        return { authorization: hint === 'expired' ? 'Bearer fresh' : 'Bearer old' }
+      },
+      isExpired: (ctx) => ctx.statusCode === 401,
+    },
+    hooks: { beforeSend: [() => { sendN += 1; return true }] },
+  })
+  await assert.rejects(
+    () => api.patch('/x', { data: { a: 1 } }),
+    (err) => err.kind === 'auth' && err.reason === 'token-refreshed',
+  )
+  assert.equal(calls.length, 1)
+  assert.equal(sendN, 1, '只刷新不重发不会再次执行 beforeSend')
+  assert.equal(authN, 2)
 })

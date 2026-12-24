@@ -6,6 +6,9 @@ export type { UploadProgress }
 
 export type ErrorKind = 'network' | 'http' | 'business' | 'timeout' | 'cancelled' | 'hook' | 'auth'
 
+/** 鉴权失败在 `HttpError.reason` 上的标准原因；宿主按 `error.cause.reason` 判定，不解析响应体。 */
+export type AuthErrorReason = 'token-expired' | 'token-refreshed' | 'refresh-failed' | 'still-expired'
+
 export interface RequestContext {
   url: string
   method: HttpMethod
@@ -26,7 +29,7 @@ export interface AuthInspectContext {
     attempted: boolean
     /** 本次判定发生在「重取 token 之后」——用来区分首次过期与重发后再次过期 */
     refreshed: boolean
-    /** 本次判定已经用掉最后的刷新机会（不可重发的通道首轮即为 true）；再失效就没有下一次了 */
+    /** 本次判定后已无刷新机会：`refreshOnExpired:false` 首轮为 true；可刷新时首轮为 false，重发后二次判定为 true */
     exhausted: boolean
   }
 }
@@ -82,6 +85,7 @@ export type Hook<T = unknown> = (ctx: HookContext<T>) => boolean | undefined | P
 
 export interface Hooks {
   beforeRequest?: readonly Hook[]
+  beforeSend?: readonly Hook[]
   onResponse?: readonly Hook[]
   onError?: readonly Hook[]
   onComplete?: readonly Hook[]
@@ -122,7 +126,7 @@ export interface RequestOverrides {
    * TTL；需要不同新鲜度，用不同 URL / 参数或 `force`。
    *
    * 缓存键由稳定字段构成（方法、最终 URL 含 params 且按键排序归一、请求体、显式请求头、身份 scope、
-   * `responseType` / `dataType` 按归一口径入键），不含 `beforeRequest` 注入的易变头（时间戳 / 签名 / trace id）；
+   * `responseType` / `dataType` 按归一口径入键），不含 `beforeRequest` / `beforeSend` 注入的易变头（时间戳 / 签名 / trace id）；
    * 身份默认取鉴权头指纹，换 token 即换键。完整口径见 docs/api/http.md。
    */
   cacheFor?: number | true
@@ -139,22 +143,33 @@ export interface RequestOverrides {
   invalidates?: readonly string[]
   /** 本次跳过 token 注入；不传 = 继承实例鉴权。取 token 的端点必须传 false 防递归。 */
   auth?: false
-  /** token 失效后是否允许重发（默认按方法白名单）。 */
-  retryOnAuth?: boolean
+  /**
+   * 过期判定成立时是否刷新一次凭证（`ensureAuth('expired')`，实例 expired 单飞）。
+   * 不传则跟随实例 `refreshOnExpired`，默认 `true`；`false` 时不刷新，且重发以刷新为前提，所以也不重发。
+   */
+  refreshOnExpired?: boolean
+  /** 刷新成功后是否重发原请求一次（默认按方法白名单：GET/PUT/HEAD/DELETE 为 true，其余 false）。 */
+  retryOnExpired?: boolean
   /**
    * 这一条请求是否自动计入全局等待计数；不写则跟随实例配置。
    * `false` 给轮询 / 埋点 / 静默刷新，`true` 让全局关闭下的单条请求计数。
    */
   loading?: boolean | undefined
-  hooks?: { beforeRequest?: HookPatch; onResponse?: HookPatch; onError?: HookPatch; onComplete?: HookPatch }
+  hooks?: {
+    beforeRequest?: HookPatch
+    beforeSend?: HookPatch
+    onResponse?: HookPatch
+    onError?: HookPatch
+    onComplete?: HookPatch
+  }
 }
 
-/** 上传没有请求体，字段换成文件与表单；其余覆盖项与 request 同义。上传固定不重发，不暴露请求缓存与去重。 */
-export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'responseType' | 'retryOnAuth' | 'enableCache' | 'dedupe' | 'cacheFor' | 'force' | 'invalidates'> {
+/** 上传没有请求体，字段换成文件与表单；其余覆盖项与 request 同义。上传固定不重发，只可刷新，不暴露请求缓存与去重。 */
+export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'responseType' | 'retryOnExpired' | 'enableCache' | 'dedupe' | 'cacheFor' | 'force' | 'invalidates'> {
   /** 显式写成 never：变量形式传参也在编译期拒绝，运行时由 client.ts 的同名清单兜底 */
   data?: never
   responseType?: never
-  retryOnAuth?: never
+  retryOnExpired?: never
   enableCache?: never
   dedupe?: never
   cacheFor?: never
@@ -173,18 +188,18 @@ export interface UploadOverrides extends Omit<RequestOverrides, 'data' | 'respon
 export interface HttpInstanceOptions {
   baseURL: string
   auth?: HttpAuth
+  /** 过期判定成立时是否刷新一次凭证（`ensureAuth('expired')`）；实例默认 `true`，请求级可覆盖。 */
+  refreshOnExpired?: boolean
   timeout?: number
   header?: Record<string, string>
   hooks?: Hooks
   /**
-   * 登录态确定救不回来时回调：重新取 token 失败（`refresh-failed`），或重取后重发仍失效
-   * （`still-expired`）。一轮失效只回调一次，并发请求不会把登录页弹多次；
-   * 拿到「带鉴权头的 2xx」才算会话恢复，下一轮失效可以再次回调（空 token 的公共请求
-   * 成功不是证据）；刷新出非空头只让重发请求带上鉴权头，重发没成功仍不算恢复
-   * （ensureAuth 可能把同一个旧 token 原样返回）。
+   * 登录态确定救不回来时回调：重新取 token 失败（`refresh-failed`，含抛错、返回空头或返回与本次发送
+   * 等价的旧凭证），或重取后重发仍失效（`still-expired`）。一轮失效只回调一次，并发请求不会把登录页弹多次；
+   * 拿到「带鉴权头的 2xx」才算会话恢复，下一轮失效可以再次触发（空 token 的公共请求成功不是证据）。
    * 作用域是实例级（一站点一实例）：多个实例各自通知一次。
-   * 非幂等方法（含上传）失效不会走到这里——那只是这条请求不能重发，不代表会话已死。
-   * 回调可以是 async；它抛错不会影响请求结果。
+   * 非幂等方法（含上传）默认「只刷新不重发」，刷新失败同样会回调；只有 `refreshOnExpired:false` 时
+   * 不刷新也不回调。回调可以是 async；它抛错不会影响请求结果。
    */
   onExhausted?: (info: AuthExhaustedInfo) => void | Promise<void>
   /**
@@ -239,7 +254,7 @@ export interface HttpInstance {
    * multipart 上传：与请求共用鉴权、hooks、错误与等待计数。
    * 默认按 `dataType:'json'` 解析返回体（解不开就原样返回字符串），所以默认泛型是 `unknown`——
    * 要确定拿到字符串就显式写 `upload<string>(url, { dataType: 'text' })`。
-   * 401 不自动重发，超时不吃请求默认值（走平台默认 60 秒，单次可传）。
+   * 过期默认只刷新不重发（`refreshOnExpired:false` 时不刷新），超时不吃请求默认值（走平台默认 60 秒，单次可传）。
    */
   upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<Result<T>>
 }
@@ -252,5 +267,5 @@ export interface HttpDefaults {
 
 export type HttpFactory = (options: HttpInstanceOptions) => HttpInstance
 
-/** token 失效自动重发的方法白名单，对齐 ky / axios-retry。 */
+/** 登录态过期后默认重发的方法白名单，对齐 ky / axios-retry。 */
 export const RETRYABLE_METHODS: readonly HttpMethod[] = ['GET', 'PUT', 'HEAD', 'DELETE']

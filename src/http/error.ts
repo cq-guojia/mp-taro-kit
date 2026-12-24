@@ -1,5 +1,5 @@
 import type { HttpMethod } from '../platform/faces.js'
-import type { ErrorKind } from './types.js'
+import type { AuthErrorReason, ErrorKind } from './types.js'
 
 export interface HttpErrorOptions {
   statusCode?: number
@@ -7,6 +7,7 @@ export interface HttpErrorOptions {
   header?: Record<string, string>
   request?: { url: string; method: HttpMethod }
   cause?: unknown
+  reason?: AuthErrorReason
 }
 
 /** 网络内核唯一失败出口：对齐 ofetch / ky，失败抛错而不是返回结果对象。 */
@@ -16,6 +17,7 @@ export class HttpError extends Error {
   readonly data?: unknown
   readonly header?: Record<string, string>
   readonly request?: { url: string; method: HttpMethod }
+  readonly reason?: AuthErrorReason
 
   constructor(kind: ErrorKind, message: string, options: HttpErrorOptions = {}) {
     super(message)
@@ -25,6 +27,7 @@ export class HttpError extends Error {
     this.data = options.data
     this.header = options.header
     this.request = options.request
+    this.reason = options.reason
     if (options.cause !== undefined) (this as Error & { cause?: unknown }).cause = options.cause
   }
 }
@@ -41,6 +44,7 @@ export function normalizeError(err: unknown, request?: { url: string; method: Ht
       header: err.header,
       request,
       cause: (err as Error & { cause?: unknown }).cause,
+      reason: err.reason,
     })
   }
   const message = err instanceof Error ? err.message : String(err)

@@ -98,6 +98,23 @@ test('createHttp：鉴权失败返回 auth 与状态码，不抛出', async () =
   assert.equal(result.success, false)
   assert.equal(result.error.kind, 'auth')
   assert.equal(result.error.code, 401)
+  assert.ok(result.error.cause instanceof HttpError)
+  assert.equal(result.error.cause.reason, 'refresh-failed', '同凭证刷新失败在 cause.reason 里标准化')
+})
+
+test('createHttp：只刷新不重发返回 auth + token-refreshed，reason 挂在 cause 上', async () => {
+  resetKitForTests()
+  let tokenN = 0
+  const { faces, calls } = mkFaces(() => ({ statusCode: 401, data: { message: 'expired' }, header: {} }))
+  configure(faces)
+  const api = createHttp({ baseURL: '', auth: bearerAuth(() => `tok${++tokenN}`) })
+  const result = await api.post('/order', { data: { a: 1 } })
+  assert.equal(result.success, false)
+  assert.equal(result.error.kind, 'auth')
+  assert.equal(result.error.code, 401)
+  assert.ok(result.error.cause instanceof HttpError)
+  assert.equal(result.error.cause.reason, 'token-refreshed')
+  assert.equal(calls.length, 1)
 })
 
 test('createHttp：hook 抛出的 HttpError 原样保留 kind / message / data', async () => {
