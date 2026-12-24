@@ -216,6 +216,9 @@ export function createPageLifecycle(
   let pendingShows = 0
   let eventQueue: Promise<void> = Promise.resolve()
   const showListeners = new Set<() => void>()
+  const visibilityListeners = new Set<(visible: boolean) => void>()
+  // 每次 show / hide 调用同步递增：队列里晚到的 show 不得把后来 hide 的可见性翻回 true。
+  let visibilityEpoch = 0
   const runner = createBehaviorRunner(
     () => mutableOptions.behaviors,
     'page',
@@ -239,6 +242,13 @@ export function createPageLifecycle(
       showListeners.add(listener)
       return () => {
         showListeners.delete(listener)
+      }
+    },
+    subscribeVisibility(listener) {
+      if (stopped || startupFailed || disposed || unloading) return () => {}
+      visibilityListeners.add(listener)
+      return () => {
+        visibilityListeners.delete(listener)
       }
     },
     subscribeParams(listener) {
@@ -287,6 +297,10 @@ export function createPageLifecycle(
     showListeners.clear()
   }
 
+  function clearVisibilityListeners(): void {
+    visibilityListeners.clear()
+  }
+
   function clearParamListeners(): void {
     paramListeners.clear()
   }
@@ -323,10 +337,22 @@ export function createPageLifecycle(
     routeSnapshot = currentPageRoute()
   }
 
-  function emitShow(): void {
+  function emitVisibility(next: boolean): void {
+    if (visible === next) return
+    visible = next
+    for (const listener of [...visibilityListeners]) {
+      try {
+        listener(next)
+      } catch (error) {
+        console.error(`${PAGE_LOG} visibility listener`, error)
+      }
+    }
+  }
+
+  function emitShow(epoch: number): void {
     if (isGone()) return
     shown = true
-    visible = true
+    if (visibilityEpoch === epoch) emitVisibility(true)
     for (const listener of [...showListeners]) {
       try {
         listener()
@@ -434,6 +460,7 @@ export function createPageLifecycle(
           startupFailed = true
           settle()
           clearShowListeners()
+          clearVisibilityListeners()
           clearParamListeners()
           clearShares()
           clearLoading()
@@ -472,6 +499,7 @@ export function createPageLifecycle(
     },
     show() {
       if (isGone()) return
+      const showEpoch = ++visibilityEpoch
       pendingShows += 1
       eventQueue = eventQueue
         .then(async () => {
@@ -494,7 +522,7 @@ export function createPageLifecycle(
             pendingShows -= 1
             counted = false
             // 行为中止只跳过页面自己的 onShow 宿主；页面已显示这一事实仍派发给子组件。
-            emitShow()
+            emitShow(showEpoch)
           } finally {
             if (counted) pendingShows -= 1
             showGate.resolve()
@@ -506,7 +534,8 @@ export function createPageLifecycle(
     },
     hide() {
       if (isGone()) return
-      visible = false
+      visibilityEpoch += 1
+      emitVisibility(false)
       eventQueue = eventQueue
         .then(async () => {
           settleMissedPhases(false)
@@ -545,6 +574,7 @@ export function createPageLifecycle(
       clearLoading()
       clearShares()
       clearShowListeners()
+      clearVisibilityListeners()
       clearParamListeners()
       eventQueue = eventQueue
         .then(async () => {
@@ -567,6 +597,7 @@ export function createPageLifecycle(
       runner.halt()
       clearLoading()
       clearShowListeners()
+      clearVisibilityListeners()
       clearParamListeners()
       clearShares()
       void (async () => {
@@ -601,6 +632,7 @@ export function createPageLifecycle(
       runner.halt()
       clearLoading()
       clearShowListeners()
+      clearVisibilityListeners()
       clearParamListeners()
       clearShares()
     },

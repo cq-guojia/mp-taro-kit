@@ -77,9 +77,18 @@ const { resetKitForTests } = await import('../dist/testing/index.js')
 const { setKitConfig } = await import('../dist/config/kit-config.js')
 const { pageKeyOf } = await import('../dist/app/current-page.js')
 const { setPageKeyProvider, setPageRouteProvider, currentPageRoute } = await import('../dist/utils/page-route.js')
-const { KitPage, useComponentLifecycle, usePageLifecycle, usePageParams, usePageRoute } = await import(
-  '../dist/kit-page/index.js'
-)
+const {
+  KitPage,
+  useComponentLifecycle,
+  usePageLifecycle,
+  usePageLoad,
+  usePageParams,
+  usePageRoute,
+  useVisibleEffect,
+  useVisibleUpdateEffect,
+} = await import('../dist/kit-page/index.js')
+const { startStartup } = await import('../dist/app/startup.js')
+const { PageKeyContext } = await import('../dist/hooks/use-page-context.js')
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 const { getPageScope, OPEN_PAGE_SCOPE, publishPageScope } = await import('../dist/kit-page/page-scope.js')
@@ -1936,5 +1945,263 @@ test('等待角标偏移：defaultUi 关闭或非 KitPage 树都不渲染角标�
   await flush()
   assert.equal(loadingBadges(view.container).length, 0, 'defaultUi=false 时即使传了页面偏移也不渲染角标')
   view.unmount()
+  await flush()
+})
+
+// ---------- 可见性门控 Hook 与页面加载 Hook ----------
+
+async function loadPage() {
+  fireTaroHook('useLoad', {})
+  fireTaroHook('useReady')
+  fireTaroHook('useDidShow')
+  await flush()
+}
+
+test('PageScope.subscribeVisibility：show/hide 派发、同拍乱序、停止后停派发、OPEN_PAGE_SCOPE 恒可见', async () => {
+  const core = createPageLifecycle({})
+  const seen = []
+  const off = core.scope.subscribeVisibility((visible) => seen.push(visible))
+  core.load({})
+  core.ready()
+  core.show()
+  await flush()
+  assert.deepEqual(seen, [true], 'show 派发 true')
+
+  core.hide()
+  assert.deepEqual(seen, [true, false], 'hide 同步派发 false')
+  core.show()
+  core.hide()
+  await flush()
+  assert.deepEqual(seen, [true, false], '同拍 show→hide 的晚到 show 不把可见性翻回 true')
+  core.show()
+  await flush()
+  assert.deepEqual(seen, [true, false, true], '下一次 show 恢复派发')
+
+  core.stop()
+  core.show()
+  await flush()
+  assert.equal(seen.length, 3, '停止后不再派发')
+  off()
+  assert.equal(OPEN_PAGE_SCOPE.subscribeVisibility(() => {})(), undefined, 'OPEN_PAGE_SCOPE 订阅返回 noop')
+  assert.equal(OPEN_PAGE_SCOPE.isVisible(), true, 'OPEN_PAGE_SCOPE 恒可见')
+})
+
+test('usePageLoad：load 相位兑现后执行一次、启动门与卸载保护', async () => {
+  let releaseInit
+  const gate = new Promise((resolve) => { releaseInit = resolve })
+  startStartup({ init: async () => { await gate } })
+  const calls = []
+  function Page() {
+    usePageLifecycle({ onLoad: () => calls.push('onLoad') })
+    usePageLoad(() => calls.push('usePageLoad'))
+    return h(KitPage, null, h('mptk-view', null, 'A'))
+  }
+  const view = mount(h(Page))
+  fireTaroHook('useLoad', {})
+  await flush()
+  assert.deepEqual(calls, [], '启动门未过不执行')
+  releaseInit()
+  await flush()
+  assert.deepEqual(calls, ['onLoad', 'usePageLoad'], 'load 兑现后执行一次')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(calls, ['onLoad', 'usePageLoad'], 'show 不重复执行')
+  view.unmount()
+  await flush()
+
+  let releaseSecond
+  const secondGate = new Promise((resolve) => { releaseSecond = resolve })
+  startStartup({ init: async () => { await secondGate } })
+  const early = []
+  function Early() {
+    usePageLoad(() => early.push('early'))
+    return h('mptk-view', null)
+  }
+  const pending = mount(h(Early))
+  fireTaroHook('useLoad', {})
+  pending.unmount()
+  releaseSecond()
+  await flush()
+  assert.deepEqual(early, [], '卸载前 load 未兑现则跳过')
+})
+
+test('usePageLoad：StrictMode 与多实例共存，不占 usePageLifecycle 首个 hook 的 owner', async () => {
+  const warnings = []
+  const originalWarn = console.warn
+  console.warn = (...args) => { warnings.push(args.join(' ')) }
+  try {
+    const calls = []
+    function Page() {
+      usePageLifecycle({ onShow: () => calls.push('owner:show') })
+      usePageLoad(() => calls.push('load:a'))
+      usePageLoad(() => calls.push('load:b'))
+      return h(KitPage, null, h('mptk-view', null, 'A'))
+    }
+    const strictView = mount(h(Page), { strict: true })
+    await loadPage()
+    assert.deepEqual(calls, ['load:a', 'load:b', 'owner:show'], 'StrictMode 下多实例各跑一次，owner 仍生效')
+    assert.deepEqual(warnings, [], '不产生非 owner 或重复 hook 告警')
+    strictView.unmount()
+    await flush()
+
+    calls.length = 0
+    const plain = mount(h(Page))
+    await loadPage()
+    assert.deepEqual(calls, ['load:a', 'load:b', 'owner:show'], '非 StrictMode 下同样不抢 owner')
+    plain.unmount()
+    await flush()
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
+test('useVisibleEffect / useVisibleUpdateEffect：首次显示与首次不执行、隐藏 pending、show 补一次', async () => {
+  const first = []
+  const update = []
+  function Page({ a = 1 }) {
+    useVisibleEffect(() => first.push(`e:${a}`), [a])
+    useVisibleUpdateEffect(() => update.push(`u:${a}`), [a])
+    return h(KitPage, null, h('mptk-view', null, String(a)))
+  }
+  const view = mount(h(Page))
+  await loadPage()
+  assert.deepEqual(first, ['e:1'], 'useVisibleEffect 首次显示执行一次')
+  assert.deepEqual(update, [], 'useVisibleUpdateEffect 首次不执行')
+
+  view.rerender(h(Page, { a: 2 }))
+  await flush()
+  assert.deepEqual(first, ['e:1', 'e:2'], '可见时 deps 变化立即执行')
+  assert.deepEqual(update, ['u:2'], 'useVisibleUpdateEffect 只处理 deps 变化')
+
+  fireTaroHook('useDidHide')
+  await flush()
+  view.rerender(h(Page, { a: 3 }))
+  await flush()
+  view.rerender(h(Page, { a: 4 }))
+  await flush()
+  assert.deepEqual(first, ['e:1', 'e:2'], '隐藏时不执行')
+  assert.deepEqual(update, ['u:2'], '隐藏时不执行')
+
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(first, ['e:1', 'e:2', 'e:4'], 'show 补执行一次并合并中间触发')
+  assert.deepEqual(update, ['u:2', 'u:4'], 'show 补执行一次并合并中间触发')
+  view.unmount()
+  await flush()
+})
+
+test('可见性门控调度器：单飞 + 尾随一次、失败保留 pending 不自动循环、enabled 语义', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const calls = []
+  let shouldFail = false
+  function Page({ a, enabled = true }) {
+    useVisibleUpdateEffect(() => {
+      calls.push(a)
+      if (shouldFail) return Promise.reject(new Error('boom'))
+      return a === 1 ? gate : undefined
+    }, [a], { enabled })
+    return h(KitPage, null, h('mptk-view', null, String(a)))
+  }
+  const errors = []
+  const originalError = console.error
+  console.error = (...args) => { errors.push(args.join(' ')) }
+  try {
+    const view = mount(h(Page, { a: 0 }))
+    await loadPage()
+    assert.deepEqual(calls, [], '首次不执行')
+
+    view.rerender(h(Page, { a: 1 }))
+    await flush()
+    assert.deepEqual(calls, [1], '进入在飞')
+    view.rerender(h(Page, { a: 2 }))
+    await flush()
+    assert.deepEqual(calls, [1], '在飞期间不并发')
+    release()
+    await flush()
+    assert.deepEqual(calls, [1, 2], '当前结束后补一次尾随')
+
+    shouldFail = true
+    view.rerender(h(Page, { a: 3 }))
+    await flush()
+    assert.equal(errors.length, 1, '失败记日志')
+    await flush()
+    assert.deepEqual(calls, [1, 2, 3], '可见状态下失败不自动循环重试')
+
+    view.rerender(h(Page, { a: 4, enabled: false }))
+    await flush()
+    assert.deepEqual(calls, [1, 2, 3], 'enabled=false 不执行、不记 pending')
+    view.rerender(h(Page, { a: 4, enabled: true }))
+    await flush()
+    assert.deepEqual(calls, [1, 2, 3], 'false→true 不自动触发')
+    shouldFail = false
+    view.rerender(h(Page, { a: 5, enabled: true }))
+    await flush()
+    assert.deepEqual(calls, [1, 2, 3, 5], '依赖变化后恢复执行')
+    view.unmount()
+    await flush()
+  } finally {
+    console.error = originalError
+  }
+})
+
+test('可见性门控：StrictMode 幂等、晚挂载、隐藏页按本页归属、停止后清理', async () => {
+  const calls = []
+  function Page({ a = 1 }) {
+    useVisibleEffect(() => calls.push(`e:${a}`), [a])
+    return h(KitPage, null, h('mptk-view', null, String(a)))
+  }
+  const strictView = mount(h(Page), { strict: true })
+  await loadPage()
+  assert.deepEqual(calls, ['e:1'], 'StrictMode 只跑一次')
+  strictView.rerender(h(Page, { a: 2 }))
+  await flush()
+  assert.deepEqual(calls, ['e:1', 'e:2'], 'StrictMode 下 deps 变化正常执行')
+  strictView.unmount()
+  await flush()
+
+  const late = []
+  function Late({ id }) {
+    useVisibleEffect(() => late.push(id), [])
+    return h('mptk-view', null, id)
+  }
+  const page = mount(pageTree())
+  await loadPage()
+  const visibleChild = mount(h(Late, { id: 'visible' }))
+  await flush()
+  assert.deepEqual(late, ['visible'], '可见页晚挂载补首次执行')
+
+  fireTaroHook('useDidHide')
+  await flush()
+  const pageKey = pageKeyOf(globalThis.__mptkDomPage)
+  const hiddenChild = mount(h(PageKeyContext.Provider, { value: pageKey }, h(Late, { id: 'hidden' })))
+  await flush()
+  assert.deepEqual(late, ['visible'], '隐藏页挂载不执行')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(late, ['visible', 'hidden'], '回到前台后按本页 show 补执行')
+
+  hiddenChild.unmount()
+  visibleChild.unmount()
+  page.unmount()
+  await flush()
+
+  const stopped = []
+  function StopProbe({ a }) {
+    useVisibleEffect(() => stopped.push(a), [a])
+    return h('mptk-view', null)
+  }
+  function StopPage({ a }) {
+    usePageLifecycle({})
+    return h(KitPage, null, h(StopProbe, { a }))
+  }
+  const stopping = mount(h(StopPage, { a: 1 }))
+  await loadPage()
+  assert.deepEqual(stopped, [1], '前置：先执行一次')
+  fireTaroHook('useUnload')
+  stopping.rerender(h(StopPage, { a: 2 }))
+  await flush()
+  assert.deepEqual(stopped, [1], '页面卸载后 deps 变化不再执行')
+  stopping.unmount()
   await flush()
 })

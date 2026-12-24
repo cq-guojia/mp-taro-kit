@@ -14,9 +14,15 @@ export { usePageShare } from './use-page-share.js'
 export { usePageLifecycle } from './use-page-lifecycle.js'
 export type { PageLifecycleHandle, PageLifecycleOptions } from './use-page-lifecycle.js'
 // 子组件：跑自己的一整套相位与行为，可单独停止。
-// 等页面的单个相位是内部工具（use-after-page-phase.ts），不对外导出，避免同一件事两套写法。
+// 等页面 load 相位执行一次走 usePageLoad；其余相位订阅仍是内部工具（use-after-page-phase.ts）。
 export { useComponentLifecycle } from './use-component-lifecycle.js'
 export type { ComponentLifecycleHandle, ComponentLifecycleOptions } from './use-component-lifecycle.js'
+export { usePageLoad } from './use-after-page-phase.js'
+export {
+  useVisibleEffect,
+  useVisibleUpdateEffect,
+  type UseVisibleEffectOptions,
+} from './use-visible-effect.js'
 // 本页路由快照。
 export { usePageRoute } from './use-page-route.js'
 // 本页路由参数快照（页面级行为 / 页面钩子直接修改后的结果）。

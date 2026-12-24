@@ -26,6 +26,11 @@ export function useAfterPagePhase(phase: PagePhaseName, callback: () => void | P
   }, [phase, key])
 }
 
+/** 页面 `load` 相位兑现后执行一次；不占用 `usePageLifecycle` 首个 hook 的 owner 名额。 */
+export function usePageLoad(callback: () => void | Promise<void>): void {
+  useAfterPagePhase('load', callback)
+}
+
 export function useOnPageShow(callback: () => void | Promise<void>): void {
   const callbackRef = useRef(callback)
   callbackRef.current = callback

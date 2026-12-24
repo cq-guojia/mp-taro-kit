@@ -196,6 +196,8 @@ export default function OrderPanel({ id }: { id: string }) {
 
 要拿本页路由用 `usePageRoute()`：`onLoad` 认领身份时固定本页路由快照，页面 `load` 相位门兑现后返回，之后不随导航漂移；页面 `onLoad` 之前为空串（首帧栈顶可能还是上一页，不采信）。`<KitPage>` 子树内只有非空字符串 key 才只读本页作用域的快照、不回退当前栈顶路由（隐藏页里动态挂载的组件也拿到本页路由）；`undefined` / `null` / 空串都沿用栈顶读取器兜底。要拿本页路由参数用 `usePageParams()`：`load` 相位兑现（页面级行为 / 页面钩子直接修改后的结果）后返回本页参数快照，`load` 前为空对象；后续相位再改参数时通过参数订阅拿到最新冻结快照；同样按页面 key 只读本页作用域，无 context 时首帧保持空对象（不读栈顶，避免闪一帧上一页参数），页面 `onLoad` 后按本页 key 读取本页作用域快照；返回类型 `PageParams` 从同一出口导出。
 
+页面取数时机用 `usePageLoad` / `useVisibleEffect` / `useVisibleUpdateEffect`（均从 `mp-taro-kit/kit-page` 具名引入，按本页作用域归属，不占 `usePageLifecycle` 首个 hook 的 owner）：`usePageLoad(callback)` 等页面 `load` 相位兑现后执行一次；`useVisibleEffect(effect, deps, options?)` 对齐 React `useEffect`（首次页面显示执行一次 + deps 变化执行）；`useVisibleUpdateEffect(effect, deps, options?)` 对齐社区 `useUpdateEffect`（首次不执行，只处理 deps 变化）。后两者共用同一调度器：可见立即执行、隐藏记 pending 等下次 `onShow` 补一次，执行中再次触发单飞并尾随一次，失败记日志且保留 pending 供下次触发或 `onShow` 重试（不在可见状态自动循环），卸载 / 页面停止取消订阅；`options.enabled` 默认 true，为 false 时不监听、不执行、不记 pending，`false → true` 不自动触发，回调始终取最新闭包。隐藏页的 store 订阅重渲染由宿主控制，这三个 hook 只负责可见性与延时执行，不提供手动触发句柄（下拉刷新等由页面直接调自己的取数方法）。
+
 业务行为通过 `createKitApp` 的 `behaviors: withBehaviors(groups, schedule?)` 注册（写一套配置即单套，写分组字典即多套），多套默认调度写在第二个参数 `{ default: [...] }`：单套不写选择字段，方法平铺成 `behaviors.<方法>()`；多套在 hook 的 `behaviors` 选项里用数组调度分组、用对象覆盖默认调度参数，方法挂成 `behaviors.<分组>.<方法>()`，`behaviors: null` 跳过全部行为。行为钩子拿到 `{ route, params }`，不绑定宿主；页面级行为的 `params` 可直接改并立即生效，组件级行为的 `params` 是冻结只读快照；页面只写 `<KitPage>` 时默认行为自动执行。生命周期、调度、方法获取与形状判别见[业务行为](behaviors.md)。
 
 页面 / 组件在相位里发现不该继续加载（无权限、数据校验失败）时调 hook 返回的 `stop(payload)` 停住后续相位；停止后由页面自己的 `onLifecycleStop` 跳转，全局兜底在顶层 `onLifecycleStop`，页面 `onLifecycleStop` 返回 `false` 时不执行它。库不判断页面是否退出、不告警、不自动跳转。见[生命周期停止](lifecycle-stop.md)。
@@ -591,3 +593,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-23 14:45:03：补充正文剩余旧写法：低层宿主改写 platform.configure
 - 2026-12-23 15:36:07：补缺席清理逐个提交语义；修正 ContentPopup 示例去掉不存在的 key 字段
 - 2026-12-24 09:56:38：header 合并顺序补 beforeSend 与鉴权头优先级
+- 2026-12-24 23:56:43：补 usePageLoad / useVisibleEffect / useVisibleUpdateEffect 的取数时机与可见性门控契约
