@@ -41,6 +41,8 @@ export interface PageScope {
   subscribeShow(listener: () => void): () => void
   /** 订阅页面可见性变化（hide / show 裁决后派发当前是否可见）；返回取消订阅函数。 */
   subscribeVisibility(listener: (visible: boolean) => void): () => void
+  /** 订阅页面停止（启动失败 / 主动停止 / 卸载中 / 已卸载）；已停止时立即回调一次。 */
+  subscribeStop(listener: () => void): () => void
   /** 订阅页面参数快照变化；返回取消订阅函数。 */
   subscribeParams(listener: () => void): () => void
   /** 页面已停止（启动失败 / 主动停止 / 卸载中 / 已卸载）：后续相位不再跑，子组件同样跳过。 */
@@ -62,6 +64,7 @@ export const OPEN_PAGE_SCOPE: PageScope = {
   isShowPending: () => false,
   subscribeShow: () => noop,
   subscribeVisibility: () => noop,
+  subscribeStop: () => noop,
   subscribeParams: () => noop,
   stopped: () => false,
 }

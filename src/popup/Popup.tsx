@@ -18,6 +18,7 @@ import { decideGate, mergeNestedLock } from '../utils/gate-decide.js'
 import type { PopupLockState } from '../utils/gate-decide.js'
 import { Overlay, type OverlayOpacity, type OverlayTone } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
+import { VisibilityProvider } from '../kit-page/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 import { isTopAnchored, resolveBottomInset, resolveTopInset, TOP_BREATH_PX, type TopInsetLevel } from '../utils/safe-inset.js'
 
@@ -222,7 +223,7 @@ export function Popup({
             要滚由调用方自己在 children 里包 scroll-view 并给确定高（长列表 / 长图走这条，
             与 ImagePopup 长图档一致）；surface 只差底色 / 内边距 / 圆角。 */}
         <View className="mptk-popup__body">
-          {children}
+          <VisibilityProvider visible={open && shown}>{children}</VisibilityProvider>
         </View>
         {/* 关闭按钮必须排在内容容器后面：Skyline 下 scroll-view 是原生视图、绘制在后，
             放前面会被它盖住，点上去没反应。按钮复用核心 Button 的 xs 档与按压变色。 */}

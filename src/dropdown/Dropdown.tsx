@@ -2,6 +2,7 @@ import { View } from '@tarojs/components'
 import type { ReactNode } from 'react'
 import { Overlay } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
+import { VisibilityProvider } from '../kit-page/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 
 export interface DropdownProps {
@@ -42,7 +43,9 @@ export function Dropdown({
       {overlay ? (
         <Overlay visible={shown} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
       ) : null}
-      <View className={panel.filter(Boolean).join(' ')}>{children}</View>
+      <View className={panel.filter(Boolean).join(' ')}>
+        <VisibilityProvider visible={open && shown}>{children}</VisibilityProvider>
+      </View>
     </View>
   )
 }

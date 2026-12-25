@@ -217,6 +217,7 @@ export function createPageLifecycle(
   let eventQueue: Promise<void> = Promise.resolve()
   const showListeners = new Set<() => void>()
   const visibilityListeners = new Set<(visible: boolean) => void>()
+  const stopListeners = new Set<() => void>()
   // 每次 show / hide 调用同步递增：队列里晚到的 show 不得把后来 hide 的可见性翻回 true。
   let visibilityEpoch = 0
   const runner = createBehaviorRunner(
@@ -249,6 +250,16 @@ export function createPageLifecycle(
       visibilityListeners.add(listener)
       return () => {
         visibilityListeners.delete(listener)
+      }
+    },
+    subscribeStop(listener) {
+      if (isGone()) {
+        listener()
+        return () => {}
+      }
+      stopListeners.add(listener)
+      return () => {
+        stopListeners.delete(listener)
       }
     },
     subscribeParams(listener) {
@@ -301,6 +312,17 @@ export function createPageLifecycle(
     visibilityListeners.clear()
   }
 
+  function notifyStop(): void {
+    for (const listener of [...stopListeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error(`${PAGE_LOG} stop listener`, error)
+      }
+    }
+    stopListeners.clear()
+  }
+
   function clearParamListeners(): void {
     paramListeners.clear()
   }
@@ -350,9 +372,9 @@ export function createPageLifecycle(
   }
 
   function emitShow(epoch: number): void {
-    if (isGone()) return
+    if (isGone() || visibilityEpoch !== epoch) return
     shown = true
-    if (visibilityEpoch === epoch) emitVisibility(true)
+    emitVisibility(true)
     for (const listener of [...showListeners]) {
       try {
         listener()
@@ -461,6 +483,7 @@ export function createPageLifecycle(
           settle()
           clearShowListeners()
           clearVisibilityListeners()
+          notifyStop()
           clearParamListeners()
           clearShares()
           clearLoading()
@@ -575,6 +598,7 @@ export function createPageLifecycle(
       clearShares()
       clearShowListeners()
       clearVisibilityListeners()
+      notifyStop()
       clearParamListeners()
       eventQueue = eventQueue
         .then(async () => {
@@ -598,6 +622,7 @@ export function createPageLifecycle(
       clearLoading()
       clearShowListeners()
       clearVisibilityListeners()
+      notifyStop()
       clearParamListeners()
       clearShares()
       void (async () => {
@@ -633,6 +658,7 @@ export function createPageLifecycle(
       clearLoading()
       clearShowListeners()
       clearVisibilityListeners()
+      notifyStop()
       clearParamListeners()
       clearShares()
     },

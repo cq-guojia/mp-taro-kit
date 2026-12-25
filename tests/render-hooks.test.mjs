@@ -86,7 +86,11 @@ const {
   usePageRoute,
   useVisibleEffect,
   useVisibleUpdateEffect,
+  VisibilityProvider,
+  useComponentVisible,
 } = await import('../dist/kit-page/index.js')
+const { useOnPageShow } = await import('../dist/kit-page/use-after-page-phase.js')
+const { Popup } = await import('../dist/popup/index.js')
 const { startStartup } = await import('../dist/app/startup.js')
 const { PageKeyContext } = await import('../dist/hooks/use-page-context.js')
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
@@ -2203,5 +2207,191 @@ test('可见性门控：StrictMode 幂等、晚挂载、隐藏页按本页归属
   await flush()
   assert.deepEqual(stopped, [1], '页面卸载后 deps 变化不再执行')
   stopping.unmount()
+  await flush()
+})
+
+test('初始 scope 带 key：隐藏页子组件不跟栈顶可见页，本页 show 后才执行', async () => {
+  const pageA = globalThis.__mptkDomPage
+  const pageB = makePage('pages/b/index')
+  const keyA = pageKeyOf(pageA)
+  const coreA = createPageLifecycle({})
+  coreA.publish()
+  coreA.load({})
+  coreA.ready()
+  coreA.show()
+  await flush()
+  coreA.hide()
+  setStack([pageA, pageB])
+  await flush()
+
+  const calls = []
+  function Child() {
+    useVisibleEffect(() => calls.push('child'), [])
+    return h('mptk-view', null)
+  }
+  const child = mount(h(PageKeyContext.Provider, { value: keyA }, h(Child)))
+  await flush()
+  assert.deepEqual(calls, [], '栈顶是可见 B 页时，A 页隐藏子组件不执行')
+
+  coreA.show()
+  await flush()
+  assert.deepEqual(calls, ['child'], 'A 页 show 后执行')
+  child.unmount()
+  await flush()
+})
+
+test('乱序 show→hide：useOnPageShow 不触发、subscribeVisibility 不派发 true、hasShown 不变', async () => {
+  const core = createPageLifecycle({})
+  core.publish()
+  const visibility = []
+  const showEvents = []
+  core.scope.subscribeVisibility((visible) => visibility.push(visible))
+  core.scope.subscribeShow(() => showEvents.push('show'))
+  core.load({})
+  core.ready()
+
+  function Probe() {
+    useOnPageShow(() => showEvents.push('useOnPageShow'))
+    return h('mptk-view', null)
+  }
+  const probe = mount(h(PageKeyContext.Provider, { value: pageKeyOf(globalThis.__mptkDomPage) }, h(Probe)))
+  await flush()
+  assert.deepEqual(showEvents, [], '前置：订阅与钩子已挂在隐藏页上')
+
+  core.show()
+  core.hide()
+  await flush()
+  assert.deepEqual(visibility, [], '不派发 visibility true')
+  assert.deepEqual(showEvents, [], 'useOnPageShow 与 subscribeShow 均不触发')
+  assert.equal(core.scope.hasShown(), false, 'hasShown 保持 false')
+  assert.equal(core.scope.isVisible(), false)
+
+  core.show()
+  await flush()
+  assert.deepEqual(visibility, [true], '后续正常 show 恢复派发')
+  assert.deepEqual(showEvents, ['show', 'useOnPageShow'], '正常 show 派发订阅与首次补跑')
+  probe.unmount()
+  await flush()
+})
+
+test('VisibilityProvider：默认不变、嵌套 parent && visible、页面与组件隐藏分别 pending', async () => {
+  const first = []
+  const updates = []
+  const seen = []
+  function Child({ a = 1 }) {
+    seen.push(useComponentVisible())
+    useVisibleEffect(() => first.push(`e:${a}`), [a])
+    useVisibleUpdateEffect(() => updates.push(`u:${a}`), [a])
+    return h('mptk-view', null)
+  }
+  function Page({ a = 1, outer = true, inner = true }) {
+    return h(
+      KitPage,
+      null,
+      h(VisibilityProvider, { visible: outer }, h(VisibilityProvider, { visible: inner }, h(Child, { a }))),
+    )
+  }
+  const view = mount(h(Page, { outer: false, inner: true }))
+  await loadPage()
+  assert.deepEqual(first, [], 'Provider 隐藏时首次不执行')
+  assert.equal(seen[seen.length - 1], false, 'useComponentVisible 取祖先可见性')
+  view.rerender(h(Page, { a: 2, outer: false, inner: true }))
+  await flush()
+  assert.deepEqual(updates, [], '隐藏期间 deps 变化不执行')
+  view.rerender(h(Page, { a: 3, outer: true, inner: true }))
+  await flush()
+  assert.deepEqual(first, ['e:3'], '恢复可见后补执行一次并合并中间触发')
+  assert.deepEqual(updates, ['u:3'], 'useVisibleUpdateEffect 同样补一次')
+  assert.equal(seen[seen.length - 1], true)
+
+  fireTaroHook('useDidHide')
+  await flush()
+  view.rerender(h(Page, { a: 4, outer: true, inner: true }))
+  await flush()
+  assert.deepEqual(first, ['e:3'], '页面隐藏 + Provider 可见仍 pending')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.deepEqual(first, ['e:3', 'e:4'], '页面恢复可见补执行')
+
+  view.rerender(h(Page, { a: 5, outer: true, inner: false }))
+  await flush()
+  assert.deepEqual(first, ['e:3', 'e:4'], 'Provider 隐藏 + 页面可见仍 pending')
+  assert.equal(seen[seen.length - 1], false, '嵌套可见性为 parent && visible')
+  view.rerender(h(Page, { a: 6, outer: true, inner: true }))
+  await flush()
+  assert.deepEqual(first, ['e:3', 'e:4', 'e:6'], '内层恢复可见补执行')
+  view.unmount()
+  await flush()
+})
+
+test('Popup 集成：退场仍挂载期间子组件不执行，关闭期间 deps 变化在重开后补执行', async () => {
+  const calls = []
+  function Probe({ a = 1 }) {
+    useVisibleEffect(() => calls.push(`p:${a}`), [a])
+    return h('mptk-view', null)
+  }
+  function Page({ open, a = 1 }) {
+    return h(KitPage, null, h(Popup, { open, duration: 1000 }, h(Probe, { a })))
+  }
+  const view = mount(h(Page, { open: false }))
+  await loadPage()
+  assert.deepEqual(calls, [], '关闭时子组件不执行')
+  view.rerender(h(Page, { open: true }))
+  await flush()
+  assert.deepEqual(calls, ['p:1'], '打开后执行')
+  view.rerender(h(Page, { open: false, a: 2 }))
+  await flush()
+  assert.deepEqual(calls, ['p:1'], '退场动画期间仍挂载但不执行')
+  view.rerender(h(Page, { open: true, a: 2 }))
+  await flush()
+  assert.deepEqual(calls, ['p:1', 'p:2'], '重新打开补执行')
+  view.unmount()
+  await flush()
+})
+
+test('AbortSignal：hide 不 abort；卸载与页面停止 abort', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const signals = []
+  function Probe() {
+    useVisibleEffect(({ signal }) => {
+      signals.push(signal)
+      return gate
+    }, [])
+    return h('mptk-view', null)
+  }
+  function Page({ onHandle }) {
+    onHandle(usePageLifecycle({}))
+    return h(KitPage, null, h(Probe))
+  }
+  let handle
+  const view = mount(h(Page, { onHandle: (value) => { handle = value } }))
+  await loadPage()
+  assert.equal(signals.length, 1, '前置：在途 effect 执行一次')
+  fireTaroHook('useDidHide')
+  await flush()
+  assert.equal(signals[0].aborted, false, 'hide 不 abort 在途 effect')
+  fireTaroHook('useDidShow')
+  await flush()
+  assert.equal(signals[0].aborted, false, '恢复可见也不 abort')
+  handle.stop()
+  assert.equal(signals[0].aborted, true, '页面停止 abort 在途 effect')
+  view.unmount()
+  await flush()
+
+  const unmountSignals = []
+  function UnmountPage() {
+    useVisibleEffect(({ signal }) => {
+      unmountSignals.push(signal)
+      return gate
+    }, [])
+    return h('mptk-view', null)
+  }
+  const unmountView = mount(h(UnmountPage))
+  await flush()
+  assert.equal(unmountSignals.length, 1, '前置：组件 effect 执行一次')
+  unmountView.unmount()
+  assert.equal(unmountSignals[0].aborted, true, '组件卸载 abort 在途 effect')
+  release()
   await flush()
 })

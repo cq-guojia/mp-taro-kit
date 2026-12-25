@@ -21,8 +21,15 @@ export { usePageLoad } from './use-after-page-phase.js'
 export {
   useVisibleEffect,
   useVisibleUpdateEffect,
+  type VisibleEffectContext,
+  type VisibleEffectCallback,
   type UseVisibleEffectOptions,
 } from './use-visible-effect.js'
+export {
+  VisibilityProvider,
+  useComponentVisible,
+  type VisibilityProviderProps,
+} from './visibility-context.js'
 // 本页路由快照。
 export { usePageRoute } from './use-page-route.js'
 // 本页路由参数快照（页面级行为 / 页面钩子直接修改后的结果）。

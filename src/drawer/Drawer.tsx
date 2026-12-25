@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { Overlay } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
+import { VisibilityProvider } from '../kit-page/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 import { resolveBottomInset, resolveTopInset } from '../utils/safe-inset.js'
 
@@ -60,7 +61,7 @@ export function Drawer({
       ) : null}
       <View className={panel.filter(Boolean).join(' ')}>
         <ScrollView scrollY className="mptk-drawer__body" style={bodyStyle}>
-          {children}
+          <VisibilityProvider visible={open && shown}>{children}</VisibilityProvider>
           <View className="mptk-drawer__tail" style={tailStyle} />
         </ScrollView>
       </View>
