@@ -610,7 +610,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "500"
+      "base": "400"
     }
   },
   "--mptk-c-overlay-color": {
@@ -1658,7 +1658,7 @@
       "base"
     ],
     "valueByMixin": {
-      "base": "34px"
+      "base": "30px"
     }
   },
   "--mptk-font-sm": {

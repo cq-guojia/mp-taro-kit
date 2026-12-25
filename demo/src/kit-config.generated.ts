@@ -1,4 +1,4 @@
-// @mptk-inputs:4575a7962769
+// @mptk-inputs:37d8a4c7ea8a
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -79,7 +79,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "导航字号",
       "group": "base",
       "groupLabel": "基线与刻度",
-      "value": "34px",
+      "value": "30px",
       "alias": "",
       "unit": "px",
       "note": "font-nav",
@@ -3429,7 +3429,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "navbar-weight",
       "group": "component",
       "groupLabel": "组件（不随主题）",
-      "value": "500",
+      "value": "400",
       "alias": "",
       "unit": "",
       "note": "navbar-weight",

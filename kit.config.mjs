@@ -255,7 +255,7 @@ export default {
       "--mptk-font-md": "30px",      // 字号中档：与 line-md 成对
       "--mptk-font-lg": "34px",      // 字号大档：与 line-lg 成对
       "--mptk-font-xl": "44px",      // 字号特大档：与 line-xl 成对
-      "--mptk-font-nav": "34px",     // 字号导航档：与 line-nav 成对
+      "--mptk-font-nav": "30px",     // 字号导航档：与 line-nav 成对，对齐微信原生标题
       "--mptk-line-3xs": "28px",     // 行高超小档：与 font-3xs 成对
       "--mptk-line-xs": "34px",      // 行高最小档：与 font-xs 成对
       "--mptk-line-sm": "40px",      // 行高小档：与 font-sm 成对
@@ -511,7 +511,7 @@ export default {
       "geometry": {
         /* 浮层层级：一条链从下往上，组件只读不传；同档多实例按挂载顺序依次 +1。 */
         "--mptk-c-navbar-h": "88px",     // 导航栏内容区高度：对齐微信默认导航栏 44px（状态栏另取 env(safe-area-inset-top)）
-        "--mptk-c-navbar-weight": "500", // 导航栏标题字重
+        "--mptk-c-navbar-weight": "400", // 导航栏标题字重：对齐微信原生常规字重
       },
     },
     "overlay": {

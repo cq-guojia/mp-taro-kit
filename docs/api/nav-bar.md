@@ -17,7 +17,7 @@
 | `title` | string | 否 | — | 标题文本 |
 | `titleIcon` | ReactNode | 否 | — | 标题前的内容，通常是项目 logo |
 | `showBack` | boolean | 否 | `undefined` / `true` / `false` | 三态：不传按栈自动判定，`true` 强制返回，`false` 不渲染；显式传值时不读页面栈、不跑 `isRoot` / `resolveHome` |
-| `backIcon` | ReactNode | 否 | — | 返回键内容，默认 `common.base:move-left` 图标（`size="lg"`）；根页要返回请用 `onBack`，`router.back()` 在栈深 1 会自行取消 |
+| `backIcon` | ReactNode | 否 | — | 返回键内容，默认 `common.base:move-left` 图标（`size="md"`）；根页要返回请用 `onBack`，`router.back()` 在栈深 1 会自行取消 |
 | `onBack` | `() => void` | 否 | — | 返回键动作；不传走 `router.back()`，同步抛与异步 reject 只告警 |
 | `home` | string \| NavBarHomeTarget | 否 | 路径可带前导斜杠；参数由 router 拼查询串 | 透传：本页回首页目标，优先于全局策略 |
 | `homeIcon` | ReactNode | 否 | — | 透传：首页键图标，默认 `common.base:home` 图标字体 |
@@ -74,4 +74,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-18：同步路由 Result 改造：默认动作改为检查 `Result`，仅 `error.kind: 'platform'` 时 `console.warn`；`busy` / `cancelled` / `guard` 等失败分类不触发 NavBar 告警（`back()` 栈仅一页仍由 router 自行告警）
 - 2026-12-23 12:46:53：全局导航栏策略改 withNavBar 注册
 - 2026-12-23 13:19:06：补 `app.createKitApp` 写法与未配 withNavBar 时经共享 app 配置槽懒读注册首页 / tabBar 清单
-- 2026-12-25：默认返回图标由文字字符改为 `common.base:move-left` 图标字体（`size="lg"`），`backIcon` 覆盖能力不变
+- 2026-12-25：默认返回图标由文字字符改为 `common.base:move-left` 图标字体（`size="md"`），`backIcon` 覆盖能力不变；对齐微信原生：标题字号 30px、字重 400、左键内距收至 `--mptk-space-3`

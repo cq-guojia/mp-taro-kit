@@ -27,7 +27,7 @@ export interface NavBarProps extends NavBarHomeOptions {
    * 自动返回且没给 `onBack` 时走 `router.back()`。
    */
   showBack?: boolean
-  /** 返回按钮内容，默认是 `common.base:move-left` 图标；调用方可换成其他节点 */
+  /** 返回按钮内容，默认是 `common.base:move-left` 图标（`size="md"`）；调用方可换成其他节点 */
   backIcon?: ReactNode
   onBack?: () => void
   className?: string
@@ -123,7 +123,7 @@ export function NavBar({
   const action = showBack === true ? 'back' : showBack === false ? 'none' : (auto?.action ?? 'none')
   const target = auto?.target ?? null
   const homeHandler = onHome ?? policy.onHome
-  const homeNode = homeIcon ?? policy.homeIcon ?? <Icon name="common.base:home" size="lg" />
+  const homeNode = homeIcon ?? policy.homeIcon ?? <Icon name="common.base:home" size="md" />
 
   const handleLeft = (): void => {
     if (action === 'back') {
@@ -152,7 +152,7 @@ export function NavBar({
         {action === 'none' ? null : (
           <View className="mptk-navbar__back" onClick={handleLeft}>
             {action === 'back'
-              ? backIcon ?? <Icon name="common.base:move-left" size="lg" />
+              ? backIcon ?? <Icon name="common.base:move-left" size="md" />
               : <View className="mptk-navbar__back-icon">{homeNode}</View>}
           </View>
         )}
