@@ -11,11 +11,11 @@ import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 
 const HOME_URL = '/pages/index/index'
 
-/** 三个图标同时作用于返回键与首页键，栈深变化也能看出切换结果。 */
+/** 三态同时作用于返回键与首页键：底座默认图标、内置房子、收藏星标。 */
 const ICON_MODES: readonly Pick<KitPageNavBarProps, 'backIcon' | 'homeIcon'>[] = [
   {
-    backIcon: <Icon name="common.base:move-left" className="demo-nav__back" />,
-    homeIcon: <Text className="mptk-navbar__back-icon">‹</Text>,
+    backIcon: undefined,
+    homeIcon: undefined,
   },
   {
     backIcon: <Icon name="common.base:home" className="demo-nav__back" />,

@@ -43,9 +43,10 @@
 }
 
 
-/* 返回图标取正文档：22 的档位是给大标题的，图标用会明显过大。 */
+/* 图标字号由 Icon 的 size 档位给出，容器只负责与标题、胶囊垂直居中。 */
 .mptk-navbar__back-icon {
-  font-size: var(--mptk-font-lg);
-  line-height: var(--mptk-s-line-flat);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--mptk-fg);
 }

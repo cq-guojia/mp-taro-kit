@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { ScrollView, Text, View } from '@tarojs/components'
-import { Icon } from 'mp-taro-kit/icon'
 import { KitPage, type KitAction, type KitPageNavBarProps } from 'mp-taro-kit/kit-page'
 import type { ReactNode } from 'react'
 import { DEMO_LOGO_CLASS } from '../icons/mp-taro-kit/demo/color/class'
@@ -57,7 +56,6 @@ export function DemoShell({
   const shellNavBar: KitPageNavBarProps = navBar ?? {
     title,
     titleIcon: logo ? <Text className={`${DEMO_LOGO_CLASS} demo-nav__logo`} /> : undefined,
-    backIcon: <Icon name="common.base:move-left" className="demo-nav__back" />,
   }
   return (
     <KitPage className="demo-shell" navBar={shellNavBar} actions={allActions} hideActions={hideActions} backToTop={backToTop} scrollViewId={scrollViewId}>

@@ -1942,8 +1942,8 @@ test('navigation 页经 KitPage.navBar 配置导航，卡内只留参数切换',
 
   /* 三态同时作用返回键与首页键：默认形态、内置房子、收藏星标。 */
   assert.match(page, /\.\.\.ICON_MODES\[iconMode\]/, '图标三态没进 navBar')
-  assert.match(page, /name="common\.base:move-left"/, '缺默认大号返回图标')
-  assert.match(page, /<Text className="mptk-navbar__back-icon">‹<\/Text>/, '缺默认返回形态')
+  assert.match(page, /backIcon: undefined/, '缺走底座默认返回图标的形态')
+  assert.doesNotMatch(page, /‹/, '默认返回形态不该再用字符')
   assert.match(page, /name="common\.base:home"/, '缺房子图标形态')
   assert.match(page, /homeIcon: undefined/, '缺内置房子形态')
   assert.match(page, /name="common\.base:shoucang"/, '缺收藏星标形态')

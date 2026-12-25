@@ -27,7 +27,7 @@ export interface NavBarProps extends NavBarHomeOptions {
    * 自动返回且没给 `onBack` 时走 `router.back()`。
    */
   showBack?: boolean
-  /** 返回按钮内容，默认是 ‹ 字符；调用方可换成图标字体或其他节点 */
+  /** 返回按钮内容，默认是 `common.base:move-left` 图标；调用方可换成其他节点 */
   backIcon?: ReactNode
   onBack?: () => void
   className?: string
@@ -152,7 +152,7 @@ export function NavBar({
         {action === 'none' ? null : (
           <View className="mptk-navbar__back" onClick={handleLeft}>
             {action === 'back'
-              ? backIcon ?? <Text className="mptk-navbar__back-icon">{'‹'}</Text>
+              ? backIcon ?? <Icon name="common.base:move-left" size="lg" />
               : <View className="mptk-navbar__back-icon">{homeNode}</View>}
           </View>
         )}

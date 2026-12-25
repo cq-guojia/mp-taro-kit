@@ -1435,7 +1435,7 @@ test('NavBar 自动左键：按栈深与两级首页策略决定返回 / 回首�
   })
 
   const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32 } }
-  const backGlyph = /mptk-navbar__back-icon">‹/
+  const backGlyph = /koc-i-common-base-move-left/
   const leftSlot = /class="mptk-navbar__back"/
 
   setNavBarHomePolicy({ home: '/pages/index/index' })
@@ -1446,6 +1446,7 @@ test('NavBar 自动左键：按栈深与两级首页策略决定返回 / 回首�
   pages.push({ route: 'pages/game/rank/index' })
   const back = render(h(NavBar, props))
   assert.match(back, backGlyph, '栈深 > 1 一律返回，不看首页策略')
+  assert.doesNotMatch(back, /‹/, '默认返回图标不该再用文字字符')
   assert.doesNotMatch(back, /koc-i-common-base-home/, '有上一页时不该出首页键')
 
   pages.length = 1
@@ -1464,6 +1465,10 @@ test('NavBar 自动左键：按栈深与两级首页策略决定返回 / 回首�
   assert.match(render(h(NavBar, { ...props, ...pageProbe, showBack: true })), backGlyph, 'showBack=true 强制返回')
   assert.equal(autoCalls, 0, '显式 showBack 不跑 isRoot / resolveHome')
   assert.equal(stackReads, 0, '显式 showBack 不读页面栈')
+
+  const custom = render(h(NavBar, { ...props, showBack: true, backIcon: h('text', { className: 'custom-back' }, '返回') }))
+  assert.match(custom, /class="custom-back"/, 'backIcon 覆盖默认图标')
+  assert.doesNotMatch(custom, backGlyph, 'backIcon 覆盖后不再渲染默认图标')
 
   setNavBarHomePolicy({ home: '/pages/index/index', tabPages: ['pages/mine/index'] })
   pages[0] = { route: 'pages/mine/index' }
