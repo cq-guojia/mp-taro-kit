@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261224-1543-9c49-可见性门控-hook-与页面加载-hook": {"category": "新增能力", "created": "2026-12-24 15:43:04", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-24 15:43:04", "status": "doing", "tags": ["生命周期", "可见性", "Hook"], "title": "可见性门控 Hook 与页面加载 Hook", "updated": "2026-12-25 00:50:38", "worklog": "worklog/202612/24-1543-9c49-可见性门控-hook-与页面加载-hook.md"}
+    "20261224-1543-9c49-可见性门控-hook-与页面加载-hook": {"category": "新增能力", "created": "2026-12-24 15:43:04", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-24 15:43:04", "status": "doing", "tags": ["生命周期", "可见性", "Hook"], "title": "可见性门控 Hook 与页面加载 Hook", "updated": "2026-12-25 01:11:47", "worklog": "worklog/202612/24-1543-9c49-可见性门控-hook-与页面加载-hook.md"}
   },
   "version": "20261022000000"
 }
