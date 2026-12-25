@@ -84,6 +84,37 @@
 
 `Popup` / `ContentPopup` / `ImagePopup` / `Dialog` 等组件都有 `onExited`；声明式用法不传时零成本。`initialOpen=false` 让首帧以关闭态挂载、下一帧展开，`animateOnMount` 是它的命令侧旧别名。
 
+## 通用命令式弹窗宿主
+
+业务自绘的命令式弹窗（如授权弹窗）不必再手写 `useSyncExternalStore` + `visible` + `lastCommand` + `useDidShow/useDidHide`：从 `mp-taro-kit/command-host` 调 `createCommandHost({ kind, render, fallbackResult, exclusive? })` 拿到 `{ Host, open, close }`（零 Taro，仅 React peer），页面归属、订阅、挂载登记、卸载结算与退场清理全部由工厂复用上面的底座完成。
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `kind` | string | 命令与宿主的唯一标识：非空（不可纯空白）、不含 `:`（`host-mounts` 用 `${kind}:${scope}` 拼键），同类命令跨主包 / 分包必须同值 |
+| `render` | `ComponentType<CommandHostViewProps<TCommand, TResult>>` | 一份命令的外观与交互，由 `Host` 按条渲染；须为稳定引用 |
+| `fallbackResult` | `TResult \| (() => TResult)` | 被覆盖 / 宿主卸载时的兜底结果；传函数则每次结算时求值，须纯、稳定引用、不抛错；`TResult` 不要是函数类型（会被当成工厂调用） |
+| `exclusive` | boolean | 默认 `true`：同页新命令顶掉旧命令（同 scope 的 `open` / `exiting` 旧条目都立即物理移除，旧 `open` Promise 以 `fallbackResult` 结算）；`false` 允许同页多条并存 |
+
+`render` 收到 `{ command, open, close, finish }`：
+
+- `command`：打开命令时给的数据；
+- `open`：视觉显隐，逻辑关闭即 `false`，退场动画期间节点仍挂载，可直接接 `Popup` 的 `open`；
+- `close(result)`：逻辑关闭，立即以 `result` 结算该条 Promise，节点留给退场动画；重复调用无效；
+- `finish()`：接视觉层的 `onExited`，物理清理条目；重复 / 迟到调用无效。
+
+`Host` 挂在发起页（或放进 `app.createKitApp` 的 `commandHosts`，类型兼容 `className` 但不渲染包裹节点）；`open(command)` 在调用时按 `currentPageKey()` / `commandScopeOf(kind, ...)` 记录发起页，只有该页 `Host` 认领并渲染，A 页命令不在 B 页显示。内部封好 `hostMountScope`、`markHostMounted / markHostUnmounted` 与 `useOverlayLifecycle`，宿主 token 走 `nextGlobalSeq`，主包 / 分包双副本不撞号。未挂宿主时 `open` 同步 `throw` 带修复指引的 Error（调用方需 `try/catch` 或 `await`），不让 Promise 悬挂；`close(result)` 按当前页关闭最新一条仍打开的命令，幂等返回是否真的关掉。
+
+边界：
+
+- **页面身份**：`currentPageKey()` 取的是**调用时的当前栈顶页**，不是组件所在页——隐藏页的异步回调里 `open` 会记到当前活跃页，与 `Dialog` / `ImagePopup` 同一边界；如依赖发起页身份，应在页面活跃时发起命令。未挂宿主或拿不到页面身份且只有页面级 Host 时直接抛带修复指引的 Error；手动挂载（无 `PageKeyContext`）的全局 fallback Host 可认领空 scope 的命令。
+- **页面 hide**：命令属于发起页，hide 不迁移归属也不结算，返回该页仍可见；需要「hide 即关闭」时由业务在 hide 相位自行调 `close`。
+- **宿主卸载**（`reLaunch` / `redirectTo` 等）：仍打开的 Promise 用 `fallbackResult` 结算，不永久悬挂；StrictMode 的模拟卸载不误结算。
+- **退场动画**：`close` 后条目处于 `exiting`、保留原宿主与内容，直到 `onExited → finish` 才物理清理；业务必须把 `finish` 接到视觉层 `onExited`。
+- **并发**：`exclusive: true` 顶掉同 scope 的 `open` 与 `exiting` 旧条目（物理移除、不播退场，仅 `open` 条目以 `fallbackResult` 结算）；`exclusive: false` 并存，每条独立渲染与结算；不提供队列策略。
+- **兜底求值失败**：`fallbackResult` 函数若抛错，记录 `[mp-taro-kit/command-host]` 错误并以 `undefined` 结算对应 Promise，保证不会挂起或中断清理循环。
+- **同 `kind` 唯一**：同一个 `kind` 全局只定义一次，主包 / 分包须共用同一份 `render` / `fallbackResult` / `exclusive` 配置，`render` 与 `fallbackResult` 均为稳定引用；同一 JS 副本内重复创建且配置不一致时始终抛错（fail-fast，含 production，按 `Object.is` 比较），跨副本不做函数引用比较。
+- **不适用**：`TabBarMenu` 这类全局 UI 状态驱动、挂多页的浮层不是命令式 Promise 弹窗，不套本工厂。
+
 ## 层级链
 
 一条链从下往上，组件只读不传。样式里出现写死的 `z-index` 数字即为违约，测试会拦。
@@ -177,3 +208,7 @@
 - 2026-12-16 17:41:48：`createOverlayStack` 补进公开出口：原先只导 `OverlayStack` 类型，`createOverlayLifecycle` 拿不到可用栈
 - 2026-12-19 23:47:34：通用 useOverlayLifecycle 迁到 src/overlay，修正文档路径
 - 2026-12-23 15:36:08：命令式栈路径改为 src/overlay/overlay-stack.ts
+- 2026-12-25 16:15:50：补通用命令式弹窗宿主 createCommandHost 的契约、语义与边界
+- 2026-12-25 17:09:53：command-host 契约补空 scope 挂载边界、exclusive 顶掉旧弹窗立即消失与同 kind 唯一配置
+- 2026-12-25 17:33:28：第二轮审查同步：kind 约束、currentPageKey 归属边界、fallbackResult 契约与异常兜底、exclusive 清理 exiting、同 kind fail-fast 与 Host className
+- 2026-12-25 17:42:51：kind 约束补不可纯空白

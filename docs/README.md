@@ -30,7 +30,7 @@ docs/                                               # 项目文档库入口
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
-│   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场与安全区注入
+│   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场、通用命令式弹窗宿主与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片/多图与命令式弹窗
 │   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费与 switchTab 带参信道、页面栈治理、守卫钩子与业务方法扩展
@@ -146,3 +146,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-24 09:56:38：索引 http.md 说明同步 beforeSend 与 refreshOnExpired / retryOnExpired
 - 2026-12-24 23:56:42：索引 app.md 说明补取数与可见性门控 hook
 - 2026-12-25 09:09:34：索引 app.md 说明补 VisibilityProvider 组件级可见性
+- 2026-12-25 16:15:50：overlay.md 说明补通用命令式弹窗宿主

@@ -508,6 +508,21 @@ test('内置等待 UI 是细粒度单元，计数命令不带它', () => {
   }
 })
 
+test('通用命令宿主是细粒度单元，不连带 Dialog / Toast / ImagePopup', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = bundle(['createCommandHost'], dir, join(root, 'dist/command-host/index.js'))
+    for (const kept of ['createCommandHost', 'commandHostState', 'useOverlayLifecycle']) {
+      assert.match(output, new RegExp(`\\b${kept}\\b`), `命令宿主产物缺 ${kept}`)
+    }
+    for (const gone of ['mptk-dialog-host', 'mptk-toast-host', 'mptk-image-popup-host', 'createHttp', 'beginLoading']) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `只引 createCommandHost 却带进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecations', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const cssExports = Object.entries(pkg.exports).filter(([, target]) => {

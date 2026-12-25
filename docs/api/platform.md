@@ -20,7 +20,7 @@ peer 版本区间：`@tarojs/taro >= 4.3.0 < 5.0.0`、`@tarojs/components >= 4.3
 |---|---|---|---|---|
 | `App` | `ComponentType<P>` | 是 | React 组件 | 宿主根组件 |
 | `options.theme` | `object` | 否 | mode / onThemeChange | 不传 mode 为 auto；窗口底色同步固定开启 |
-| `options.commandHosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog / ImagePopup 命令调用会抛错，Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
+| `options.commandHosts` | `readonly CommandHost[]` | 否 | 命令宿主组件数组 | 不传即不挂载；Toast / Dialog / ImagePopup 命令调用会抛错，业务自定义 `createCommandHost` 的 `Host` 可一并传入；Loading 无宿主、不参与校验；类型由 `mp-taro-kit/app` 导出 |
 
 其余应用级选项（`theme` / `commandHosts` / `startup` / `onLifecycleStop` 与 `withXxx` 集成）见[应用级接入](app.md)。
 
@@ -111,3 +111,4 @@ Taro 4.3.x 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-19 23:47:34：commandHosts 契约补 ImagePopup 命令挂载校验
 - 2026-12-23 12:46:53：示例改 app.createKitApp 默认点用
 - 2026-12-23 13:19:06：全文同步默认门面点用：`app.createKitApp` / `platform.configure` / `platform.getFaces` / `theme.setThemeMode` / `toast.showToast` 等
+- 2026-12-25 17:49:00：commandHosts 契约补业务自定义 Host

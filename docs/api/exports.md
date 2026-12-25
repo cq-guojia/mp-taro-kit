@@ -4,7 +4,7 @@
 
 ## 出口清单
 
-本版本对外 **48 条 export 键** = 45 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
+本版本对外 **49 条 export 键** = 46 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
 
 ```text
 mp-taro-kit/
@@ -41,6 +41,7 @@ mp-taro-kit/
 ├── dialog/                       对话框命令、DialogHost 与声明式 Dialog
 ├── loading/                      等待命令、Loading / Loader / Spinner 与状态 hook
 ├── overlay/                      全库唯一遮罩、条目栈与生命周期
+├── command-host/                 通用命令式弹窗宿主工厂 createCommandHost（零 Taro）
 ├── popup/                        基础弹层
 ├── close-glyph/                  自绘关闭叉
 ├── image-popup/                  图片查看弹层
@@ -176,6 +177,8 @@ import { Spinner } from 'mp-taro-kit/loading'
 **屏蔽与转圈是两回事**：闸门只决定「能不能点」，置灰是它的可见反馈；转圈只属于真的在跑异步的那个动作。命令式 Dialog 用 `activeRef` 按「弹窗 → key」记在飞行动作数，例外允许并发（含同 key 重入），只有最后一个动作 settle 才解锁整框；正在跑的按钮转圈并降透明度（与禁用同一档，按压无反应），其余被锁的按钮置灰不转圈，例外按钮保持常态。`onFailed` 在 reject / 显式 false 时回调且弹窗保持打开可重试；动作返回 `false` 即「闸门拒绝、保持打开」，不自动关闭。
 
 `mp-taro-kit/overlay` 另导出通用浮层生命周期 `createOverlayLifecycle` 及 `OverlayLifecycle` / `OverlayScope` 等类型、栈工厂 `createOverlayStack`（生命周期要一个栈实例，工厂必须一起公开，否则宿主只能手写一份）、`OverlayPhase` 类型与 React 订阅桥 `useOverlayEntries()`（直接喂 `useSyncExternalStore`，不复制状态）；`useLoadingState(pageKey?)` 在 `mp-taro-kit/loading`。外部状态源驱动的浮层（命令弹窗等）统一走 `open → close（逻辑关闭，标 exiting 并结算一次）→ onExited → finish（物理清理）`；`dismiss` 做宿主卸载时的强制单项兜底，`clear` 做全局 reset 兜底，`isCurrent(id, seq)` 让异步回调在关闭或重开后作废。细则见[遮罩与浮层底座](overlay.md)。
+
+`mp-taro-kit/command-host` 另给业务自绘命令式弹窗的通用工厂 `createCommandHost`（零 Taro，类型 `CommandHostViewProps` / `CreateCommandHostOptions` / `CommandHostHandle`）。业务只提供命令数据、`render({ command, open, close, finish })`、结果类型与 `fallbackResult`；页面归属、订阅、挂载登记、卸载结算与退场清理全由工厂复用上面的底座完成，不另公开 `useOverlayLifecycle` / `PageKeyContext` / host-mounts。默认 `exclusive: true` 顶掉同页旧命令（同 scope 的 `open` / `exiting` 旧条目立即物理移除，旧 `open` Promise 以 `fallbackResult` 结算，求值抛错则记日志并用 `undefined` 结算），`false` 允许并存；`kind` 必须非空且不含 `:`；同一个 `kind` 全局只定义一次且配置一致（同副本重复创建不一致始终抛错，函数按引用比较）。契约见[遮罩与浮层底座](overlay.md#通用命令式弹窗宿主)。
 
 对话框命令的载荷是判别联合：`title` / 说明默认都进 `ContentPopup` 的 body，不碰 header 框；给了 `icon` 时，`title` / `note` / `icon` 改走 `ContentPopup` 的文字头，与 Popup 页共用同一套图标与字号渲染，body 只留说明。`actions` 的按钮文案、颜色与尺寸复用 Button 轴，尺寸默认 `md`（与 Popup 底栏按钮同型号），确定蓝 / 取消灰，`layout` 三档为 `spaced`（横排按内容宽 + `actionsAlign` 对齐，给 `ratios` 才按比例）/ `stack`（竖排）/ `joined`（竖线等分）。`position` / `width` / `closeable`（默认 `false`）/ `maskClosable`（默认 `false`，开启时映射为取消）/ `badge` / `headerImage` / `offsets` 都是数据化配置，不接 ReactNode。`onConfirm` / `onAction` 是可选的异步闸门：只有动作**返回 Promise（thenable）**才算在飞行动作并整框锁住、只有该动作按钮自己转圈，其余非例外按钮置灰可见（不是一起转圈），例外按钮保持常态；同步返回（`undefined` / `true` / `false` / 同步抛错）不登记活跃动作、不锁框、不转圈，按成功与否直接结算。例外允许并发，只有最后一个活跃动作结束才解锁。reject 或返回 `false` 保持打开可重试，其中 `false` 即「完成但留在原地」，不自动关闭；成功才走“逻辑关闭 → 退场完成 → 物理出栈”，Promise 在逻辑关闭时即结算，不延迟一个动画周期，退场期间保持 busy/lock 且忽略 `lockExceptions`，按钮转圈与文案不在动画里回退。`lockExceptions` 默认放行 `cancel`。动作分派：默认按钮集合的 `confirm` 走 `onConfirm`，自定义集合（含键为 `confirm` 的自定义按钮，`alert` 同样适用）走 `onAction`，不会被静默丢掉；任何成功动作都 `resolve(true)`，只有 `cancel` / 关闭叉 / 遮罩 `resolve(false)`。`resetKitForTests()`（测试专用出口 `mp-taro-kit/testing`）清栈时会把挂起的 Promise settle 掉。产物级断言在 `tests/tree-shaking.test.mjs`，只引对话框能力不会带进 Loading / FloatingAction。
 
@@ -529,3 +532,6 @@ export default {
 - 2026-12-24 23:56:43：kit-page 出口补三个 Hook 与 UseVisibleEffectOptions，出口键数量不变
 - 2026-12-25 09:09:34：kit-page 出口补 VisibilityProvider / useComponentVisible 与相关类型，明确有效可见与 signal 契约
 - 2026-12-25 10:52:36：补 Provider 边界语义、signal 最小实现与 abort 后 reject 口径
+- 2026-12-25 16:15:50：新增 ./command-host 细粒度出口（createCommandHost 与配套类型），出口总数 48→49
+- 2026-12-25 17:09:53：同步 command-host 的 exclusive 与同 kind 唯一口径
+- 2026-12-25 17:33:28：同步 command-host 第二轮审查口径

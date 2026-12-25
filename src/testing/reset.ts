@@ -10,6 +10,7 @@ import { resetDialogForTests } from '../dialog/state.js'
 import { resetImagePopupForTests } from '../image-popup/state.js'
 import { resetLoadingForTests } from '../loading/state.js'
 import { resetHostMountsForTests } from '../utils/host-mounts.js'
+import { resetCommandHostsForTests } from '../command-host/state.js'
 import { resetForTests as resetCoreForTests } from '../platform/configure.js'
 import { resetRouterForTests } from '../router/reset.js'
 import { resetHttpForTests } from '../http/client.js'
@@ -37,6 +38,7 @@ export function resetKitForTests(): void {
   resetImagePopupForTests()
   resetLoadingForTests()
   resetHostMountsForTests()
+  resetCommandHostsForTests()
   resetThemeForTests()
   resetSafeAreaForTests()
   resetCoreForTests()

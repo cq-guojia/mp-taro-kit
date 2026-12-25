@@ -65,6 +65,7 @@ pnpm pack --dry-run
 | `tests/layout.test.mjs` | 层级链、Popup / Drawer / NavBar / 浮层几何与定位 |
 | `tests/loading-follow-count.test.mjs` | 内置等待 UI：显隐延迟状态机的竞态（默认 120/120，可经 `runtime.loading.showDelay` / `hideDelay` 覆盖；短请求不闪、隐藏窗口内重开不二次闪、token 过期不生效）、产物里的全透明拦截、角标半透明底衬 / 纯白图标与形态圆角、弹珠三下的峰值 / 落地压扁 / 上升与下落速度单调、动画时长与 JS 同源、计数命令不带 UI |
 | `tests/overlay-lifecycle.test.mjs` | 覆盖层生命周期、`exiting` / `finish`、scope 交接与快照刷新 |
+| `tests/command-host.test.mjs` | 通用命令式弹窗宿主：多页只由发起页认领、hide / 切页不迁移归属也不结算、退场期间保留与 `finish` 清理、宿主卸载兜底、`exclusive` 覆盖与并存、跨副本共享、StrictMode / 晚挂载、无命令不渲染 |
 | `tests/render.test.mjs` | React SSR 真实节点：Card / Cell 组合、Popup 关闭按钮、Button 自定义色、`createKitApp` 重配、命令宿主归属（含 ImagePopupHost）、KitPage 导航栏默认关与注入几何、NavBar 自动左键（栈深 / tabBar / `isRoot` / `showBack` 三态）、回首页两级解析与注册首页回退、默认 `router.back` / `router.reLaunch` 与回调异常收口 |
 | `tests/render-hooks.test.mjs` | `jsdom` + `createRoot` + `act` 真实渲染：KitPage 卸载延迟清本页 loading（不误清别页 / 空 scope）、StrictMode 复挂保留首帧句柄、`useUnload` 同步清本页、两条身份漂移（按首帧实例 / 认领 `pageKey` 清理，不读当前栈顶）；`usePageRoute` onLoad 前空串 / 后本页路由、栈顶漂移不串页、隐藏页子组件走 `PageKeyContext`、无 `<KitPage>` 按栈顶兜底；KitPage 自动驱动 behaviors（不调 hook 也跑单套 / 默认调度、`hide` / `unload` 相位、同页多个 KitPage 只驱动一次、与 `usePageLifecycle` 共存不重复、`behaviors: null` 跳过、子组件拿所属页面路由上下文）；多 `usePageLifecycle` 去重告警、KitPage 存活期卸载最后驱动延迟收口、晚挂载跳过与 Taro 真实顺序 `onLoad → onShow → onReady`、隐藏页临时身份共享核心且不覆盖主作用域、同路由多实例临时 key 不碰撞、隐藏页顶层多驱动回前台 show 合并只跑一次且临时作用域别名随卸载撤销、handover 窗口内不执行旧 hook、整页卸载保留 hook `onUnload`、隐藏 / 可见页晚挂子组件 `onShow`；behaviors 直接修改 `ctx.params` 与传 `ctx` 给 helper、页面 / 组件生命周期钩子统一收 `ctx`（页面可写、组件只读）、属性赋值推荐写法、`usePageParams` 跟随 `onShow` 后续修改、直接写入危险键拦截、`usePageLifecycle` 返回值引用跨渲染稳定；隐藏页合并迁移属性赋值 `onShow`、重复 hook 非首个属性赋值忽略并告警；`PageScope` 可见性订阅与同拍乱序守卫、`usePageLoad` 启动门 / StrictMode / 多实例 / 不抢 owner、`useVisibleEffect` 与 `useVisibleUpdateEffect` 共用调度器（首次语义、隐藏 pending 合并、show 补执行、单飞尾随、失败保留 pending、`enabled`、晚挂载与页面停止）、初始 scope 带 key、同拍乱序 show→hide、`VisibilityProvider` 组件级可见性、Popup 退场集成与 AbortSignal |
 | `tests/runtime.test.mjs` | thenable 判定、跨副本单例、覆盖层栈、loading 句柄、配置契约与页面身份 provider（内部 `utils/page-route`） |
@@ -157,3 +158,4 @@ pnpm pack --dry-run
 - 2026-12-24 09:56:38：测试分布同步 beforeSend、新过期策略与 reason 覆盖
 - 2026-12-24 23:56:43：测试表同步 PageScope 可见性订阅与三个新 Hook 的覆盖
 - 2026-12-25 09:09:35：测试表同步第二轮初始 scope、乱序 show、Provider、Popup 与 AbortSignal 覆盖
+- 2026-12-25 16:15:50：测试表补 tests/command-host.test.mjs 覆盖范围

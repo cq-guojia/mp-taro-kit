@@ -22,7 +22,7 @@ const requiredExports = [
   './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',
   './button', './card', './cell', './divider', './badge', './tag', './icon',
-  './switch', './segmented', './toast', './dialog', './loading', './overlay',
+  './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './behaviors',
   './config/generated', './plugin', './package.json',

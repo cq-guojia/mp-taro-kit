@@ -60,9 +60,11 @@ export function markHostUnmounted(kind: HostKind, scope?: string): void {
 
 export function isHostMounted(kind: HostKind, scope?: string): boolean {
   const scopes = hostScopes()
-  if (scope) {
-    return (scopes.get(hostScopeKey(kind, scope)) ?? 0) > 0
-      || (scopes.get(hostScopeKey(kind, '')) ?? 0) > 0
+  if (scope !== undefined) {
+    const own = (scopes.get(hostScopeKey(kind, scope)) ?? 0) > 0
+    // 空 scope 只认全局兜底宿主；页面级 Host 不能替空 scope 认领，否则条目无人认领。
+    if (own || scope === '') return own
+    return (scopes.get(hostScopeKey(kind, '')) ?? 0) > 0
   }
   return hostCount(kind) > 0
 }

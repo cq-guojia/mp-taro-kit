@@ -67,7 +67,7 @@ export default app.createKitApp(App, options)
 | `config` | 不再由消费方传。`createKitApp` 自动读取插件生成的 `HOST_KIT_CONFIG` 并注入；无插件环境保留已有配置或默认表。统一配置的值都在 `kit.config.mjs`（库默认表 + 项目差异），不在 createKitApp 参数里重复 |
 | `theme.mode` | `light` / `dark` / `auto`，默认 `auto`；仅 `kit.config.mjs` 的 `theme` 为 `auto`（明暗都打包）时生效，固定单色构建会锁定到对应模式 |
 | `theme.onThemeChange` | 明暗结果变化回调，参数 `dark` 表示当前是否暗色；窗口背景同步始终执行，不由此回调替代 |
-| `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import、`ImagePopupHost` 从 `mp-taro-kit/image-popup` import |
+| `commandHosts` | 要挂载的命令宿主数组，**默认空**（不挂任何命令宿主）；`ToastHost` 从 `mp-taro-kit/toast` import、`DialogHost` 从 `mp-taro-kit/dialog` import、`ImagePopupHost` 从 `mp-taro-kit/image-popup` import；业务自绘命令用 `createCommandHost`（`mp-taro-kit/command-host`）产出的 `Host` 也传进这里 |
 | `startup.init` | 应用初始化阶段，完成后页面生命周期才继续；失败时页面停在启动页 |
 | `startup.background` | `init` 成功后启动一次，与页面后续流程并行；失败记录日志，页面流程继续 |
 | `onLifecycleStop` | 生命周期停止的全局兜底：页面调 `stop()` 后、页面自己的 `onLifecycleStop` 没返回 `false` 时执行，收到 `(payload, { route })`；只对页面生效。见[生命周期停止](lifecycle-stop.md) |
@@ -259,7 +259,7 @@ Loading 只有计数状态（按页分槽，`getSnapshot()` 汇总成全局值�
 
 两件宿主共用 `mp-taro-kit/toast` 样式里的一张 `fixed` 全屏层：容器 `pointer-events: none`，只有真正弹出的子树按类名恢复命中（WXSS 会整条丢弃 `> *` 这类通配符选择器）。拆宿主时必须这两件都在这条选择器里，少一件就会出现「命令有返回但屏幕没东西」。两份样式随各自出口带入，调用页与 `app` 入口都不用再引任何 style。
 
-宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`app.createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
+宿主由 `KitPage` 从注册表取出、渲染在每页页面树里；不用 `KitPage` 的页面需要自行渲染同一批宿主，否则命令会因宿主未挂载而抛错。`app.createKitApp` 注入 Taro 页面栈读取器，命令调用时取栈顶页实例的稳定 id；`KitPage` 把本页实例 id 通过上下文传给宿主。Taro 会保留上一页的页面树，`DialogHost` 只认领同 id 的弹窗，避免旧页宿主抢走当前页的对话框，也不受分包 route 前缀影响。手动挂载且不在 `KitPage` 内的宿主只认领没有页面身份的弹窗。三件内置宿主共用同一套身份口径（`src/utils/host-mounts.ts`）：**string = 本页、undefined = 无 Provider 的兜底宿主、null = 在 `KitPage` 里但身份未就绪**；`null` 既不登记也不认领，命令侧按「未挂载」报错，不会出现「调用成功、屏幕上什么都没有」。`ToastHost` 与之不同：Toast 按显示权交接，`navigateTo` / `navigateBack` / `redirectTo` / `switchTab` 后仍在有效期内的条目由当前栈顶页宿主续显；页面卸载不关闭条目，只有到期或 `clearToasts` 才结束。展开只归当前显示页的视图，切页 / 切回平铺后自动收起，不参与任何计时（见 [Toast 轻提示](toast.md)）。
 
 默认一件都不挂。用哪个命令就从对应出口显式 import 宿主，传进 `commandHosts`：
 
@@ -272,7 +272,7 @@ export default app.createKitApp(App, {
 })
 ```
 
-`commandHosts` 控制的是 Toast / Dialog / ImagePopup 的**挂载与能力校验**（没挂就调对应 API 会当场抛错）；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（默认 `toast` + 具名 `ToastHost`）、`mp-taro-kit/dialog`（默认 `dialog` + 具名 `DialogHost`）、`mp-taro-kit/image-popup`（默认 `imagePopup` + 具名 `ImagePopupHost` / `ImagePopup`）、`mp-taro-kit/loading`（默认 `loading` + 具名组件与 hook）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
+`commandHosts` 控制的是 Toast / Dialog / ImagePopup 的**挂载与能力校验**（没挂就调对应 API 会当场抛错），以及业务自定义命令宿主（`createCommandHost`，见[通用命令式弹窗宿主](overlay.md#通用命令式弹窗宿主)）的挂载；Loading 不参与。**命令 API 与宿主同一个出口，由调用方在自己文件里 import**：`mp-taro-kit/toast`（默认 `toast` + 具名 `ToastHost`）、`mp-taro-kit/dialog`（默认 `dialog` + 具名 `DialogHost`）、`mp-taro-kit/image-popup`（默认 `imagePopup` + 具名 `ImagePopupHost` / `ImagePopup`）、`mp-taro-kit/command-host`（具名 `createCommandHost`，返回 `{ Host, open, close }`）、`mp-taro-kit/loading`（默认 `loading` + 具名组件与 hook）。没有 `mp-taro-kit/ui` 这类汇总出口，每个出口只带自己的命令代码。`tests/tree-shaking.test.mjs` 用真实打包探针锁定入口互不带入。
 
 Loading 有两种写法，按「谁来保证关掉」选：
 
@@ -295,7 +295,7 @@ header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴
 
 `beginLoading({ key })` 支持页内幂等：同页同 key 重复调用返回**同一个 id**（每次新建句柄对象，只保证 `id` 相同），计数不会叠成调用次数。按钮连点、失败重试这类场景用 key 就不会出现「点三次要点三次才消失」。key 的作用域是「页 + key」，A 页与 B 页的同名 key 互不吞并。
 
-`toast.showToast` / `dialog.alert` / `dialog.confirm` / `imagePopup.showImagePopup` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`toast.showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。ImagePopup 与 Dialog 一样按发起页认领，不跨页交接；`imagePopup.hideImagePopup()` 在没有打开弹窗时幂等返回 `false`。Loading 不涉及挂载校验。
+`toast.showToast` / `dialog.alert` / `dialog.confirm` / `imagePopup.showImagePopup` 没挂对应宿主时同步抛带修复指引的 Error，错误点名缺失的宿主并给出准确 import 路径——不会静默失效；`createCommandHost` 的 `open` 同样在 `Host` 未挂载时同步抛错，不会让 Promise 永久挂起。`toast.showToast` 的校验按页面身份走，**别页挂着宿主不算本页可用**。ImagePopup 与 Dialog 一样按发起页认领，不跨页交接；`imagePopup.hideImagePopup()` 在没有打开弹窗时幂等返回 `false`。Loading 不涉及挂载校验。
 
 ## 页面壳（`KitPage`）
 
@@ -596,3 +596,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-24 23:56:43：补 usePageLoad / useVisibleEffect / useVisibleUpdateEffect 的取数时机与可见性门控契约
 - 2026-12-25 09:09:34：补组件级可见性 VisibilityProvider / useComponentVisible、signal 生命周期与 usePageLoad 语义区分
 - 2026-12-25 10:52:36：补 VisibilityProvider 边界语义、RequestSignal 兜底与 abort 后 reject 处理
+- 2026-12-25 17:49:00：commandHosts 补业务自定义命令宿主 createCommandHost 与挂载校验口径
