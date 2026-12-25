@@ -5,12 +5,13 @@
  */
 import { useEffect, useRef } from 'react'
 import { usePageKey } from '../hooks/use-page-context.js'
+import type { RequestSignal } from '../platform/faces.js'
 import { isThenable } from '../utils/thenable.js'
 import { getPageScope, scopeKeyOf, type PageScope } from './page-scope.js'
 import { useComponentVisible } from './visibility-context.js'
 
 export interface VisibleEffectContext {
-  signal: AbortSignal
+  signal: RequestSignal
 }
 
 export type VisibleEffectCallback = (ctx: VisibleEffectContext) => void | Promise<void>
@@ -20,12 +21,50 @@ export interface UseVisibleEffectOptions {
   enabled?: boolean
 }
 
+interface EffectController {
+  readonly signal: RequestSignal
+  abort(): void
+}
+
+/** 小程序运行时可能没有全局 AbortController：缺失时退回满足 HTTP RequestSignal 的最小实现。 */
+function createEffectController(): EffectController {
+  if (typeof AbortController === 'function') return new AbortController()
+  const state = { aborted: false }
+  const listeners = new Set<() => void>()
+  const signal: RequestSignal = {
+    get aborted() {
+      return state.aborted
+    },
+    addEventListener(event, listener) {
+      if (event === 'abort') listeners.add(listener)
+    },
+    removeEventListener(event, listener) {
+      if (event === 'abort') listeners.delete(listener)
+    },
+  }
+  return {
+    signal,
+    abort() {
+      if (state.aborted) return
+      state.aborted = true
+      for (const listener of [...listeners]) {
+        try {
+          listener()
+        } catch (error) {
+          console.error('[mp-taro-kit/kit-page] abort listener', error)
+        }
+      }
+      listeners.clear()
+    },
+  }
+}
+
 interface Scheduler {
   scope: PageScope
   pending: boolean
   running: boolean
   alive: boolean
-  controller: AbortController | null
+  controller: EffectController | null
   offVisibility: (() => void) | null
   offStop: (() => void) | null
   trigger(): void
@@ -57,15 +96,17 @@ function createScheduler(
       if (!scope.isVisible() || !readComponentVisible() || scope.stopped()) return
       scheduler.pending = false
       scheduler.running = true
-      const controller = new AbortController()
+      const controller = createEffectController()
       scheduler.controller = controller
       const clearController = (): void => {
         if (scheduler.controller === controller) scheduler.controller = null
       }
       const fail = (error: unknown): void => {
-        console.error('[mp-taro-kit/kit-page] visible effect', error)
         clearController()
         scheduler.running = false
+        // 卸载 / 页面停止 / enabled 关闭导致的 abort 是预期收尾，不记日志也不留 pending。
+        if (!scheduler.alive || controller.signal.aborted) return
+        console.error('[mp-taro-kit/kit-page] visible effect', error)
         // 失败保留 pending 供下次触发或恢复可见后重试，不在可见状态下自动循环重试。
         scheduler.pending = true
       }

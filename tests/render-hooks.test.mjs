@@ -2395,3 +2395,95 @@ test('AbortSignal：hide 不 abort；卸载与页面停止 abort', async () => {
   release()
   await flush()
 })
+
+test('abort 后 effect reject 不记错误、不置 pending、不再执行；真实错误行为不变', async () => {
+  const errors = []
+  const originalError = console.error
+  console.error = (...args) => { errors.push(args.join(' ')) }
+  try {
+    const calls = []
+    function Probe({ a = 1 }) {
+      useVisibleEffect(({ signal }) => {
+        calls.push(a)
+        return new Promise((_, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          })
+        })
+      }, [a])
+      return h('mptk-view', null)
+    }
+    let handle
+    function Page({ a = 1 }) {
+      handle = usePageLifecycle({})
+      return h(KitPage, null, h(Probe, { a }))
+    }
+    const view = mount(h(Page))
+    await loadPage()
+    assert.deepEqual(calls, [1], '前置：执行一次')
+    handle.stop()
+    await flush()
+    assert.deepEqual(errors, [], 'abort 后 reject 不记错误')
+    assert.deepEqual(calls, [1], 'abort 后不再执行')
+    view.unmount()
+    await flush()
+
+    const failCalls = []
+    function FailProbe({ a }) {
+      useVisibleEffect(() => {
+        failCalls.push(a)
+        return Promise.reject(new Error('boom'))
+      }, [a])
+      return h('mptk-view', null)
+    }
+    const failView = mount(h(FailProbe, { a: 1 }))
+    await flush()
+    assert.deepEqual(failCalls, [1], '真实错误执行一次')
+    assert.equal(errors.length, 1, '真实错误仍记日志')
+    await flush()
+    assert.deepEqual(failCalls, [1], '真实错误不自动循环重试')
+    failView.unmount()
+    await flush()
+  } finally {
+    console.error = originalError
+  }
+})
+
+test('AbortController 缺失兜底：最小 RequestSignal 仍可监听，hide 不 abort、卸载 abort', async () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'AbortController')
+  Object.defineProperty(globalThis, 'AbortController', { value: undefined, configurable: true, writable: true })
+  try {
+    const signals = []
+    const abortedEvents = []
+    function Probe() {
+      useVisibleEffect(({ signal }) => {
+        signals.push(signal)
+        assert.equal(typeof signal.addEventListener, 'function', 'signal 有 addEventListener')
+        assert.equal(typeof signal.removeEventListener, 'function', 'signal 有 removeEventListener')
+        signal.addEventListener('abort', () => abortedEvents.push('abort'))
+        return new Promise(() => {})
+      }, [])
+      return h('mptk-view', null)
+    }
+    function Page() {
+      usePageLifecycle({})
+      return h(KitPage, null, h(Probe))
+    }
+    const view = mount(h(Page))
+    await loadPage()
+    assert.equal(signals.length, 1, '前置：执行一次')
+    assert.equal(signals[0].aborted, false)
+    fireTaroHook('useDidHide')
+    await flush()
+    assert.equal(signals[0].aborted, false, 'hide 不 abort 兜底 signal')
+    fireTaroHook('useDidShow')
+    await flush()
+    view.unmount()
+    await flush()
+    assert.equal(signals[0].aborted, true, '卸载 abort 兜底 signal')
+    assert.deepEqual(abortedEvents, ['abort'], 'abort 监听触发一次')
+  } finally {
+    if (saved === undefined) delete globalThis.AbortController
+    else Object.defineProperty(globalThis, 'AbortController', saved)
+  }
+})
