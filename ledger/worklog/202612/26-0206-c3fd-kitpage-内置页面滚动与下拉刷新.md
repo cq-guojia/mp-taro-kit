@@ -1,7 +1,7 @@
 # 20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新: KitPage 内置页面滚动与下拉刷新
 
 - **Tags**: KitPage, 页面滚动, 下拉刷新, 底座
-- **Status**: doing · 2026-12-26 04:00:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-26 04:23:32 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-26 02:06:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -64,11 +64,16 @@
   - [x] 问题 3（P2）：刷新 settle 同批复位指示器 sink，`restore` / `abort` 在飞时不重置 sink，消除闪动与 dy 跳变；
   - [x] 问题 4（P3）：补 `Taro.onWindowResize` / `offWindowResize` 重算与清理，header 节点切换重算并写明同节点内部高度变化边界；
   - [x] 问题 5（P3）：同步 worklog 第一轮旧描述与当前实现一致。
+- [ ] **第四轮审查修复（先做；只修代码/逻辑，真机先不管；逐条要求见 Process「第四轮审查问题与修改要求」）**：
+  - [ ] 问题 1（P1）：下拉未过阈值松手触发 `restore` / `abort` 时 sink 未复位，指示器卡在 `pulling` / `ready`；控制器 `restore` / `abort` 返回值恒为 `false`，需暴露 `isInFlight` 或返回状态，按“非在飞一律复位 sink、在飞不复位”处理，补测试；
+  - [ ] 问题 2（P2）：刷新在飞时重复 `onRefresherRefresh` 会走 `.finally(resetPullSink)` 把指示器 dy 打回 `threshold`；`refresh` 返回是否启动或先判 `isInFlight`，重复触发忽略，补测试；
+  - [ ] 问题 3（P2）：页面级 `threshold` / `maxDistance` / `lowerThreshold` 无有限正数校验，`NaN` / 0 / 负数会污染状态或样式；统一归一化 / 告警回落默认值，补测试；
+  - [ ] 问题 4（P3）：`measureScrollHeight` effect 依赖 `header` 节点身份，内联 header 每次渲染重绑 resize 监听并重查；拆开 resize 监听与测量依赖，处理或写明 header 内部高度变化边界，补测试。
 
 ## Next
 
-- **当前优先**：第三轮代码/逻辑修复与全量自动化门禁已通过，安排 Skyline 真机/开发者工具验收（短内容下拉、`base` / 自定义指示器渲染与收起动画、overlay 开合不丢 `scrollTop`）。
-- 真机验收通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
+- **当前优先**：底座执行者先读下面 Process「第四轮审查问题与修改要求」，逐条修复并补测试；先不管真机，但修完必须重跑全量自动化门禁（`pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`pnpm run guard`、`koc-codelint`、`docwriter check`）。
+- 第四轮自动化通过后再安排 Skyline 真机/开发者工具验收，通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
 
 ## Process
 
@@ -215,9 +220,65 @@
 - 在 `## Conclusion` 补「第三轮审查修复结论」表：问题编号、改法、涉及文件:行号、测试证据。
 - 本轮不要求真机验证；真机/开发者工具验收另安排，不要在未修完上述代码问题前提交/发版。
 
+### 第四轮审查问题与修改要求（2026-12-26，代码/逻辑修复，真机先不管）
+
+本轮一次性检查完整实现后发现以下 4 个问题；修完重跑全量自动化门禁，并在 Conclusion 补「第四轮审查修复结论」表。真机验证仍另安排。
+
+#### 问题 1（P1）：下拉未过阈值松手，`restore` / `abort` 不复位指示器，指示器会卡住
+
+- **位置**：`src/kit-page/KitPage.tsx:572-577`；`src/kit-page/pull-down-refresh.ts:27-33,71-75,92-93`。
+- **现象**：
+  1. base / 自定义指示器下拉 30px（阈值 45）时，`PullRefreshSlot` 状态是 `pulling:30`；此时控制器 `state.triggered` 仍是 `false`（`triggered` 只在刷新在飞时为 `true`）。
+  2. 松手未过阈值，原生触发 `onRefresherAbort`（或 `onRefresherRestore`）；`refreshState.abort()` 调用 `resetIfIdle()`：`if (inFlight || !state.triggered) return false`，因 `!state.triggered` 返回 `false`。
+  3. `handleRefresherAbort` / `handleRefresherRestore` 只有 `if (refreshState.restore()/abort()) resetPullSink()`，所以 `resetPullSink()` 不执行；`PullRefreshSlot` 一直停留在 `pulling:30`，指示器卡在 30px / “下拉可以刷新”，直到下一次刷新或下一次下拉覆盖。
+  4. 更根本地：当前不变量是 `triggered === true` 只会在 `inFlight === true` 时出现，而 `resetIfIdle` 在 `inFlight` 时直接返回 `false`，所以 `restore()` / `abort()` 实际上永远返回 `false`，`if (refreshState.restore()) resetPullSink()` 是死分支。
+- **改法**：
+  1. 控制器暴露 `isInFlight(): boolean`（或让 `restore()` / `abort()` 返回 `'in-flight' | 'reset' | 'idle'` 之类可区分在飞的状态），不再用“是否清掉 triggered”决定是否复位指示器。
+  2. `handleRefresherRestore` / `handleRefresherAbort` 统一按：**刷新在飞 → 不复位 sink（保持 `refreshing:80`）；不在飞 → 无条件 `resetPullSink()`**（即使控制器 `triggered` 为 `false`，也要把 `pulling` / `ready` 归零）。
+  3. 如果控制器 `restore` / `abort` 已无实际状态变更，可简化/移除这组无用返回值，只保留在飞查询；`usePullDownRefresh` 返回类型同步调整。
+  4. 补测试：base / 自定义指示器下拉 30（低于阈值）→ 触发 `onRefresherAbort` → 指示器回到 `idle:0`；同样覆盖 `onRefresherRestore`；再验证在飞时触发 restore / abort 仍保持 `refreshing:80`（现有测试保留）。
+
+#### 问题 2（P2）：刷新在飞时重复触发 `onRefresherRefresh`，会把指示器 dy 打回 `threshold`
+
+- **位置**：`src/kit-page/KitPage.tsx:561-570`；`src/kit-page/pull-down-refresh.ts:78-90`。
+- **现象**：`handleRefresherRefresh` 无条件挂 `.finally(resetPullSink)`。第一次刷新还在飞时如果再次触发 `onRefresherRefresh`：`refreshState.refresh()` 因 `inFlight` 直接返回已 resolve 的 Promise → `.finally(resetPullSink)` 立即执行，sink 被置 0；此时 `triggered` 仍为 `true`，`PullRefreshSlot` 计算 `dy = Math.max(0, threshold)`，指示器从实际下拉值（如 80）瞬间跳到 `threshold`（如 45），并触发无意义重渲染。
+- **改法**：
+  1. 让 `refresh()` 明确返回本轮是否真正启动（如 `Promise<boolean>`，在飞时返回 `false`；或先查 `isInFlight()` 再决定是否调用/挂 `.finally`）。
+  2. 只有真正启动本轮刷新才挂 `.finally(resetPullSink)`；在飞期间的重复 `onRefresherRefresh` 直接忽略，不复位 sink、不重复调用 `onRefresh`。
+  3. 补测试：第一次刷新 pending 时再次调用 `onRefresherRefresh`，断言 `onRefresh` 只调用一次、指示器保持 `refreshing:80` 不跳变，settle 后才回到 `idle:0`。
+
+#### 问题 3（P2）：页面级数值配置没有有限正数校验，`NaN` / 0 / 负数会污染状态或样式
+
+- **位置**：`src/kit-page/KitPage.tsx:370,384-392`；`src/kit-page/pull-down-refresh.ts:46-53`。
+- **现象**：`runtime.kitPage` 的全局默认值在 `validateConfig` 里校验了 > 0，但页面级覆盖值没有校验：
+  - `pullDownRefresh.maxDistance = NaN`：`Math.max(NaN, threshold)` 得到 `NaN` → `refreshMaxDistance = NaN` → `clampPullDistance(dy, NaN)` 返回 `NaN` → `PullRefreshSlot` 的 `dy` 变成 `NaN`、`Slot` 高度 `NaNpx`、自定义指示器拿到 `dy: NaN`；同时 `configuredMaxDistance < refreshThreshold` 对 `NaN` 为 `false`，告警也不会触发。
+  - `pullDownRefresh.threshold = 0` 或负数：`ready` 判定异常、`refresherThreshold` 传非法值、`Math.max(...)` 兜底失真。
+  - `scroll.lowerThreshold = NaN` / 负数：直接透传给 `ScrollView`。
+- **改法**：
+  1. 在 `KitPage` 内对页面级 `lowerThreshold`、`refreshThreshold`、`configuredMaxDistance` 统一做有限正数校验；非法值开发期 `console.warn` 并回落 `kitPageDefaults` 对应值（或合理下限），不要把 `NaN` / 0 / 负数传给 `ScrollView` 或 `PullRefreshSlot`。
+  2. `refreshMaxDistance` 仍保证 `>= refreshThreshold`；校验顺序在纠正之前。
+  3. 补测试：页面级 `threshold: NaN / 0 / -1`、`maxDistance: NaN / 0 / -1`、`scroll.lowerThreshold: NaN` 时告警并回落到合法默认值，`PullRefreshSlot` 的 dy / height 不出现 `NaN`。
+
+#### 问题 4（P3）：`measureScrollHeight` 依赖 `header` 节点身份，内联 header 每次渲染重绑 resize 监听并重查
+
+- **位置**：`src/kit-page/KitPage.tsx:422-431`。
+- **现象**：`useEffect` 依赖 `[measureScrollHeight, builtInScroll, navBarProps === null, header]`。页面每次渲染若传 `header={<View>...</View>}`（新元素身份），effect 都会 `offWindowResize` + `onWindowResize` 并触发一次 `measureScrollHeight` 查询；常见页面状态更新都会产生无意义监听抖动与 selector query。同时，同一 `header` 元素内部高度变化（身份不变）仍不会重算，代码注释里只是写了边界。
+- **改法**：
+  1. 把 `onWindowResize` 的注册/清理拆到独立 effect（依赖 `[measureScrollHeight, builtInScroll]`），避免 header 身份变化导致反复重绑。
+  2. 测量 effect 不要直接依赖 `header` 节点身份：可量 `header` 节点高度（或通过 `header` 容器 ref / selector 查询高度）作为状态，只有高度变化才重算滚动区；至少保证内联 header 重新渲染不触发重绑和重复查询。
+  3. 对“同一 header 节点内部高度动态变化”如果 Skyline 没有 ResizeObserver，保持文档边界说明，但不要用节点身份变化作为唯一代理。
+  4. 补测试：父组件 rerender 传新的内联 `header` 元素时，`onWindowResize` 监听数量保持 1（不反复 off/on），且不会每次 rerender 都发起多余测量；header 高度变化能触发重新测量（按实现补测）。
+
+#### 第四轮通用验收要求
+
+- 修完以上 4 条后重跑全量自动化门禁：`pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`pnpm run guard`、`koc-codelint`、`docwriter check`。
+- 补测试覆盖：低于阈值 abort / restore 复位、在飞重复 refresh 不跳变、页面级非法数值回落、内联 header 不重绑 resize 监听。
+- 在 `## Conclusion` 补「第四轮审查修复结论」表：问题编号、改法、涉及文件:行号、测试证据。
+- 本轮不要求真机验证；真机/开发者工具验收另安排，修完前不要提交/发版。
+
 ## Conclusion
 
-- **当前状态：第二轮 9 项 + 第三轮 5 项审查问题均已修复并通过全量自动化门禁（984/984）；Skyline 真机/开发者工具验收与发版待执行，尚未提交/打 tag。**
+- **当前状态：第二轮 9 项 + 第三轮 5 项已修复；第四轮审查新发现 4 项代码/逻辑问题（见 Process「第四轮审查问题与修改要求」），待底座修复并重跑自动化门禁；真机验证与发版另安排，尚未提交/打 tag。**
 
 ### 第三轮审查修复结论
 
@@ -263,3 +324,4 @@
 - 2026-12-26 03:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮审查 9 项已修复：Taro Slot 编译原生 refresher 插槽、测量 px 兜底短内容、onRefresh 异常收口、inFlight/runId 防竞态、指示器子树隔离 dy、disableScroll 覆盖子包深层、scroll=false/maxDistance 告警、缺 dy 保护；982/982 测试与全部门禁通过，真机验证与发版待执行
 - 2026-12-26 03:48:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第三轮审查：写入 5 项代码/逻辑问题与修改要求（safeAreaBottom 与 min-height 叠加、controller 与 PullRefreshSlot 状态重复、刷新结束/restore/abort 指示器闪动与 dy 跳变、measureScrollHeight 重算时机、worklog 旧描述同步）；先不管真机，修完重跑自动化门禁
 - 2026-12-26 04:00:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第三轮审查 5 项已修复：safeAreaBottom 改内容容器 padding 计入 min-height、控制器收敛单一 triggered、刷新 settle 同批复位指示器、onWindowResize 重算与清理、worklog 旧描述同步；984/984 测试与全部门禁通过，真机验证与发版待执行
+- 2026-12-26 04:23:32 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第四轮审查：写入 4 项问题与修改要求（低于阈值 restore/abort 不复位 sink 且 restore/abort 恒 false、在飞重复 onRefresherRefresh 经 .finally 打回 dy、页面级 threshold/maxDistance/lowerThreshold 非法数值未校验、measureScrollHeight 依赖 header 身份导致 resize 监听抖动）；修完补测试并重跑门禁
