@@ -126,6 +126,22 @@ test('页面默认正文字号由框架统一给：三主题 page 都带 14/20�
   assert.match(read('../kit.config.mjs'), /"font-size":\s*"var\(--mptk-font-sm\)"/, '默认字号真源在 kit.config')
 })
 
+test('全局盒模型由配置生成：三主题都在 page 规则外输出常用节点 border-box，Cell 默认 88px', () => {
+  const { value, nodes } = config.boxSizing
+  const selector = nodes.join(', ')
+  for (const mode of MODES) {
+    const css = read(`../dist/theme/${mode}.css`)
+    assert.ok(
+      css.includes(`${selector} {\n  box-sizing: ${value};\n}`),
+      `${mode} 缺全局盒模型 reset 或节点清单与配置不一致`,
+    )
+  }
+  const cell = read('../dist/cell/style/index.css')
+  assert.equal(config.component['--mptk-c-cell-min-h'], '88px', 'Cell 88px 高度真源不在配置里')
+  assert.match(cell, /\.mptk-cell\s*\{[^}]*min-height:\s*var\(--mptk-c-cell-min-h\)/, 'Cell 默认高度没走 token')
+  assert.doesNotMatch(cell, /\.mptk-cell\s*\{[^}]*box-sizing:/, 'Cell 不重复写 box-sizing')
+})
+
 test('尺寸标尺逐档吃控件高度 token，档位数值与真源一致', () => {
   const page = read('../demo/src/pages/sizing/index.tsx')
   const app = read('../demo/src/app.scss')

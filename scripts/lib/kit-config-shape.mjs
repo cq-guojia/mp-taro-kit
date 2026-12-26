@@ -43,7 +43,8 @@ const AUTHOR_SHAPE = {
   runtimeHttp: ['loading', 'dedupe'],
   runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay', 'bottomOffset'],
   runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
-  platform: ['page', 'surface', 'weapp'],
+  platform: ['boxSizing', 'page', 'surface', 'weapp'],
+  platformBoxSizing: ['value', 'nodes'],
   platformWeapp: ['window'],
   platformWeappWindowMode: ['bgColor', 'bgTxtStyle', 'navBgColor', 'navTxtStyle'],
 }
@@ -153,6 +154,12 @@ export function toCanonicalIR(raw) {
   if (runtimeShape.http !== undefined) assertShape(runtimeShape.http, AUTHOR_SHAPE.runtimeHttp, 'runtime.http')
   if (raw.platform !== undefined) {
     assertShape(platform, AUTHOR_SHAPE.platform, 'platform')
+    if (platform.boxSizing !== undefined) {
+      assertShape(platform.boxSizing, AUTHOR_SHAPE.platformBoxSizing, 'platform.boxSizing')
+      if (!Array.isArray(platform.boxSizing.nodes) || platform.boxSizing.nodes.some((node) => typeof node !== 'string')) {
+        throw new TypeError('platform.boxSizing.nodes 必须是节点名字符串数组')
+      }
+    }
     if (platform.page !== undefined && !isPlainObject(platform.page)) throw new TypeError('platform.page 必须是对象')
     if (platform.surface !== undefined && !isPlainObject(platform.surface)) throw new TypeError('platform.surface 必须是对象')
     if (platform.weapp !== undefined) {
@@ -219,6 +226,7 @@ export function toCanonicalIR(raw) {
     schemaVersion: raw.schemaVersion,
     primitives: isPlainObject(raw.primitives) ? raw.primitives : {},
     base,
+    boxSizing: { ...(isPlainObject(platform.boxSizing) ? platform.boxSizing : {}) },
     page: { ...(isPlainObject(platform.page) ? platform.page : {}) },
     surface: { ...(isPlainObject(platform.surface) ? platform.surface : {}) },
     light,

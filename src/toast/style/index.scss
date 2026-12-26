@@ -173,28 +173,21 @@
   #{kf.$mptk-kf-full} { opacity: 0; }
 }
 
-/* 命令宿主与 Toast 层定位。 */
-
-/* 宿主共用一张全屏层：拆分命令宿主时只给兼容层写了定位，独立宿主因此不进页面视口。
+/* Toast 宿主全屏层：只做定位与层级，卡片本体样式就在本文件，随同一出口带入。
    容器本身不吃点击，只有真正弹出的子树恢复命中。 */
-.mptk-overlay-host,
-.mptk-toast-host,
-.mptk-dialog-host {
+.mptk-toast-host {
   position: fixed;
   top: var(--mptk-s-zero);
   right: var(--mptk-s-zero);
   bottom: var(--mptk-s-zero);
   left: var(--mptk-s-zero);
-  z-index: var(--mptk-c-layer-host);
+  z-index: var(--mptk-c-layer-toast);
   pointer-events: none;
 }
 
 
 /* WXSS 会整条丢弃含通配符的选择器，这里只能逐类列出直接子节点。 */
-.mptk-overlay-host > .mptk-toast-host,
-.mptk-overlay-host > .mptk-dialog-host,
-.mptk-toast-layer > .mptk-toast-track,
-.mptk-dialog-host > .mptk-popup {
+.mptk-toast-layer > .mptk-toast-track {
   pointer-events: auto;
 }
 

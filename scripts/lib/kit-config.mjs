@@ -30,6 +30,7 @@ export const LOADER_VARIANTS = ['ring', 'blocks']
 export const PULL_DOWN_REFRESH_STYLES = ['base', 'native-black', 'native-white']
 
 export const SENTINEL = {
+  boxSizing: ['// @mptk-generated:box-sizing:start', '// @mptk-generated:box-sizing:end'],
   base: ['// @mptk-generated:base:start', '// @mptk-generated:base:end'],
   page: ['// @mptk-generated:page:start', '// @mptk-generated:page:end'],
   surface: ['// @mptk-generated:surface:start', '// @mptk-generated:surface:end'],
@@ -39,7 +40,7 @@ export const SENTINEL = {
 
 /** 允许覆盖的路径：每个顶层组都可整体给子键，runtime 各子组也允许逐项。 */
 export const MERGEABLE_GROUPS = [
-  'primitives', 'base', 'page', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window',
+  'primitives', 'base', 'page', 'surface', 'light', 'dark', 'component', 'structure', 'runtime', 'window', 'boxSizing',
 ]
 
 export function isPlainObject(value) {
@@ -403,13 +404,19 @@ function declarationLines(group, config, mode) {
 /** 关键帧百分比是 CSS 选择器的一部分，语法上不能写 var()，只出 Sass 变量，不进 CSS 自定义属性。 */
 const KEYFRAME_PREFIX = '--mptk-s-kf-'
 
-/** 只替换 _tokens.scss 里四个 mixin 的声明体；出口文件一行不动。 */
+/** 只替换 _tokens.scss 里六个 mixin 的声明体；出口文件一行不动。 */
 export function renderTokensScss(config, template) {
   let out = template
   const structure = Object.fromEntries(
     Object.entries(config.structure).filter(([key]) => !key.startsWith(KEYFRAME_PREFIX)),
   )
+  const reset = config.boxSizing ?? {}
   const bodies = {
+    boxSizing: [
+      `  ${(reset.nodes ?? []).join(', ')} {`,
+      `    box-sizing: ${reset.value ?? 'border-box'};`,
+      '  }',
+    ],
     base: [
       ...declarationLines(config.base, config, 'light'),
       ...declarationLines(config.component, config, 'light'),

@@ -379,6 +379,24 @@ test('fallbackResult 抛错且多条并存：卸载时全部结算', async () =>
   }
 })
 
+test('Host 渲染统一宿主层：内部弹窗在 .mptk-command-host 内参与 host 档比较', async () => {
+  const { Host, open } = makeHost({ exclusive: false })
+  const tree = mount(hostPage(keyA, Host))
+  const result = call(() => open({ text: 'layered' }))
+  await flush()
+  const html = tree.container.innerHTML
+  assert.match(html, /^<mptk-view[^>]*mptk-command-host/, 'Host 缺统一宿主层')
+  assert.match(
+    html,
+    /^<mptk-view[^>]*mptk-command-host[^>]*><mptk-view[^>]*mptk-command-host__item[^>]*><mptk-view/,
+    'render 自定义根由 .mptk-command-host__item 包裹，任意根都能恢复命中',
+  )
+  assert.ok(html.includes('layered'), '弹窗内容没落在宿主层内')
+  tree.unmount()
+  await flush()
+  await result
+})
+
 test('kind 校验：非空且不含 ":"', () => {
   assert.throws(
     () => createCommandHost({ kind: '', fallbackResult: false, render: () => null }),

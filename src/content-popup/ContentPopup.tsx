@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image, Text, View } from '@tarojs/components'
+import { Button as TaroButton, Image, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { nextGlobalSeq } from '../utils/singleton.js'
 import type { CSSProperties, ReactNode } from 'react'
@@ -98,13 +98,24 @@ export type ContentPopupBadgeTone = 'blue' | 'green' | 'red' | 'orange'
  * - icon：库内置图标，name 必须是 `库名:图标名`；size 缺省由所在槽位的 CSS 字号决定；
  * - iconClass：第三方/字体图标，className 可含多个类名，样式由接入方图标库自带；
  * - image：图片，数字宽高按 px、字符串按 CSS 长度；外伸档由容器 aspectFill 裁圆；
+ *   chooseAvatar 时用原生 Button openType='chooseAvatar' 包图片，通过 onChooseAvatar 回传 avatarUrl；
  * - glyph：自绘节点（SVG-mask 组件等），尺寸由调用方在节点里自定。
  * color 仅对单色字体图标生效（COLR/CPAL 彩色字形吃不到 color）。
  */
 export type ContentPopupHeaderIcon =
   | { kind: 'icon'; name: string; size?: IconSize | number; color?: string }
   | { kind: 'iconClass'; className: string; size?: number | string; color?: string }
-  | { kind: 'image'; src: string; width?: number | string; height?: number | string; onClick?: () => void }
+  | {
+      kind: 'image'
+      src: string
+      width?: number | string
+      height?: number | string
+      onClick?: () => void
+      /** 微信头像选择能力：内部用原生 Button openType='chooseAvatar' 包图片 */
+      chooseAvatar?: boolean
+      /** chooseAvatar 成功时回传 avatarUrl */
+      onChooseAvatar?: (avatarUrl: string) => void
+    }
   | { kind: 'glyph'; node: ReactNode }
 
 /** 头部图片背景：正交于纯色/渐变，走 CSS background-image，不裁切外伸图标。 */
@@ -113,6 +124,27 @@ export interface ContentPopupHeaderImage {
   mode?: 'cover' | 'contain'
   position?: string
   repeat?: boolean
+}
+
+/** 外伸徽标叠位四角：图标中心对准所选角的徽标边界点。 */
+export type ContentPopupBadgeOverlayPlacement = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
+/** 叠位分轴偏移：x / y 各自生效，未给的轴按 0 处理。 */
+export interface ContentPopupBadgeOverlayOffset {
+  x?: number | string
+  y?: number | string
+}
+
+/** 外伸徽标叠位插槽：节点与外观由宿主控制，底座只负责定位，放在徽标外层不被圆角裁切。 */
+export interface ContentPopupBadgeOverlay {
+  /** 叠位图标节点：大小 / 颜色 / 样式由宿主自定 */
+  node: ReactNode
+  /** 四角叠位，默认 bottom-right */
+  placement?: ContentPopupBadgeOverlayPlacement
+  /** 图标中心相对角点的偏移：正=向内收、负=向外挂；数字 px，字符串按 CSS 长度，可分轴给 {x,y}；默认 0（中心落在角点、半挂出） */
+  offset?: number | string | ContentPopupBadgeOverlayOffset
+  /** 叠位是否可点：默认 false（只作提示、不拦截头像点击），显式 true 才恢复命中 */
+  interactive?: boolean
 }
 
 /** 外伸徽标：图标容器（仅 raised 档用）+ 定位，几何与内容正交；外伸形态只带一个标题，不带副标题。 */
@@ -130,6 +162,8 @@ export interface ContentPopupBadge {
   overlap?: number | string
   /** 有符号微调：x 参照面板宽、y 用 top 承载；center 档 x 也生效。 */
   offset?: { x?: number | string; y?: number | string; anchor?: ContentPopupBadgeAlign }
+  /** 四角叠位插槽：放在徽标外层，不受圆角 overflow:hidden 裁切 */
+  overlay?: ContentPopupBadgeOverlay
 }
 
 /** 图片头：尺寸解析与 ImagePopup 共用一套，几何控制（对齐/偏移）收在图片对象自身。 */
@@ -147,7 +181,7 @@ export type ContentPopupAction = ImagePopupAction
 
 export interface ContentPopupProps {
   open: boolean
-  /** 首帧的展开状态；false = 先挂载关闭态、下一帧再展开。见 Popup */
+  /** 首帧的展开状态；默认 false = 先挂载关闭态、下一帧再展开，见 Popup */
   initialOpen?: boolean
   /** 命令弹窗专用旧别名，等价于 initialOpen=false；新调用方用 initialOpen */
   animateOnMount?: boolean
@@ -302,6 +336,35 @@ function addToPercent(base: string, value: number | string): string {
   return `calc(${base} ${negative ? '-' : '+'} ${negative ? raw.slice(1) : raw})`
 }
 
+/** 单轴偏移：正=向内收（朝徽标中心）、负=向外挂；未给即中心落在角点。 */
+function overlayAxisShift(sign: number, offset?: number | string): string {
+  const base = `${sign > 0 ? '50%' : '-50%'}`
+  if (offset === undefined) return base
+  const trimmed = typeof offset === 'number' ? '' : offset.trim()
+  const raw = typeof offset === 'number'
+    ? `${Math.abs(offset)}px`
+    : trimmed.replace(/^[+-]/, '')
+  if (raw === '') return base
+  const inward = typeof offset === 'number' ? offset >= 0 : !trimmed.startsWith('-')
+  const delta = inward ? (sign > 0 ? '-' : '+') : (sign > 0 ? '+' : '-')
+  return `calc(${base} ${delta} ${raw})`
+}
+
+/**
+ * 叠位图标中心锚定所选角的徽标边界点；offset 正=向内收、负=向外挂，支持单值或 {x,y} 分轴。
+ * 默认 0 即 translate(±50%, ±50%)，图标中心恰好落在角点上，大小变化中心不变。
+ */
+function badgeOverlayTransform(
+  placement: ContentPopupBadgeOverlayPlacement,
+  offset?: number | string | ContentPopupBadgeOverlayOffset,
+): string {
+  const sx = placement.endsWith('right') ? 1 : -1
+  const sy = placement.startsWith('bottom') ? 1 : -1
+  const ox = typeof offset === 'object' ? offset.x : offset
+  const oy = typeof offset === 'object' ? offset.y : offset
+  return `translate(${overlayAxisShift(sx, ox)}, ${overlayAxisShift(sy, oy)})`
+}
+
 function badgeRadiusCss(value: ContentPopupBadgeRadius | undefined): string {
   if (value === undefined) return RADIUS.circle
   if (typeof value === 'number') return `${value}px`
@@ -337,7 +400,7 @@ function HeaderLead({ content, color }: { content: ContentPopupHeaderIcon; color
     )
   }
   if (content.kind === 'image') {
-    return (
+    const image = (
       <Image
         className="mptk-content-popup__lead-image"
         src={content.src}
@@ -349,6 +412,18 @@ function HeaderLead({ content, color }: { content: ContentPopupHeaderIcon; color
         }}
       />
     )
+    return content.chooseAvatar
+      ? (
+        <TaroButton
+          className="mptk-content-popup__lead-avatar-btn"
+          openType="chooseAvatar"
+          onChooseAvatar={(event: { detail?: { avatarUrl?: string } }) => {
+            const url = event.detail?.avatarUrl
+            if (typeof url === 'string' && url !== '') content.onChooseAvatar?.(url)
+          }}
+        >{image}</TaroButton>
+      )
+      : image
   }
   return <View className="mptk-content-popup__lead-glyph">{content.node}</View>
 }
@@ -359,12 +434,14 @@ function HeaderLead({ content, color }: { content: ContentPopupHeaderIcon; color
  * 文案块与字号两档完全一致，raised 仅加居中与顶部间距的修饰类。
  */
 function HeaderContent({
-  lead, raised, tone, boxStyle, title, subtitle, color, framed,
+  lead, raised, tone, wrapStyle, boxStyle, overlay, title, subtitle, color, framed,
 }: {
   lead?: ContentPopupHeaderIcon
   raised: boolean
   tone?: ContentPopupBadgeTone
+  wrapStyle?: CSSProperties
   boxStyle?: CSSProperties
+  overlay?: ContentPopupBadgeOverlay
   title?: string
   subtitle?: string
   color?: string
@@ -378,7 +455,19 @@ function HeaderContent({
   return (
     <>
       {icon === null ? null : raised ? (
-        <View className={`mptk-content-popup__badge mptk-content-popup__badge--tone-${tone ?? 'blue'}`} style={boxStyle}>{icon}</View>
+        <View className="mptk-content-popup__badge-wrap" style={wrapStyle}>
+          <View className={`mptk-content-popup__badge mptk-content-popup__badge--tone-${tone ?? 'blue'}`} style={boxStyle}>{icon}</View>
+          {overlay === undefined ? null : (
+            <View
+              className={[
+                'mptk-content-popup__badge-overlay',
+                `mptk-content-popup__badge-overlay--${overlay.placement ?? 'bottom-right'}`,
+                overlay.interactive === true ? 'mptk-content-popup__badge-overlay--interactive' : '',
+              ].filter(Boolean).join(' ')}
+              style={{ transform: badgeOverlayTransform(overlay.placement ?? 'bottom-right', overlay.offset) }}
+            >{overlay.node}</View>
+          )}
+        </View>
       ) : (
         <View
           className={['mptk-content-popup__lead-slot', framed ? 'mptk-content-popup__lead-slot--framed' : ''].filter(Boolean).join(' ')}
@@ -515,7 +604,7 @@ function renderActions(
  */
 export function ContentPopup({
   open,
-  initialOpen,
+  initialOpen = false,
   animateOnMount = false,
   onExited,
   position = 'center',
@@ -637,17 +726,21 @@ export function ContentPopup({
         borderWidth: badgeBorder?.width === undefined ? 'var(--mptk-c-content-popup-badge-border-w)' : cssLength(badgeBorder.width),
         ...(badgeBorder?.color === undefined ? null : { borderColor: badgeBorder.color }),
       }
-  const badgeStyle: CSSProperties = badge === undefined ? {} : {
-    borderRadius: badgeRadiusCss(badge.radius),
+  // 定位挂在外层 badge-wrap：叠位插槽与徽标同级，放在徽标外层不受圆角 overflow:hidden 裁切。
+  const badgeWrapStyle: CSSProperties = badge === undefined ? {} : {
     ...(badgeSizeCss === undefined ? null : { width: badgeSizeCss, height: badgeSizeCss }),
-    ...badgeBorderStyle,
-    ...badgeBgStyle,
     ...(offsetY === undefined ? null : { top: offsetY }),
     ...(badgeAnchor === 'center'
       ? { left: offsetX === undefined ? '50%' : addToPercent('50%', offsetX), transform: `translateX(-50%) translateY(-${overlap})` }
       : badgeAnchor === 'left'
         ? { left: offsetX ?? '0px', transform: `translateY(-${overlap})` }
         : { right: offsetX ?? '0px', transform: `translateY(-${overlap})` }),
+  }
+  const badgeBoxStyle: CSSProperties = badge === undefined ? {} : {
+    borderRadius: badgeRadiusCss(badge.radius),
+    ...(badgeSizeCss === undefined ? null : { width: badgeSizeCss, height: badgeSizeCss }),
+    ...badgeBorderStyle,
+    ...badgeBgStyle,
   }
 
   // 给外伸留在面板内的那一段留高。尺寸/浮出都是数字（或数字百分比）时精确算，否则交给 CSS token 默认档。
@@ -802,7 +895,17 @@ export function ContentPopup({
       if (inlineBadge) {
         return <HeaderContent lead={badge.content} raised={false} color={iconColor} />
       }
-      return <HeaderContent lead={badge.content} raised tone={badge.tone} boxStyle={badgeStyle} color={iconColor} />
+      return (
+        <HeaderContent
+          lead={badge.content}
+          raised
+          tone={badge.tone}
+          wrapStyle={badgeWrapStyle}
+          boxStyle={badgeBoxStyle}
+          overlay={badge.overlay}
+          color={iconColor}
+        />
+      )
     }
     return null
   })()

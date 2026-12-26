@@ -315,7 +315,9 @@ export default {
       "--mptk-c-layer-overlay": "900", // 层级：遮罩
       "--mptk-c-layer-panel": "910",   // 层级：面板 / Dialog 面板
       "--mptk-c-layer-popover": "920", // 层级：锚定浮窗 / 下拉面板
-      "--mptk-c-layer-host": "1000",   // 层级：命令式 API 挂载点，保证总在最上
+      "--mptk-c-layer-host": "1000",   // 层级：业务命令宿主挂载点（统一宿主层）
+      "--mptk-c-layer-dialog": "1100", // 层级：系统 alert / confirm 对话框，压在业务命令弹窗之上
+      "--mptk-c-layer-toast": "1200",  // 层级：轻提示，总在最上
     },
     "border": {
       "--mptk-block-edge-w": "var(--mptk-c-border-w)", // 组级外框宽度：Card 内归零，块间线由 Card 画
@@ -397,6 +399,7 @@ export default {
       },
       "geometry": {
         "--mptk-c-cell-arrow-size": "12px", // Cell 箭头方块边长
+        "--mptk-c-cell-min-h": "88px",      // Cell 默认最小高（750 稿 88rpx，含上下 padding）
       },
     },
     "contentPopup": {
@@ -762,6 +765,10 @@ export default {
   },
 
   "platform": {
+    "boxSizing": {
+      "value": "border-box", // 全局盒模型：宽高含内边距与描边，所有常用节点默认吃到
+      "nodes": ["page", "view", "scroll-view", "image", "input", "text", "button", "i"],
+    },
     "page": {
       "box-sizing": "border-box",           // 页面盒模型：统一 border-box，宽度含内边距与描边
       "height": "100%",                     // 页面根高度：铺满视口，供后代百分比高度继承

@@ -43,8 +43,8 @@
 }
 
 /* 行高由最小高保底，内容真超过才按上下 padding 撑开；普通文本没顶到这档就居中。
-   内容区净高最小 --mptk-line-sm（20px），加上下各 6px padding（space-1 + space-0）= 32px；
-   box-sizing 是 border-box，这 32px 已含 padding，不再往外叠。 */
+   全局 border-box 下默认最小高 88px（750 稿 88rpx，视觉 44pt），与 demo 现观感一致；
+   这 88px 已含上下 padding，不再往外叠。 */
 .mptk-cell {
   /* 右侧内容（值 / extra / rightIcon）共用一档，档位定义在行根上由三位继承，
      避免其中一位漏设颜色或字号后出现「灰小字 + 黑大字」。 */
@@ -59,7 +59,7 @@
   color: var(--mptk-fg);
   font-size: var(--mptk-font-md);
   line-height: var(--mptk-line-md);
-  min-height: calc(var(--mptk-line-sm) + var(--mptk-space-1) + var(--mptk-space-0) + var(--mptk-space-1) + var(--mptk-space-0));
+  min-height: var(--mptk-c-cell-min-h);
   padding-top: calc(var(--mptk-space-1) + var(--mptk-space-0));
   padding-right: var(--mptk-block-inset);
   padding-bottom: calc(var(--mptk-space-1) + var(--mptk-space-0));

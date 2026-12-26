@@ -1,5 +1,7 @@
-import { createElement, Fragment, useContext, useEffect, useRef, useState } from 'react'
+import { createElement, useContext, useEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
+import { View } from '@tarojs/components'
+import './style/index.css'
 import { PageKeyContext } from '../hooks/use-page-context.js'
 import { useOverlayLifecycle } from '../overlay/use-overlay-lifecycle.js'
 import { commandHostState } from './state.js'
@@ -41,7 +43,7 @@ export interface CreateCommandHostOptions<TCommand, TResult> {
 }
 
 export interface CommandHostHandle<TCommand, TResult> {
-  /** 挂在页面（或 app.createKitApp 的 commandHosts）的宿主组件；兼容 className 但不渲染包裹节点 */
+  /** 挂在页面（或 app.createKitApp 的 commandHosts）的宿主组件；渲染统一宿主层，兼容 className */
   Host: ComponentType<{ className?: string }>
   /** 打开一条命令；Promise 在 close / 被覆盖 / 宿主卸载时结算 */
   open: (command: TCommand) => Promise<TResult>
@@ -136,7 +138,7 @@ export function createCommandHost<TCommand, TResult>(
     return top !== undefined && closeById(top.id, result)
   }
 
-  const Host: ComponentType<{ className?: string }> = () => {
+  const Host: ComponentType<{ className?: string }> = ({ className }) => {
     const pageKey = useContext(PageKeyContext)
     const scope = hostMountScope(pageKey)
     const [token] = useState(() => `${kind}-host-${String(nextGlobalSeq('command-host-host'))}`)
@@ -176,15 +178,18 @@ export function createCommandHost<TCommand, TResult>(
     const visible = entries.filter((entry) => state.lifecycle.owns(entry.id, token))
     if (visible.length === 0) return null
     return createElement(
-      Fragment,
-      null,
-      ...visible.map((entry) => createElement(render, {
-        key: entry.id,
-        command: entry.payload.command as TCommand,
-        open: entry.phase === 'open',
-        close: (result: TResult) => closeById(entry.id, result),
-        finish: () => { state.lifecycle.finish(entry.id) },
-      })),
+      View,
+      { className: ['mptk-command-host', className].filter(Boolean).join(' ') },
+      ...visible.map((entry) => createElement(
+        View,
+        { key: entry.id, className: 'mptk-command-host__item' },
+        createElement(render, {
+          command: entry.payload.command as TCommand,
+          open: entry.phase === 'open',
+          close: (result: TResult) => closeById(entry.id, result),
+          finish: () => { state.lifecycle.finish(entry.id) },
+        }),
+      )),
     )
   }
 

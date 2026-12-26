@@ -1991,7 +1991,7 @@ test('kit-page 页按基础能力页的写法分块，标题与说明由 catalog
 
 test('组件出口自动带样式：所有带样式的出口都锁定真实 CSS 目标', () => {
   const entries = [
-    'badge', 'button', 'card', 'cell', 'content-popup', 'dialog', 'divider', 'drawer',
+    'badge', 'button', 'card', 'cell', 'command-host', 'content-popup', 'dialog', 'divider', 'drawer',
     'dropdown', 'close-glyph', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
     'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
   ].map((name) => resolve(root, `dist/${name}/index.js`))

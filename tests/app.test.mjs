@@ -55,20 +55,34 @@ test('toast / dialog 宿主独立，Loading 界面已移除，对话框遮罩由
   assert.doesNotMatch(read('src/toast/ToastHost.tsx'), /<Overlay\b/, 'Toast 带了遮罩')
 })
 
-/** 命令宿主都有全屏定位，否则命令式弹层只在 App 根节点里生成、不进页面视口。 */
+/** 命令宿主都有全屏定位与各自层级，否则命令式弹层只在 App 根节点里生成、不进页面视口。 */
 test('命令宿主都有全屏定位，空宿主不吃页面点击', () => {
   const css = read('dist/toast/style/index.css')
-  const group = css.match(/\.mptk-overlay-host,[\s\S]*?\.mptk-dialog-host\s*\{([\s\S]*?)\}/)
-  assert.ok(group, '命令宿主没进同一条全屏定位选择器')
-  assert.match(group[1], /position:\s*fixed/, '宿主缺全屏定位，命令式弹层不会显示')
-  for (const host of ['overlay', 'toast', 'dialog']) {
-    assert.match(group[0], new RegExp(`\\.mptk-${host}-host`), `${host} 宿主没进公共定位选择器`)
-  }
-  const hit = css.match(/\.mptk-overlay-host\s*>\s*\.mptk-toast-host[\s\S]*?\.mptk-dialog-host\s*>\s*\.mptk-popup\s*\{([\s\S]*?)\}/)
-  assert.ok(hit, '弹出子树没恢复命中的选择器')
-  assert.match(hit[1], /pointer-events:\s*auto/, '弹出子树没恢复命中')
+  const toastHost = /\.mptk-toast-host\s*\{([^}]*)\}/.exec(css)?.[1]
+  assert.ok(toastHost, 'Toast 宿主缺全屏定位规则')
+  assert.match(toastHost, /position:\s*fixed/, 'Toast 宿主缺全屏定位')
+  assert.match(toastHost, /z-index:\s*var\(--mptk-c-layer-toast\)/, 'Toast 不在 toast 档')
+  assert.match(css, /\.mptk-toast-layer\s*>\s*\.mptk-toast-track\s*\{[^}]*pointer-events:\s*auto/, 'Toast 子树没恢复命中')
+
+  const dialogCss = read('dist/dialog/style/index.css')
+  const dialogHost = /\.mptk-dialog-host\s*\{([^}]*)\}/.exec(dialogCss)?.[1]
+  assert.ok(dialogHost, 'Dialog 宿主缺全屏定位规则')
+  assert.match(dialogHost, /position:\s*fixed/, 'Dialog 宿主缺全屏定位')
+  assert.match(dialogHost, /z-index:\s*var\(--mptk-c-layer-dialog\)/, 'Dialog 不在 dialog 档')
+  assert.match(dialogHost, /--mptk-c-layer-overlay:\s*var\(--mptk-c-layer-dialog\)/, 'Dialog 遮罩没抬到 dialog 档')
+  assert.match(dialogHost, /--mptk-c-layer-panel:\s*var\(--mptk-c-layer-dialog\)/, 'Dialog 面板没抬到 dialog 档')
+  assert.match(dialogCss, /\.mptk-dialog-host\s*>\s*\.mptk-popup\s*\{[^}]*pointer-events:\s*auto/, 'Dialog 子树没恢复命中')
+
+  const commandCss = read('dist/command-host/style/index.css')
+  const commandHost = /\.mptk-command-host\s*\{([^}]*)\}/.exec(commandCss)?.[1]
+  assert.ok(commandHost, '通用命令宿主缺全屏定位规则')
+  assert.match(commandHost, /position:\s*fixed/, '通用命令宿主缺全屏定位')
+  assert.match(commandHost, /z-index:\s*var\(--mptk-c-layer-host\)/, '通用命令宿主不在 host 档')
+  assert.match(commandHost, /--mptk-c-layer-overlay:\s*var\(--mptk-c-layer-host\)/, '命令弹窗遮罩没抬到 host 档')
+  assert.match(commandHost, /--mptk-c-layer-panel:\s*var\(--mptk-c-layer-host\)/, '命令弹窗面板没抬到 host 档')
+  assert.match(commandCss, /\.mptk-command-host\s*>\s*\.mptk-command-host__item,\s*\.mptk-command-host\s*>\s*\.mptk-popup\s*\{[^}]*pointer-events:\s*auto/, '命令宿主子树没恢复命中')
+  assert.doesNotMatch(commandCss, /mptk-command-host\s*>\s*\*/, 'WXSS 会丢弃通配符选择器，不能靠它恢复命中')
   assert.doesNotMatch(css, /mptk-loading/, '库里不该再有 Loading 界面样式')
-  assert.doesNotMatch(css, /mptk-(?:toast|dialog|overlay)-host\s*>\s*\*/, 'WXSS 会丢弃通配符选择器，不能靠它恢复命中')
 })
 
 /** Toast 跨页保留：页面卸载不销毁条目；卡片样式必须从全局命令入口进，不能只跟发起页。 */

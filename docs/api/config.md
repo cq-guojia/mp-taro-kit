@@ -156,7 +156,7 @@ export default {
 
 | 产物 | 由谁生成 | 用途 |
 |---|---|---|
-| `src/design/_tokens.scss` | `--lib` | `page` / `base` / `surface` / `light` / `dark` 五个 mixin 的声明体，由哨兵注释定位替换；主题出口逐字不动。 |
+| `src/design/_tokens.scss` | `--lib` | `box-sizing` / `page` / `base` / `surface` / `light` / `dark` 六个 mixin 的声明体，由哨兵注释定位替换；主题出口逐字不动。 |
 | `src/design/_keyframes.scss` | `--lib` | 关键帧百分比的 Sass 变量：CSS 选择器不能写 `var()`，组件用 `#{}` 插值，值仍来自配置。 |
 | `src/design/kit-config.generated.ts` | `--lib` | design 层常量字面量。 |
 | `src/config/kit-config.generated.ts` | `--lib` | `DEFAULT_KIT_CONFIG` 与显式 `KitConfigDefaults` 接口。 |

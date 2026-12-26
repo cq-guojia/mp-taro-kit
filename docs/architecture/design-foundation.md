@@ -10,7 +10,7 @@
 
 配置真源是项目根的 `kit.config.mjs`，它按七个顶层键组织：`theme`（构建期主题样式打包模式）、`primitives`（原始色板）、`semantic`（随主题的颜色，内分 `palette` 与 `role`）、`foundation`（不随主题的刻度与内部常量）、`component`（每个组件一个命名空间）、`runtime`（JS 运行时默认）、`platform`（页面壳、微信窗口）。叶子键就是最终公共名，分组只做导航、不参与改名；一个叶子只能有一个归属，拼错或放错顶层键当场报错。
 
-样式的编译期落点是 `src/design/_tokens.scss` 的 `page` / `base` / `surface` / `light` / `dark` 五个 mixin，声明体由生成器从配置写入。`page` 只放页面壳（页面底色与默认正文），由 `platform.page` 独占，不进 `@mixin base`；`base` 放不随明暗变化的刻度与组件几何；`surface` 只声明页面底色，供固定单色出口 include；`light` 与 `dark` 放颜色。三份主题入口各自 `@include` 其中几个 mixin，编译出 `dist/theme/` 下的主题产物；改一处三份一起变，产物不许手改。
+样式的编译期落点是 `src/design/_tokens.scss` 的 `box-sizing` / `page` / `base` / `surface` / `light` / `dark` 六个 mixin，声明体由生成器从配置写入。`box-sizing` 由 `platform.boxSizing` 生成全局节点 reset（默认 `page, view, scroll-view, image, input, text, button, i { box-sizing: border-box; }`），三份主题出口在 `page` 规则外 include；`page` 只放页面壳（页面底色与默认正文），由 `platform.page` 独占，不进 `@mixin base`；`base` 放不随明暗变化的刻度与组件几何；`surface` 只声明页面底色，供固定单色出口 include；`light` 与 `dark` 放颜色。三份主题入口各自 `@include` 其中几个 mixin，编译出 `dist/theme/` 下的主题产物；改一处三份一起变，产物不许手改。
 
 `base` 与 `light` / `dark` 的边界是「是否随明暗变化」：控件高度、字号行高、间距、圆角、动效时长只在 `foundation` 写一次；颜色一律在 `light` / `dark` 各写一份。组件命名空间同样分两路：`component.<组件>.color.light` / `.color.dark` 进主题 mixin，`geometry` / `motion` 进 `base`——写错路会在暗色下静默失效，所以由配置形状决定、不靠约定。
 
@@ -167,3 +167,4 @@
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-16 15:34:58：尺寸单位分两条路：主产物写 750 稿 px 交宿主 pxtransform，绕过 pxtransform 的注入层由构建期换成 rpx；补 H5 排除 node_modules 的证据与边界
 - 2026-12-23 15:36:07：同步主题配置页四张卡片与单位表：dist/theme/*.css 主产物保持 px，rpx 仅注入层
+- 2026-12-26：新增 `platform.boxSizing` 与 `@mixin box-sizing`，三份主题出口在 `page` 外输出全局节点 reset，组件不再逐个写 `box-sizing`

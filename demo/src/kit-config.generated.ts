@@ -1,4 +1,4 @@
-// @mptk-inputs:96bf87826fe6
+// @mptk-inputs:1c6714e8abbd
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -543,6 +543,26 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "layer-host",
+    },
+    {
+      "key": "--mptk-c-layer-dialog",
+      "label": "layer-dialog",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "1100",
+      "alias": "",
+      "unit": "",
+      "note": "layer-dialog",
+    },
+    {
+      "key": "--mptk-c-layer-toast",
+      "label": "layer-toast",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "1200",
+      "alias": "",
+      "unit": "",
+      "note": "layer-toast",
     },
     {
       "key": "--mptk-block-edge-w",
@@ -3193,6 +3213,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "px",
       "note": "cell-arrow-size",
+    },
+    {
+      "key": "--mptk-c-cell-min-h",
+      "label": "cell-min-h",
+      "group": "component",
+      "groupLabel": "组件（不随主题）",
+      "value": "88px",
+      "alias": "",
+      "unit": "px",
+      "note": "cell-min-h",
     },
     {
       "key": "--mptk-c-content-popup-badge-size",

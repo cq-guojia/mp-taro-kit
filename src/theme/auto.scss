@@ -3,6 +3,8 @@
 // 由框架在页面创建前解析，首帧就随主题正确；不依赖 React 挂载，也不靠后代节点遮盖。
 @use '../design/tokens' as t;
 
+@include t.box-sizing;
+
 page {
   @include t.page;
   @include t.base;

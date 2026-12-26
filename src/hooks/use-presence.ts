@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 /** usePresence 的可选参数。布尔重载等价于只给 initialOpen，兼容既有调用点。 */
 export interface PresenceOptions {
-  /** 首帧的 open 值；false = 先挂载关闭态、下一帧再展开（进出场都有过渡）。缺省等于 visible。 */
+  /** 首帧的 open 值；false 且 visible=true = 先挂载关闭态、下一帧再展开（进出场都有过渡）。缺省等于 visible。 */
   initialOpen?: boolean
   /** 退场完成：visible 已打开过再变 false、视觉节点卸载后触发一次。duration<=0 也会触发。 */
   onExited?: () => void
@@ -22,7 +22,8 @@ export function usePresence(
   const onExited = typeof options === 'object' ? options?.onExited : undefined
   const initialOpen = initialOpenOption ?? visible
 
-  const [mounted, setMounted] = useState(visible || initialOpen === false)
+  // 关闭态不预挂载隐藏层；initialOpen=false 只在 visible=true 时才需要首帧关闭态做进场起点。
+  const [mounted, setMounted] = useState(visible)
   const [open, setOpen] = useState(initialOpen)
   // 只有真正进入过展开态才算「已打开」；initialOpen=false 只是首帧关闭态，不算。
   const wasOpenedRef = useRef(visible && initialOpen !== false)

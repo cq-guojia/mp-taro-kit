@@ -74,7 +74,7 @@
 
 - 禁止把 `react`、`@tarojs/taro`、`@tarojs/components` 打进产物：它们是 `peerDependencies`，由宿主提供，否则同页会出现两份运行时实例。
 - `devDependencies` 里的类型包必须只服务编译期；`files` 只能是 `dist`、`plugin` 与 README，否则发布包会混入开发依赖（`plugin` 是 Taro `resolve.sync` 的物理入口，不能删）。
-- 组件样式必须只写 `var(--mptk-*)` 且不自带兜底值；默认值唯一真源是项目根 `kit.config.mjs`（见[统一配置](../api/config.md)），`_tokens.scss` 的 `page` / `base` / `surface` / `light` / `dark` 五个 mixin 是构建期生成物；关键帧百分比是 CSS 选择器，由生成器写成 `_keyframes.scss` 的 Sass 变量再插值。改前缀会让所有已接入宿主的换肤同时失效。
+- 组件样式必须只写 `var(--mptk-*)` 且不自带兜底值；默认值唯一真源是项目根 `kit.config.mjs`（见[统一配置](../api/config.md)），`_tokens.scss` 的 `box-sizing` / `page` / `base` / `surface` / `light` / `dark` 六个 mixin 是构建期生成物；关键帧百分比是 CSS 选择器，由生成器写成 `_keyframes.scss` 的 Sass 变量再插值。改前缀会让所有已接入宿主的换肤同时失效。
 - 禁止组件 import 宿主业务侧的 router / store / constants（那是宿主的实现）；库内能力域按依赖方向可正常使用，如 `nav-bar` 读 `src/router` 的页面栈。内容一律走 `children`、props 与回调注入。
 - 组件可以装配组件，但只能按**整体**装配：源码内引入的是对方组件的本体文件（如 `../button/Button.js` 的 `Button`）及其公开 props 类型，或它自己的公开出口，不是该目录下的其他文件。禁止跨组件拿内部零件——未从对方出口导出的子组件、私有方法、私有样式分片一律不许直接 import（`Sass` 的 `@use` 同样算）；这类代码要么随所属组件的公开出口提供，要么升为独立组件并开细粒度出口。跨组件共享的无状态实现下沉到 `utils` / `hooks` / `overlay` / `design`。
 - 样式必须用长写属性、不得依赖 Skyline 独占手势 API：Skyline 是主路径，WebView 必须可用，简写属性内的 `var()` 不生效。

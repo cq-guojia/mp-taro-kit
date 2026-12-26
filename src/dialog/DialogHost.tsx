@@ -219,7 +219,6 @@ export function DialogHost({ className }: DialogHostProps) {
           <ContentPopup
             key={id}
             open={open}
-            initialOpen={false}
             onExited={() => finish(id)}
             position={payload.position}
             width={payload.width}

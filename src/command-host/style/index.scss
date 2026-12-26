@@ -1,0 +1,21 @@
+/* 通用命令宿主的统一宿主层：固定全屏、不吃页面点击，只在 host 档参与层级比较。
+   层内把 overlay / panel 两档抬到 host 档，内部 Popup / ContentPopup 的 fixed 面板与遮罩
+   不再与页面声明式浮层抢 900/910，而是整体位于业务命令宿主档；DialogHost 用 dialog 档压在其上。
+   每条 render 结果由普通 View 包裹层 .mptk-command-host__item 恢复命中，不要求 render 根为 .mptk-popup；
+   .mptk-popup 规则留给直接渲染 ImagePopup 的 ImagePopupHost；DialogHost 继续用自己的宿主层。 */
+.mptk-command-host {
+  --mptk-c-layer-overlay: var(--mptk-c-layer-host);
+  --mptk-c-layer-panel: var(--mptk-c-layer-host);
+  position: fixed;
+  top: var(--mptk-s-zero);
+  right: var(--mptk-s-zero);
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  z-index: var(--mptk-c-layer-host);
+  pointer-events: none;
+}
+
+.mptk-command-host > .mptk-command-host__item,
+.mptk-command-host > .mptk-popup {
+  pointer-events: auto;
+}

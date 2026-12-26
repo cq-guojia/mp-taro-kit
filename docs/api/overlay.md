@@ -82,11 +82,11 @@
 
 `overlay-stack`（`src/overlay/overlay-stack.ts`）只加 `phase` 与 `markExiting/finishExiting`，`dismiss` 仍是“立即物理删除”的强制路径；runtime 不持计时器、CSS 或 React 回调。`scope` 语义沿用页面身份：`undefined` = 全局宿主只认无归属条目，`null` = 不认领，`string` = 只认同名页面。新接一个命令式浮层只需实现它的 `open/finish` 适配 + 接 `onExited`，不再复制状态机。
 
-`Popup` / `ContentPopup` / `ImagePopup` / `Dialog` 等组件都有 `onExited`；声明式用法不传时零成本。`initialOpen=false` 让首帧以关闭态挂载、下一帧展开，`animateOnMount` 是它的命令侧旧别名。
+`Popup` / `ContentPopup` / `ImagePopup` / `Dialog` 等组件都有 `onExited`；声明式用法不传时零成本。`initialOpen` 默认 `false`，挂载即 `open=true` 也先以关闭态挂载、下一帧展开，命令宿主无需手写 `initialOpen={false}`；确实要首帧不动画时显式传 `initialOpen={true}`，`animateOnMount` 是它的命令侧旧别名。
 
 ## 通用命令式弹窗宿主
 
-业务自绘的命令式弹窗（如授权弹窗）不必再手写 `useSyncExternalStore` + `visible` + `lastCommand` + `useDidShow/useDidHide`：从 `mp-taro-kit/command-host` 调 `createCommandHost({ kind, render, fallbackResult, exclusive? })` 拿到 `{ Host, open, close }`（零 Taro，仅 React peer），页面归属、订阅、挂载登记、卸载结算与退场清理全部由工厂复用上面的底座完成。
+业务自绘的命令式弹窗（如授权弹窗）不必再手写 `useSyncExternalStore` + `visible` + `lastCommand` + `useDidShow/useDidHide`：从 `mp-taro-kit/command-host` 调 `createCommandHost({ kind, render, fallbackResult, exclusive? })` 拿到 `{ Host, open, close }`（仅 React 与 `@tarojs/components` peer，不碰 Taro 运行时 API），页面归属、订阅、挂载登记、卸载结算与退场清理全部由工厂复用上面的底座完成。`Host` 渲染统一宿主层 `.mptk-command-host`（host 档，全屏固定、`pointer-events: none`）；每条 `render` 结果包一层普通 `View` `.mptk-command-host__item` 恢复 `auto`，不要求 `render` 根为 `.mptk-popup`，`ImagePopupHost` 的直接子 `.mptk-popup` 同样恢复，层内把 `--mptk-c-layer-overlay` / `--mptk-c-layer-panel` 抬到 host 档，内部 `Popup` / `ContentPopup` 的 fixed 面板与遮罩自动按宿主档参与比较；`ImagePopupHost` 复用同一宿主层，`DialogHost` 用 dialog 档压在其上，`ToastHost` 用 toast 档。业务调用方不暴露 `zIndex`、无需改动。
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
@@ -102,7 +102,7 @@
 - `close(result)`：逻辑关闭，立即以 `result` 结算该条 Promise，节点留给退场动画；重复调用无效；
 - `finish()`：接视觉层的 `onExited`，物理清理条目；重复 / 迟到调用无效。
 
-`Host` 挂在发起页（或放进 `app.createKitApp` 的 `commandHosts`，类型兼容 `className` 但不渲染包裹节点）；`open(command)` 在调用时按 `currentPageKey()` / `commandScopeOf(kind, ...)` 记录发起页，只有该页 `Host` 认领并渲染，A 页命令不在 B 页显示。内部封好 `hostMountScope`、`markHostMounted / markHostUnmounted` 与 `useOverlayLifecycle`，宿主 token 走 `nextGlobalSeq`，主包 / 分包双副本不撞号。未挂宿主时 `open` 同步 `throw` 带修复指引的 Error（调用方需 `try/catch` 或 `await`），不让 Promise 悬挂；`close(result)` 按当前页关闭最新一条仍打开的命令，幂等返回是否真的关掉。
+`Host` 挂在发起页（或放进 `app.createKitApp` 的 `commandHosts`，类型兼容 `className`，渲染统一宿主层包裹节点）；`open(command)` 在调用时按 `currentPageKey()` / `commandScopeOf(kind, ...)` 记录发起页，只有该页 `Host` 认领并渲染，A 页命令不在 B 页显示。内部封好 `hostMountScope`、`markHostMounted / markHostUnmounted` 与 `useOverlayLifecycle`，宿主 token 走 `nextGlobalSeq`，主包 / 分包双副本不撞号。未挂宿主时 `open` 同步 `throw` 带修复指引的 Error（调用方需 `try/catch` 或 `await`），不让 Promise 悬挂；`close(result)` 按当前页关闭最新一条仍打开的命令，幂等返回是否真的关掉。
 
 边界：
 
@@ -126,7 +126,9 @@
 | `--mptk-c-layer-overlay` | 900 | 遮罩（内置等待 UI 的全透明拦截遮罩与左下角角标也挂这一档，角标靠 DOM 顺序压在遮罩上） |
 | `--mptk-c-layer-panel` | 910 | 面板 / Dialog 面板 |
 | `--mptk-c-layer-popover` | 920 | 下拉面板、锚定浮窗 |
-| `--mptk-c-layer-host` | 1000 | `ToastHost` / `DialogHost`（命令宿主挂载点；Loading 已无宿主） |
+| `--mptk-c-layer-host` | 1000 | 业务命令宿主挂载点（`createCommandHost` 的 `Host` / `ImagePopupHost`，`.mptk-command-host`） |
+| `--mptk-c-layer-dialog` | 1100 | 系统 `alert` / `confirm`（`DialogHost`，永远压在业务命令弹窗之上） |
+| `--mptk-c-layer-toast` | 1200 | 轻提示（`ToastHost`，总在最上） |
 
 同一档出现多个实例时，按挂载顺序后进在上（DOM 顺序天然满足）；跨档一律以上表为准。
 

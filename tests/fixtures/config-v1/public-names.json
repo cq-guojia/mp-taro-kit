@@ -205,6 +205,14 @@
       "light": "var(--mptk-surface-1)"
     }
   },
+  "--mptk-c-cell-min-h": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "88px"
+    }
+  },
   "--mptk-c-cell-press": {
     "mixins": [
       "dark",
@@ -517,6 +525,14 @@
       "base": "var(--mptk-space-2)"
     }
   },
+  "--mptk-c-layer-dialog": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "1100"
+    }
+  },
   "--mptk-c-layer-host": {
     "mixins": [
       "base"
@@ -555,6 +571,14 @@
     ],
     "valueByMixin": {
       "base": "920"
+    }
+  },
+  "--mptk-c-layer-toast": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "1200"
     }
   },
   "--mptk-c-loader-blink-dur": {

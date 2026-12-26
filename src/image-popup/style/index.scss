@@ -1,4 +1,5 @@
 @use '../../popup/style/index.scss' as popup;
+@use '../../command-host/style/index.scss';
 
 
 /* 图片弹窗：图片 + 按钮纵向排列；多图交给 Swiper，红点用原生 indicator。

@@ -29,7 +29,7 @@ Popup 底座的定位、层级与面板基线样式随组件出口自动带入�
 | `variant` | `'title' \| 'image' \| 'badge'` | `'title'` | 头部形态旋钮，见下 |
 | `onClose` | `() => void` | — | 关闭回调；不传则不渲染关闭叉 |
 | `onExited` | `() => void` | — | 退场动画完成、节点卸载后触发一次；外部状态源据此做物理清理 |
-| `initialOpen` | `boolean` | 等于 `open` | 首帧展开状态；`false` = 先挂载关闭态、下一帧展开（`animateOnMount` 旧别名仍可用） |
+| `initialOpen` | `boolean` | `false` | 首帧展开状态；默认先挂载关闭态、下一帧展开，挂载即 `open` 也有进场过渡（`animateOnMount` 旧别名仍可用） |
 | `closeable` | `boolean` | `true` | 显示关闭叉（与底层 Popup 默认不同）；**底部弹出的徽标头默认 `false`**——关闭叉落在徽标上方会和 icon 打架，显式传 `true` 可覆盖 |
 | `closePosition` / `closeShape` / `closeBorder` / `closeBackground` | 同 Popup | 同 Popup | 关闭按钮四轴，完全沿用 |
 | `closeOffset` | `EdgeOffset` | `{}` | 关闭按钮四向微调，叠加在 `closePosition` 档位之上；正=向内收、负=向外伸，与 `image.offset` 同一类型。实现走 WXSS 档位基线变量 + 内联标准定位属性，口径详见 [Popup](popup.md) |
@@ -192,6 +192,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 | `border` | `false \| { width?: number \| string; color?: string }` | 开，宽/色走 token | 徽标**外圈**这道描边默认就有，默认色跟随面板底色；`false` 关闭，传对象可覆盖宽/色。与 header 横向分割线无关 |
 | `overlap` | `number \| string` | `'50%'` | 向上浮出量，参照容器自身高度；走 transform，不接负值 |
 | `offset` | `{ x?: number \| string; y?: number \| string; anchor?: 'center' \| 'left' \| 'right' }` | `{ anchor: 'center' }` | 有符号微调：x 参照面板宽、y 走 `top`（负值向上），`center` 档 x 以 `calc(50% ± x)` 生效 |
+| `overlay` | `{ node: ReactNode; placement?: 'top-left' \| 'top-right' \| 'bottom-left' \| 'bottom-right'; offset?: number \| string \| { x?: number \| string; y?: number \| string }; interactive?: boolean }` | — | 四角叠位插槽：图标节点与样式由宿主传，底座只定位；放在徽标外层不被圆角裁切，图标中心默认落在所选角的徽标边界点（半挂出），大小变化中心不变；`offset` 正=向内收、负=向外挂（字符串可带 `+` / `-` 符号），可用 `{ x, y }` 分轴；默认 `pointer-events: none` 只作提示、不拦截头像点击，`interactive: true` 才恢复命中 |
 
 `ContentPopupHeaderIcon` 四形态（判别联合，title 档 `headerIcon` 与 badge 档 `content` 共用）：
 
@@ -199,7 +200,7 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 |---|---|---|
 | `'icon'` | `name: string`、`size?: IconSize \| number`、`color?: string` | 库内置图标，`name` 必须是 `库名:图标名`；尺寸缺省由槽位 CSS 决定（inline 走 title-icon token，raised 走 xl 档） |
 | `'iconClass'` | `className: string`、`size?: number \| string`、`color?: string` | 第三方/字体图标，类名可含多个（如 `'fa fa-star'`），样式由接入方图标库自带；**不走 `Icon` 的 name 解析** |
-| `'image'` | `src: string`、`width?` / `height?`、`onClick?` | 图片，`mode="aspectFill"` 铺满容器、由外伸盒圆角 + `overflow:hidden` 裁圆 |
+| `'image'` | `src: string`、`width?` / `height?`、`onClick?`、`chooseAvatar?`、`onChooseAvatar?` | 图片，`mode="aspectFill"` 铺满容器、由外伸盒圆角 + `overflow:hidden` 裁圆；`chooseAvatar: true` 时用原生 `Button openType='chooseAvatar'` 包图片，`onChooseAvatar(avatarUrl)` 回传所选头像 |
 | `'glyph'` | `node: ReactNode` | 自绘节点（SVG-mask 组件等），尺寸由调用方在节点里自定 |
 
 `color` 仅对单色字体图标生效；COLR/CPAL 彩色字形（如演示站的 `tool-kit`）吃不到 `color`，要换色只能换素材。显式 `color` 优先于 `iconColor` 与 `headerTone` 的默认字色，深/浅底上的对比度由调用方自行保证。
@@ -320,3 +321,4 @@ interface ContentPopupFooterConfig {
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-23 15:36:08：修正 Popup 底座样式口径：随组件出口自动带入，无需手写 import
+- 2026-12-26：`initialOpen` 默认改为 `false`；`image` 形态支持 `chooseAvatar` / `onChooseAvatar` 回传头像（原生 Button 自带 `::after` 边框 reset）；外伸徽标新增 `overlay` 四角叠位插槽（默认右下、中心锚定角点、`offset` 支持单值或 `{x,y}` 分轴、正内收负外挂且字符串兼容前导 `+`），定位挂外层 wrap 不被圆角裁切，默认 `pointer-events: none` 不拦截头像点击，`interactive` 可显式恢复

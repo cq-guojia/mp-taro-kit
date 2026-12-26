@@ -202,6 +202,15 @@ test('浮层不属于块序列：它作为 Card 的兄弟节点时不影响组�
   assert.equal(countClass(asChild, 'mptk-card__divider'), 1, '浮层作为顶层节点时就是一个块，契约是显式的，不靠 Card 猜')
 })
 
+test('Popup 首帧 presence：open=false 不挂载隐藏层，open=true 仍先关闭态再展开', () => {
+  assert.equal(render(h(Popup, { open: false })), '', '关闭态声明式弹窗首帧不该渲染隐藏层')
+  const entering = render(h(Popup, { open: true }, h('div', null, '内容')))
+  assert.match(entering, /mptk-popup/, 'open=true 首帧挂载')
+  assert.doesNotMatch(entering, /mptk-popup--open/, '默认 initialOpen=false 先落关闭态，留出进场起点')
+  const immediate = render(h(Popup, { open: true, initialOpen: true }, h('div', null, '内容')))
+  assert.match(immediate, /mptk-popup--open/, '显式 initialOpen=true 首帧即展开')
+})
+
 test('Popup 关闭按钮复用核心 Button：形状 / 描边 / 底色三轴落到真实 Button 类名', () => {
   const base = { open: true, onClose: () => {}, closeable: true, position: 'bottom' }
 
@@ -253,8 +262,9 @@ test('Popup 关闭按钮复用核心 Button：形状 / 描边 / 底色三轴落�
   const outside = render(h(Popup, { ...base, closePosition: 'above-center' }, h('div', null, '内容')))
   assert.match(outside, /mptk-popup--close-outside/, '面板上方的按钮需要根节点放开裁剪')
 
-  /* 裸壳档：面板 class 带 surface-none，浮层能力（遮罩 / 关闭按钮）仍在。 */
-  const bare = render(h(Popup, { ...base, surface: 'none' }, h('div', null, '自画内容')))
+  /* 裸壳档：面板 class 带 surface-none，浮层能力（遮罩 / 关闭按钮）仍在。
+     首帧默认关闭态不渲染遮罩，这里传 initialOpen=true 直接验展开态节点。 */
+  const bare = render(h(Popup, { ...base, surface: 'none', initialOpen: true }, h('div', null, '自画内容')))
   assert.match(bare, /mptk-popup--surface-none/, 'surface=none 要落裸壳 class')
   assert.match(bare, /mptk-popup__close--above-center/, '裸壳档关闭按钮仍渲染且落在默认外上中')
   assert.match(bare, /mptk-overlay/, '裸壳档遮罩仍在')
@@ -688,6 +698,111 @@ test('ContentPopup 徽标对象：四形态、描边开关、有符号偏移与�
   const solid = render(h(ContentPopup, { ...base, badge: { background: '#fff', content: { kind: 'glyph', node: h('span') } } }))
   assert.match(solid, /background-color:\s*#fff/, '显式纯色生效')
   assert.match(solid, /background-image:\s*none/, '显式纯色盖掉 tone 预设渐变')
+})
+
+test('ContentPopup 头像选择与外伸徽标四角叠位插槽', () => {
+  const base = { open: true, variant: 'badge', onClose: () => {} }
+  const avatar = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      size: 132,
+      content: {
+        kind: 'image', src: 'a.png', width: 132, height: 132,
+        chooseAvatar: true, onChooseAvatar: () => {}, onClick: () => {},
+      },
+    },
+  }))
+  assert.match(avatar, /<button class="mptk-content-popup__lead-avatar-btn"/, 'chooseAvatar 用原生 Button 包图片')
+  assert.match(avatar, /<image/, '图片仍渲染')
+  assert.match(avatar, /aspectFill/, '图片仍按 aspectFill 裁圆')
+  assert.match(avatar, /width:132px/, '图片尺寸仍生效')
+
+  const plainImage = render(h(ContentPopup, {
+    ...base,
+    badge: { content: { kind: 'image', src: 'a.png' } },
+  }))
+  assert.doesNotMatch(plainImage, /mptk-content-popup__lead-avatar-btn/, '未开 chooseAvatar 不套 Button')
+
+  const overlay = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span', null, 'avatar') },
+      overlay: { node: h('i', null, 'dot') },
+    },
+  }))
+  assert.match(overlay, /mptk-content-popup__badge-wrap/, '徽标定位挂外层 wrap')
+  assert.match(overlay, /mptk-content-popup__badge-overlay--bottom-right/, '叠位默认右下')
+  assert.doesNotMatch(overlay, /mptk-content-popup__badge-overlay--interactive/, '叠位默认不吃点击，不拦截头像')
+  assert.match(overlay, /transform:\s*translate\(50%,\s*50%\)/, '图标中心默认落在角点（半挂出）')
+  const badgeEnd = overlay.indexOf('</view>', overlay.indexOf('mptk-content-popup__badge '))
+  assert.ok(badgeEnd > 0 && overlay.slice(badgeEnd).includes('<i>dot</i>'), '叠位节点在徽标外层，不被圆角裁切')
+
+  const inward = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), placement: 'top-left', offset: 8 },
+    },
+  }))
+  assert.match(inward, /mptk-content-popup__badge-overlay--top-left/, '四角可选')
+  assert.match(inward, /translate\(calc\(-50% \+ 8px\),\s*calc\(-50% \+ 8px\)\)/, '正 offset 向内收')
+
+  const outward = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), placement: 'bottom-right', offset: -6 },
+    },
+  }))
+  assert.match(outward, /translate\(calc\(50% \+ 6px\),\s*calc\(50% \+ 6px\)\)/, '负 offset 向外挂')
+
+  const axes = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), offset: { x: 4, y: 10 } },
+    },
+  }))
+  assert.match(axes, /translate\(calc\(50% - 4px\),\s*calc\(50% - 10px\)\)/, 'offset 支持 x/y 分轴')
+
+  const signed = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), offset: '+8px' },
+    },
+  }))
+  assert.match(signed, /translate\(calc\(50% - 8px\),\s*calc\(50% - 8px\)\)/, '字符串前导 + 不拼出 - +8px')
+  const negativeString = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), offset: '-8px' },
+    },
+  }))
+  assert.match(negativeString, /translate\(calc\(50% \+ 8px\),\s*calc\(50% \+ 8px\)\)/, '字符串负号向外挂')
+  const signedAxes = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), offset: { x: '+4px', y: '-10px' } },
+    },
+  }))
+  assert.match(signedAxes, /translate\(calc\(50% - 4px\),\s*calc\(50% \+ 10px\)\)/, '分轴字符串正负号正确')
+
+  const interactive = render(h(ContentPopup, {
+    ...base,
+    badge: {
+      content: { kind: 'glyph', node: h('span') },
+      overlay: { node: h('i', null, 'dot'), interactive: true },
+    },
+  }))
+  assert.match(interactive, /mptk-content-popup__badge-overlay--interactive/, 'interactive 显式恢复叠位命中')
+
+  const css = readFileSync(join(root, 'src/content-popup/style/index.scss'), 'utf8')
+  assert.match(css, /\.mptk-content-popup__badge-overlay\s*\{[^}]*pointer-events:\s*none/, '叠位默认 pointer-events:none')
+  assert.match(css, /\.mptk-content-popup__badge-overlay--interactive\s*\{[^}]*pointer-events:\s*auto/, 'interactive 恢复 auto')
+  assert.match(css, /\.mptk-content-popup__lead-avatar-btn::after\s*\{[^}]*border:\s*none/, 'chooseAvatar 按钮清 ::after 默认边框')
 })
 
 test('ContentPopup headerImage 与 headerIcon 正交，iconColor 落到图标，两档标题同一类', () => {

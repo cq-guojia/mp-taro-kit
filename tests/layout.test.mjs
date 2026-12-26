@@ -32,7 +32,7 @@ function collectFiles(dir, out = []) {
 
 test('浮层层级是一条链：导航栏 < 遮罩 < 面板 < 浮窗 < 挂载点，严格递增', () => {
   const css = resolveCssVars(read('dist/theme/light.css'))
-  const chain = ['navbar', 'overlay', 'panel', 'popover', 'host'].map((step) => {
+  const chain = ['navbar', 'overlay', 'panel', 'popover', 'host', 'dialog', 'toast'].map((step) => {
     const hit = new RegExp(`--mptk-c-layer-${step}:\\s*(\\d+);`).exec(css)
     assert.ok(hit, `缺层级 token --mptk-c-layer-${step}`)
     return Number(hit[1])
@@ -50,7 +50,7 @@ test('浮层层级是一条链：导航栏 < 遮罩 < 面板 < 浮窗 < 挂载�
 })
 
 test('每个浮层只读层级 token：样式里不许出现写死的 z-index 数字', () => {
-  for (const file of [LAYOUT_CSS, NAV_CSS, INFRA_CSS]) {
+  for (const file of [LAYOUT_CSS, NAV_CSS, INFRA_CSS, 'dist/dialog/style/index.css', 'dist/command-host/style/index.css']) {
     const css = read(file)
     const hits = [...css.matchAll(/z-index:\s*([^;]+);/g)]
     assert.ok(hits.length > 0, `${file} 里没有 z-index，说明浮层没接层级链`)
@@ -219,13 +219,16 @@ test('关掉不立即卸载：五个浮层都走 presence，并且有进出场�
   ]) {
     const src = read(file)
     if (file.endsWith('DialogHost.tsx')) {
-      assert.match(src, /initialOpen=\{false\}/, '命令弹窗没从关闭态进场')
+      assert.doesNotMatch(src, /initialOpen=\{false\}/, '命令弹窗不必手写 initialOpen=false，Popup 已默认首帧进场动效')
       assert.match(src, /onExited=\{\(\) => finish\(id\)\}/, '命令弹窗没接退场完成回调')
       assert.doesNotMatch(src, /setTimeout\(/, '命令弹窗不应自己另起退场计时')
     } else {
       assert.match(src, /usePresence\(/, `${file} 没走 presence`)
     }
     assert.doesNotMatch(src, /if \(!open\) return null/, `${file} 关掉就卸载，动画播不出来`)
+  }
+  for (const file of ['src/popup/Popup.tsx', 'src/content-popup/ContentPopup.tsx']) {
+    assert.match(read(file), /initialOpen = false/, `${file} 的 initialOpen 默认应为 false，挂载即 open 也有进场动效`)
   }
 
   const css = read(LAYOUT_CSS)

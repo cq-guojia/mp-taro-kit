@@ -29,7 +29,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 | `extra` | ReactNode | — | 值右侧的额外内容位 |
 | `children` | ReactNode | — | 自定义 value，`value` 优先（Vant default slot 语义） |
 | `center` | boolean | `true` | 默认垂直居中；`false` 改为顶部对齐 |
-| `size` | `CellSize` | `'normal'` | 行最小高度 64px（750 稿，视觉 32pt）；`large` 为 80px（视觉 40pt） |
+| `size` | `CellSize` | `'normal'` | 行最小高度 88px（750 稿，视觉 44pt）；`large` 上下各 32px 内边距，实际 104px（视觉 52pt） |
 | `valueSize` | `CellValueSize` | `'xs'` | 右侧内容字号：`xs` 与 label 同档；`sm` 与标题同档；值 / extra / rightIcon 同档 |
 | `isLink` | boolean | `false` | 纯视觉：只控制箭头，不产生点击反馈 |
 | `arrowDirection` | `CellArrowDirection` | `'right'` | `right` / `left` / `up` / `down` |
@@ -57,7 +57,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - `dividerInset` 默认 `true`：行间线端点跟随 `--mptk-block-inset`（750 稿独立列表 32px，卡片内 24px）；显式 `false` 时通到容器边。该参数只改线，不改行内边距、不改点击热区。
 - 组级上下线是结构线，通到容器边；画不画由 `border` 决定（默认 `both`），画出来的线宽走 `--mptk-block-edge-w`，卡片内由继承变量归零，块间线由 Card 画。`border="none"` 是从 DOM 上不渲染这两条线，与卡片内的归零是两回事、互不冲突。组标题只渲染标题块，不再画标题线。
 - 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-c-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
-- 行高由 `min-height` 保底，内容真超过才按上下 padding 撑开；`box-sizing` 为 `border-box`。
+- 行高由 `min-height: var(--mptk-c-cell-min-h)` 保底（配置真源 `component.cell.geometry`，默认 88px / 750 稿 88rpx，对齐 demo 现观感），内容真超过才按上下 padding 撑开；全局 `box-sizing: border-box` 由 `platform.boxSizing` 生成，组件不重复声明。
 - 点击态来自根节点的 `hoverClass`，按压底色覆盖整行含左右留白；`disabled` 与浮层锁定时置灰且无按压态，但 `isLink` 箭头仍由该 prop 独立控制。
 - 右侧内容（值 / extra / rightIcon）共用一档：颜色与字号由行根上的 `--mptk-c-cell-trailing-color` / `--mptk-c-cell-trailing-font` / `--mptk-c-cell-trailing-line` 决定，`valueSize="sm"` 整组放大，避免某一位漏设后出现灰小字旁挂黑大字。左侧 `icon` 是图形识别位，保留大字。
 - 线由容器画：Cell 没有 `border` prop；Card 与 Cell 无 React context、无 symbol 标记、无 cloneElement。
@@ -109,3 +109,4 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 2026-12-08：恢复 `CellGroup.border`（`CellGroupBorder` 四档，默认 `both`）：只管组级上下外框线，不提供卡片外观；此前「border 已删除、卡片形态只有 Card」的口径作废，卡片形态仍只由 Card 提供。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-26：全局 border-box 后默认 `min-height` 从 64px 调到 88px（对齐 demo 现观感），`large` 实际 104px

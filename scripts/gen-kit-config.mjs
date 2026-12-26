@@ -138,6 +138,7 @@ function expectedTokenDeclarations(config) {
       .map(([key, raw]) => [key, String(resolveAlias(raw, config, modeName))]),
   )
   return {
+    boxSizing: { 'box-sizing': String(config.boxSizing.value) },
     base: {
       ...expand(config.base, 'light'),
       ...expand(config.component, 'light'),
@@ -416,6 +417,10 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
       assert.ok(got, `_tokens.scss 缺 ${name} 哨兵或声明体为空`)
       assert.deepEqual(got, want, `_tokens.scss 的 ${name} 声明与配置独立期望不一致`)
     }
+    assert.ok(
+      actual.includes(`${config.boxSizing.nodes.join(', ')} {\n    box-sizing: ${config.boxSizing.value};`),
+      '_tokens.scss 的全局盒模型节点清单与配置不一致',
+    )
     const design = readFileSync(path.join(rootDir, 'src/design/kit-config.generated.ts'), 'utf8')
     assert.match(design, new RegExp(`CONTROL_SIZE_DEFAULT[^=]*=\\s*${JSON.stringify(config.runtime.controlSizeDefault)}`))
     const runtime = readFileSync(path.join(rootDir, 'src/config/kit-config.generated.ts'), 'utf8')

@@ -57,7 +57,7 @@ export function ImagePopupHost({ className }: ImagePopupHostProps) {
   }
 
   return (
-    <View className={['mptk-image-popup-host', className].filter(Boolean).join(' ')}>
+    <View className={['mptk-command-host', 'mptk-image-popup-host', className].filter(Boolean).join(' ')}>
       {visible.map((entry) => {
         const { options } = entry.payload
         const exiting = entry.phase === 'exiting'
