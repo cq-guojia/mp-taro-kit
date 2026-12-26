@@ -4,6 +4,7 @@ import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { Button } from '../button/Button.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { type EdgeOffset } from '../utils/edge-offset.js'
+import { cssLength, designToPx, pxString } from '../utils/css-length.js'
 import { closeOffsetVars } from './close-offset.js'
 import { resolveCloseStyle, type PopupCloseShape } from './close-style.js'
 import {
@@ -157,28 +158,41 @@ export function Popup({
   // 未注入真值时为 0，由 CSS 的 env() 兜底。
   const inset = resolveTopInset(resolvedInset, getSafeAreaSnapshot())
 
-  // 面板四边 padding：默认走 CSS 的 --mptk-space-4，只把显式给的边写成行内 px 覆盖。
+  // 面板四边 padding：默认走 CSS 的 --mptk-space-4，显式传入的边按 750 设计稿口径覆盖。
   const pad: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>> =
     typeof contentPadding === 'number'
       ? { top: contentPadding, right: contentPadding, bottom: contentPadding, left: contentPadding }
       : contentPadding ?? {}
-  // 顶部：让位与预留内边距是同一目的（内容离顶多远），取较大者写在同一层，不累加。
-  // 让位 5 / 8px 时沿用 16px 呼吸档（它已让够）；让位 15px 时直接用让位（它已含内距）。
-  // 贴底同理：max(呼吸, 横条真值)。contentPadding / panelStyle 依次覆盖。
-  const topPad = inset.paddingTop > 0
-    ? Math.max(inset.paddingTop, pad.top ?? TOP_BREATH_PX)
-    : pad.top
+  // 顶部：安全区真值（逻辑 px）与显式 contentPadding（750 稿）同一目的取较大者，不累加。
+  // 比较前把设计稿值折算到逻辑 px，避免 rpx 与 px 直接比大小；安全区胜出输出 px，设计稿胜出输出 cssLength。
+  const topPadCss = (() => {
+    if (inset.paddingTop > 0) {
+      const targetPx = pad.top === undefined ? TOP_BREATH_PX : designToPx(pad.top)
+      if (inset.paddingTop >= targetPx) return pxString(inset.paddingTop)
+      return pad.top === undefined ? pxString(TOP_BREATH_PX) : cssLength(pad.top)
+    }
+    return pad.top === undefined ? undefined : cssLength(pad.top)
+  })()
   const anchoredBottom = position === 'bottom' || position === 'left' || position === 'right'
   const bottomInset = anchoredBottom ? resolveBottomInset(getSafeAreaSnapshot()).paddingBottom : 0
-  const bottomPad = bottomInset > 0 ? Math.max(bottomInset, pad.bottom ?? 0) : pad.bottom
+  const bottomPadCss = (() => {
+    if (bottomInset > 0) {
+      const targetPx = pad.bottom === undefined ? 0 : designToPx(pad.bottom)
+      if (bottomInset >= targetPx) return pxString(bottomInset)
+      return pad.bottom === undefined ? pxString(bottomInset) : cssLength(pad.bottom)
+    }
+    return pad.bottom === undefined ? undefined : cssLength(pad.bottom)
+  })()
+  const rightPadCss = pad.right === undefined ? undefined : cssLength(pad.right)
+  const leftPadCss = pad.left === undefined ? undefined : cssLength(pad.left)
   const padStyle: CSSProperties | undefined =
-    topPad === undefined && pad.right === undefined && bottomPad === undefined && pad.left === undefined
+    topPadCss === undefined && rightPadCss === undefined && bottomPadCss === undefined && leftPadCss === undefined
       ? undefined
       : {
-          ...(topPad === undefined ? null : { paddingTop: `${topPad}px` }),
-          ...(bottomPad === undefined ? null : { paddingBottom: `${bottomPad}px` }),
-          ...(pad.right === undefined ? null : { paddingRight: `${pad.right}px` }),
-          ...(pad.left === undefined ? null : { paddingLeft: `${pad.left}px` }),
+          ...(topPadCss === undefined ? null : { paddingTop: topPadCss }),
+          ...(bottomPadCss === undefined ? null : { paddingBottom: bottomPadCss }),
+          ...(rightPadCss === undefined ? null : { paddingRight: rightPadCss }),
+          ...(leftPadCss === undefined ? null : { paddingLeft: leftPadCss }),
         }
 
   // 关闭按钮按面板形态取档：左右抽屉直接不渲染；不支持的位置回落到该形态默认值。
@@ -229,7 +243,7 @@ export function Popup({
             放前面会被它盖住，点上去没反应。按钮复用核心 Button 的 xs 档与按压变色。 */}
         {closeable && onClose && resolvedClosePosition !== null ? (
           <Button
-            glyph={<CloseGlyph size="12.8px" />}
+            glyph={<CloseGlyph size={25.6} />}
             size="xs"
             type="default"
             variant={closeStyle.variant}

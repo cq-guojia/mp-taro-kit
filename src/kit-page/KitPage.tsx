@@ -339,7 +339,7 @@ function PullRefreshSlot({
       {custom ?? (
         <View className="mptk-kit-pull-refresh__inner">
           {status === 'refreshing'
-            ? <Spinner size={18} className="mptk-kit-pull-refresh__spinner" />
+            ? <Spinner size={36} className="mptk-kit-pull-refresh__spinner" />
             : null}
           <Text>{status === 'refreshing' ? '正在刷新…' : status === 'ready' ? '松开立即刷新' : '下拉可以刷新'}</Text>
         </View>

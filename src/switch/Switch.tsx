@@ -108,7 +108,7 @@ export function Switch({
         <View className="mptk-switch__veil" />
         <View className="mptk-switch__thumb">
           {busy && !hasContent ? (
-            loadingContent ?? <Spinner size={16} color={inlineColor} className="mptk-switch__spinner" />
+            loadingContent ?? <Spinner size={32} color={inlineColor} className="mptk-switch__spinner" />
           ) : hasThumbContent ? (
             <View className="mptk-switch__icon">{thumbContent}</View>
           ) : null}

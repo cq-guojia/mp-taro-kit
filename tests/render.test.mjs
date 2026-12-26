@@ -279,7 +279,7 @@ test('ImagePopup 尺寸模型：宽/高/比例/原图/上界/滚动/不放大', 
   const r = (input) => resolveImageSize(input, ctx)
   // 定宽 + 比例 → 只锁宽走 widthFix，displayHeight 供视口定高；height 恒 null 由原生按比例撑
   assert.deepEqual(r({ width: 200, ratio: 0.75 }), {
-    width: '200px', widthPx: 200, height: null, displayHeight: 267, mode: 'widthFix', scroll: false,
+    width: '200rpx', widthPx: 200, height: null, displayHeight: 267, mode: 'widthFix', scroll: false,
     needsNatural: false,
   }, '定宽 × 比例(宽/高) 只锁宽，显示高 267 供视口，不压盒子')
   // 定高 → heightFix，宽度自适应；显示宽由 height×ratio 得，供面板贴合（不是原图像素宽）
@@ -294,10 +294,10 @@ test('ImagePopup 尺寸模型：宽/高/比例/原图/上界/滚动/不放大', 
   // 原图比例（口径宽/高）
   assert.equal(r({ width: 240, naturalWidth: 750, naturalHeight: 1000 }).displayHeight, 320, '原图比例用宽/高，240 → 显示高 320')
   // width:auto 不放大：按 onLoad 真实宽
-  assert.equal(resolveImageSize({ width: 'auto' }, { containerWidth: 240, natural: { width: 120, height: 80 } }).width, '120px', 'auto 走真实尺寸不放大')
-  // 未给 width：默认取容器内容宽的确定像素，不再走 '100%' 拉满（面板贴合需要确定宽）
+  assert.equal(resolveImageSize({ width: 'auto' }, { containerWidth: 240, natural: { width: 120, height: 80 } }).width, '120rpx', 'auto 走真实尺寸不放大')
+  // 未给 width：默认取容器内容宽的确定设计宽，不再走 '100%' 拉满（面板贴合需要确定宽）
   const defaulted = r({})
-  assert.equal(defaulted.width, '240px', '未给宽时默认取 containerWidth 的确定像素宽')
+  assert.equal(defaulted.width, '240rpx', '未给宽时默认取 containerWidth 的确定设计宽')
   assert.equal(defaulted.widthPx, 240, '默认宽有确定像素值，外层面板才能贴合')
   // 上界全档生效：maxWidth 是纯宽度上界，不依赖比例
   assert.equal(r({ width: 400, maxWidth: 300 }).widthPx, 300, 'maxWidth 无比例时也要生效')
@@ -333,7 +333,7 @@ test('ImagePopup 尺寸模型：宽/高/比例/原图/上界/滚动/不放大', 
   // 定宽无比例首帧 → widthFix + needsNatural，等 onLoad 回灌
   assert.deepEqual(
     (({ width, widthPx, height, mode, needsNatural }) => ({ width, widthPx, height, mode, needsNatural }))(r({ width: 240 })),
-    { width: '240px', widthPx: 240, height: null, mode: 'widthFix', needsNatural: true },
+    { width: '240rpx', widthPx: 240, height: null, mode: 'widthFix', needsNatural: true },
     '定宽无比例首帧交 widthFix，等 onLoad 回灌',
   )
   // 定宽 + onLoad 回灌真实尺寸后算出显示高
@@ -357,22 +357,22 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   assert.match(single, /mptk-image-popup__panel/, '面板 class 用于把宽度贴合图片')
   assert.doesNotMatch(single, /scaleToFill/, '任何档都不拉伸')
 
-  // 未给 width：图片按面板默认宽 320px 显示，面板同步贴合 320px（不再 '100%' 拉满）
+  // 未给 width：图片按面板默认宽 640rpx 显示，面板同步贴合 640rpx（不再 '100%' 拉满）
   const defaultedSlide = render(
     h(ImagePopup, { open: true, onClose: () => {}, slides: [{ src: 'a.png' }] }),
   )
-  assert.match(defaultedSlide, /<image[^>]*style="[^"]*width:320px/, '未给宽的图片默认 320px')
-  assert.match(defaultedSlide, /mptk-image-popup__panel[^>]*style="[^"]*width:320px/, '面板贴合默认图宽 320px')
+  assert.match(defaultedSlide, /<image[^>]*style="[^"]*width:640rpx/, '未给宽的图片默认 640rpx')
+  assert.match(defaultedSlide, /mptk-image-popup__panel[^>]*style="[^"]*width:640rpx/, '面板贴合默认图宽 640rpx')
 
-  // 图片按钮未给宽：按原图尺寸（auto → 容器宽 200 兜底），不再撑满按钮行把文字按钮挤走
+  // 图片按钮未给宽：按原图尺寸（auto → 容器宽 400rpx 兜底），不再撑满按钮行把文字按钮挤走
   const autoButton = render(
     h(ImagePopup, {
       open: true,
       onClose: () => {},
-      slides: [{ src: 'a.png', width: 320, actions: [{ src: 'btn.png' }] }],
+      slides: [{ src: 'a.png', width: 640, actions: [{ src: 'btn.png' }] }],
     }),
   )
-  assert.match(autoButton, /mptk-image-popup__action-image[^>]*width:200px/, '图片按钮默认按容器宽兜底，不撑满')
+  assert.match(autoButton, /mptk-image-popup__action-image[^>]*width:400rpx/, '图片按钮默认按容器宽 400rpx 兜底，不撑满')
 
   // 比例未知的首帧先隐藏，等 onLoad 回灌 / onError 定论后再显示
   const pending = render(
@@ -415,7 +415,7 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   assert.match(withActions, /mptk-btn--lg/, '文字按钮 size 透传，消费端可配')
   assert.match(withActions, /justify-content:flex-end/, 'align=right 落到 flex-end')
   assert.match(withActions, /mptk-image-popup__action-image/, '图片按钮独立渲染')
-  assert.match(withActions, /height:36px/, '图片按钮定高、宽按原图自适应')
+  assert.match(withActions, /height:36rpx/, '图片按钮定高、宽按原图自适应')
 
   // 长图：scroll 档套 scroll-view，只开 scroll-y，视口高取 maxHeight，绝不 X 滚动。
   const longImage = render(
@@ -428,7 +428,7 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   assert.match(longImage, /mptk-image-popup__scroll/, '长图套滚动视口')
   assert.match(longImage, /<scroll-view[^>]*scroll-y/, '滚动视口开 scroll-y')
   assert.doesNotMatch(longImage, /<scroll-view[^>]*\sscroll-x\b/, '绝不开放 X 轴滚动')
-  assert.match(longImage, /height:500px/, '视口高取 maxHeight')
+  assert.match(longImage, /height:500rpx/, '视口高取 maxHeight（750 稿 rpx）')
   // 回归：Image 只锁宽走 widthFix，绝不写死 height / max-height——否则长图被压成细条。
   assert.match(longImage, /mode="widthFix"/, '长图图片走 widthFix，按真实比例撑高')
   assert.doesNotMatch(longImage, /<image[^>]*style="[^"]*max-height/, 'Image 上不得写 max-height，长图不能被压扁')
@@ -451,13 +451,13 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
   assert.equal((multi.match(/<swiper-item/g) ?? []).length, 3, '每张图一个 SwiperItem')
   assert.equal((multi.match(/mptk-image-popup__slide\b/g) ?? []).length, 3, '每屏一个居中容器')
   // Swiper 高度跟随当前页（第 1 屏 240/0.75=320），不取全局最大值——切到高图才变高、叉随之下移。
-  assert.match(multi, /<swiper[^>]*style="height:320px"/, 'Swiper 高度等于当前页图片高度')
-  assert.doesNotMatch(multi, /<swiper[^>]*style="height:400px"/, '不再取所有页最大高度')
+  assert.match(multi, /<swiper[^>]*style="height:320rpx"/, 'Swiper 高度等于当前页图片高度（750 稿 rpx）')
+  assert.doesNotMatch(multi, /<swiper[^>]*style="height:400rpx"/, '不再取所有页最大高度')
   // 每图独立尺寸：定高图走 heightFix，宽度自适应、不锁死，而不是统一兜底宽。
-  assert.match(multi, /width:auto;height:400px/, '定高图按自己的高度渲染，宽交 heightFix 自适应')
-  // 面板贴合当前图片宽：定宽 240 → 面板内联 width:240px，叉按面板右缘即贴图片右缘。
-  assert.match(single, /mptk-image-popup__panel"\s+style="width:240px;max-width:100vw"/, '单图面板内联宽度贴合图片，不再左右留白')
-  assert.match(multi, /mptk-image-popup__panel"\s+style="width:240px;max-width:100vw"/, '多图面板同样贴合当前页图片宽')
+  assert.match(multi, /width:auto;height:400rpx/, '定高图按自己的高度渲染（750 稿 rpx），宽交 heightFix 自适应')
+  // 面板贴合当前图片宽：定宽 240 → 面板内联 width:240rpx，叉按面板右缘即贴图片右缘。
+  assert.match(single, /mptk-image-popup__panel"\s+style="width:240rpx;max-width:100vw"/, '单图面板内联宽度贴合图片，不再左右留白')
+  assert.match(multi, /mptk-image-popup__panel"\s+style="width:240rpx;max-width:100vw"/, '多图面板同样贴合当前页图片宽')
 
   // 单图索引钳制：slides 长度变化后越界的 current 必须被归零，否则组件 return null 打不开。
   const imageSrc = readFileSync(new URL('../src/image-popup/ImagePopup.tsx', import.meta.url), 'utf8')
@@ -564,30 +564,30 @@ test('图片头几何：默认铺满、超宽原样透传、对齐与四向偏�
 
   const wide = render(h(ContentPopup, {
     ...base,
-    image: { src: 'x.png', width: 400, align: 'right', offset: { top: -40, left: 24 } },
+    image: { src: 'x.png', width: 800, align: 'right', offset: { top: -80, left: 48 } },
   }))
-  assert.match(wide, /class="mptk-content-popup__image"[^>]*width:400px/, '超宽原样透传，不被压回容器')
+  assert.match(wide, /class="mptk-content-popup__image"[^>]*width:800rpx/, '超宽原样透传，不被压回容器')
   assert.match(wide, /align-self:flex-end/, 'align=right 落到 flex 交叉轴')
-  assert.match(wide, /top:-40px/, '负向上偏移=向外伸')
-  assert.match(wide, /left:24px/, '正向左偏移=向内收')
+  assert.match(wide, /top:-80rpx/, '负向上偏移=向外伸')
+  assert.match(wide, /left:48rpx/, '正向左偏移=向内收')
 
 })
 
 test('图片头外伸首帧即终态：header 按种子宽算好高度，不等节点测量、不隐藏图片', () => {
   const base = { open: true, variant: 'image', onClose: () => {} }
-  // 首帧无 boundingClientRect（SSR 就是量不到的场景）：1080×587 → 320×587/1080≈173.9，减 30 外伸 ≈143.9px。
-  const image = { src: 'x.png', offset: { top: -30 }, naturalWidth: 1080, naturalHeight: 587 }
+  // 首帧无 boundingClientRect（SSR 就是量不到的场景）：1080×587 → 640×587/1080≈347.85，减 60 外伸 ≈287.85rpx。
+  const image = { src: 'x.png', offset: { top: -60 }, naturalWidth: 1080, naturalHeight: 587 }
   const html = render(h(ContentPopup, { ...base, image }))
   const header = /class="mptk-content-popup__header[^"]*"[^>]*style="([^"]*)"/.exec(html)?.[1] ?? ''
-  const height = Number(/height:([\d.]+)px/.exec(header)?.[1])
-  assert.ok(Math.abs(height - (320 * 587 / 1080 - 30)) < 1, `首帧就用面板种子宽算出收窄高度，不是默认高度再回弹（实际 ${header}）`)
+  const height = Number(/height:([\d.]+)rpx/.exec(header)?.[1])
+  assert.ok(Math.abs(height - (640 * 587 / 1080 - 60)) < 1, `首帧就用面板种子宽算出收窄高度，不是默认高度再回弹（实际 ${header}）`)
   const img = /class="mptk-content-popup__image"[^>]*style="([^"]*)"/.exec(html)?.[1] ?? ''
   assert.doesNotMatch(img, /opacity:0/, '比例已知的首帧不隐藏图片，测量只做无感替换')
 
-  // 无法 JS 折算的 rpx 宽退回 320 种子，仍首帧定高，不因拿不到像素就隐藏。
+  // 字符串 rpx 宽直接参与折算，首帧同样定高。
   const rpx = render(h(ContentPopup, { ...base, width: '640rpx', image }))
   const rpxHeader = /class="mptk-content-popup__header[^"]*"[^>]*style="([^"]*)"/.exec(rpx)?.[1] ?? ''
-  assert.match(rpxHeader, /height:/, 'rpx 宽退回 320 默认 token 兜底，首帧照样定高')
+  assert.match(rpxHeader, /height:/, 'rpx 宽首帧照样定高')
 })
 
 test('关闭按钮偏移：四向值作为 CSS 变量落到真实按钮节点，定位仍由档位 CSS 计算', () => {
@@ -595,8 +595,8 @@ test('关闭按钮偏移：四向值作为 CSS 变量落到真实按钮节点，
     open: true, position: 'bottom', variant: 'title', title: 'T',
     closePosition: 'top-right', closeOffset: { top: -10, right: 12 }, onClose: () => {},
   }))
-  assert.match(html, /--mptk-popup-close-shift-top:-10px/, '调用方数值原样写成 CSS 变量')
-  assert.match(html, /--mptk-popup-close-shift-right:12px/, '右向同理')
+  assert.match(html, /--mptk-popup-close-shift-top:-10rpx/, '调用方数字按 750 稿写成 rpx CSS 变量')
+  assert.match(html, /--mptk-popup-close-shift-right:12rpx/, '右向同理')
   assert.match(html, /--mptk-popup-close-shift-bottom:0px/, '未给的轴显式给 0px 零值')
   assert.doesNotMatch(html, /(?:top|right|bottom|left):calc\(var\(--mptk-popup-close-base-/, 'JS 不内联定位属性，定位只在 CSS 档位里')
   assert.match(html, /mptk-popup__close--top-right/, '原档位类不变')
@@ -614,20 +614,20 @@ test('关闭按钮偏移：四向值作为 CSS 变量落到真实按钮节点，
     closeOffset: { top: -10, right: 12 }, onClose: () => {},
   }))
   assert.match(shifted, /mptk-popup__close--below-center/, '默认档位为下方居中')
-  assert.match(shifted, /--mptk-popup-close-shift-top:-10px/, '偏移原样落到按钮节点')
-  assert.match(shifted, /--mptk-popup-close-shift-right:12px/, '右向同理')
+  assert.match(shifted, /--mptk-popup-close-shift-top:-10rpx/, '偏移转 rpx 落到按钮节点')
+  assert.match(shifted, /--mptk-popup-close-shift-right:12rpx/, '右向同理')
   assert.doesNotMatch(shifted, /(?:top|right|bottom|left):calc\(var\(--mptk-popup-close-base-/, '不在 JS 里算定位')
 
   const viaImage = render(h(ImagePopup, {
     open: true, slides: [{ src: 'a.png', width: 200 }], closeOffset: { bottom: 20 }, onClose: () => {},
   }))
-  assert.match(viaImage, /--mptk-popup-close-shift-bottom:20px/, 'ImagePopup 同样透传底座偏移')
+  assert.match(viaImage, /--mptk-popup-close-shift-bottom:20rpx/, 'ImagePopup 同样透传底座偏移')
 
   const demoPage = readFileSync(join(root, 'demo/src/pages/popup/index.tsx'), 'utf8')
   assert.doesNotMatch(demoPage, /叉偏移|closeOffset=/, '演示站不再展示关闭叉偏移')
   assert.match(demoPage, />上延伸</, '新增上延伸入口')
-  assert.match(demoPage, /imageGeom === 'rise'\s*\n?\s*\? \{ src: HEADER_RISE_UP, offset: \{ top: -30 \}, \.\.\.NATURAL\.riseUp \}/, '上延伸：默认头部背景 + 上伸 30 + 原始尺寸')
-  assert.match(demoPage, /imageGeom === 'both'\s*\n?\s*\? \{ src: HEADER_RISE_BOTH, offset: \{ top: -30, bottom: -50 \}, \.\.\.NATURAL\.riseBoth \}/, '上下双伸：上 30 下 50 + 原始尺寸')
+  assert.match(demoPage, /imageGeom === 'rise'\s*\n?\s*\? \{ src: HEADER_RISE_UP, offset: \{ top: -60 \}, \.\.\.NATURAL\.riseUp \}/, '上延伸：默认头部背景 + 上伸 60rpx + 原始尺寸')
+  assert.match(demoPage, /imageGeom === 'both'\s*\n?\s*\? \{ src: HEADER_RISE_BOTH, offset: \{ top: -60, bottom: -100 \}, \.\.\.NATURAL\.riseBoth \}/, '上下双伸：上 60rpx 下 100rpx + 原始尺寸')
   assert.match(demoPage, /popup-header-rise-up\.png/, '上延伸图片走仓库 raw 地址')
   assert.match(demoPage, /popup-header-rise-both\.png/, '上下双伸图片走仓库 raw 地址')
   for (const name of ['popup-header-rise-up.png', 'popup-header-rise-both.png']) {
@@ -657,19 +657,19 @@ test('ContentPopup 徽标对象：四形态、描边开关、有符号偏移与�
   assert.match(glyph, /mptk-content-popup__badge\b/)
   assert.match(glyph, /mptk-content-popup__lead-glyph/)
   assert.match(glyph, /translateY\(-40%\)/)
-  assert.match(glyph, /width:72px/)
-  assert.match(glyph, /border-width:3px/)
+  assert.match(glyph, /width:72rpx/)
+  assert.match(glyph, /border-width:3rpx/)
   assert.match(glyph, /border-color:\s*#fff/)
-  assert.match(glyph, /left:20px/, '靠左档有符号 x 生效')
-  assert.match(glyph, /top:-8px/, '有符号 y 走 top，不拼进 translateY')
+  assert.match(glyph, /left:20rpx/, '靠左档有符号 x 生效')
+  assert.match(glyph, /top:-8rpx/, '有符号 y 走 top，不拼进 translateY')
   assert.match(glyph, /mptk-popup__close--below-center/)
   assert.doesNotMatch(glyph, /mptk-popup__close--top-right/)
-  assert.doesNotMatch(glyph, /translateY\(--/, '不能拼出 --8px 非法值')
+  assert.doesNotMatch(glyph, /translateY\(--/, '不能拼出 --8rpx 非法值')
 
-  // 内置 icon：name 直接透给 Icon；size 数字档。
+  // 内置 icon：name 直接透给 Icon；size 数字按 750 稿转 rpx。
   const icon = render(h(ContentPopup, { ...base, badge: { content: { kind: 'icon', name: 'common.base:AIdamoxing', size: 28 } } }))
   assert.match(icon, /mptk-content-popup__lead-icon/, '内置 icon 形态')
-  assert.match(icon, /font-size:\s*28px/, '图标尺寸可覆盖')
+  assert.match(icon, /font-size:\s*28rpx/, '图标尺寸可覆盖')
 
   // 第三方类名：两个类名一起落到 Text 的 class，不经过 Icon 的 name 解析。
   const iconClass = render(h(ContentPopup, { ...base, badge: { content: { kind: 'iconClass', className: 'fa fa-star', size: '20px' } } }))
@@ -681,7 +681,7 @@ test('ContentPopup 徽标对象：四形态、描边开关、有符号偏移与�
   assert.match(image, /mptk-content-popup__lead-image/)
   assert.match(image, /<image/)
   assert.match(image, /aspectFill/)
-  assert.match(image, /width:40px/)
+  assert.match(image, /width:40rpx/)
 
   // 描边关闭 + 居中档自定义 x 用 calc 叠加百分比。
   const noBorder = render(h(ContentPopup, { ...base, badge: { border: false, offset: { x: '10%' }, content: { kind: 'glyph', node: h('span') } } }))
@@ -715,7 +715,8 @@ test('ContentPopup 头像选择与外伸徽标四角叠位插槽', () => {
   assert.match(avatar, /<button class="mptk-content-popup__lead-avatar-btn"/, 'chooseAvatar 用原生 Button 包图片')
   assert.match(avatar, /<image/, '图片仍渲染')
   assert.match(avatar, /aspectFill/, '图片仍按 aspectFill 裁圆')
-  assert.match(avatar, /width:132px/, '图片尺寸仍生效')
+  assert.match(avatar, /width:132rpx/, '图片尺寸按 750 稿输出 rpx')
+  assert.match(avatar, /height:132rpx/, '徽标高度按 750 稿输出 rpx')
 
   const plainImage = render(h(ContentPopup, {
     ...base,
@@ -745,7 +746,7 @@ test('ContentPopup 头像选择与外伸徽标四角叠位插槽', () => {
     },
   }))
   assert.match(inward, /mptk-content-popup__badge-overlay--top-left/, '四角可选')
-  assert.match(inward, /translate\(calc\(-50% \+ 8px\),\s*calc\(-50% \+ 8px\)\)/, '正 offset 向内收')
+  assert.match(inward, /translate\(calc\(-50% \+ 8rpx\),\s*calc\(-50% \+ 8rpx\)\)/, '正 offset 向内收')
 
   const outward = render(h(ContentPopup, {
     ...base,
@@ -754,7 +755,7 @@ test('ContentPopup 头像选择与外伸徽标四角叠位插槽', () => {
       overlay: { node: h('i', null, 'dot'), placement: 'bottom-right', offset: -6 },
     },
   }))
-  assert.match(outward, /translate\(calc\(50% \+ 6px\),\s*calc\(50% \+ 6px\)\)/, '负 offset 向外挂')
+  assert.match(outward, /translate\(calc\(50% \+ 6rpx\),\s*calc\(50% \+ 6rpx\)\)/, '负 offset 向外挂')
 
   const axes = render(h(ContentPopup, {
     ...base,
@@ -763,7 +764,7 @@ test('ContentPopup 头像选择与外伸徽标四角叠位插槽', () => {
       overlay: { node: h('i', null, 'dot'), offset: { x: 4, y: 10 } },
     },
   }))
-  assert.match(axes, /translate\(calc\(50% - 4px\),\s*calc\(50% - 10px\)\)/, 'offset 支持 x/y 分轴')
+  assert.match(axes, /translate\(calc\(50% - 4rpx\),\s*calc\(50% - 10rpx\)\)/, 'offset 支持 x/y 分轴')
 
   const signed = render(h(ContentPopup, {
     ...base,
@@ -1094,7 +1095,7 @@ test('宽度与整框锁在渲染节点上生效，只有例外按钮保留可�
     ],
   }))
   assert.match(html, /mptk-popup--blocked/)
-  assert.match(html, /width:\s*280px/)
+  assert.match(html, /width:\s*280rpx/)
   const buttons = [...html.matchAll(/<view class="(mptk-btn[^"]*)"[^>]*><text[^>]*>([^<]*)<\/text>/g)]
     .map((match) => ({ className: match[1], text: match[2] }))
   const exempt = buttons.filter((button) => button.className.includes('mptk-btn--lock-exempt'))
@@ -1122,7 +1123,7 @@ test('Button loading 语义正交：有 icon 顶替图标位，无 icon 整枚�
   // 定宽按钮无图标仍走整枚转圈：不再因钉死宽度改成 inline 插文字前。
   const fixed = render(h(Button, { loading: true, width: 200 }, '确定'))
   assert.match(fixed, /mptk-btn--spin-circle/)
-  assert.match(fixed, /width:\s*200px/, '定宽仍然生效，只是不再改变圈的落点')
+  assert.match(fixed, /width:\s*200rpx/, '定宽仍然生效，只是不再改变圈的落点')
 
   // 显式逃生口保留：loadingMode=inline 时圈插文字前、文字不隐藏。
   const inline = render(h(Button, { loading: true, loadingMode: 'inline' }, '确定'))
@@ -1225,7 +1226,7 @@ test('命令式对话框三形态共用 ContentPopup 视觉，默认无叉且宽
     assert.match(html, new RegExp(`mptk-content-popup__actions--${name}`), `${name} 形态没渲染`)
   }
   assert.match(html, /mptk-popup__panel--bottom/)
-  assert.match(html, /width:\s*260px/)
+  assert.match(html, /width:\s*260rpx/)
   assert.doesNotMatch(html, /mptk-popup__close/, '命令式对话框默认不该有关闭叉')
   resetKitForTests()
   await Promise.allSettled(pending)

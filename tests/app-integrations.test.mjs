@@ -21,7 +21,16 @@ export default {
   getApp: () => globalThis.__mptkTestApp,
   getCurrentPages: () => [{ route: 'pages/share/index', options: { a: '1', $taroFrom: 'ignored' } }],
   createSelectorQuery: () => ({ select: () => ({ boundingClientRect: () => {} }), exec: (cb) => cb([null]) }),
-${TARO_COMMON_API}}
+${TARO_COMMON_API}
+  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 812, windowWidth: globalThis.__mptkWindowWidth ?? 375, safeArea: { bottom: 778 } }),
+  onWindowResize: (fn) => { (globalThis.__mptkAppResizeListeners ??= []).push(fn) },
+  offWindowResize: (fn) => {
+    const list = globalThis.__mptkAppResizeListeners
+    if (!Array.isArray(list)) return
+    const index = list.indexOf(fn)
+    if (index >= 0) list.splice(index, 1)
+  },
+}
 `
 const jsxStub = `
 export const jsx = (t, p, ...c) => ({ t, p, c })
@@ -83,6 +92,7 @@ const { getNavBarHomePolicy, resolveNavBarLeft, setNavBarHomePolicy } = await im
 const { getBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { getLifecycleStopHandler } = await import('../dist/app/lifecycle-stop.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
+const { getPxPerRpx } = await import('../dist/utils/css-length.js')
 
 test('契约：品牌键跨副本一致，defineKitIntegration 补默认 order 并校验入参', () => {
   assert.equal(KIT_INTEGRATION, Symbol.for('mptk.kit-integration'), '品牌键必须是 Symbol.for，主包与分包才能互认')
@@ -741,6 +751,40 @@ test('withHttp：独立指纹（同配置不重建、无关配置不重建、配
     assert.equal(getHttp('api').baseURL, 'https://b.test')
     assert.notStrictEqual(getHttp('api'), first, 'http 配置变化必须重建')
   } finally {
+    resetKitForTests()
+  }
+})
+
+test('createKitApp 监听窗口尺寸变化：同步 windowWidth、防重复监听、非法宽度忽略且复位退订', () => {
+  resetKitForTests()
+  globalThis.__mptkAppResizeListeners = []
+  globalThis.__mptkWindowWidth = 375
+  try {
+    createKitApp(() => null, { theme: { mode: 'light' } })
+    assert.equal(globalThis.__mptkAppResizeListeners.length, 1, '首次初始化注册一次 onWindowResize')
+    assert.ok(Math.abs(getPxPerRpx() - 375 / 750) < 1e-6)
+
+    // 模拟屏幕旋转 / 折叠屏展开到 414px
+    globalThis.__mptkWindowWidth = 414
+    for (const listener of [...globalThis.__mptkAppResizeListeners]) listener()
+    assert.ok(Math.abs(getPxPerRpx() - 414 / 750) < 1e-6, 'resize 后 pxPerRpx 必须同步到新宽度')
+
+    // 异常宽度（0 / NaN）不覆盖已有有效值
+    globalThis.__mptkWindowWidth = 0
+    for (const listener of [...globalThis.__mptkAppResizeListeners]) listener()
+    assert.ok(Math.abs(getPxPerRpx() - 414 / 750) < 1e-6, '非法宽度不得覆盖旧值')
+
+    // 指纹变化重放时先退旧监听再挂新监听，不重复订阅
+    globalThis.__mptkWindowWidth = 750
+    createKitApp(() => null, { theme: { mode: 'dark' } })
+    assert.equal(globalThis.__mptkAppResizeListeners.length, 1, '重放时应先退旧监听，仅保留 1 份')
+    assert.ok(Math.abs(getPxPerRpx() - 1) < 1e-6)
+
+    resetKitForTests()
+    assert.equal(globalThis.__mptkAppResizeListeners.length, 0, '复位时退订窗口监听')
+  } finally {
+    delete globalThis.__mptkAppResizeListeners
+    delete globalThis.__mptkWindowWidth
     resetKitForTests()
   }
 })

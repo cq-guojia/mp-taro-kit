@@ -188,17 +188,17 @@ test('两种形态共用一个默认主色，且都能被 color 覆盖', () => {
   assert.match(read('src/loading/Loading.tsx'), /color=\{color\}/, 'Loading 要透传 color')
 })
 
-test('尺寸档跟着字号走：圈径约是字号的 1.6 倍', () => {
-  const body = /const SIZE_PX[^=]*=\s*\{([^}]+)\}/.exec(read('src/loading/Loader.tsx'))?.[1]
-  assert.ok(body, '缺 SIZE_PX')
-  const fonts = { xs: 12, sm: 14, md: 15, lg: 17, xl: 22 }
+test('尺寸档跟着字号走：圈径约是字号的 1.6 倍（750 稿口径）', () => {
+  const body = /const SIZE_DESIGN[^=]*=\s*\{([^}]+)\}/.exec(read('src/loading/Loader.tsx'))?.[1]
+  assert.ok(body, '缺 SIZE_DESIGN')
+  const fonts = { xs: 24, sm: 28, md: 30, lg: 34, xl: 44 }
   const pairs = [...body.matchAll(/([a-z]+):\s*(\d+)/g)]
   assert.equal(pairs.length, 5, '五档要齐')
   for (const [, key, value] of pairs) {
     const ratio = Number(value) / fonts[key]
     assert.ok(
       ratio >= 1.5 && ratio <= 1.75,
-      `${key} 档 ${value}px 对字号 ${String(fonts[key])}px 的比例是 ${ratio.toFixed(2)}，应落在 1.5~1.75`,
+      `${key} 档 ${value}rpx 对字号 ${String(fonts[key])}rpx 的比例是 ${ratio.toFixed(2)}，应落在 1.5~1.75`,
     )
   }
 })

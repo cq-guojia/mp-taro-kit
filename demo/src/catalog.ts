@@ -750,7 +750,7 @@ export const pages: CatalogPage[] = [
         id: 'image-popup',
         title: '图片弹窗',
         hint: '传图片和按钮即成的弹窗：单图直出、多图翻页，图片按自身比例自适应',
-        usage: '<ImagePopup open slides={[{ src, width: 320, actions: [{ text, onClick }, { src, height: 36 }] }]} closeable closePosition="below-center" onClose={close} />',
+        usage: '<ImagePopup open slides={[{ src, width: 640, actions: [{ text, onClick }, { src, height: 72 }] }]} closeable closePosition="below-center" onClose={close} />',
         imports: [
           'mp-taro-kit/image-popup',
           'mp-taro-kit/button',

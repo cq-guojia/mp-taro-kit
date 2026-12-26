@@ -363,8 +363,8 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   assert.doesNotMatch(src, /top: `\$\{/, '面板不许写内联 top 探出：Skyline 下会整块顶出可视区')
   assert.match(
     src,
-    /Math\.max\(inset\.paddingTop, pad\.top \?\? TOP_BREATH_PX\)/,
-    '顶部让位与预留内距取较大者写在同一层，不累加',
+    /const targetPx = pad\.top === undefined \? TOP_BREATH_PX : designToPx\(pad\.top\)/,
+    '顶部让位与预留内距折算到同一单位后取较大者写在同一层，不累加',
   )
   assert.doesNotMatch(src, /bodyStyle/, '让位不再单挂 body 一层，避免与面板内距相加')
 
@@ -491,7 +491,7 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   assert.match(src, /contentPadding\?: PopupContentPadding/, 'Popup 暴露 contentPadding')
   assert.match(src, /style=\{padStyle === undefined \? panelStyle : \{ \.\.\.padStyle, \.\.\.panelStyle \}\}/, '面板内边距与传入 panelStyle 合并挂行内')
   assert.match(src, /panelStyle\?: CSSProperties/, 'Popup 暴露 panelStyle 供 ImagePopup 贴合图片宽')
-  assert.match(src, /paddingTop: `\$\{topPad\}px`/, 'top 边距取 max 后写行内 px')
+  assert.match(src, /paddingTop: topPadCss/, 'top 边距按单位比较取 max 后写行内（安全区 px / 设计稿 rpx）')
   assert.doesNotMatch(src, /bodyStyle/, '让位不再走 body，避免与面板 padding 相加')
   assert.match(read('src/popup/index.ts'), /type PopupContentPadding/, 'popup 出口没导出 PopupContentPadding')
   // ImagePopup 与尺寸模型的类型都要从出口可达：消费者配置 slides 时要能标注类型。
@@ -533,24 +533,24 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
   }
   assert.deepEqual(closeOffsetVars(undefined), zeroShift, '未给偏移时四个 CSS 变量都是 0px，档位位置一字不变')
   assert.deepEqual(closeOffsetVars({ top: -10, right: 12 }), {
-    ...zeroShift, '--mptk-popup-close-shift-top': '-10px', '--mptk-popup-close-shift-right': '12px',
-  }, 'JS 只原样透传调用方数值，不判断哪条边生效')
+    ...zeroShift, '--mptk-popup-close-shift-top': '-10rpx', '--mptk-popup-close-shift-right': '12rpx',
+  }, '数字按 750 稿转 rpx，不判断哪条边生效')
   assert.deepEqual(closeOffsetVars({ top: '10%', left: '2vh' }), {
     ...zeroShift, '--mptk-popup-close-shift-top': '10%', '--mptk-popup-close-shift-left': '2vh',
   }, '字符串 CSS 长度照常透传')
 
   // 图片头专用：垂直只写 top，bottom 不进 CSS（靠 header 收窄体现），避免双重位移
-  assert.deepEqual(resolveImageShift({ top: -50, bottom: -20, left: -12 }), { top: '-50px', left: '-12px' }, 'bottom 永不写进图片定位，只参与高度')
+  assert.deepEqual(resolveImageShift({ top: -50, bottom: -20, left: -12 }), { top: '-50rpx', left: '-12rpx' }, 'bottom 永不写进图片定位，只参与高度')
   assert.deepEqual(resolveImageShift({ bottom: -20 }), {}, '只给 bottom 时图片不位移，全靠 header 收窄下伸')
   assert.equal(needsImageInset({ top: -50 }), true)
   assert.equal(needsImageInset({ top: '10%' }), false, '字符串百分比不启用测量与收窄')
   assert.equal(needsImageInset(undefined), false)
 
-  // header 高度 = 真实显示高 + top + bottom，clamp 到 0
-  assert.equal(resolveImageHeaderHeight({ top: -50, bottom: -20 }, 300, 3), '30px', 'H=100 上伸50下伸20 → header 30')
-  assert.equal(resolveImageHeaderHeight({ bottom: -20 }, 300, 3), '80px', '只下伸20 → header 80')
-  assert.equal(resolveImageHeaderHeight({ top: 20, bottom: -20 }, 300, 3), '100px', '正负抵消 → header 不变')
-  assert.equal(resolveImageHeaderHeight({ top: -200, bottom: -200 }, 300, 3), '0px', '负值过大 clamp 到 0')
+  // header 高度 = 真实显示高 + top + bottom，clamp 到 0（默认 750 稿宽，输出 rpx）
+  assert.equal(resolveImageHeaderHeight({ top: -50, bottom: -20 }, 300, 3), '30rpx', 'H=100 上伸50下伸20 → header 30rpx')
+  assert.equal(resolveImageHeaderHeight({ bottom: -20 }, 300, 3), '80rpx', '只下伸20 → header 80rpx')
+  assert.equal(resolveImageHeaderHeight({ top: 20, bottom: -20 }, 300, 3), '100rpx', '正负抵消 → header 不变')
+  assert.equal(resolveImageHeaderHeight({ top: -200, bottom: -200 }, 300, 3), '0rpx', '负值过大 clamp 到 0')
   assert.equal(resolveImageHeaderHeight({ top: -50 }, null, 3), undefined, '宽未量到不算高度')
   assert.equal(resolveImageHeaderHeight({ top: '10%' }, 300, 3), undefined, '字符串偏移不参与')
 
@@ -595,7 +595,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.match(src, /isOutsideClosePosition\(resolvedClosePosition\)/, '跨边 / 外置档必须给面板放开 overflow')
   assert.match(src, /CloseGlyph/, '叉改成自绘几何居中的 CloseGlyph，不再用字体字形')
   assert.match(src, /<Button\b/, '关闭按钮复用核心 Button，不另写一套按钮皮肤')
-  assert.match(src, /glyph=\{<CloseGlyph size="12\.8px" \/>\}/, '叉走 Button 的自绘 glyph 槽位，边长 12.8px')
+  assert.match(src, /glyph=\{<CloseGlyph size=\{25\.6\} \/>\}/, '叉走 Button 的自绘 glyph 槽位，边长 25.6（750 稿，视觉 12.8pt）')
   assert.doesNotMatch(src, /common\.base:guanbi/, '不许再用字体叉：字形墨迹偏上且各端基线不一')
   assert.match(src, /size="xs"/, '按钮仍走 xs 档：叉尺寸单独给，外框走私有 token，两轴分开')
   assert.match(src, /variant=\{closeStyle\.variant\}/, '底色形态由 resolveCloseStyle 派生')
@@ -1059,7 +1059,7 @@ test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入
   assert.equal(declOf(swiperRule, 'transition-timing-function'), 'var(--mptk-ease)', '高度动画缓动走库通用 token')
 
   const src = read('src/image-popup/ImagePopup.tsx')
-  assert.match(src, /height: typeof swiperHeight === 'number'/, 'Swiper 必须挂确定高度：像素值转 px，px / vh 交给 CSS')
+  assert.match(src, /height: cssLength\(swiperHeight\)/, 'Swiper 必须挂确定高度：数字按 750 稿转 rpx，字符串交给 CSS')
   assert.match(src, /const swiperHeight = multi \? viewportOf\(size\) : 0/, 'Swiper 高度跟随当前页，不取全局最大值')
   assert.doesNotMatch(src, /Math\.max\(\.\.\.sized\.map/, '不能再取所有页最大高度，否则切页框高不随图片变')
   assert.match(src, /renderPicture\(item, sized\[itemIndex\]/, '多图每屏按自己的尺寸渲染')
@@ -1078,7 +1078,7 @@ test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入
   // 加载失败 / 0×0 要「定论」后显示，不能因为 needsNatural 一直挂着 opacity:0
   assert.match(src, /onError=\{handleError\}/, 'Image 要接 onError')
   assert.match(src, /settle\(width > 0 && height > 0 \? \{ width, height \} : null\)/, '非法尺寸按失败定论')
-  assert.equal((slideImage.match(/height: `\$\{String\(size\.height\)\}px`/g) ?? []).length, 1, 'Image 只在定高档写一次 height')
+  assert.equal((slideImage.match(/height: cssLength\(size\.height\)/g) ?? []).length, 1, 'Image 只在定高档写一次 height')
   // 图片与滚动视口 flex 不收缩，避免被 flex 压变形。
   assert.equal(declOf(/\.mptk-image-popup__image\s*\{([^}]*)\}/.exec(css)?.[1] ?? '', 'flex'), 'none', '图片 flex:none 不被压')
   assert.equal(declOf(/\.mptk-image-popup__scroll\s*\{([^}]*)\}/.exec(css)?.[1] ?? '', 'flex'), 'none', '滚动视口 flex:none 不被压')
@@ -1275,12 +1275,12 @@ test('演示站按使用者分页：遮罩页只演遮罩，弹出层页只留�
   // 竖排最后一个「取消」是次要操作：ghost 纯文字无底色。
   assert.match(popupPage, /\{ text: '取消', variant: 'ghost', type: 'default', size: FOOTER_BTN_SIZE, onClick:/, '竖排取消按钮走 ghost 纯文字')
   assert.match(popupPage, /ACTION_BTN_IMAGE = 'https:\/\/t-cdn-oss\.qswnet\.com\/file\/zuche\/lottery-center\/image\//, '图片按钮用指定的 lottery-center 图')
-  assert.match(popupPage, /\{ src: ACTION_BTN_IMAGE, height: 36,/, '图片按钮项传 src + 定高')
+  assert.match(popupPage, /\{ src: ACTION_BTN_IMAGE, height: 72,/, '图片按钮项传 src + 定高（750 稿）')
   // 单图 / 多图翻页用两张正常高度图，长图不参与翻页、只用于长图滚动档。
   // 回归：每屏给确定宽、不锁高——高度随各图比例变，矮图矮高图高、不压变形；宽统一 320 减半两边留白。
-  assert.match(popupPage, /const GALLERY_SLIDES: ImagePopupSlide\[\] = \[\s*\{ src: IMAGE_A, width: 320, \.\.\.NATURAL\.a \},\s*\{ src: IMAGE_B, width: 320, \.\.\.NATURAL\.b \},?\s*\]/, '多图翻页用 IMAGE_A + IMAGE_B，每屏给确定宽不锁高且带原始尺寸')
+  assert.match(popupPage, /const GALLERY_SLIDES: ImagePopupSlide\[\] = \[\s*\{ src: IMAGE_A, width: 640, \.\.\.NATURAL\.a \},\s*\{ src: IMAGE_B, width: 640, \.\.\.NATURAL\.b \},?\s*\]/, '多图翻页用 IMAGE_A + IMAGE_B，每屏给确定宽（750 稿 640）不锁高且带原始尺寸')
   assert.match(popupPage, /slides=\{imageMulti \? GALLERY_SLIDES : GALLERY_SLIDES\.slice\(0, 1\)\}/, '单图 / 多图翻页共用两张正常高度图，长图不参与')
-  assert.match(popupPage, /return \{ src: LONG_IMAGE, width: 320, maxHeight: 320, fit: 'scroll', \.\.\.NATURAL\.long \}/, '长图档宽 320 + maxHeight 320 + 原始尺寸，视口贴合图片且不太高')
+  assert.match(popupPage, /return \{ src: LONG_IMAGE, width: 640, maxHeight: 640, fit: 'scroll', \.\.\.NATURAL\.long \}/, '长图档宽 640 + maxHeight 640（750 稿）+ 原始尺寸，视口贴合图片且不太高')
   assert.match(popupPage, /const NATURAL = \{[\s\S]*?naturalWidth: 1080, naturalHeight: 1080[\s\S]*?naturalWidth: 750, naturalHeight: 14186[\s\S]*?naturalWidth: 231, naturalHeight: 71[\s\S]*?\}/, '示例图原始尺寸表要含本地图、长图与图片按钮图')
   assert.equal((popupPage.match(/\.\.\.NATURAL\./g) ?? []).length, 13, '每张示例图传参都要带上原始尺寸，不留靠 onLoad 回灌的')
   // 关闭位：定宽 / 长图滚动用默认外下中，定高档演示外下右。

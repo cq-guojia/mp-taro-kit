@@ -24,7 +24,7 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - `@parcel/watcher` 是 Sass 的可选依赖，只服务 `--watch`；本库构建只用 `sass.compile()`，不需要它的原生构建产物。
 - `--mptk-*` 的 `page` 挂载与 px 单位在 Skyline / WebView 双端的表现无实机证据，属未验证假设，须在 `demo/` 宿主里确认。
 - 上游 Taro 类型包对 React 版本的 peer 限制可能比本库 `peerDependencies` 更窄，接入高版本 React 的宿主需自行核对类型层。
-- 宿主 `designWidth` 用 Taro 默认 750 即可：本库 tokens 与组件样式按 750 设计宽写长度，`--mptk-font-md: 30px` 经 pxtransform 输出 `30rpx`，视觉仍是 15pt。改成 375 会让 `30px` 输出 `60rpx`、尺寸翻倍，只适用于仍按 375 语义覆盖的宿主。JS 内联 px、native API 返回的 pt 与 `0px` 零基线不套这条换算。
+- 宿主 `designWidth` 用 Taro 默认 750 即可：本库 tokens 与组件样式按 750 设计宽写长度，`--mptk-font-md: 30px` 经 pxtransform 输出 `30rpx`，视觉仍是 15pt。改成 375 会让 `30px` 输出 `60rpx`、尺寸翻倍，只适用于仍按 375 语义覆盖的宿主。JS 对外内联数字尺寸同样按 750 稿口径经 `src/utils/css-length.ts` 转换（小程序默认输出 `rpx`，`createKitApp` 注入 `Taro.pxTransform` 与 `windowWidth` 并监听 `Taro.onWindowResize` 动态更新，字符串原样透传）；只有原生 API / 测量返回的运行时逻辑 px（安全区、导航栏、`boundingClientRect`、手势位移）与 `0px` 零基线保持 `px`。
 - H5 端的 pxtransform 会把 `node_modules` 整体排除（`@tarojs/vite-runner/dist/postcss/postcss.h5.js` 的 `getPostcssExclude` → `isNodeModule`），小程序端没有这层排除（`postcss.mini.js` 只设 `designWidth` / `deviceRatio`）。因此 `dist/` 里的组件样式与主题主产物必须写 px：H5 原样保留才显示得出，改成 rpx 会被浏览器当无效单位丢弃。绕开 pxtransform 的注入层（插件拼进 `app-origin` 的主题层）反向要求 rpx，由构建期另出 `dist/theme/*.rpx.css` 提供；结论与边界见[设计基础](../architecture/design-foundation.md)。
 
 ## 更新日志
@@ -45,3 +45,4 @@ TypeScript 7 CLI、TypeScript 6 官方 API 兼容包与 Sass 负责把 `src/` �
 - 2026-12-16 15:34:58：补已核实行为：H5 pxtransform 排除 node_modules，dist 主产物必须保持 px，注入层另出 rpx 变体
 - 2026-12-16 16:11:32：更正此前日志：designWidth 以 Taro 默认 750 为准，2026-11-08 的「必须为 375」结论作废
 - 2026-12-18：依赖升级复核：库侧 `sass` 升 2.x（构建只用 `sass.compile()`）、`typescript` 升 7.1.x、`@tarojs/components` 升 4.3.3、`immer` 升 11.2.15；peer 收紧为 Taro `>=4.3.0 <5.0.0`、`react >=18.0.0 <19.0.0`；补 Sass 2 legacy API 与 React 19 类型不兼容的实测结论
+- 2026-12-27：JS 对外内联数字尺寸统一为 750 稿口径（`cssLength` 输出 `rpx` / 多端 `Taro.pxTransform`），原生 API / 测量逻辑 px 与 `0px` 零基线保持不变

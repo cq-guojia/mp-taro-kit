@@ -5,6 +5,7 @@ import { configure } from '../platform/configure.js'
 import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
 import { setThemeLock, setThemeMode, type ThemeMode } from '../theme/theme.js'
 import { configureSafeArea } from '../utils/safe-area.js'
+import { configureCssLength, setCssLengthResizeDispose } from '../utils/css-length.js'
 import { setPageKeyProvider, setPageRouteProvider } from '../utils/page-route.js'
 import { setPageUrlProvider } from '../utils/page-url.js'
 import { setAppConfigProvider } from '../utils/app-config.js'
@@ -49,6 +50,21 @@ function slot(): KitAppSlot {
     integrationFingerprints: new Map<string, string>(),
     integrations: [],
   }))
+}
+
+function bindWindowResize(): void {
+  setCssLengthResizeDispose(null)
+  if (typeof Taro.onWindowResize !== 'function') return
+  const onResize = (): void => {
+    const nextWidth = Taro.getWindowInfo().windowWidth
+    if (typeof nextWidth === 'number' && Number.isFinite(nextWidth) && nextWidth > 0) {
+      configureCssLength({ windowWidth: nextWidth })
+    }
+  }
+  Taro.onWindowResize(onResize)
+  setCssLengthResizeDispose(
+    typeof Taro.offWindowResize === 'function' ? () => { Taro.offWindowResize(onResize) } : null,
+  )
 }
 
 /** core 四项选项直接装配；四个集成字段允许显式 undefined；其余键必须带集成品牌。 */
@@ -163,6 +179,11 @@ export function createKitApp<P extends { children?: ReactNode }>(
 
       const windowInfo = Taro.getWindowInfo()
       const menuButton = Taro.getMenuButtonBoundingClientRect()
+      configureCssLength({
+        pxTransform: typeof Taro.pxTransform === 'function' ? (size) => Taro.pxTransform(size) : null,
+        windowWidth: windowInfo.windowWidth,
+      })
+      bindWindowResize()
       // 底部横条真值 = 屏幕高 - 安全区底边。safeArea 在 H5 / 部分机型缺失，取不到按 0，
       // 交 CSS env() 兜底。Skyline 下不能靠 env(safe-area-inset-bottom) 自己取，必须注入。
       const safeArea = windowInfo.safeArea

@@ -17,6 +17,9 @@ import {
 } from '../popup/Popup.js'
 import {
   cssLength,
+  designLengthValue,
+} from '../utils/css-length.js'
+import {
   needsImageInset,
   pxLength,
   resolveImageHeaderHeight,
@@ -267,7 +270,7 @@ export interface ContentPopupProps {
   lockExceptions?: readonly string[]
 }
 
-const DEFAULT_CONTAINER_WIDTH = 320
+const DEFAULT_CONTAINER_WIDTH = 640
 
 /** 图片头量真实宽的有限重试：与 Segmented 同一套常数，首帧量不到就下一拍，耗尽则退回自然高。 */
 const MEASURE_ATTEMPTS = 30
@@ -330,7 +333,10 @@ function backgroundStyle(value: ContentPopupBackground | undefined): CSSProperti
 }
 
 function addToPercent(base: string, value: number | string): string {
-  if (typeof value === 'number') return `calc(${base} ${value < 0 ? '-' : '+'} ${Math.abs(value)}px)`
+  if (typeof value === 'number') {
+    const abs = cssLength(Math.abs(value))
+    return abs === undefined ? base : `calc(${base} ${value < 0 ? '-' : '+'} ${abs})`
+  }
   const raw = value.trim()
   const negative = raw.startsWith('-')
   return `calc(${base} ${negative ? '-' : '+'} ${negative ? raw.slice(1) : raw})`
@@ -342,7 +348,7 @@ function overlayAxisShift(sign: number, offset?: number | string): string {
   if (offset === undefined) return base
   const trimmed = typeof offset === 'number' ? '' : offset.trim()
   const raw = typeof offset === 'number'
-    ? `${Math.abs(offset)}px`
+    ? cssLength(Math.abs(offset)) ?? ''
     : trimmed.replace(/^[+-]/, '')
   if (raw === '') return base
   const inward = typeof offset === 'number' ? offset >= 0 : !trimmed.startsWith('-')
@@ -367,7 +373,7 @@ function badgeOverlayTransform(
 
 function badgeRadiusCss(value: ContentPopupBadgeRadius | undefined): string {
   if (value === undefined) return RADIUS.circle
-  if (typeof value === 'number') return `${value}px`
+  if (typeof value === 'number') return cssLength(value) ?? RADIUS.circle
   return RADIUS[value] ?? value
 }
 
@@ -513,7 +519,7 @@ function ActionImage({
   const { src, onClick, ...sizeInput } = action
   const size = resolveImageSize(
     { width: 'auto', ...sizeInput },
-    { containerWidth: 200, natural },
+    { containerWidth: 400, natural },
   )
   const handleLoad = (event: { detail: { width: string | number; height: string | number } }) => {
     const width = Number(event.detail.width)
@@ -529,7 +535,7 @@ function ActionImage({
       mode={size.mode}
       style={{
         width: size.width,
-        ...(size.height === null ? null : { height: `${String(size.height)}px` }),
+        ...(size.height === null ? null : { height: cssLength(size.height) }),
         ...style,
       }}
       onLoad={handleLoad}
@@ -743,21 +749,17 @@ export function ContentPopup({
     ...badgeBgStyle,
   }
 
-  // 给外伸留在面板内的那一段留高。尺寸/浮出都是数字（或数字百分比）时精确算，否则交给 CSS token 默认档。
+  // 给外伸留在面板内的那一段留高。尺寸/浮出都是可折算的 750 稿值（或百分比）时精确算，否则交给 CSS token 默认档。
   let badgeReserve: string | undefined
-  if (badge !== undefined && typeof badge.size === 'number') {
-    const sizePx = badge.size
+  const badgeSizeDesign = badge === undefined ? null : designLengthValue(badge.size)
+  if (badge !== undefined && badgeSizeDesign !== null) {
     const rawOverlap = badge.overlap
-    const overlapPx =
-      typeof rawOverlap === 'number'
-        ? rawOverlap
-        : typeof rawOverlap === 'string' && rawOverlap.endsWith('%')
-          ? sizePx * parseFloat(rawOverlap) / 100
-          : typeof rawOverlap === 'string' && rawOverlap.endsWith('px')
-            ? parseFloat(rawOverlap)
-            : sizePx * 0.5
-    const shiftY = typeof badge.offset?.y === 'number' ? badge.offset.y : 0
-    badgeReserve = `${Math.max(sizePx - overlapPx + shiftY, 0)}px`
+    const overlapDesign =
+      typeof rawOverlap === 'string' && rawOverlap.trim().endsWith('%')
+        ? badgeSizeDesign * parseFloat(rawOverlap) / 100
+        : (designLengthValue(rawOverlap) ?? badgeSizeDesign * 0.5)
+    const shiftYDesign = designLengthValue(badge.offset?.y) ?? 0
+    badgeReserve = cssLength(Math.max(badgeSizeDesign - overlapDesign + shiftYDesign, 0))
   }
 
   /* 图片头默认铺满头部内容区（'100%'，高度仍由原生按比例撑）；这一默认只在调用点给，
@@ -768,8 +770,8 @@ export function ContentPopup({
     : resolveImageSize({ ...image, width: image.width ?? '100%' }, { containerWidth: DEFAULT_CONTAINER_WIDTH, natural })
 
   /* 首帧种子宽：图片 width:'100%' 铺满 header，面板 padding 归零、图片头无左右内距，
-     所以未测量时的渲染宽就是面板宽。与 Segmented 的 static 轨同源：先用已知真值把几何画对，
-     量到真实宽再无感替换，绝不先隐藏再显形。rpx/% 等 JS 折不出的宽退回 320 默认 token。 */
+     所以未测量时的渲染宽就是面板宽（750 稿 640）。与 Segmented 的 static 轨同源：先用已知真值把几何画对，
+     量到真实宽再无感替换，绝不先隐藏再显形。%、vh、var() 等 JS 折不出的宽退回 640 默认 token。 */
   const seededWidth = pxLength(image?.width) ?? pxLength(width) ?? DEFAULT_CONTAINER_WIDTH
 
   /* 垂直外伸链路：仅 px 数字偏移启用。量图片真实渲染宽（不是面板 320 假宽），配合与 resolver
@@ -837,10 +839,12 @@ export function ContentPopup({
     return () => { Taro.offWindowResize(onResize) }
   }, [measure, insetEnabled])
 
-  // 量不到时不隐藏、也不留空白：种子宽让几何首帧即终态；测量只做无感替换。
+  // 量不到时不隐藏、也不留空白：种子宽（750 稿）让几何首帧即终态；测量（设备逻辑 px）只做无感替换。
   const effectiveWidth = measuredWidth ?? seededWidth
   const imageHeaderHeight = insetEnabled
-    ? resolveImageHeaderHeight(image?.offset, effectiveWidth, imageRatio)
+    ? resolveImageHeaderHeight(image?.offset, effectiveWidth, imageRatio, {
+        widthUnit: measuredWidth !== null ? 'px' : 'design',
+      })
     : undefined
   const imageHidden = sized?.needsNatural === true && natural === undefined
 
@@ -877,7 +881,7 @@ export function ContentPopup({
             width: sized.width,
             ...(image.align === undefined ? null : { alignSelf: IMAGE_ALIGN[image.align] }),
             ...(image.offset === undefined ? null : resolveImageShift(image.offset)),
-            ...(sized.height === null ? null : { height: `${String(sized.height)}px` }),
+            ...(sized.height === null ? null : { height: cssLength(sized.height) }),
             ...(imageHidden ? { opacity: '0' } : null),
           }}
           onLoad={handleLoad}

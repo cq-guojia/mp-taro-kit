@@ -56,7 +56,7 @@ export default function LoadingPage() {
                 <Text className="demo-icon-size__token">Loader</Text>
               </View>
               <View className="demo-icon-size">
-                <Spinner variant="chase" size={24} />
+                <Spinner variant="chase" size={48} />
                 <Text className="demo-icon-size__label">chase</Text>
                 <Text className="demo-icon-size__token">Spinner</Text>
               </View>
@@ -77,7 +77,7 @@ export default function LoadingPage() {
                 <Text className="demo-icon-size__label">{COLORS[1].name}</Text>
               </View>
               <View className="demo-icon-size">
-                <Spinner variant="chase" size={24} color={COLORS[2].value} />
+                <Spinner variant="chase" size={48} color={COLORS[2].value} />
                 <Text className="demo-icon-size__label">{COLORS[2].name}</Text>
               </View>
             </View>

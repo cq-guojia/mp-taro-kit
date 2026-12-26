@@ -206,7 +206,7 @@ const dark = useThemeDark()
 | `lg` | `var(--mptk-font-lg)` | 34px |
 | `xl` | `var(--mptk-font-xl)` | 44px |
 | `nav` | `var(--mptk-font-nav)` | 30px（导航栏语义档） |
-| `number` | 该值 px | 缺档时的逃生口，正常不写 |
+| `number` | 750 稿口径（小程序 `rpx`，多端按 Taro `pxTransform`） | 缺档时的逃生口，正常不写 |
 
 比文字大一级（列表行图标、返回箭头）就选高一级：正文 `md` 配 `size="lg"`。宿主改字号档位后图标跟着变，不需要再维护第二份图标尺寸。
 
@@ -275,3 +275,4 @@ const dark = useThemeDark()
 - 2026-11-14：图标尺寸并入字号体系：`size` 档位改为 `xs` / `sm` / `md` / `lg` / `xl` / `nav`，取值即 `--mptk-font-*`，删掉独立的 14 / 16 / 20 / 24 图标像素表；不传仍继承所在文字字号
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-25：`nav` 档随导航栏标题对齐微信原生，34px → 30px
+- 2026-12-27：`Icon` 数字 `size` 改为 750 稿口径（`rpx` / 多端 `Taro.pxTransform`）

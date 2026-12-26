@@ -1,15 +1,19 @@
+import { cssLength, designLengthValue } from './css-length.js'
+
 /**
  * 图片显示尺寸解析：把调用方的语义参数（宽 / 高 / 比例 / 原图 / 上界 / 溢出策略）
  * 收敛成一组确定的渲染描述，单图与多图、图片主体与图片按钮共用同一套规则。
  *
  * 设计要点（对齐 CSS aspect-ratio / object-fit 与微信 Image 的 widthFix/heightFix）：
+ * - 所有数字尺寸统一按 750 设计稿口径书写（经 cssLength 输出 rpx，多端按 Taro pxTransform）；
+ *   字符串 CSS 长度（如 '80vh' / '90%' / '100%' / '320rpx'）原样透传。
  * - 比例统一口径为「宽 / 高」（对齐 CSS aspect-ratio），来源优先级：
  *   ratio > naturalWidth/naturalHeight > onLoad 回灌的真实尺寸。
- * - 目标宽 width：number(px) / '100%'(显式铺满内容区) / 'auto'(按原尺寸，不放大)；
- *   未给时取 ctx.containerWidth（内容区可用宽）作为默认像素宽 —— 确定宽才能让外层面板贴合，
- *   不用 '100%'（宽由容器决定、JS 拿不到像素值，小图会被拉满）。
- * - 目标高 height：number(px) / 'auto'(默认，由宽 + 比例推导)。
- * - 上界 maxWidth/maxHeight：number(px) 或 CSS 字符串（如 '80vh'）；只是天花板，
+ * - 目标宽 width：number(750稿) / '100%'(显式铺满内容区) / 'auto'(按原尺寸，不放大)；
+ *   未给时取 ctx.containerWidth（内容区可用宽，750 稿）作为默认宽 —— 确定宽才能让外层面板贴合，
+ *   不用 '100%'（宽由容器决定、JS 拿不到数值，小图会被拉满）。
+ * - 目标高 height：number(750稿) / 'auto'(默认，由宽 + 比例推导)。
+ * - 上界 maxWidth/maxHeight：number(750稿) 或 CSS 字符串（如 '80vh'）；只是天花板，
  *   图比它小就原样显示、绝不放大。
  * - fit：'contain'(默认，等比缩进上界、不拉伸) / 'scroll'(撞 maxHeight 改 Y 轴滚动)。
  * - 全局硬约束：不用 scaleToFill、任何情况不拉伸；滚动只做 Y 轴，绝不 X 轴。
@@ -18,11 +22,11 @@
 /** 撞上界后的行为：等比缩进（默认）/ 保持尺寸改 Y 轴滚动（长图）。 */
 export type ImageFitMode = 'contain' | 'scroll'
 
-/** 目标宽：px 数字 / 铺满内容区 / 按原图尺寸（不放大）。 */
+/** 目标宽：750 稿数字 / 铺满内容区 / 按原图尺寸（不放大）。 */
 export type ImageWidthSpec = number | '100%' | 'auto'
-/** 目标高：px 数字 / 按比例自适应。 */
+/** 目标高：750 稿数字 / 按比例自适应。 */
 export type ImageHeightSpec = number | 'auto'
-/** 上界：px 数字或 CSS 长度字符串（如 '80vh' / '90%'）。 */
+/** 上界：750 稿数字或 CSS 长度字符串（如 '80vh' / '90%' / '640rpx'）。 */
 export type ImageSizeToken = number | string
 
 export interface ImageSizeInput {
@@ -50,13 +54,13 @@ export interface ImageSizeContext {
 }
 
 export interface ResolvedImageSize {
-  /** 图片 CSS 宽度（number=px，字符串按 CSS 值）。滚动档即视口宽度。 */
+  /** 图片 CSS 宽度（经 cssLength 转换，如 '640rpx' / '100%' / 'auto'）。滚动档即视口宽度。 */
   width: number | string
-  /** 图片的确定像素宽；null = 宽度由容器决定（'100%' 档）。供外层面板贴合图片宽度。 */
+  /** 图片的确定 750 稿宽数值；null = 宽度由容器决定（'100%' 档）。供外层面板贴合图片宽度。 */
   widthPx: number | null
-  /** 图片 CSS 高度（px）；只有定高档锁死，其余恒 null 交给原生按比例撑高 */
+  /** 图片 750 稿高度数值；只有定高档锁死，其余恒 null 交给原生按比例撑高 */
   height: number | null
-  /** 图片按真实比例的显示高（px）；供 Swiper / 视口定高。null = 比例未知 */
+  /** 图片按真实比例的显示高（750 稿数值）；供 Swiper / 视口定高。null = 比例未知 */
   displayHeight: number | null
   /**
    * Taro Image 的 mode：widthFix 锁宽高自适应、heightFix 锁宽自适应。
@@ -72,16 +76,11 @@ export interface ResolvedImageSize {
   needsNatural: boolean
 }
 
-const cssSize = (value: ImageSizeToken | undefined): string | undefined =>
-  value === undefined ? undefined : typeof value === 'number' ? `${value}px` : value
-
-/** 取 px 数值上界（number 或 'Npx'）；vh/% 等无法在 JS 折算，返回 null。 */
-const pxNumber = (value: ImageSizeToken | undefined): number | null =>
-  typeof value === 'number'
-    ? value
-    : typeof value === 'string' && /^\d+(\.\d+)?px$/.test(value)
-      ? parseFloat(value)
-      : null
+/** 取非负 750 稿数值上界（number、'Nrpx'、'Npx'）；vh/% 等无法在 JS 折算，返回 null。 */
+const positiveDesignNumber = (value: ImageSizeToken | undefined): number | null => {
+  const resolved = designLengthValue(value)
+  return resolved !== null && resolved >= 0 ? resolved : null
+}
 
 /** 宽 / 高比例，来源优先级：显式 ratio > 声明的 original > onLoad 真实尺寸。
  *  导出供"按真实渲染宽反推显示高"复用——必须与 resolver 同口径，否则原生 widthFix 的
@@ -131,9 +130,9 @@ export function resolveImageSize(input: ImageSizeInput, ctx: ImageSizeContext): 
   const widthSpec: ImageWidthSpec = input.width ?? ctx.containerWidth
   const heightSpec = input.height ?? 'auto'
   const scroll = (input.fit ?? 'contain') === 'scroll'
-  const maxHeight = cssSize(input.maxHeight)
-  const maxWPx = pxNumber(input.maxWidth)
-  const maxHPx = pxNumber(input.maxHeight)
+  const maxHeight = cssLength(input.maxHeight)
+  const maxWPx = positiveDesignNumber(input.maxWidth)
+  const maxHPx = positiveDesignNumber(input.maxHeight)
 
   // 滚动档：视口固定宽 + 固定高。图片只锁宽走 widthFix、按真实比例撑高，超出部分在视口里 Y 滚动。
   // 关键：绝不把 maxHeight 写到 Image（旧版 aspectFit + height + maxHeight 把长图压成细条、滚动失效）。
@@ -145,7 +144,7 @@ export function resolveImageSize(input: ImageSizeInput, ctx: ImageSizeContext): 
     let widthPx = widthSpec === 'auto' ? autoWidth(input, ctx) : widthSpec
     if (maxWPx !== null) widthPx = Math.min(widthPx, maxWPx)
     return {
-      width: `${String(widthPx)}px`, widthPx, height: null,
+      width: cssLength(widthPx), widthPx, height: null,
       displayHeight: ratio === null ? null : Math.round(widthPx / ratio),
       mode: 'widthFix', scroll: true, maxHeight,
       needsNatural: ratio === null,
@@ -187,7 +186,7 @@ export function resolveImageSize(input: ImageSizeInput, ctx: ImageSizeContext): 
     .filter((v): v is number => v !== null)
   if (caps.length > 0) widthPx = Math.min(widthPx, ...caps)
   return {
-    width: `${String(widthPx)}px`, widthPx, height: null,
+    width: cssLength(widthPx), widthPx, height: null,
     displayHeight: ratio === null ? null : Math.round(widthPx / ratio),
     mode: 'widthFix', scroll: false,
     needsNatural: ratio === null,

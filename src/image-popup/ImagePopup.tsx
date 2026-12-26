@@ -6,6 +6,7 @@ import { Image, ScrollView, Swiper, SwiperItem, View } from '@tarojs/components'
 // 同一文件被两处 import，打包按模块去重，不会产出第二份 CSS。
 import './style/index.css'
 import { Button, type ButtonProps } from '../button/Button.js'
+import { cssLength } from '../utils/css-length.js'
 import { type EdgeOffset } from '../utils/edge-offset.js'
 import { Popup, type PopupClosePosition, type PopupSurface } from '../popup/Popup.js'
 import {
@@ -79,17 +80,17 @@ const ALIGN_JUSTIFY: Record<ImagePopupActionsAlign, string> = {
 }
 
 /**
- * 单图默认宽：裸壳居中档 320px 面板宽（surface=none 无内边距，内容即面板宽）。
- * slides 未给 width 时按此像素宽显示（不再走 '100%' 拉满）——确定宽才能让面板贴合图片，
+ * 单图默认宽：裸壳居中档 640（750 稿）面板宽（surface=none 无内边距，内容即面板宽）。
+ * slides 未给 width 时按此设计宽显示（不再走 '100%' 拉满）——确定宽才能让面板贴合图片，
  * 也直接作为多图 Swiper 高度 / 滚动视口宽的兜底值。
  */
-const DEFAULT_CONTAINER_WIDTH = 320
+const DEFAULT_CONTAINER_WIDTH = 640
 
 /**
  * 图片按钮的尺寸容器宽：按钮图只放宽 / 高两轴，未给宽时按原图尺寸（不放大、不超这个宽），
- * 原图尺寸未知时以此兜底。按钮细节图通常很小，取 200px 这一行内容宽。
+ * 原图尺寸未知时以此兜底。按钮细节图通常很小，取 400（750 稿，视觉 200pt）。
  */
-const ACTION_IMAGE_CONTAINER_WIDTH = 200
+const ACTION_IMAGE_CONTAINER_WIDTH = 400
 
 /**
  * 一张图渲染成 Image。尺寸一律走 resolveImageSize —— 单图、多图每屏、图片按钮共用同一套解析。
@@ -123,7 +124,7 @@ function renderSlideImage(
       mode={size.mode}
       style={{
         width: size.width,
-        ...(size.height === null ? null : { height: `${String(size.height)}px` }),
+        ...(size.height === null ? null : { height: cssLength(size.height) }),
         // 上界在 resolver 里折算进 width，这里不再写 maxWidth/maxHeight —— 
         // 给 widthFix 图叠 maxHeight 会让原生把整图压进小盒（长图变细条）。
         // 首帧还没有比例时短暂隐藏（undefined = 还没结果），onLoad 回灌或 onError 定论后显示，避免跳变。
@@ -187,7 +188,7 @@ function ActionImage({ action }: { action: ImagePopupImageAction }) {
       mode={size.mode}
       style={{
         width: size.width,
-        ...(size.height === null ? null : { height: `${String(size.height)}px` }),
+        ...(size.height === null ? null : { height: cssLength(size.height) }),
       }}
       onLoad={handleLoad}
       onClick={onClick}
@@ -288,7 +289,7 @@ export function ImagePopup({
   // 修复此前用 typeof size.width==='number' 判断——width 变成 CSS 字符串后该判断恒失败，
   // 面板退回居中档固定 280px，导致左右留白、below-right 的叉比图片更靠右。
   const panelStyle =
-    size.widthPx !== null ? { width: `${String(size.widthPx)}px`, maxWidth: '100vw' } : undefined
+    size.widthPx !== null ? { width: cssLength(size.widthPx), maxWidth: '100vw' } : undefined
 
   return (
     <Popup
@@ -313,7 +314,7 @@ export function ImagePopup({
         <View className="mptk-image-popup__slider">
           <Swiper
             className="mptk-image-popup__swiper"
-            style={{ height: typeof swiperHeight === 'number' ? `${String(swiperHeight)}px` : swiperHeight }}
+            style={{ height: cssLength(swiperHeight) }}
             indicatorDots={showIndicators}
             current={index}
             onChange={(event) => setCurrent(event.detail.current)}

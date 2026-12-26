@@ -5,6 +5,7 @@ import { clearRegistryForTesting } from '../store/registry.js'
 import { deleteSingleton } from '../utils/singleton.js'
 import { resetThemeForTests } from '../theme/theme.js'
 import { resetSafeAreaForTests } from '../utils/safe-area.js'
+import { resetCssLengthForTests } from '../utils/css-length.js'
 import { resetToastForTests } from '../toast/state.js'
 import { resetDialogForTests } from '../dialog/state.js'
 import { resetImagePopupForTests } from '../image-popup/state.js'
@@ -41,6 +42,7 @@ export function resetKitForTests(): void {
   resetCommandHostsForTests()
   resetThemeForTests()
   resetSafeAreaForTests()
+  resetCssLengthForTests()
   resetCoreForTests()
   resetRouterForTests()
   resetHttpForTests()
@@ -63,6 +65,7 @@ export function resetKitForTests(): void {
   deleteSingleton('host-mounts')
   deleteSingleton('theme')
   deleteSingleton('safe-area')
+  deleteSingleton('css-length')
   deleteSingleton('kit-config')
   deleteSingleton('page-key')
   // 路由 provider 与页面身份同源注入，不复位会把上一个用例的读取器带进下一个。

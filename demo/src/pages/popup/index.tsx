@@ -190,21 +190,21 @@ const NATURAL = {
 
 const HEADER_IMAGE_SLIDE: { src: string; width: number; naturalWidth: number; naturalHeight: number } = {
   src: HEADER_IMAGE,
-  width: 320,
+  width: 640,
   ...NATURAL.search,
 }
 
 /* 第一类「图片」：单图用 A，多图翻页用 A + B（都是正常高度，无长图）。
    每屏给确定宽、不锁高——图片按各自真实比例撑高：矮图框就矮、高图框就高，不压变形。 */
 const GALLERY_SLIDES: ImagePopupSlide[] = [
-  { src: IMAGE_A, width: 320, ...NATURAL.a },
-  { src: IMAGE_B, width: 320, ...NATURAL.b },
+  { src: IMAGE_A, width: 640, ...NATURAL.a },
+  { src: IMAGE_B, width: 640, ...NATURAL.b },
 ]
 
 /* 第二类「带按钮」两种类型，默认居中；两个库按钮顺带演示按钮之间的默认间距。 */
 const ACTION_BUTTON_SLIDE: ImagePopupSlide = {
   src: IMAGE_A,
-  width: 320,
+  width: 640,
   ...NATURAL.a,
   actions: [
     { text: '取消', type: 'default', size: 'md', onClick: () => undefined },
@@ -213,10 +213,10 @@ const ACTION_BUTTON_SLIDE: ImagePopupSlide = {
 }
 const ACTION_IMAGE_SLIDE: ImagePopupSlide = {
   src: IMAGE_A,
-  width: 320,
+  width: 640,
   ...NATURAL.a,
   actions: [
-    { src: ACTION_BTN_IMAGE, height: 36, ...NATURAL.actionBtn, onClick: () => undefined },
+    { src: ACTION_BTN_IMAGE, height: 72, ...NATURAL.actionBtn, onClick: () => undefined },
   ],
 }
 
@@ -236,10 +236,10 @@ const SIZE_CLOSE_POSITION: Record<ImageSizeMode, PopupClosePosition> = {
 }
 
 function sizeDemoSlide(mode: ImageSizeMode): ImagePopupSlide {
-  if (mode === 'width') return { src: IMAGE_A, width: 320, ...NATURAL.a }
-  if (mode === 'height') return { src: IMAGE_A, height: 240, ...NATURAL.a }
-  // 长图：给确定宽让面板贴合图片、滚动条落在图片右缘；视口限高 320px 不变，不顶满屏。
-  return { src: LONG_IMAGE, width: 320, maxHeight: 320, fit: 'scroll', ...NATURAL.long }
+  if (mode === 'width') return { src: IMAGE_A, width: 640, ...NATURAL.a }
+  if (mode === 'height') return { src: IMAGE_A, height: 480, ...NATURAL.a }
+  // 长图：给确定宽让面板贴合图片、滚动条落在图片右缘；视口限高 640rpx 不变，不顶满屏。
+  return { src: LONG_IMAGE, width: 640, maxHeight: 640, fit: 'scroll', ...NATURAL.long }
 }
 
 const SAMPLE_LINES = [
@@ -359,15 +359,15 @@ export default function PopupPage() {
     contentMode === 'head-dark' ? 'on-dark' : 'normal'
   const badge = contentVariant === 'badge'
     ? {
-        size: 72,
+        size: 144,
         radius: contentMode === 'square' ? 'md' as const : 'circle' as const,
         tone: contentMode === 'square' ? 'green' as const : 'blue' as const,
         overlap: '40%',
-        offset: contentMode === 'left' ? { anchor: 'left' as const, x: 20, y: -8 } : undefined,
+        offset: contentMode === 'left' ? { anchor: 'left' as const, x: 40, y: -16 } : undefined,
         content: contentMode === 'image'
           ? { kind: 'image' as const, src: GALLERY_SLIDES[0].src, width: '100%', height: '100%' }
           : contentMode === 'iconclass'
-            ? { kind: 'iconClass' as const, className: demoColorIcons['tool-kit'], size: 32 }
+            ? { kind: 'iconClass' as const, className: demoColorIcons['tool-kit'], size: 64 }
             : { kind: 'icon' as const, name:
                 contentMode === 'circle' ? 'common.base:riqi' :
                 contentMode === 'square' ? 'common.base:shuju' :
@@ -459,11 +459,11 @@ export default function PopupPage() {
           ? imageGeom === 'transparent'
             ? { src: HEADER_TRANSPARENT, ...NATURAL.transparent }
             : imageGeom === 'wide'
-              ? { src: HEADER_IMAGE, width: 400, align: 'center', ...NATURAL.search }
+              ? { src: HEADER_IMAGE, width: 800, align: 'center', ...NATURAL.search }
               : imageGeom === 'rise'
-                ? { src: HEADER_RISE_UP, offset: { top: -30 }, ...NATURAL.riseUp }
+                ? { src: HEADER_RISE_UP, offset: { top: -60 }, ...NATURAL.riseUp }
                 : imageGeom === 'both'
-                  ? { src: HEADER_RISE_BOTH, offset: { top: -30, bottom: -50 }, ...NATURAL.riseBoth }
+                  ? { src: HEADER_RISE_BOTH, offset: { top: -60, bottom: -100 }, ...NATURAL.riseBoth }
                   : contentMode === 'image-bg' ? HEADER_IMAGE_SLIDE : GALLERY_SLIDES[0]
           : undefined}
         headerBackground={headerBackground}

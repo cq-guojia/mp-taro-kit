@@ -7,6 +7,7 @@ import { useGate } from '../hooks/use-layer-lock.js'
 import { Icon } from '../icon/Icon.js'
 import { PRESS_STAY_TIME } from '../utils/press.js'
 import { Spinner } from '../loading/Spinner.js'
+import { cssLength } from '../utils/css-length.js'
 import { getKitConfig } from '../config/kit-config.js'
 import {
   buttonColorPolicyFromKitConfig,
@@ -195,7 +196,7 @@ export function Button({
     className,
   ]
   const widthStyle: CSSProperties | undefined =
-    width === undefined ? undefined : { width: typeof width === 'number' ? `${String(width)}px` : width }
+    width === undefined ? undefined : { width: cssLength(width) }
   // 自定义色变量由内部派生，不能被宿主 style 盖掉——否则 .mptk-dark 切不动主题，
   // 对比度也会按错误的底失效。宿主其余布局样式照常生效。
   const safeStyle: Record<string, unknown> = { ...style }

@@ -60,7 +60,7 @@ export default function DialogPage() {
         ? { badge: { content: { kind: 'icon' as const, name: 'common.base:riqi' } } }
         : null),
       ...(mode === 'image'
-        ? { headerImage: { src: HEADER_IMAGE, offset: { top: -30 }, naturalWidth: 1080, naturalHeight: 587 } }
+        ? { headerImage: { src: HEADER_IMAGE, offset: { top: -60 }, naturalWidth: 1080, naturalHeight: 587 } }
         : null),
     }
     if (kind === 'alert') {

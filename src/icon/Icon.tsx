@@ -1,6 +1,7 @@
 import { Text } from '@tarojs/components'
 import type { CSSProperties } from 'react'
 import { iconClass } from './registry.js'
+import { cssLength } from '../utils/css-length.js'
 
 /**
  * 尺寸档：图标不另立一套数字，档位名与取值都直接取字号档 `--mptk-font-*`，
@@ -24,7 +25,7 @@ export interface IconProps {
    * 库名就是 `mp-taro-kit/ui/icon/<命名空间>/<库名>` 里点号前那整段。
    */
   name: string
-  /** 字号档名（`IconSize`）或 px 数字；不传则继承所在文字字号。 */
+  /** 字号档名（`IconSize`）或 750 稿数字；不传则继承所在文字字号。 */
   size?: IconSize | number
   className?: string
   style?: CSSProperties
@@ -39,7 +40,7 @@ export interface IconProps {
 export function Icon({ name, size, className, style }: IconProps) {
   const glyph = iconClass(name)
   if (glyph === '') return null
-  const fontSize = size === undefined ? undefined : typeof size === 'number' ? size : ICON_SIZES[size]
+  const fontSize = size === undefined ? undefined : typeof size === 'number' ? cssLength(size) : ICON_SIZES[size]
   return (
     <Text
       className={[glyph, className].filter(Boolean).join(' ')}

@@ -30,7 +30,7 @@
 | 描边 | `closeBorder` | `true` | 有 / 无描边 |
 | 背景 | `closeBackground` | `false` | 透明底（默认）/ 实底；叉色不随这轴变 |
 
-外框走 `--mptk-c-popup-close-size`（750 稿 52px），叉是自绘 `CloseGlyph` 行内逻辑值（边长固定 12.8px，不走 pxtransform），两轴互不联动。有边 → `soft`，无边 → `solid`；背景轴只换底色，不改叉色——**默认透明底**（`closeBackground={false}`，底色 `--mptk-c-popup-close-bg-translucent` 明暗同为 `transparent`：遮罩已按主题加深，不再靠按钮底色补偿），传 `true` 才是实底。非实底类 `.mptk-popup__close--translucent` 是三类名，压过 Button 自己的 `.mptk-btn--default.mptk-btn--soft` 双类名，默认档不会吃回实底。`soft` 档再用三类名让描边跟随 `--mptk-btn-fg`（与库内 tone 档 soft 同色约定一致）。叉色按按钮落点分两套：面板内档（`top-*` / `edge-top-*`）取组件私有 token `--mptk-c-popup-close-fg`，明色 `gray-8`（白面板上的深叉）、暗色 `--mptk-fg`（深面板上的亮叉，解析为色板 `ink-1`），与面板底色对称；面板上方 / 下方的全外置档由 `isOnOverlayClosePosition()` 加挂 `.mptk-popup__close--on-overlay`，四类名取 `--mptk-c-popup-close-fg-on-overlay`（白 82%，亮而不纯白、明暗同值，因为遮罩在两套主题下都是黑）。跨半档一半压着面板，不算全在遮罩上。**有背景档（`closeBackground={true}`）同样按落点分两套底色**：面板内档沿用 Button default 的主题实底（明色近白、暗色深灰），配上面的主题叉色；全外置档改取 `--mptk-c-popup-close-bg-solid-on-overlay`（`#262b32`，明暗同值）配亮灰叉——底色必须跟着容器走，若沿用明色主题的近白实底，亮灰叉叠上去只有 1.29:1、等于消失。`solid-bg` 与 `translucent` 两类互斥，四类名压过 Button 的双类名。这样白面板上不会出现看不见的亮叉，黑遮罩上也不会仍是深色看不清。关闭按钮尺寸不随这个改，外框与叉仍是 52 / 12.8px（前者 750 稿 token，后者 JS 逻辑 px）。演示站自己的「背景」开关是应用态，不影响库默认值。
+外框走 `--mptk-c-popup-close-size`（750 稿 52px → `52rpx`），叉是自绘 `CloseGlyph`（750 稿 `25.6` → `25.6rpx`，视觉 12.8pt），两轴互不联动。有边 → `soft`，无边 → `solid`；背景轴只换底色，不改叉色——**默认透明底**（`closeBackground={false}`，底色 `--mptk-c-popup-close-bg-translucent` 明暗同为 `transparent`：遮罩已按主题加深，不再靠按钮底色补偿），传 `true` 才是实底。非实底类 `.mptk-popup__close--translucent` 是三类名，压过 Button 自己的 `.mptk-btn--default.mptk-btn--soft` 双类名，默认档不会吃回实底。`soft` 档再用三类名让描边跟随 `--mptk-btn-fg`（与库内 tone 档 soft 同色约定一致）。叉色按按钮落点分两套：面板内档（`top-*` / `edge-top-*`）取组件私有 token `--mptk-c-popup-close-fg`，明色 `gray-8`（白面板上的深叉）、暗色 `--mptk-fg`（深面板上的亮叉，解析为色板 `ink-1`），与面板底色对称；面板上方 / 下方的全外置档由 `isOnOverlayClosePosition()` 加挂 `.mptk-popup__close--on-overlay`，四类名取 `--mptk-c-popup-close-fg-on-overlay`（白 82%，亮而不纯白、明暗同值，因为遮罩在两套主题下都是黑）。跨半档一半压着面板，不算全在遮罩上。**有背景档（`closeBackground={true}`）同样按落点分两套底色**：面板内档沿用 Button default 的主题实底（明色近白、暗色深灰），配上面的主题叉色；全外置档改取 `--mptk-c-popup-close-bg-solid-on-overlay`（`#262b32`，明暗同值）配亮灰叉——底色必须跟着容器走，若沿用明色主题的近白实底，亮灰叉叠上去只有 1.29:1、等于消失。`solid-bg` 与 `translucent` 两类互斥，四类名压过 Button 的双类名。这样白面板上不会出现看不见的亮叉，黑遮罩上也不会仍是深色看不清。关闭按钮尺寸不随这个改，外框与叉仍是 `52rpx` / `25.6rpx`（统一 750 稿口径）。演示站自己的「背景」开关是应用态，不影响库默认值。
 
 叉不用字体图标：字形墨迹相对行盒偏上，且 iOS / Android 基线度量不同，固定位移无法跨端根治。自绘叉由独立出口 `mp-taro-kit/close-glyph` 提供，把两笔 SVG path 画在 viewBox 正中（它自己的私有 Sass 变量 `$mptk-close-glyph-mask`，遮罩是资源不是设计决策，不进配置），几何中心即容器中心；颜色取 `currentColor`，经 Button 的 `glyph` 槽位由 `--mptk-btn-fg` 注入。
 
@@ -106,7 +106,7 @@
 
 `insetTop` 取 `'none'` / `'status-bar'` / `'nav-bar'`，**只对 `top` / `left` / `right` 生效**：这三档不传默认 `nav-bar`、传了按传入档；`bottom` / `center` 传什么都强制 `none`，不产生顶部空白。让位与顶部内距写在同一层（面板 `padding-top`），状态栏区域仍是面板底色。
 
-`contentPadding` 取 `number`（四边统一）或 `{ top?, right?, bottom?, left? }`（按边给，单位 px，未给的边走默认 16px）。它替换面板预留的 16px；**顶部让位与顶部内距取较大者，不累加**——两者目的相同（内容离屏幕顶多远），内距已经让够就不再叠加，让位更多就让位直接包含内距。以内距 16px 为例：让位 5 / 8 / 15px 时都用 16px；让位 20px 时直接用 20px，不是 36px。`resolveTopInset()` 内部先对呼吸 16px 取 max，再与 `contentPadding.top` 取 max。
+`contentPadding` 取 `number`（四边统一）或 `{ top?, right?, bottom?, left? }`（按边给，750 稿口径，小程序输出 `rpx`，多端按 Taro `pxTransform`；未给的边走默认 `--mptk-space-4` = `32rpx`）。它替换面板预留的 `32rpx`；**顶部让位（安全区逻辑 `px`）与顶部内距（750 稿）折算到同一单位后取较大者，不累加**——两者目的相同（内容离屏幕顶多远），内距已经让够就不再叠加，让位更多就让位直接包含内距。安全区胜出时输出 `px`，`contentPadding` 胜出时输出 `cssLength`。
 
 真值必须由 runtime 注入，不能只靠 CSS `env()`：`navigationStyle: 'custom'` 时微信不预留状态栏空间，`env(safe-area-inset-top)` 最多给出状态栏高度、给不出胶囊下沿。宿主在 app 入口调一次：
 
@@ -144,7 +144,7 @@ platform.configureSafeArea({
 | `--mptk-c-popup-min-h` | `0` | 面板最小高度，0 = 完全由内容撑开、不留空 |
 | `--mptk-c-popup-center-rise` | `96px`（750 稿） | 居中档进场起始偏移：从目标位置下方 96px 上浮渐显 |
 | `--mptk-c-popup-radius` | `var(--mptk-radius-md)` | 圆角尺寸，改一处换全库 |
-| `--mptk-c-popup-close-size` | `52px`（750 稿） | 关闭按钮外框；叉固定 12.8px（JS 逻辑 px） |
+| `--mptk-c-popup-close-size` | `52px`（750 稿） | 关闭按钮外框；叉固定 `25.6rpx`（750 稿） |
 | `--mptk-c-popup-close-bg-translucent` | `transparent` | 关闭按钮非实底档底色，明暗同值；叉色不动 |
 | `--mptk-c-popup-close-fg` | `var(--mptk-icon-fg)` | 面板内档与跨半档叉/描边色，取纯色图标角色：明 `gray-8`、暗跟随主文字 |
 | `--mptk-c-popup-close-fg-on-overlay` | `rgba(255, 255, 255, .82)` | 全外置档叉与描边色，明暗同值（遮罩同为黑） |
@@ -168,7 +168,7 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
     onClick: () => Taro.navigateTo({ url: '/pages/detail/index' }),
     actions: [
       { text: '查看详情', type: 'primary', variant: 'solid', onClick: openDetail },
-      { src: 'https://cdn.example.com/btn.png', height: 36, onClick: onImageBtn },
+      { src: 'https://cdn.example.com/btn.png', height: 72, onClick: onImageBtn },
     ],
   }]}
   closeable
@@ -176,8 +176,8 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
   onClose={close}
 />
 
-// 长图：面板贴合图片、滚动区域贴图片右缘；视口限高 320px，只走 Y 轴滚动
-<ImagePopup open={longOpen} slides={[{ src: longUrl, width: 320, maxHeight: 320, fit: 'scroll' }]} closePosition="below-center" onClose={close} />
+// 长图：面板贴合图片、滚动区域贴图片右缘；视口限高 640rpx，只走 Y 轴滚动
+<ImagePopup open={longOpen} slides={[{ src: longUrl, width: 640, maxHeight: 640, fit: 'scroll' }]} closePosition="below-center" onClose={close} />
 
 // 多图翻页：Swiper 横划翻页 + 原生红点
 <ImagePopup open={multiOpen} slides={[
@@ -201,7 +201,7 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 `actions` 支持两类、可混排，共用默认间距（token `--mptk-c-image-popup-action-gap`，默认 `--mptk-space-2`，站点可覆盖）：
 
 - **文字按钮**：`{ text }` + 现成 `ButtonProps`（`type` / `variant` / `color` / `size` / `radius` / `onClick` …），样式全交给 Button；判别式：有 `text`。
-- **图片按钮**：`{ src, width?, height?, alt?, onClick? }`，复用同一套尺寸模型（宽 / 高 / 比例 / 原宽高 / 上界，另一边按原图比例自适应），`fit` 不适用（按钮图没有滚动视口）。未给宽时按原图尺寸（`'auto'`，不放大、不超按钮容器宽 200px），与文字按钮混排不会独占整行。判别式：有 `src`。
+- **图片按钮**：`{ src, width?, height?, alt?, onClick? }`，复用同一套尺寸模型（宽 / 高 / 比例 / 原宽高 / 上界，另一边按原图比例自适应），`fit` 不适用（按钮图没有滚动视口）。未给宽时按原图尺寸（`'auto'`，不放大、不超按钮容器宽 400（750 稿）），与文字按钮混排不会独占整行。判别式：有 `src`。
 - `actionsAlign`（`'center' | 'left' | 'right'`，默认 `center`）落到一排的 `justify-content`。
 
 ### 命令式图片弹窗
@@ -237,11 +237,11 @@ imagePopup.hideImagePopup() // 关最新一条；幂等，无弹窗时返回 fal
 
 | 字段 | 类型 | 默认 | 语义 |
 |---|---|---|---|
-| `width` | `number \| '100%' \| 'auto'` | 容器内容宽（单图 320px） | 目标宽：px / 显式铺满内容区 / 按原图尺寸（不放大）。不给就是内容区可用宽的**确定像素宽**（单图 320px，面板据此贴合），不是 `'100%'` |
-| `height` | `number \| 'auto'` | `'auto'` | 目标高：px / 按比例自适应；给了 height 就走 `heightFix` 定高、宽按原图比例 |
+| `width` | `number \| '100%' \| 'auto'` | 容器内容宽（单图 640，750 稿） | 目标宽：750 稿数字 / 显式铺满内容区 / 按原图尺寸（不放大）。不给就是内容区可用宽的**确定 750 稿宽**（单图 `640rpx`，面板据此贴合），不是 `'100%'` |
+| `height` | `number \| 'auto'` | `'auto'` | 目标高：750 稿数字 / 按比例自适应；给了 height 就走 `heightFix` 定高、宽按原图比例 |
 | `ratio` | number | — | 宽 / 高，优先级高于 `natural*` |
 | `naturalWidth` / `naturalHeight` | number | — | 原图尺寸，作为比例来源；没有比例时首帧交 `widthFix`，`onLoad` 回灌真实尺寸后重算 |
-| `maxWidth` / `maxHeight` | `number \| string` | —（`fit:'scroll'` 未给时滚动视口用 `80vh` 兜底） | 上界（px 或 vh/%），图比它小就原样显示、绝不放大。定宽档折算进宽度（`maxWidth` 与比例无关、恒生效；`maxHeight` 有比例时反推宽度上限）；定高档折算进高度（`maxHeight` 压高、有比例时 `maxWidth` 反推最大高）；scroll 档 `maxWidth` 约束视口宽、`maxHeight` 是滚动视口高。**注意**：JS 折不了 `vh` / `%`，contain 档只认数字与 `px`；`vh` / `%` 仅在 `fit:'scroll'` 的视口高上按 CSS 生效 |
+| `maxWidth` / `maxHeight` | `number \| string` | —（`fit:'scroll'` 未给时滚动视口用 `80vh` 兜底） | 上界（750 稿数字或 `'Nrpx'` / `'Npx'` / `'vh'` / `'%'`），图比它小就原样显示、绝不放大。定宽档折算进宽度（`maxWidth` 与比例无关、恒生效；`maxHeight` 有比例时反推宽度上限）；定高档折算进高度（`maxHeight` 压高、有比例时 `maxWidth` 反推最大高）；scroll 档 `maxWidth` 约束视口宽、`maxHeight` 是滚动视口高。**注意**：JS 折不了 `vh` / `%`，contain 档只认数字、`'Nrpx'` 与 `'Npx'`；`vh` / `%` 仅在 `fit:'scroll'` 的视口高上按 CSS 生效 |
 | `fit` | `'contain' \| 'scroll'` | `'contain'` | contain 等比缩进上界（压小宽度，仍 `widthFix` 不拉伸）；scroll 锁固定宽 + 固定视口高，长图在视口里 Y 滚动；同时给 `height` 时 `height` 不生效 |
 
 **铁律：Image 只锁一个维度**，由原生按比例撑另一边——定宽 `widthFix`、定高 `heightFix`、其余 `widthFix`。解析结果给出 `widthPx`（确定像素宽，供面板贴合；`'100%'` 档、以及定高且比例未知时为 `null`，后者首帧隐藏等 `onLoad` 回灌后就有值）与 `displayHeight`（宽/比例，供 Swiper / 视口定高）。绝不把固定 `height` 与 `maxHeight` 同时写到 Image 上——旧版 `aspectFit` 盒子加 `maxHeight` 会把长图压成细条、滚动失效，已废弃。不变量：**不拉伸**（全程不用 `scaleToFill`）、**零 X 滚动**（滚动视口只 `scroll-y`、`scroll-x={false}`）。
@@ -306,3 +306,4 @@ imagePopup.hideImagePopup() // 关最新一条；幂等，无弹窗时返回 fal
 - 2026-12-19 23:55:10：标注命令式入口自 2.1.0 起提供
 - 2026-12-23 12:46:53：图片弹窗命令改默认 imagePopup 点用
 - 2026-12-23 13:19:06：命令式弹窗示例与说明同步 `imagePopup.showImagePopup` / `imagePopup.hideImagePopup` 与 `app.createKitApp`
+- 2026-12-27：内联数字尺寸统一 750 稿口径（`contentPadding`、`closeOffset`、`CloseGlyph`、`ImagePopup` 宽/高/上界）；`DEFAULT_CONTAINER_WIDTH` 对齐 `640`；`contentPadding` 与安全区逻辑 `px` 折算后再比大小

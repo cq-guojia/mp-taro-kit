@@ -53,7 +53,7 @@
 | 配置层别名 | `'@blue'`、`'@light:gray-2'` | 生成时解析到当前 / 指定色板的字面量；别名成环当场报错。 |
 | 派生指令 | `{ derive: 'mix', from: '--mptk-blue', toward: '#000', amount: 0.15 }` | 构建期算出字面量，产物里不留指令。 |
 
-长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；JS 运行时 px 与 native API 返回值不走 pxtransform，不套这条换算。生成物按去向分两种单位：库侧源模板 `src/design/_tokens.scss` 经构建编出的 `dist/theme/*.css` 等主产物保持 px，交给宿主 pxtransform 换算；插件拼进 `app-origin` 的注入形态（`dist/theme/*.rpx.css` 与宿主覆盖层）在构建期就换成 rpx（晚于 pxtransform，留 px 会整站放大一倍），配置里始终只写 px，换算不归作者管。
+长度字面量是 750 稿 px（`1px → 1rpx`），视觉 pt 为数值的一半；组件对外 JS 数字尺寸同样按 750 稿口径输出（`rpx` / 多端 `Taro.pxTransform`，字符串原样透传），仅原生 API / 测量返回的运行时逻辑 px（安全区、导航栏、`boundingClientRect`）不套这条换算。生成物按去向分两种单位：库侧源模板 `src/design/_tokens.scss` 经构建编出的 `dist/theme/*.css` 等主产物保持 px，交给宿主 pxtransform 换算；插件拼进 `app-origin` 的注入形态（`dist/theme/*.rpx.css` 与宿主覆盖层）在构建期就换成 rpx（晚于 pxtransform，留 px 会整站放大一倍），配置里始终只写 px，换算不归作者管。
 
 ### 派生规则
 
@@ -249,3 +249,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-23 16:02:04：修正输出表：主题主产物由库构建产出并保持 px，插件注入层读取 rpx 变体
 - 2026-12-24 09:56:38：去重口径修正：beforeRequest / beforeSend 注入的易变头不进缓存与去重键
 - 2026-12-26 10:48:40：runtime.kitPage 新增内置滚动与下拉刷新默认值，附配置表与覆盖口径
+- 2026-12-27：同步内联尺寸契约：对外 JS 数字尺寸统一 750 稿口径（`rpx` / 多端 `Taro.pxTransform`），仅原生 API / 测量值保持逻辑 `px`

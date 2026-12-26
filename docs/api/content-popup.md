@@ -35,7 +35,7 @@ Popup 底座的定位、层级与面板基线样式随组件出口自动带入�
 | `closeOffset` | `EdgeOffset` | `{}` | 关闭按钮四向微调，叠加在 `closePosition` 档位之上；正=向内收、负=向外伸，与 `image.offset` 同一类型。实现走 WXSS 档位基线变量 + 内联标准定位属性，口径详见 [Popup](popup.md) |
 | `overlay` / `overlayTone` / `overlayOpacity` / `closable` / `lockScroll` / `duration` | 同 Popup | 同 Popup | 遮罩、点遮罩关闭与进出场 |
 | `surface` | `'panel' \| 'none'` | `'panel'` | `'none'` 是完全自绘的裸壳 |
-| `width` | `number \| string` | 走 Popup 档位 | 面板宽度，数字按 px、字符串按 CSS 长度；显式 `panelStyle.width` 优先 |
+| `width` | `number \| string` | 走 Popup 档位 | 面板宽度，数字按 750 稿口径（小程序 `rpx`，多端按 Taro `pxTransform`）、字符串按 CSS 长度原样透传；显式 `panelStyle.width` 优先 |
 | `round` / `roundSize` / `contentPadding` / `panelStyle` / `className` | 同 Popup | 同 Popup | 面板几何；`image` / `badge` 未给内边距时默认 0，让头图贴边 |
 | `busy` / `locked` | `boolean` | `false` | 整框交互锁：异步操作进行中或外部强制锁；两条取或，解锁后恢复 |
 | `lockExceptions` | `readonly string[]` | `[]` | 锁期间的例外键：`'close'` / `'overlay'` 或按钮自己的 `lockKey` |
@@ -135,15 +135,15 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `width` | `number \| '100%' \| 'auto'` | `'100%'` | 默认铺满头部内容区、高度由原生按图片比例撑开；数字为定宽（px），超出头部时按 `align` 居中溢出不被裁；`'auto'` 按原图宽不放大 |
-| `align` | `'center' \| 'left' \| 'right'` | `'center'` | 自定义宽度时图片在头部内的水平对齐；超宽也按此对齐，弹窗 300 / 图 400 时两边各伸 50 |
+| `width` | `number \| '100%' \| 'auto'` | `'100%'` | 默认铺满头部内容区、高度由原生按图片比例撑开；数字为 750 稿定宽（小程序 `rpx`），超出头部时按 `align` 居中溢出不被裁；`'auto'` 按原图宽不放大 |
+| `align` | `'center' \| 'left' \| 'right'` | `'center'` | 自定义宽度时图片在头部内的水平对齐；超宽也按此对齐，弹窗 600 / 图 800 时两边各伸 100 |
 | `offset` | `EdgeOffset` | `{}` | 四向有符号偏移，见下 |
 
 `EdgeOffset` 是图片头与关闭按钮共用的类型：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `top` / `right` / `bottom` / `left` | `number \| string` | **正=向内收、负=向外伸**；数字按 px，字符串按 CSS 长度（`'10%'`、`'2vh'` 等）。关闭按钮同一轴取 `top` / `left`；图片头纵向例外（`bottom` 只进高度计算，见下） |
+| `top` / `right` / `bottom` / `left` | `number \| string` | **正=向内收、负=向外伸**；数字按 750 稿口径（小程序 `rpx`，多端按 Taro `pxTransform`），字符串按 CSS 长度原样透传（`'10%'`、`'2vh'`、`'-20rpx'` 等）。关闭按钮同一轴取 `top` / `left`；图片头纵向例外（`bottom` 只进高度计算，见下） |
 
 图片头用 `position:relative` + 定位属性承载偏移，不占 `transform`；面板已放开 `overflow`，负向外伸不会被裁。横向偏移（`left`/`right`）只改视觉位置，靠 flex 居中 + `max-width:none` 自然溢出，不需要测量。
 
@@ -151,9 +151,9 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 
 **上下同时外伸**：`top` 与 `bottom` 同为负值时，header 收窄到 `图片显示高 H + top + bottom`，从而实现上下同时伸出（例：H=100、top=-50、bottom=-20 → header 高 30，上伸 50、下伸 20）。`bottom` 只参与高度计算、不写进 CSS 位移（relative 同时写 top/bottom 会被 CSS 丢弃）。H = 图片渲染宽 ÷ 比例。
 
-**首帧即终态，不回弹**：渲染前先用已知真值把 header 高度算好——比例取 `naturalWidth`/`naturalHeight`（或显式 `ratio`），图片宽取 `image.width` / 面板 `width` 的 px 值；两者都无时退回 `640px` 默认面板宽（`--mptk-c-popup-center-w`，750 稿下输出 `640rpx`，视觉 320pt）。CSS 长度字符串（`'640rpx'`、`%`、`vh`、`var()`）JS 折不成就用这个种子宽。面板 padding 归零、图片头无左右内距，所以 `width:'100%'` 的图首帧渲染宽就是面板种子宽。这一步与 Segmented 的 `static` 轨同源：**先用确定性几何画对，测量只做无感替换**，绝不先隐藏图片、等量到再显形（那正是打开时背景框回弹的根因）。比例未知（没传 natural 且 onLoad 未回灌）才首帧隐藏，等真实比例到位再显示。
+**首帧即终态，不回弹**：渲染前先用已知真值把 header 高度算好——比例取 `naturalWidth`/`naturalHeight`（或显式 `ratio`），图片宽取 `image.width` / 面板 `width` 的 750 稿值（支持 `number` / `'Nrpx'` / `'Npx'`）；两者都无时退回 `640`（`--mptk-c-popup-center-w`，750 稿下输出 `640rpx`，视觉 320pt）。CSS 相对长度（`%`、`vh`、`var()`）JS 折不成就用这个种子宽。面板 padding 归零、图片头无左右内距，所以 `width:'100%'` 的图首帧渲染宽就是面板种子宽。这一步与 Segmented 的 `static` 轨同源：**先用确定性几何画对，测量只做无感替换**，绝不先隐藏图片、等量到再显形（那正是打开时背景框回弹的根因）。比例未知（没传 natural 且 onLoad 未回灌）才首帧隐藏，等真实比例到位再显示。
 
-测量（`Taro.createSelectorQuery().select(id).boundingClientRect()`）仅作增强：拿到真实渲染宽后无感覆盖种子值，修掉种子与实际宽的差异（如非默认面板宽、动态容器）。`30 次 × 32ms` 重试耗尽或加载失败只表示停止重试，几何仍用种子宽算，**不留空隙、不隐藏图片**。仅当垂直偏移（top/bottom）为 px 数字时启用测量与收窄；只给横向偏移、或垂直偏移是 `%`/`vh`/`var()` 字符串时不测量、不收窄，图片按原样撑高。
+测量（`Taro.createSelectorQuery().select(id).boundingClientRect()`）仅作增强：拿到真实渲染宽（逻辑 `px`）后无感覆盖种子值，并由 `resolveImageHeaderHeight(..., { widthUnit: 'px' })` 统一折算到逻辑 `px` 再与 `offset` 计算，消除跨单位混算。`30 次 × 32ms` 重试耗尽或加载失败只表示停止重试，几何仍用种子宽算，**不留空隙、不隐藏图片**。仅当垂直偏移（`top`/`bottom`）可静态折算（750 稿数字、`'Nrpx'`、`'Npx'`）时启用测量与收窄；只给横向偏移、或垂直偏移是 `%`/`vh`/`var()` 字符串时不测量、不收窄，图片按原样撑高。
 
 测量周期跟随弹窗生命周期：关闭 / 换图 / 宽度变化时废弃上一轮（含已发出的异步查询回调）并重启；`open` 变 true 后才开始量。图片晚到时 `onLoad` 补一次量宽，慢加载也能收敛到真实宽。**关闭只冻结几何**——退场动画期间保留已算出的 header 高度与图片显隐，不复位、不重新测量，保证关闭全过程不跳。
 
@@ -161,19 +161,19 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 // 默认铺满弹窗宽，高度按比例
 <ContentPopup open variant="image" image={{ src: kv }} onClose={close} />
 
-// 超宽仍居中溢出：弹窗 300、图 400 → 两边各伸 50，无需手算负偏移
-<ContentPopup open variant="image" image={{ src: kv, width: 400, align: 'center' }} onClose={close} />
+// 超宽仍居中溢出：弹窗 600、图 800 → 两边各伸 100，无需手算负偏移
+<ContentPopup open variant="image" image={{ src: kv, width: 800, align: 'center' }} onClose={close} />
 
-// 异形图上部伸出 40px，下部自然露出白色头部底色
+// 异形图上部伸出 80rpx，下部自然露出白色头部底色
 <ContentPopup open variant="image" headerBackground="#fff"
-  image={{ src: kv, offset: { top: -40 } }} onClose={close} />
+  image={{ src: kv, offset: { top: -80 } }} onClose={close} />
 
-// 上下同时外伸：上部出弹窗 50，下部进 body 20，header 自动收窄到 H-70
+// 上下同时外伸：上部出弹窗 100rpx，下部进 body 40rpx，header 自动收窄到 H-140rpx
 <ContentPopup open variant="image"
-  image={{ src: kv, offset: { top: -50, bottom: -20 } }} onClose={close} />
+  image={{ src: kv, offset: { top: -100, bottom: -40 } }} onClose={close} />
 
-// 非对称图左侧伸出 12px
-<ContentPopup open variant="image" image={{ src: kv, offset: { left: -12 } }} onClose={close} />
+// 非对称图左侧伸出 24rpx
+<ContentPopup open variant="image" image={{ src: kv, offset: { left: -24 } }} onClose={close} />
 ```
 
 ### `badge` 档：外伸徽标头
@@ -186,8 +186,8 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 |---|---|---|---|
 | `content` | `ContentPopupHeaderIcon`（见下） | 必填 | 四形态图标，与 `title` 档的 `headerIcon` 同一类型、同一渲染 |
 | `tone` | `'blue' \| 'green' \| 'red' \| 'orange'` | `'blue'` | 预设色：整条渐变随主题反色（明档深、暗档浅）；显式 `background` 盖过它 |
-| `size` | `number \| string` | token 144px（750 稿） | 容器尺寸：圆直径 / 方边长；数字为 px，字符串按 CSS 长度 |
-| `radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'circle' \| number \| string` | `'circle'` | 圆角，`circle` 是 50% 正圆；数字为 px，字符串如 `'24%'` |
+| `size` | `number \| string` | token `144rpx`（750 稿） | 容器尺寸：圆直径 / 方边长；数字按 750 稿口径（小程序 `rpx`，多端按 Taro `pxTransform`），字符串按 CSS 长度原样透传 |
+| `radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'circle' \| number \| string` | `'circle'` | 圆角，`circle` 是 50% 正圆；数字按 750 稿口径，字符串如 `'24%'` 原样透传 |
 | `background` | `ContentPopupBackground` | tone 渐变 | 容器背景，纯色或渐变；传纯色时自动盖掉 tone 预设渐变 |
 | `border` | `false \| { width?: number \| string; color?: string }` | 开，宽/色走 token | 徽标**外圈**这道描边默认就有，默认色跟随面板底色；`false` 关闭，传对象可覆盖宽/色。与 header 横向分割线无关 |
 | `overlap` | `number \| string` | `'50%'` | 向上浮出量，参照容器自身高度；走 transform，不接负值 |
@@ -214,17 +214,17 @@ WebView 侧用 `pointer-events: none` + 例外子树 `auto` 命中（Button / Sw
 <ContentPopup open variant="badge" title="是否开启相册备份"
   badge={{
     content: { kind: 'image', src: avatarUrl },
-    size: 72, radius: 'circle',
-    border: { width: 2 },
+    size: 144, radius: 'circle',
+    border: { width: 4 },
     overlap: '40%',
-    offset: { y: -8 },
+    offset: { y: -16 },
   }}
   onClose={close} />
 
 // 第三方图标：两个类名原样透传
 <ContentPopup open variant="badge"
   badge={{
-    content: { kind: 'iconClass', className: 'fa fa-user', size: 36 },
+    content: { kind: 'iconClass', className: 'fa fa-user', size: 72 },
     border: false,
   }}
   onClose={close} />
@@ -319,6 +319,6 @@ interface ContentPopupFooterConfig {
 - 2026-12-02：头图测量 id 改跨副本全局序号：主包与分包同页各弹一份时不会量到别人的图片宽度
 - 2026-12-07：深底头（`on-dark`）改用自己的固定白 token `--mptk-c-content-popup-head-ink-on-dark` / `-2` / `-divider-on-dark`，不再借 `--mptk-fg-on-accent`（后者会随主题取深墨，暗档在深渐变上不可读）；徽标色档 `yellow` 更名为 `orange`（值本来就是橙色渐变）；文档示例补 `mp-taro-kit/ui/layout/style`，只引组件级样式拿不到 Popup 底座的定位。
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
-- 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-27：内联数字尺寸统一为 750 稿口径（`badge.size` / `overlap` / `offset` / `border.width` / `radius` / `overlay.offset` / `badgeReserve` / `width` / `image.*` / `iconClass.size` 经 `cssLength` 输出 `rpx` 或多端 `Taro.pxTransform`）；`DEFAULT_CONTAINER_WIDTH` 对齐 `640`，测量宽度路径显式传 `{ widthUnit: 'px' }` 消除跨单位混算
 - 2026-12-23 15:36:08：修正 Popup 底座样式口径：随组件出口自动带入，无需手写 import
 - 2026-12-26：`initialOpen` 默认改为 `false`；`image` 形态支持 `chooseAvatar` / `onChooseAvatar` 回传头像（原生 Button 自带 `::after` 边框 reset）；外伸徽标新增 `overlay` 四角叠位插槽（默认右下、中心锚定角点、`offset` 支持单值或 `{x,y}` 分轴、正内收负外挂且字符串兼容前导 `+`），定位挂外层 wrap 不被圆角裁切，默认 `pointer-events: none` 不拦截头像点击，`interactive` 可显式恢复

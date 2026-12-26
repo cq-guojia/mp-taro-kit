@@ -131,7 +131,7 @@
 | `glyph` | ReactNode | 否 | — | 前置自绘图标节点，与 `icon` 互斥且优先；加载期顶替图标位 |
 | `iconAfter` | string | 否 | — | 后置图标，`库名:图标名` |
 | `block` | boolean | 否 | `false` | 撑满父宽 |
-| `width` | number \| string | 否 | — | 固定宽，数字按 px；等同定宽按钮 |
+| `width` | number \| string | 否 | — | 固定宽，数字按 750 稿口径（小程序 `rpx`，多端按 Taro `pxTransform`）、字符串原样透传；等同定宽按钮 |
 | `disabled` | boolean | 否 | `false` | 禁用 |
 | `loading` | boolean | 否 | `false` | 外部点亮加载态 |
 | `loadingText` | string | 否 | — | 加载期间替换的文案 |
@@ -185,3 +185,4 @@
 - 2026-12-08 11:54:15：color-roles 出口补 buttonColorPolicyFromKitConfig
 - 2026-12-10 16:25:31：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-27：`width` 数字改为 750 稿口径（`rpx` / 多端 `Taro.pxTransform`）

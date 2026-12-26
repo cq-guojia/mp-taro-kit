@@ -94,7 +94,7 @@ export function ToastView({ payload, exiting, scale, y, domId, zIndex, onOpen, o
           className="mptk-toast__close"
           onClick={(event: ClickLike) => { event.stopPropagation?.(); onClose?.() }}
         >
-          <CloseGlyph size={16} />
+          <CloseGlyph size={32} />
         </View>
       ) : null}
     </View>
