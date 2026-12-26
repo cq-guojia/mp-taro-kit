@@ -1,7 +1,7 @@
 # 20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新: KitPage 内置页面滚动与下拉刷新
 
 - **Tags**: KitPage, 页面滚动, 下拉刷新, 底座
-- **Status**: doing · 2026-12-26 02:26:53 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-26 02:51:15 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-26 02:06:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -34,27 +34,41 @@
 
 ## To Do
 
-- [ ] **kit 配置默认值**：在 `kit.config.mjs` / 配置类型中新增 `runtime.kitPage`（名字可结合现有配置命名规范定稿），至少包含：`scroll`（默认是否启用内置滚动壳）、`lowerThreshold`（触底阈值）、`showScrollbar`（滚动条策略）、`safeAreaBottom`（底部安全区是否加在滚动内容末尾）、`pullDownRefresh`（默认样式、阈值、最大下拉距离）。保持未配置时向后兼容（6.x 默认 `scroll: false`，由宿主配置开启；下一大版本再评估默认 `true`）。
-- [ ] **`KitPage` 内置滚动壳**：在 `src/kit-page/KitPage.tsx` 增加内置滚动模式。根容器 flex 纵向、`height: 100%`；`NavBar` 在流内占自身高度；滚动区 `ScrollView type='custom' scrollY`，`flex: 1 1 0`、`height: 0`、`width: 100%`；children 放在滚动区内；底部安全区作为滚动内容尾距，不截短外壳；浮动列与命令宿主保持 fixed 在滚动区外。
-- [ ] **有/无导航栏**：`navBar` 有配置时滚动区自动吃“视口减导航栏”的高度；`navBar={false}` 时滚动区占满整屏。保留自绘头部能力：要跟着滚的头部放 children（如我的页黄色头部），要固定的自绘头提供新增 `header` 槽放在滚动区上方。
-- [ ] **短/长内容与滚动条**：内容自然高度，短内容不出现可滚溢出，长内容自动可滚；不要求页面写 `min-height: 100vh`。滚动条策略走配置（Skyline 本身不显示滚动条；WebView 用 `showScrollbar` 控制），默认短不滚、长自动滚。
-- [ ] **触底响应**：`KitPage` 新增 `onReachBottom?: () => void`，内部转发到 `ScrollView` 的 `onScrollToLower`；阈值来自配置/页面覆盖。文档写明内部滚动区场景不再使用 Taro `useReachBottom`，页面自行用 loading/done 防重入。
-- [ ] **浮层隔离**：新增 `overlay?: ReactNode` 槽，渲染在滚动区外的恒定容器里，供 `TabBarMenu`、页面内弹窗等使用；不要条件挂载/卸载与滚动区同级的浮层节点，避免原生 `scroll-view` 重建导致滚动位置归零。
-- [ ] **全屏不滚页与兼容**：`scroll={false}` 时保持现有行为（页面自管布局，回顶仍走原 `injectFirstScrollView` 路径）；内置滚动开启时若检测到 children 里有直接子 `ScrollView`，开发期报错/警告防止嵌套滚动；`scroll` 同时支持布尔值与对象覆盖（如 `{ lowerThreshold, showScrollbar }`）。
-- [ ] **下拉刷新能力**：`KitPage` 新增 `pullDownRefresh` 配置（推荐命名，见 Process 命名表），如 `pullDownRefresh={{ onRefresh: () => Promise<void>, style?: 'native' | 'base', indicator?: ReactNode | ((state) => ReactNode), threshold?, maxDistance? }}`。内部用 `scroll-view` 原生 refresher：开启 `refresher-enabled`，受控 `refresher-triggered`，处理 `onRefresherRefresh / onRefresherPulling / onRefresherRestore / onRefresherAbort`；`onRefresh` 返回 Promise，期间防重复触发，成功/失败都自动复位 `triggered`；业务错误由页面自行 toast，底座不吞错但必须复位。短内容也能下拉（若 Skyline 需要最小高度/overscroll 兜底，由底座内部处理）。
-- [ ] **下拉刷新样式**：由底座提供内置样式并允许配置：至少覆盖原生黑/白风格和底座统一风格（具体样式清单在实现时结合设计变量定稿），支持页面级自定义指示器（render/slot）；样式参数走 `runtime.kitPage.pullDownRefresh` 默认值 + 页面覆盖。真机验证 Skyline 下刷新指示器渲染与收起动画。
-- [ ] **Skyline 页面配置便利化**：评估由底座 Taro 插件在全局 `renderer: 'skyline'` 时自动给页面 JSON 注入 `disableScroll: true`（允许页面显式关闭该自动行为）；若插件注入不可行，至少在文档和模板里统一说明，避免每页手写。
-- [ ] **demo 更新**：删除 `demo/src/components/DemoShell.tsx`，demo 页面直接使用 `KitPage` 内置滚动；补演示页覆盖：短内容/长内容、有导航栏/无导航栏、触底加载、下拉刷新（至少两种样式）、overlay 弹窗开合后滚动位置不丢、`scroll={false}` 全屏页。
-- [ ] **测试与门禁**：补 Node 测试覆盖配置默认值、内置滚动渲染、有/无导航栏高度结构、`onReachBottom` 转发、`pullDownRefresh` 状态机（防重入、Promise 成功/失败复位、restore/abort）、overlay 稳定容器、嵌套 ScrollView 开发期拦截、`scroll={false}` 兼容；跑 `pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`pnpm run guard`、`koc-codelint`、`docwriter check`。
-- [ ] **文档与发版**：更新 `docs/api/app.md`（或 KitPage 对应 API 文档）、`docs/dependencies/skyline-rendering.md`、配置文档、迁移说明（DemoShell / 宿主 PageShell 如何删）；按底座流程升版本并发版，在任务结论里给宿主升级/迁移清单。
+- [x] **kit 配置默认值**：`runtime.kitPage` 落地于 `kit.config.mjs` / `scripts/lib/kit-config-shape.mjs` / `scripts/lib/kit-config.mjs` / `src/config/kit-config.generated.ts`，含 `scroll`（6.x 默认 `false`）、`lowerThreshold`、`showScrollbar`、`safeAreaBottom`、`pullDownRefresh`（`style` / `threshold` / `maxDistance`）。
+- [x] **`KitPage` 内置滚动壳**：`src/kit-page/KitPage.tsx` + `src/kit-page/style/page-scroll.scss`；根容器 flex 纵向 `height: 100%`，`NavBar` 在流内，滚动区 `ScrollView type="custom" scrollY enhanced` 吃剩余高度，children 在滚动区内，底部安全区作为尾距，浮动列与命令宿主仍在滚动区外。
+- [x] **有/无导航栏**：`navBar` 按自身高度占位，`navBar={false}` 占满整屏；固定自绘头走 `header` 槽，跟滚头部放 children。
+- [x] **短/长内容与滚动条**：内容自然高度，内部 `.mptk-kit-page__content` 设 `min-height: 100%` 兜底短内容下拉；`showScrollbar` 仅 WebView 生效（Skyline 不显示滚动条）。
+- [x] **触底响应**：`onReachBottom` 转发 `onScrollToLower`，阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`；文档写明不再用 Taro `useReachBottom`。
+- [x] **浮层隔离**：`overlay` 槽在内置滚动模式下恒定渲染在滚动区外；demo 设置面板与交互浮层都挂在稳定容器内。
+- [x] **全屏不滚页与兼容**：`scroll={false}` 保留 `injectFirstScrollView` 路径；`hasDirectScrollView` 检测内置滚动下的直接子 `ScrollView` 并当场报错；`scroll` 支持布尔与对象覆盖。
+- [x] **下拉刷新能力**：`src/kit-page/pull-down-refresh.ts` 纯状态机 + `usePullDownRefresh`；受控 `refresher-triggered`，处理 `onRefresherPulling / onRefresherStatusChange / onRefresherRefresh / onRefresherRestore / onRefresherAbort`，在飞闸门防重入，成功 / reject 均复位且不吞错。
+- [x] **下拉刷新样式**：三档 `base`（底座统一指示器，走 `slot="refresher"` + 主题变量与 Spinner）、`native-black`、`native-white`；支持 `indicator` 自定义指示器（节点或状态函数）。
+- [x] **Skyline 页面配置便利化**：`scripts/plugin/index.cjs` 的 `applyDisableScroll` 在全局 `renderer: 'skyline'` 时给未显式声明的页面 JSON 补 `disableScroll: true`，页面写 `false` 或插件选项 `disableScroll: false` 可退出。
+- [x] **demo 更新**：删除 `demo/src/components/DemoShell.tsx`，`DemoPage` 直接消费 `KitPage` 内置滚动；`demo/src/pages/kit-page/index.tsx` 补短/长内容、有/无导航栏、触底加载、两种刷新样式、稳定 overlay 浮层交互演示；`layout` 页保留 `scroll={false}` 兼容路径。
+- [x] **测试与门禁**：新增 `tests/kit-page-scroll.test.mjs`（7 个用例）并更新受影响的 5 个测试文件与 3 份 golden；`pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（975/975）→ `pnpm run guard` → `koc-codelint` → `docwriter check` 全过。
+- [ ] **文档与发版**：文档已更新（app / config / skyline-rendering / demo-mapping / build-and-test / README）；发版需按底座流程打 `v*` tag 由 CI 执行，当前未打 tag，宿主升级待发版后执行。
 
 ## Next
 
-- 底座执行者第一步先读：`src/kit-page/KitPage.tsx`（当前渲染壳约 381-406 行）、`src/kit-page/scroll-inject.ts`、`src/kit-page/index.ts`、`docs/dependencies/skyline-rendering.md`、`demo/src/components/DemoShell.tsx`、`demo/src/pages/` 下已有页面、配置相关源码与文档（`kit.config.mjs` 类型/默认值/校验），确认内置滚动壳插入位置与配置命名。
-- 第二步定稿 API 与配置字段（按 Process 里的命名表核对，有冲突先记原因），先实现 `scroll` 内置壳、`overlay`、`header`、`onReachBottom`，再实现 `pullDownRefresh` 状态机与内置样式。
-- 第三步更新 demo（删除 DemoShell，补滚动/触底/刷新/overlay 演示页）与测试，再补文档，跑全量门禁。
-- 第四步在 Skyline 真机/开发者工具验证：短内容不滚、长内容滚动、有/无导航栏高度、触底触发、下拉刷新各样式、短内容下拉、overlay 开合不丢滚动位置；有问题先修再发版。
-- 完成后在 `## Conclusion` 写清：最终 API/配置名、版本号、验证结果、宿主 `koc-weapp-zuche` 迁移步骤（删除 `PageShell`、改 `overlay`/`onReachBottom`/`pullDownRefresh`）。
+- Skyline 真机 / 开发者工具验证待宿主环境实机确认：`short content 下拉`、`base` 与 `native-white` 指示器渲染与收起动画、overlay 开合不丢 `scrollTop`。
+- 打 `v*` tag 发版后，宿主 `koc-weapp-zuche` 按下面迁移清单升级。
+
+## Process
+
+- 配置链落地：`kit.config.mjs` `runtime.kitPage` + `scripts/lib/kit-config-shape.mjs` 白名单 + `scripts/lib/kit-config.mjs` 校验与 `renderRuntimeGenerated` 接口；`demo/kit.config.mjs` 打开 `scroll: true` 并设 `safeAreaBottom: false`（demo `.demo-page` 已有尾距，避免双份）。
+- 命名差异：Process 原建议 `style?: 'native' | 'base'`，因微信原生样式有黑/白两档，定稿为 `'base' | 'native-black' | 'native-white'`；`maxDistance` 只约束自定义指示器位移上限（微信 `scroll-view` 无 `refresher-max-distance` 属性）；`safeAreaBottom` 默认 `true`。
+- 内置滚动壳：`src/kit-page/KitPage.tsx` 在 `builtInScroll` 分支自持 `ScrollView` 并注入 `id` / `enhanced` / `onScroll`；`scroll={false}` 仍走 `injectFirstScrollView`；联调时发现 Taro `ViewProps` 未声明 `slot`，自定义 refresher 节点以 `{...({ slot: 'refresher' } as Record<string, unknown>)}` 透传。
+- 下拉刷新状态机：`src/kit-page/pull-down-refresh.ts` 的 `triggered` 同时作在飞闸门，`refresh()` 在 `finally` 复位并原样透传 reject；`onRefresherStatusChange` 的 `dy` 驱动 `base` 指示器高度与状态文案。
+- 插件：`scripts/plugin/index.cjs` 的 `applyDisableScroll` 只在 `app.json.renderer === 'skyline'` 时补 `disableScroll: true`，保留页面显式值。
+- 演示站产物核对：`demo/dist/app.js` 含 `kitPage:{scroll:!0,lowerThreshold:50,showScrollbar:!0,safeAreaBottom:!1,pullDownRefresh:{style:"base",threshold:45,maxDistance:90}}`；`demo/dist/common.wxss` 含 `.mptk-page-shell--scroll` 与 `.mptk-kit-pull-refresh`；`demo/dist/pages/*/index.json` 均含 `disableScroll: true`。
+
+## Conclusion
+
+- 最终 API：配置 `runtime.kitPage.{scroll,lowerThreshold,showScrollbar,safeAreaBottom,pullDownRefresh.{style,threshold,maxDistance}}`（6.x 库默认 `scroll: false`）；`KitPage` props `scroll?: boolean | KitPageScrollOptions`、`onReachBottom`、`header`、`overlay`、`pullDownRefresh?: { onRefresh, style?, indicator?, threshold?, maxDistance? }`；`mp-taro-kit/kit-page` 出口补导对应类型。
+- 扩展点（供二楼任务）：`KitPage` 内置 `ScrollView` 的 refresher 分支与 `src/kit-page/pull-down-refresh.ts` 状态机、`header` / `overlay` 槽即为可复用滚动区扩展点；二楼与 `pullDownRefresh` 应互斥，不复用同一刷新状态机。
+- 验证：`pnpm run build`（819 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（975/975，含新增 7 个内置滚动/下拉刷新用例，demo `tsc --noEmit` 通过）→ `pnpm run guard` → `koc-codelint`（37 文件全过）→ `docwriter check`（33 篇全过）。Skyline 真机/开发者工具效果未在本次自动门禁内验证。
+- 版本：代码落在 `main`（当前 `package.json` 仍为 `6.4.2`），发版由 `v*` tag 触发 CI，未擅自打 tag / 升版本。
+- 宿主 `koc-weapp-zuche` 迁移清单（发版后执行）：升级 `mp-taro-kit` 到新版本；在宿主 `kit.config.mjs` 的 `runtime.kitPage` 设 `scroll: true`（若页面已自行加底部安全区尾距则设 `safeAreaBottom: false`）；删除 `src/components/page-shell.tsx` 与 `.scss`，页面直接 `<KitPage>`；原 `ScrollView onScrollToLower` 改 `KitPage onReachBottom`，`TabBarMenu` 等浮层改 `KitPage overlay`，页面下拉刷新改 `KitPage pullDownRefresh={{ onRefresh }}`；页面 JSON 的 `disableScroll: true` 可由插件自动补，无需手写。
 
 ## Process
 
@@ -101,3 +115,4 @@
      Backfill with: progress log --id 20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新 --note "...". -->
 - 2026-12-26 02:06:17 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created
 - 2026-12-26 02:26:53 · claim · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed → doing
+- 2026-12-26 02:51:15 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：KitPage 内置滚动壳 + onReachBottom + pullDownRefresh 三档样式 + header/overlay 槽 + runtime.kitPage 配置 + 插件 disableScroll 注入；删 DemoShell，975 测试与全部门禁通过，详见 Conclusion
