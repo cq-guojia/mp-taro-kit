@@ -175,9 +175,10 @@ test('浮层开合不回顶：靠节点层级隔离，不记位置、不切 scro
   }
 
   // 真修法：浮层放进恒定存在的隔离容器，绝不与 ScrollView 同级增删；滚动区给稳定 key。
-  const shell = read('demo/src/components/DemoShell.tsx')
+  const shell = read('demo/src/components/DemoBlock.tsx')
   assert.match(shell, /<View className="demo-shell__overlays">[\s\S]*<DemoSettings[\s\S]*<\/View>/,
     '设置浮层必须包在恒定存在的隔离容器里')
+  assert.match(read('src/kit-page/KitPage.tsx'), /mptk-kit-page__overlay/, '内置滚动壳缺恒定 overlay 容器')
   assert.match(shell, /key="demo-main-scroll"/, '滚动区需要稳定 key')
   assert.match(shell, /scrollY(?![={])/, '滚动区 scroll-y 恒开，不随浮层状态切换')
   assert.doesNotMatch(shell, /locked|useScrollLocked|scrollY=\{!/, 'demo 不该再按锁状态切 scroll-y')
@@ -1026,8 +1027,8 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
     'demo 底部安全区该作为滚动内容 .demo-page 的尾距',
   )
   assert.match(
-    read('demo/src/components/DemoShell.tsx'),
-    /<View className="demo-page">\{children\}<\/View>/,
+    read('demo/src/components/DemoBlock.tsx'),
+    /<View className="demo-page">\{body\}<\/View>/,
     '.demo-page 必须是滚动区里的内容节点，尾距才随滚动滑上去',
   )
   assert.match(popupSrc, /resolveBottomInset\(getSafeAreaSnapshot\(\)\)/, 'Popup 没读注入的底部真值')

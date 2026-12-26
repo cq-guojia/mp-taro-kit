@@ -6,8 +6,7 @@ import { Segmented } from 'mp-taro-kit/segmented'
 import dialog, { type DialogOptions, type DialogType } from 'mp-taro-kit/dialog'
 
 import { catalogPages, pageTitleOf } from '../../catalog'
-import { DemoBlock } from '../../components/DemoBlock'
-import { DemoShell } from '../../components/DemoShell'
+import { DemoBlock, DemoPage } from '../../components/DemoBlock'
 
 const TYPES: { value: DialogType; label: string }[] = [
   { value: 'success', label: '成功' },
@@ -205,7 +204,7 @@ export default function DialogPage() {
   const cases = page.examples.slice(1)
 
   return (
-    <DemoShell title={pageTitleOf('dialog')}>
+    <DemoPage title={pageTitleOf('dialog')}>
       <View className="demo-page__head">
         <Text className="demo-page__summary">{page.summary}</Text>
       </View>
@@ -213,6 +212,6 @@ export default function DialogPage() {
       {cases.map((example) => (
         <DemoBlock key={example.id} example={example}>{render(example.id)}</DemoBlock>
       ))}
-    </DemoShell>
+    </DemoPage>
   )
 }

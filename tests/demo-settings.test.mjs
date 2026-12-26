@@ -12,13 +12,13 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
  * 这是 demo 自己的能力，不做成库的演示页。
  */
 test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四项齐全', () => {
-  const shell = read('demo/src/components/DemoShell.tsx')
+  const shell = read('demo/src/components/DemoBlock.tsx')
   const panel = read('demo/src/components/DemoSettings.tsx')
 
   // 入口：站级固定 action，不并入页面 actions、不受 hideActions 屏蔽。
   assert.match(shell, /useState\(false\)/, '设置开合状态没在站级管理')
   assert.match(shell, /id: 'demo-settings'/, '缺固定设置入口 id')
-  assert.match(shell, /\.\.\.actions,\s*\{ id: 'demo-settings'/, '设置入口没并入每页 actions')
+  assert.match(shell, /\.\.\.\(actions \?\? \[\]\)/ , '设置入口没并入每页 actions')
   assert.match(shell, /<DemoSettings open=\{settingsOpen\}/, '设置面板没随每页渲染')
 
   // 弹窗：底部档 + 默认 panel 档（内容撑高）+ 关闭叉用核心默认外上中。
@@ -89,8 +89,8 @@ test('demo 设置面板：每页常驻入口，底部面板按内容撑高，四
   assert.match(panel, /__MTPK_BUILD_ID__/, '版本没带编译号')
   assert.equal((panel.match(/<Cell\b/g) ?? []).length, 4, '应该正好四项：明暗 / 菜单显示 / 编译 / 版本')
 
-  // 每页都挂同一个壳：所有展示页经 DemoPage→DemoShell，入口不落在某个页面里。
-  assert.match(read('demo/src/components/DemoBlock.tsx'), /<DemoShell/, 'DemoPage 没走 DemoShell')
+  // 每页都挂同一个壳：所有展示页经 DemoPage → KitPage，入口不落在某个页面里。
+  assert.match(shell, /<KitPage/, 'DemoPage 没走 KitPage')
 })
 
 /** 编译模式如实标注：运行时无切引擎 API，confirm 后只重启，真切换靠 Switch Render / 改配置。 */

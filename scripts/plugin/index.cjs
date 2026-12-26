@@ -140,6 +140,50 @@ function applyWindowTheme(appJson) {
   return true
 }
 
+/** 从 app.json 的 pages + subPackages / subpackages 解析全部页面 JSON 名，兼容子包与任意深度路径。 */
+function collectPageJsonNames(appJson) {
+  const names = new Set()
+  const addPage = (root, page) => {
+    if (typeof page !== 'string') return
+    const clean = page.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\.json$/, '')
+    if (clean === '') return
+    const prefix = typeof root === 'string' ? root.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : ''
+    names.add(`${prefix === '' ? clean : `${prefix}/${clean}`}.json`)
+  }
+  for (const page of Array.isArray(appJson.pages) ? appJson.pages : []) addPage('', page)
+  for (const key of ['subPackages', 'subpackages']) {
+    for (const pkg of Array.isArray(appJson[key]) ? appJson[key] : []) {
+      if (!pkg || typeof pkg !== 'object') continue
+      for (const page of Array.isArray(pkg.pages) ? pkg.pages : []) addPage(pkg.root, page)
+    }
+  }
+  return names
+}
+
+/** Skyline 不支持页面全局滚动：全局 renderer='skyline' 时给没有显式声明的页面补 disableScroll: true。 */
+function applyDisableScroll(bundle, appJson) {
+  if (appJson.renderer !== 'skyline') return 0
+  const pageNames = collectPageJsonNames(appJson)
+  let count = 0
+  for (const [name, asset] of Object.entries(bundle)) {
+    if (!pageNames.has(name) || asset.type !== 'asset') continue
+    const source = typeof asset.source === 'string'
+      ? asset.source
+      : Buffer.from(asset.source).toString('utf8')
+    let pageJson
+    try {
+      pageJson = JSON.parse(source)
+    } catch {
+      continue
+    }
+    if (pageJson.disableScroll !== undefined) continue
+    pageJson.disableScroll = true
+    asset.source = JSON.stringify(pageJson, null, 2)
+    count += 1
+  }
+  return count
+}
+
 
 function isFile(file) {
   try {
@@ -1373,8 +1417,10 @@ module.exports = function kitConfigPlugin(ctx, options) {
         } catch (error) {
           throw new Error(`[mp-taro-kit/plugin] app.json 解析失败：${error.message}`)
         }
-        if (!applyWindowTheme(json)) return
-        this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
+        if (opts.disableScroll !== false) applyDisableScroll(bundle, json)
+        if (applyWindowTheme(json)) {
+          this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
+        }
         appJson.source = JSON.stringify(json, null, 2)
       },
     })
@@ -1383,6 +1429,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
 
 // 纯函数单独暴露给回归测试；插件默认导出不变。
 module.exports.applyWindowTheme = applyWindowTheme
+module.exports.applyDisableScroll = applyDisableScroll
 module.exports.analyzePageShare = analyzePageShare
 module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
 module.exports.normalizeSharePages = normalizeSharePages

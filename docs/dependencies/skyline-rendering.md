@@ -7,9 +7,9 @@
 
 ## 已核实行为
 
-1. **不支持页面全局滚动。** 官方迁移文档第 4 条：页面须配 `"disableScroll": true`，滚动交给自己放的 `scroll-view`。演示站页面外壳因此是「固定视口高度的 `View` + 唯一 `scroll-view`」（`demo/src/components/DemoShell.tsx`），演示站每个页面配置都带 `disableScroll`。
+1. **不支持页面全局滚动。** 官方迁移文档第 4 条：页面须配 `"disableScroll": true`，滚动交给自己放的 `scroll-view`。底座 `KitPage` 在 `runtime.kitPage.scroll: true` 时统一提供固定视口高度外壳 + 唯一 `scroll-view`（`type="custom"`、`flex: 1 1 0; height: 0`），业务页面不再自己套壳；`mp-taro-kit/plugin` 在全局 `renderer: 'skyline'` 时自动给未显式声明的页面 JSON 补 `disableScroll: true`（页面写 `false` 可退出，插件选项 `disableScroll: false` 可整体关闭）。自定义下拉刷新走 `scroll-view` 原生 `refresher-enabled` / `refresher-triggered`，底座样式在 `refresher-default-style="none"` 下用 Taro `<Slot name="refresher">`（编译为原生 `<view slot="refresher">`）绘制；短内容不用 `scroll-view` 子节点的百分比高度，由 `KitPage` 量滚动区实高写入确定 px 最小高度以保证顶部下拉手势。
 2. **`scroll-view` 的 `type` 默认 `list`，官方标为必填。** `list` 对单个直接子节点会性能退化，整页布局（一个容器包标题 + 多个块）属于 `custom` 模式的场景。
-3. **`scroll-view` 需要确定高度**才产生滚动：外壳 `height: 100%`，滚动区 `flex-grow: 1` / `flex-basis: 0` / `height: 0` 吃掉剩余高度。外壳高度跟着 `page` 内容盒走——库的主题出口（`mp-taro-kit/theme/{light,dark,auto,runtime}`，编译期三选一或运行时热切换，均含页面基线）给 `page` 满屏高度；外壳保持满高、不给底部 `padding-bottom`，底色由外壳铺满（也不写在 `page` 上：`page` 的 padding 区在 Skyline 下不画背景，会露窗口白底）。底部安全区改作滚动内容 `.demo-page` 的尾距 `padding-bottom: env(safe-area-inset-bottom)`：滚到底时内容能滑上去、横条区域可见，而不是把整个可视区截短一截、永远滚不到底。写 `100vh` 会顶破安全区、底部被裁。运行时热切换出口不在 `page` 上画底色：宿主在自己的 `app.config.ts` 开 `darkmode` 后，窗口底色由 `app.json` 的 `themeLocation` + `window.backgroundColor` 的 `@变量` 在页面创建前解析，转场首帧不依赖 React 挂载，也不靠后代节点遮盖；没开就保持宿主自己的窗口设置。
+3. **`scroll-view` 需要确定高度**才产生滚动：外壳 `height: 100%`，滚动区 `flex-grow: 1` / `flex-basis: 0` / `height: 0` 吃掉剩余高度。外壳高度跟着 `page` 内容盒走——库的主题出口（`mp-taro-kit/theme/{light,dark,auto,runtime}`，编译期三选一或运行时热切换，均含页面基线）给 `page` 满屏高度；外壳保持满高、不给底部 `padding-bottom`，底色由外壳铺满（也不写在 `page` 上：`page` 的 padding 区在 Skyline 下不画背景，会露窗口白底）。底部安全区改作滚动内容自身的 `padding-bottom: env(safe-area-inset-bottom)`（内置滚动壳 `KitPage` 加在 `.mptk-kit-page__content--safe-bottom` 上并配 `box-sizing: border-box`，演示站关闭壳安全区、仍由 `.demo-page` 承担）：滚到底时内容能滑上去、横条区域可见，而不是把整个可视区截短一截、永远滚不到底，也不让短内容多出一段可滚高度。写 `100vh` 会顶破安全区、底部被裁。运行时热切换出口不在 `page` 上画底色：宿主在自己的 `app.config.ts` 开 `darkmode` 后，窗口底色由 `app.json` 的 `themeLocation` + `window.backgroundColor` 的 `@变量` 在页面创建前解析，转场首帧不依赖 React 挂载，也不靠后代节点遮盖；没开就保持宿主自己的窗口设置。
 4. **字体图标（`::before` + 私有区字形）能正常渲染**，前提是承载它的 `text` 没被改成别的盒子。演示站导航栏的 logo 一直是裸 inline 写法，稳定显示。
 5. **`color: currentColor` 写在承载字形的 `text` 上会让字形整个消失**（实测，核实时间见更新日志）。同一字体文件的其余字形正常，可排除字体加载失败；改回具体色值或干脆不写 color（继承父级）即恢复。
 
@@ -46,3 +46,6 @@
 
 - 2026-11-24：补「内联偏移边与档位锚点错配」坑——写了档位未使用的 `top`/`right` 时，内联 `calc(var(--mptk-popup-close-base-*))` 引用未定义基线，声明被静默丢弃且无报错；正确做法是维护档位→锚边映射，把任意方向的增量换算到生效边，并逐档校验映射与 CSS 一致。
 - 2026-11-24 11:22:04：补 calc 混入无单位零会让声明失效；更正行内 CSS 变量可用（Overlay 先例）
+- 2026-12-26 10:48:41：正文改为 KitPage 内置滚动壳，补插件自动注入 disableScroll 与 refresher 约束
+- 2026-12-26 11:20:18：短内容兜底从子节点百分比高度改为 KitPage 量滚动区实高写 px；refresher 插槽明确走 Taro Slot
+- 2026-12-26 11:55:00：底部安全区明确为内容容器 padding（计入 min-height），不另起 spacer

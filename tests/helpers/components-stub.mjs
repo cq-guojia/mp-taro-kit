@@ -8,15 +8,22 @@ export function makeComponentsStub(reactUrl, prefix = '') {
   return `
 import { forwardRef, createElement } from ${JSON.stringify(reactUrl)}
 const make = (tag) => forwardRef((props, ref) => {
-  const { className, style, id, children, scrollY, scrollX, indicatorDots, mode } = props
+  const { className, style, id, children, scrollY, scrollX, indicatorDots, mode, slot } = props
   return createElement(tag, {
     className, id, style, ref,
+    ...(slot === undefined ? {} : { slot }),
     ...(scrollY === true ? { 'scroll-y': '' } : {}),
     ...(scrollX === true ? { 'scroll-x': '' } : {}),
     ...(indicatorDots === true ? { 'indicator-dots': '' } : {}),
     ...(mode === undefined ? {} : { mode }),
   }, children)
 })
+// Taro <Slot name="x"> 编译为 <view slot="x">，桩按编译结果映射。
+export const Slot = forwardRef((props, ref) => make(${JSON.stringify(tag('view'))})({
+  ...props,
+  slot: props.name,
+  ref,
+}))
 export const View = make(${JSON.stringify(tag('view'))})
 export const Text = make(${JSON.stringify(tag('text'))})
 export const ScrollView = make(${JSON.stringify(tag('scroll-view'))})

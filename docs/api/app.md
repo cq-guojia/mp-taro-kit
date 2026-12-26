@@ -299,53 +299,55 @@ header 合并顺序：配置/实例/单次头 → `beforeRequest` 改动 → 鉴
 
 ## 页面壳（`KitPage`）
 
-每页包一层，就得到右侧浮动列：默认带回顶按钮，业务按钮从 `actions` 进，不需要的项用 `hideActions` 关。**这是每页一层组件，不是"在 app 里配一次就自动出现在所有页"**——小程序没有跨页共享的 React 树，页面壳必须落在页面上。
+每页包一层，就得到页面根容器、右侧浮动列与可选的导航栏、内置滚动区、触底和下拉刷新。**这是每页一层组件，不是"在 app 里配一次就自动出现在所有页"**——小程序没有跨页共享的 React 树，页面壳必须落在页面上。
 
 ```tsx
 import { KitPage } from 'mp-taro-kit/kit-page'
-import { ScrollView, View } from '@tarojs/components'
 
 function MyPage() {
   return (
-    <KitPage actions={[{ id: 'settings', icon: 'common.base:shezhi', onClick: openSettings }]}>
-      <ScrollView scrollY>
-        <View>页面内容……</View>
-      </ScrollView>
+    <KitPage
+      navBar={{ title: '订单详情' }}
+      actions={[{ id: 'settings', icon: 'common.base:shezhi', onClick: openSettings }]}
+      onReachBottom={loadMore}
+      pullDownRefresh={{ onRefresh: reload }}
+    >
+      <View>页面内容……</View>
     </KitPage>
   )
 }
 ```
 
-需要自定义导航栏时直接给 `navBar` 配置，不必在页面里再包一层壳：
+### 内置滚动壳（`runtime.kitPage.scroll`）
 
-```tsx
-<KitPage navBar={{ title: '订单详情', showBack: true, onBack: goBack }}>
-  <ScrollView scrollY>
-    <View>页面内容……</View>
-  </ScrollView>
-</KitPage>
-```
+6.x 库默认 `scroll: false`，保持旧页面兼容；宿主在 `kit.config.mjs` 配 `runtime.kitPage.scroll: true` 后所有页面零配置获得 Skyline 滚动壳，个别全屏不滚页用 `scroll={false}` 关闭。开启后 `KitPage` 自己持有唯一 `ScrollView`（`type="custom" scrollY enhanced`，`flex: 1 1 0; height: 0`），导航栏与 `header` 在流内占自身高度，children 直接放滚动区内，**不要再包 `ScrollView`**（直接子节点里检测到会当场报错）。Skyline 不支持 `scroll-view` 子节点的百分比高度，短内容兜底由 `KitPage` 用 `boundingClientRect` 量滚动区实高并给内容设确定 px 最小高度（页面显示、窗口 `onWindowResize`、导航/header 容器高度变化时重算；同一 header 节点内部高度动态变化需窗口 resize 或下次显示才重算），不要求业务写 `min-height: 100vh`；页面级 `lowerThreshold` / `threshold` / `maxDistance` 若传非有限正数，开发期告警并回落 `runtime.kitPage` 默认值；长内容自然溢出可滚；底部安全区默认作为内容容器 `padding-bottom: env(safe-area-inset-bottom)` 计入 `box-sizing: border-box`，不额外撑出短内容可滚高度，也不截短可视区。`scroll={false}` 下传 `pullDownRefresh` 或 `onReachBottom` 不生效，开发期会告警提示开启内置滚动。
+
+`scroll` 也支持对象覆盖：`scroll={{ lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false }}`，未给的项回落 `runtime.kitPage`。Skyline 不显示滚动条，WebView 按 `showScrollbar` 生效。要跟着滚的头部放 children；要固定但自绘的头放 `header` 槽（位于滚动区上方、导航栏下方）。
+
+### 触底与下拉刷新
+
+- `onReachBottom`：转发到内置滚动区的 `onScrollToLower`，阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`。**内部滚动区场景不再使用 Taro `useReachBottom`**（它只监听页面滚动）；页面自行用 loading / done 防重入。
+- `pullDownRefresh`：`{ onRefresh, style?, indicator?, threshold?, maxDistance? }`，`onRefresh` 返回 Promise，执行期间由独立的在飞闸门防重复触发（`restore` / `abort` 在飞时不释放闸门，旧 Promise 不会清掉新状态）；成功或 reject 都自动复位，KitPage 事件回调统一告警并记录同步抛错与异步 reject（不留未处理拒绝，业务错误由页面自行 toast）。`style` 三档：`base`（底座统一指示器，跟随明暗主题）、`native-black` / `native-white`（微信原生黑 / 白指示器）；`indicator` 可给节点或 `(state) => ReactNode` 自定义指示器。`base` 与自定义指示器用 Taro `<Slot name="refresher">` 编译出原生 `slot="refresher"` 进入刷新区，dy 状态隔离在指示器子树、缺 `dy` 的事件不回退；原生样式不订阅 dy 逐帧回调。`maxDistance` 约束自定义指示器位移上限，页面级小于 `threshold` 时开发期告警并按 `threshold` 纠正；默认样式与阈值走 `runtime.kitPage.pullDownRefresh`，页面级同名键覆盖。
+
+### 浮层隔离与兼容路径
+
+内置滚动壳始终渲染恒定存在的 `overlay` 槽（在滚动区外），供 `TabBarMenu`、页面内弹窗使用；浮层只在槽内开合，不会与原生 `scroll-view` 同级增删导致 `scrollTop` 归零。不记坐标、不切 `scroll-y`、不写受控 `scrollTop`（详见 [遮罩与浮层底座](overlay.md)）。回顶位置只读喂入，回顶走一次节点命令 `scrollTo`，不逐帧、不碰受控状态。
+
+`scroll={false}` 时保持旧版页面自管布局：不传 `scrollViewId` 时 `KitPage` 认领直接 children 里的第一个 `<ScrollView>`（数组会摊平；包在 `<Fragment>` 或自定义组件里的看不到），自动补上 `id`（自己写了就尊重）、`enhanced: true`（`ScrollViewContext.scrollTo` 只认增强模式）与只读 `onScroll` 包装（保留消费方自己的 `onScroll`）。找不到就静默无效：按钮还在、点了没反应，不报错也不隐藏；滚动区包在自定义组件里时才传 `scrollViewId` 走显式路径，消费方自行保证 id、`enhanced` 与 `onScroll`。
+
+`useKitPageScroll()` 保留给需要自己拿滚动位置的场景（如自定义浮动列）：必须在 `<KitPage>` 内调用，否则当场抛错；取到的是同一个只读回执。主路径不需要调它。
 
 `navBar` 的类型是 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`——这两项由 `createKitApp` 注入的安全区真值补齐，调用方只给标题、`titleIcon`、`backIcon`、`onBack`、`home` / `homeIcon` 等自己的内容。不传（默认）或传 `false` 都不渲染导航栏，全屏页与仍用原生导航栏的页什么都不用处理；特殊场景仍可直接用 `mp-taro-kit/nav-bar` 独立出口。左侧按钮与回首页的判定见[导航栏左侧按钮与回首页](#导航栏左侧按钮与回首页)，完整 `NavBar` 参数见 [NavBar API](nav-bar.md)；透传内容不在两处重复。
 
-**不用写 `id`、不用开 `enhanced`、不用绑 `onScroll`。** 不传 `scrollViewId` 时，`KitPage` 会认领直接 children 里的第一个 `<ScrollView>`（数组会摊平；包在 `<Fragment>` 或自定义组件里的看不到），自动补上：
-
-- `id`：库内部生成；`ScrollView` 自己写了 `id` 就尊重它。
-- `enhanced: true`：`ScrollViewContext.scrollTo` 只在增强模式生效，不开则点了没反应。
-- `onScroll` 包装：只读地把 `scrollTop` 喂给回顶显隐，同时保留消费方自己写的 `onScroll`。
-
-没找到 `ScrollView`（比如滚动区包在自己的子组件里，或整页没有滚动区）就什么也不做：按钮还在，点了没反应，不报错也不隐藏。这时才需要传 `scrollViewId` 走显式路径，消费方自行保证 id 匹配、`enhanced` 已开、`onScroll` 已绑。
-
-回顶显隐的位置只读喂入，**不回写 `scrollTop` 属性**。回顶走一次节点命令 `scrollTo`，不逐帧、不碰受控状态——逐帧回写是卡顿残影和"过山车"的根源。
-
-`KitPage` 不介入浮层与滚动位置——那是页面结构的事。Taro 把 state 更新归级到 Page 的 `setData`，浮层节点若与滚动容器同级增删，会让原生 `scroll-view` 被重建、`scrollTop` 归零。所以**浮层开合必须与滚动区分处的稳定分支**：滚动区给稳定 `key`，浮层放进一个恒定存在的容器（demo 的 `demo-shell__overlays`），开合只动容器内部。不记坐标、不切 `scroll-y`、不写受控 `scrollTop`（详见 [遮罩与浮层底座](overlay.md)）。
-
-`useKitPageScroll()` 保留给需要自己拿滚动位置的场景（如自定义浮动列）：必须在 `<KitPage>` 内调用，否则当场抛错；取到的是同一个只读回执。主路径不需要调它——`onScroll` 已由 `KitPage` 自动注入。
-
 | prop | 默认 | 说明 |
 |---|---|---|
+| `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` |
+| `onReachBottom` | 不传 | 内置滚动区触底回调（转发 `onScrollToLower`），不用 Taro `useReachBottom` |
+| `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance? }`；不传不开启 refresher |
+| `header` | 不传 | 滚动区上方的固定自绘头槽；跟内容滚的头放 children |
+| `overlay` | 不传 | 滚动区外的恒定浮层槽，开合不重建原生 `scroll-view` |
 | `backToTop` | `true` | 默认回顶按钮；`backToTop={false}` 是关它的主口径 |
-| `scrollViewId` | 不传 | 不传 = 自动认领第一个 ScrollView；传了 = 按 id 查节点的显式路径 |
+| `scrollViewId` | 不传 | 仅 `scroll={false}` 兼容路径：不传 = 自动认领第一个 ScrollView；传了 = 按 id 查节点的显式路径 |
 | `visibilityHeight` | `300` | 回顶按钮显隐阈值 |
 | `duration` | `450` | 回顶时长；`0` 走 `animated:false` 瞬间回顶；动画时长仅 iOS 生效（安卓平台限制） |
 | `actions` | `[]` | 业务追加的右侧按钮（如设置入口），id 不可为保留字 `backToTop` |
@@ -425,27 +427,25 @@ export default app.createKitApp(App, {
 
 ```tsx
 // pages/index/index.tsx
-import { ScrollView, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { KitPage } from 'mp-taro-kit/kit-page'
 
 export default function IndexPage() {
   return (
     <KitPage>
-      <ScrollView scrollY>
-        <View>首页内容……</View>
-      </ScrollView>
+      <View>首页内容……</View>
     </KitPage>
   )
 }
 ```
 
-只要在 app 入口配过一次，这里包一层 `KitPage`、里面直接放 `<ScrollView>` 就自动有右下回顶；滚过 300px 才出现，点它回顶。不用写 id、不用开 `enhanced`、不用绑 `onScroll`，也不用引样式。
+宿主 `kit.config.mjs` 配一次 `runtime.kitPage.scroll: true` 后，包一层 `KitPage` 就自动有滚动区与右下回顶；滚过 300px 才出现，点它回顶。不用写 `ScrollView`、id、`enhanced`、`onScroll`，也不用引样式。未开启全局内置滚动的宿主仍按旧写法在 children 里放 `<ScrollView scrollY>`。
 
 ### 例三：某页加自己的浮动按钮 + 关掉默认回顶
 
 ```tsx
 // pages/settings/index.tsx
-import { ScrollView, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { KitPage } from 'mp-taro-kit/kit-page'
 import dialog from 'mp-taro-kit/dialog'
 
@@ -461,22 +461,20 @@ export default function SettingsPage() {
         },
       ]}
     >
-      <ScrollView scrollY>
-        <View>设置内容……</View>
-      </ScrollView>
+      <View>设置内容……</View>
     </KitPage>
   )
 }
 ```
 
-`backToTop={false}` 关掉默认回顶；`actions` 加自己的按钮（如帮助入口），id 不能叫保留字 `backToTop`。关掉默认回顶只隐藏回顶按钮：没传 `scrollViewId` 时 `KitPage` 仍会注入 `onScroll`，需要自己读滚动位置的列用 `useKitPageScroll()` 绑。
+`backToTop={false}` 关掉默认回顶；`actions` 加自己的按钮（如帮助入口），id 不能叫保留字 `backToTop`。关掉默认回顶只隐藏回顶按钮：内置滚动下 `onScroll` 仍由 `KitPage` 自己绑；`scroll={false}` 兼容路径下没传 `scrollViewId` 时也仍会注入 `onScroll`，需要自己读滚动位置的列用 `useKitPageScroll()` 绑。
 
 ### 滚动区包在自定义组件里怎么办
 
-`KitPage` 只认直接 children。如果滚动区藏在你自己的组件内部，它看不到，这时才走显式路径：
+仅 `scroll={false}` 的兼容路径下，`KitPage` 只认直接 children。如果滚动区藏在你自己的组件内部，它看不到，这时才走显式路径：
 
 ```tsx
-<KitPage scrollViewId="content-scroll">
+<KitPage scroll={false} scrollViewId="content-scroll">
   <MyContentShell />{/* 内部有 <ScrollView id="content-scroll" enhanced onScroll={...} /> */}
 </KitPage>
 ```
@@ -597,3 +595,7 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-25 09:09:34：补组件级可见性 VisibilityProvider / useComponentVisible、signal 生命周期与 usePageLoad 语义区分
 - 2026-12-25 10:52:36：补 VisibilityProvider 边界语义、RequestSignal 兜底与 abort 后 reject 处理
 - 2026-12-25 17:49:00：commandHosts 补业务自定义命令宿主 createCommandHost 与挂载校验口径
+- 2026-12-26 10:48:40：KitPage 新增内置滚动壳、触底、下拉刷新与 header / overlay 槽，scroll={false} 保留兼容路径
+- 2026-12-26 11:20:18：第二轮审查修复：Taro Slot 编译原生 refresher 插槽、测量 px 兜底短内容、异常收口与在飞闸门、指示器子树隔离 dy、disableScroll 覆盖子包、scroll={false} 与 maxDistance 告警、缺 dy 保护
+- 2026-12-26 11:55:00：第三轮审查修复：安全区改内容容器 padding 计入 min-height、控制器收敛为单一 triggered、刷新 settle 同步复位指示器、补 onWindowResize 重算
+- 2026-12-26 12:30:00：第四轮审查修复：isInFlight 门控 abort/restore 与重复 refresh、页面级数值有限正数校验、resize 监听与 header 高度测量解耦

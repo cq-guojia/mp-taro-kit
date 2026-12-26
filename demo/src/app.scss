@@ -86,6 +86,38 @@ page {
   height: 2400px;
 }
 
+/* 内置滚动壳交互演示：状态行、操作行与稳定 overlay 槽内的浮层。 */
+.demo-scroll-demo {
+  margin-top: var(--mptk-space-3);
+}
+
+.demo-scroll-demo__status {
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+  margin-bottom: var(--mptk-space-2);
+  padding-left: var(--mptk-space-4);
+}
+
+.demo-scroll-demo__row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: var(--mptk-space-2);
+  padding-left: var(--mptk-space-4);
+}
+
+.demo-scroll-overlay {
+  background-color: var(--mptk-surface-1);
+  border-radius: var(--mptk-radius-md);
+  bottom: 120px;
+  left: var(--mptk-space-4);
+  padding: var(--mptk-space-4);
+  position: fixed;
+  right: var(--mptk-space-4);
+  z-index: 1000;
+}
+
 /* 首页品牌区：无外框，图标、一句话与三个构建标签整体居中。 */
 .demo-hero {
   align-items: center;

@@ -27,6 +27,7 @@ export const BUTTON_VARIANTS = ['solid', 'soft', 'outline', 'ghost']
 
 /** 内置等待 UI 角标里 Loader 的形态：与 LoaderVariant 同集合，配置值必须是其中之一。 */
 export const LOADER_VARIANTS = ['ring', 'blocks']
+export const PULL_DOWN_REFRESH_STYLES = ['base', 'native-black', 'native-white']
 
 export const SENTINEL = {
   base: ['// @mptk-generated:base:start', '// @mptk-generated:base:end'],
@@ -357,6 +358,19 @@ export function validateConfig(config) {
   if (!(Number.isFinite(loadingBottomOffset) && loadingBottomOffset >= 0)) {
     errors.push('runtime.loading.bottomOffset 必须是 >= 0 的数值（750 设计稿口径，运行时按 rpx 上移）')
   }
+  // KitPage 内置滚动与下拉刷新默认值。
+  const kitPage = config.runtime?.kitPage
+  for (const key of ['scroll', 'showScrollbar', 'safeAreaBottom']) {
+    if (typeof kitPage?.[key] !== 'boolean') errors.push(`runtime.kitPage.${key} 必须是 boolean`)
+  }
+  for (const key of ['lowerThreshold', 'threshold', 'maxDistance']) {
+    const node = key === 'lowerThreshold' ? kitPage : kitPage?.pullDownRefresh
+    const value = node?.[key]
+    if (!(Number.isFinite(value) && value > 0)) errors.push(`runtime.kitPage.${key === 'lowerThreshold' ? 'lowerThreshold' : `pullDownRefresh.${key}`} 必须是 > 0 的数值（px）`)
+  }
+  if (!PULL_DOWN_REFRESH_STYLES.includes(kitPage?.pullDownRefresh?.style)) {
+    errors.push(`runtime.kitPage.pullDownRefresh.style 必须是 ${PULL_DOWN_REFRESH_STYLES.join('/')}`)
+  }
   // runtime 会被每种模式序列化成字面量；循环引用在这里拦下，避免某个入口不遍历它就栈溢出。
   const visitRuntime = (node, trail, seen = new Set()) => {
     if (seen.has(node)) {
@@ -502,6 +516,13 @@ export function renderRuntimeGenerated(config) {
     `      showDelay: number\n` +
     `      hideDelay: number\n` +
     `      bottomOffset: number\n` +
+    `    }\n` +
+    `    kitPage: {\n` +
+    `      scroll: boolean\n` +
+    `      lowerThreshold: number\n` +
+    `      showScrollbar: boolean\n` +
+    `      safeAreaBottom: boolean\n` +
+    `      pullDownRefresh: { style: ${PULL_DOWN_REFRESH_STYLES.map((s) => `'${s}'`).join(' | ')}; threshold: number; maxDistance: number }\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +

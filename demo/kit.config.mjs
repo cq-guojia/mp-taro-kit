@@ -23,5 +23,7 @@ export default {
   },
   runtime: {
     loading: { defaultUi: true }, // 演示站打开内置等待 UI：跟随计数显示左下角角标
+    // 演示站全页走 KitPage 内置滚动壳；底部安全区仍由演示站自己的 .demo-page 尾距承担，避免双份
+    kitPage: { scroll: true, safeAreaBottom: false },
   },
 }

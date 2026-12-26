@@ -685,7 +685,18 @@ export default {
     },
   },
 
-  "runtime": {  // 运行时行为默认值：默认档位 / core / dialog / http / loading
+  "runtime": {  // 运行时行为默认值：默认档位 / core / dialog / http / loading / kitPage
+    "kitPage": {  // KitPage 内置滚动壳与下拉刷新的全局默认；6.x 默认关闭内置滚动以兼容旧页面
+      "scroll": false,          // 是否默认启用内置滚动壳；宿主在 kit.config.mjs 打开后全页生效，单页用 scroll={false} 关闭
+      "lowerThreshold": 50,     // 触底阈值（px，沿用 scroll-view lower-threshold）
+      "showScrollbar": true,    // 滚动条显隐（Skyline 不显示，WebView 生效）
+      "safeAreaBottom": true,   // 底部安全区是否作为滚动内容尾距，不截短可视区
+      "pullDownRefresh": {      // 下拉刷新默认样式与阈值；实际开启由页面传 pullDownRefresh={{ onRefresh }}
+        "style": "base",        // base = 底座统一指示器；native-black / native-white = 微信原生黑 / 白样式
+        "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
+        "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
+      },
+    },
     "ui": {
       "controlSizeDefault": "sm", // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
       "toast": {                  // Toast 的全局默认：单条可在调用时覆盖，这里只给基线

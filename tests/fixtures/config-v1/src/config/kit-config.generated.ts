@@ -42,6 +42,13 @@ export interface KitConfigDefaults {
       hideDelay: number
       bottomOffset: number
     }
+    kitPage: {
+      scroll: boolean
+      lowerThreshold: number
+      showScrollbar: boolean
+      safeAreaBottom: boolean
+      pullDownRefresh: { style: 'base' | 'native-black' | 'native-white'; threshold: number; maxDistance: number }
+    }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
 }
@@ -110,6 +117,17 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "showDelay": 120,
         "hideDelay": 120,
         "bottomOffset": 0,
+      },
+      "kitPage": {
+        "scroll": false,
+        "lowerThreshold": 50,
+        "showScrollbar": true,
+        "safeAreaBottom": true,
+        "pullDownRefresh": {
+          "style": "base",
+          "threshold": 45,
+          "maxDistance": 90,
+        },
       },
     },
     "window": {

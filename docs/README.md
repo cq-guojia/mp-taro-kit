@@ -13,14 +13,14 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳（内置滚动壳、触底、下拉刷新、header / overlay 槽）、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
 │   ├── behaviors.md                                # 业务行为：withBehaviors 注册与默认调度、页面覆盖 / 跳过、路由上下文、五个相位、方法句柄与类型扩展
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
-│   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项
+│   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项（含 runtime.kitPage 默认值）
 │   ├── content-popup.md                            # ContentPopup 内容弹窗：三档头部、背景三作用域、按钮两轴与外伸徽标
 │   ├── countdown.md                                # 倒计时：useCountdown 按结束时刻 / 时长每秒 tick，onTick / onEnd 与 start / pause / reset
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
@@ -43,7 +43,7 @@ docs/                                               # 项目文档库入口
 │   └── build-and-test.md                           # 构建与自检顺序、工程约定，以及实机验证不在这套自检内的边界
 └── dependencies/                                   # 外部依赖的已核实行为与已知坑
     ├── compiler-toolchain.md                       # TypeScript / Sass / pnpm 的已核实行为、版本真源与已知限制
-    └── skyline-rendering.md                        # 页面滚动约束，以及字体图标在 skyline 下的两个实测坑
+    └── skyline-rendering.md                        # 页面滚动与 disableScroll 自动注入、原生 refresher 约束，以及字体图标在 skyline 下的两个实测坑
 ```
 
 ## 更新日志
@@ -147,3 +147,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-24 23:56:42：索引 app.md 说明补取数与可见性门控 hook
 - 2026-12-25 09:09:34：索引 app.md 说明补 VisibilityProvider 组件级可见性
 - 2026-12-25 16:15:50：overlay.md 说明补通用命令式弹窗宿主
+- 2026-12-26 10:48:40：索引同步 KitPage 内置滚动与下拉刷新、runtime.kitPage 与 Skyline disableScroll 自动注入

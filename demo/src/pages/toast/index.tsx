@@ -6,8 +6,7 @@ import { Segmented } from 'mp-taro-kit/segmented'
 import toast, { type ToastActionDescriptor, type ToastPosition, type ToastTone } from 'mp-taro-kit/toast'
 
 import { catalogPages, pageTitleOf } from '../../catalog'
-import { DemoBlock } from '../../components/DemoBlock'
-import { DemoShell } from '../../components/DemoShell'
+import { DemoBlock, DemoPage } from '../../components/DemoBlock'
 
 const BASIC_TONES: { value: ToastTone; label: string }[] = [
   { value: 'success', label: '成功' },
@@ -131,7 +130,7 @@ export default function ToastPage() {
   const cases = page.examples.slice(1)
 
   return (
-    <DemoShell title={pageTitleOf('toast')}>
+    <DemoPage title={pageTitleOf('toast')}>
       <View className="demo-page__head">
         <Text className="demo-page__summary">{page.summary}</Text>
       </View>
@@ -139,6 +138,6 @@ export default function ToastPage() {
       {cases.map((example) => (
         <DemoBlock key={example.id} example={example}>{render(example.id)}</DemoBlock>
       ))}
-    </DemoShell>
+    </DemoPage>
   )
 }

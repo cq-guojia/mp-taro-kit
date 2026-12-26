@@ -36,7 +36,7 @@
 | `semantic` | `{ light, dark }`，内分 `palette` / `role` | `palette` 是色相与灰阶 API（组件可直接用），`role` 是语义角色（fg / surface / border / 业务色 / 控件轴）；两档键同名同数。 |
 | `foundation` | `typography` / `spacing` / `radius` / `size` / `motion` / `opacity` / `elevation` / `layer` / `border` / `internals` | 不随明暗变化的刻度与内部常量，生成到 `@mixin base`；`internals` 只减不增。 |
 | `component` | `<命名空间>.{ color.light, color.dark, geometry, motion, raw }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效 / `raw`（无细分的原文令牌）走 `base`。 |
-| `runtime` | `ui` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀。 |
+| `runtime` | `ui` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` / `kitPage` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀，`kitPage` 是页面内置滚动与下拉刷新默认项。 |
 | `platform` | `page` / `surface` / `weapp.window` | 页面壳（页面底色与默认正文，独占 `@mixin page`）、编译期页面底色、微信窗口字段。 |
 
 两条硬边界：
@@ -124,6 +124,20 @@ export default {
 | `bottomOffset` | 角标 `bottom` 在现有基线（注入的安全区值；无安全区真值时是 `--mptk-space-4`）之上额外叠加的上移量。运行时以 `${n}rpx` 进 inline `calc()`，与 750 稿 / 自定义 tabBar 同单位，不用固定 px | `>= 0` 的有限数，默认 `0` = 不偏移 |
 
 全局值对所有开了 `defaultUi` 的页面生效；单个 `KitPage` 可用 `loadingBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移只作用于默认角标的定位，不影响计数、显隐延迟与其它 loading 表现；全局和页面都为 0 时不写 inline 定位，位置与旧版完全一致。
+
+`runtime.kitPage` 是 `KitPage` 内置滚动壳与下拉刷新的全局默认，6.x 为保持旧页面兼容默认不开启内置滚动，宿主在 `kit.config.mjs` 打开后全页生效：
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `scroll` | `false` | 是否默认启用内置滚动壳；单页用 `scroll={false}` 关闭，或传对象覆盖下面三项 |
+| `lowerThreshold` | `50` | 触底阈值（px，沿用 `scroll-view` 的 `lower-threshold`） |
+| `showScrollbar` | `true` | 滚动条显隐；Skyline 不显示滚动条，WebView 按该值生效 |
+| `safeAreaBottom` | `true` | 底部安全区是否作为滚动内容尾距（页面自己已加尾距时可关） |
+| `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式：`base` 底座统一指示器 / `native-black` / `native-white` 微信原生黑 / 白 |
+| `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
+| `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
+
+页面级 `KitPage` 的 `scroll` / `pullDownRefresh` 同名键覆盖全局；下拉刷新是否开启仍由页面传 `pullDownRefresh={{ onRefresh }}` 决定。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
@@ -234,3 +248,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-23 15:36:07：同步导出形态与目录默认出口：config/generated 由 createKitApp 内部注入；单位链改主产物 px + rpx 注入层；作者树 672 叶子；gen:config 仅 --lib 与 --demo-assets 两入口
 - 2026-12-23 16:02:04：修正输出表：主题主产物由库构建产出并保持 px，插件注入层读取 rpx 变体
 - 2026-12-24 09:56:38：去重口径修正：beforeRequest / beforeSend 注入的易变头不进缓存与去重键
+- 2026-12-26 10:48:40：runtime.kitPage 新增内置滚动与下拉刷新默认值，附配置表与覆盖口径

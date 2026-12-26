@@ -1,4 +1,4 @@
-// @mptk-inputs:20f400c3178e
+// @mptk-inputs:f9eda30ba086
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -42,6 +42,13 @@ export interface KitConfigDefaults {
       showDelay: number
       hideDelay: number
       bottomOffset: number
+    }
+    kitPage: {
+      scroll: boolean
+      lowerThreshold: number
+      showScrollbar: boolean
+      safeAreaBottom: boolean
+      pullDownRefresh: { style: 'base' | 'native-black' | 'native-white'; threshold: number; maxDistance: number }
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -111,6 +118,17 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "showDelay": 120,
         "hideDelay": 120,
         "bottomOffset": 0,
+      },
+      "kitPage": {
+        "scroll": false,
+        "lowerThreshold": 50,
+        "showScrollbar": true,
+        "safeAreaBottom": true,
+        "pullDownRefresh": {
+          "style": "base",
+          "threshold": 45,
+          "maxDistance": 90,
+        },
       },
     },
     "window": {

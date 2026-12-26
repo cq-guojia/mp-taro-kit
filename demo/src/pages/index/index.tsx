@@ -9,7 +9,7 @@ import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
 
 import { menu, pagePathOf } from '../../catalog'
-import { DemoShell } from '../../components/DemoShell'
+import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 
 // 由 demo/config/index.js 的 defineConstants 在编译期替换。
@@ -34,7 +34,7 @@ export default function IndexPage() {
   }
 
   return (
-    <DemoShell title="MP-TARO-KIT" logo>
+    <DemoPage title="MP-TARO-KIT" logo>
       <View className="demo-hero">
         <Text className={`${DEMO_LOGO_CLASS} demo-hero__logo`} />
         <Text className="demo-hero__desc">基于 Taro + React 的小程序基础库</Text>
@@ -77,6 +77,6 @@ export default function IndexPage() {
           </Card>
         )
       })}
-    </DemoShell>
+    </DemoPage>
   )
 }

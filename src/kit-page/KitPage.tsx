@@ -1,7 +1,7 @@
 import './style/index.css'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import Taro, { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
-import { ScrollView, View } from '@tarojs/components'
+import { ScrollView, Slot, Text, View } from '@tarojs/components'
 import { getThemeSnapshot } from '../theme/theme.js'
 import { useThemeDark } from '../theme/use-theme.js'
 import { getKitConfig } from '../config/kit-config.js'
@@ -18,7 +18,17 @@ import { LoadingFollowCount } from './LoadingFollowCount.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { kitHosts } from '../app/kit-hosts.js'
 import { syncWindowBackground } from '../app/kit-window-background.js'
-import { injectFirstScrollView } from './scroll-inject.js'
+import { hasDirectScrollView, injectFirstScrollView } from './scroll-inject.js'
+import {
+  clampPullDistance,
+  resolvePullStatus,
+  resolveRefresherDefaultStyle,
+  usePullDownRefresh,
+  type PullDownRefreshIndicatorState,
+  type PullDownRefreshStatus,
+  type PullDownRefreshStyle,
+} from './pull-down-refresh.js'
+import { Spinner } from '../loading/Spinner.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { currentPageKey } from '../utils/page-route.js'
@@ -52,6 +62,16 @@ function resolveNavBarProps(navBar: KitPageNavBarProps | false | undefined): Nav
   return { statusBarHeight: safeArea.statusBar, menuButton: safeArea.menuButton, ...navBar }
 }
 
+/** 页面级数值覆盖只接受有限正数，非法值开发期告警并回落全局默认。 */
+function resolvePositiveNumber(value: number | undefined, fallback: number, label: string): number {
+  if (value === undefined) return fallback
+  if (!Number.isFinite(value) || value <= 0) {
+    console.warn(`[mp-taro-kit/kit-page] ${label} 必须是有限正数，收到 ${String(value)}，已回落默认值 ${String(fallback)}`)
+    return fallback
+  }
+  return value
+}
+
 /**
  * null = 不在 KitPage 内；消费方 scroll-view 的 onScroll 调它喂回顶显隐，不触发 setState 回灌。
  * Context 对象跨副本共享：主包的 KitPage 与分包里的消费组件各持一个 context 时，
@@ -78,6 +98,32 @@ export interface KitAction {
 
 /** 页面壳装配的导航栏配置；几何由 createKitApp 注入的安全区真值补齐，调用方只管内容与行为。 */
 export type KitPageNavBarProps = Omit<NavBarProps, 'statusBarHeight' | 'menuButton'>
+
+/** 内置滚动壳的页面级覆盖；不传的项回落 runtime.kitPage。 */
+export interface KitPageScrollOptions {
+  /** 触底触发阈值（px）。 */
+  lowerThreshold?: number
+  /** 滚动条显隐；Skyline 不显示滚动条，WebView 生效。 */
+  showScrollbar?: boolean
+  /** 底部安全区是否作为滚动内容尾距。 */
+  safeAreaBottom?: boolean
+}
+
+export type KitPagePullDownRefreshStyle = PullDownRefreshStyle
+export type KitPagePullDownRefreshState = PullDownRefreshIndicatorState
+
+/** 下拉刷新配置：`onRefresh` 返回 Promise，期间防重入，结束（含 reject）后自动复位。 */
+export interface KitPagePullDownRefreshOptions {
+  onRefresh: () => void | Promise<void>
+  /** 默认 `runtime.kitPage.pullDownRefresh.style`。 */
+  style?: KitPagePullDownRefreshStyle
+  /** 自定义指示器（base 风格生效），给函数可拿到实时下拉状态。 */
+  indicator?: ReactNode | ((state: KitPagePullDownRefreshState) => ReactNode)
+  /** 触发刷新的下拉距离（px）；默认 `runtime.kitPage.pullDownRefresh.threshold`。 */
+  threshold?: number
+  /** 自定义指示器位移上限（px）；默认 `runtime.kitPage.pullDownRefresh.maxDistance`。 */
+  maxDistance?: number
+}
 
 export interface KitPageProps {
   children?: ReactNode
@@ -111,6 +157,19 @@ export interface KitPageProps {
    * 只影响本页默认 loading 角标（runtime.loading.defaultUi 开启时），不动其它 loading 行为。
    */
   loadingBottomOffset?: number
+  /**
+   * 内置滚动壳：默认取 `runtime.kitPage.scroll`（6.x 库默认 false，宿主配置可全页打开）。
+   * `false` 走旧版页面自管布局；`true` 或对象覆盖均启用内置滚动，此时 children 里不能再放 ScrollView。
+   */
+  scroll?: boolean | KitPageScrollOptions
+  /** 触底回调，转发给内置滚动区的 onScrollToLower；内部滚动区场景不用 Taro useReachBottom。 */
+  onReachBottom?: () => void
+  /** 滚动区上方的固定自绘头；跟内容一起滚的头放 children 即可。 */
+  header?: ReactNode
+  /** 滚动区外的恒定浮层容器，供 TabBarMenu / 页面内弹窗使用，避免浮层开合重建原生 scroll-view。 */
+  overlay?: ReactNode
+  /** 下拉刷新配置；不传不开启 refresher。 */
+  pullDownRefresh?: KitPagePullDownRefreshOptions
 }
 
 /**
@@ -235,6 +294,60 @@ function PageLifecycleDriver({
   return null
 }
 
+/**
+ * 自定义下拉指示器：dy 状态只留在指示器子树，下拉逐帧不重渲染 KitPage 和页面 children。
+ * Taro 的 <Slot name="refresher"> 编译成原生 <view slot="refresher">，进入 scroll-view 的 refresher 插槽。
+ */
+function PullRefreshSlot({
+  sinkRef,
+  triggered,
+  threshold,
+  maxDistance,
+  indicator,
+}: {
+  sinkRef: { current: ((dy: number) => void) | null }
+  triggered: boolean
+  threshold: number
+  maxDistance: number
+  indicator?: KitPagePullDownRefreshOptions['indicator']
+}): ReactNode {
+  const [pull, setPull] = useState<{ dy: number; status: PullDownRefreshStatus }>({ dy: 0, status: 'idle' })
+  useEffect(() => {
+    sinkRef.current = (rawDy: number) => {
+      const dy = clampPullDistance(rawDy, maxDistance)
+      // ready 判定用原始 dy：页面级 maxDistance < threshold 时也能进入就绪态。
+      const status = dy === 0 ? 'idle' : resolvePullStatus(rawDy, threshold)
+      setPull((prev) => (prev.dy === dy && prev.status === status ? prev : { dy, status }))
+    }
+    return () => {
+      sinkRef.current = null
+    }
+  }, [sinkRef, threshold, maxDistance])
+  useEffect(() => {
+    if (!triggered) setPull((prev) => (prev.dy === 0 && prev.status === 'idle' ? prev : { dy: 0, status: 'idle' }))
+  }, [triggered])
+  const status: PullDownRefreshStatus = triggered ? 'refreshing' : pull.status
+  const dy = triggered ? Math.max(pull.dy, threshold) : pull.dy
+  const state: KitPagePullDownRefreshState = { status, dy, threshold }
+  const custom = typeof indicator === 'function' ? indicator(state) : indicator
+  return (
+    <Slot
+      name="refresher"
+      className="mptk-kit-pull-refresh"
+      style={{ height: `${String(dy)}px` }}
+    >
+      {custom ?? (
+        <View className="mptk-kit-pull-refresh__inner">
+          {status === 'refreshing'
+            ? <Spinner size={18} className="mptk-kit-pull-refresh__spinner" />
+            : null}
+          <Text>{status === 'refreshing' ? '正在刷新…' : status === 'ready' ? '松开立即刷新' : '下拉可以刷新'}</Text>
+        </View>
+      )}
+    </Slot>
+  )
+}
+
 /** 页面壳：每页包一层即得到页面根容器（主题根标记 + 内容区底色）与右侧浮动列（默认回顶 + 业务 actions）。
  * 不继承、不编译注入、不碰滚动容器的受控状态——滚动位置只读喂给 hook。
  */
@@ -251,7 +364,60 @@ export function KitPage({
   navBar,
   // 不给默认值：undefined 是「未传」，要保留给 LoadingFollowCount 回落全局；显式 0 仍须覆盖全局。
   loadingBottomOffset,
+  scroll,
+  onReachBottom,
+  header,
+  overlay,
+  pullDownRefresh,
 }: KitPageProps) {
+  const kitPageDefaults = getKitConfig().runtime.kitPage
+  const scrollOption = scroll ?? kitPageDefaults.scroll
+  const builtInScroll = scrollOption !== false
+  if (builtInScroll && hasDirectScrollView(children, ScrollView)) {
+    throw new Error('[mp-taro-kit/kit-page] 内置滚动已开启，children 里不要再放 ScrollView；自管滚动请传 scroll={false}')
+  }
+  const scrollOverrides = typeof scrollOption === 'object' ? scrollOption : null
+  const lowerThreshold = resolvePositiveNumber(
+    scrollOverrides?.lowerThreshold,
+    kitPageDefaults.lowerThreshold,
+    'scroll.lowerThreshold',
+  )
+  const showScrollbar = scrollOverrides?.showScrollbar ?? kitPageDefaults.showScrollbar
+  const safeAreaBottom = scrollOverrides?.safeAreaBottom ?? kitPageDefaults.safeAreaBottom
+
+  if (!builtInScroll && (pullDownRefresh !== undefined || onReachBottom !== undefined)) {
+    console.warn(
+      '[mp-taro-kit/kit-page] scroll={false} 时 pullDownRefresh / onReachBottom 不会生效；'
+      + '请配置 runtime.kitPage.scroll: true 或传 scroll={true}',
+    )
+  }
+  const refreshState = usePullDownRefresh(pullDownRefresh?.onRefresh)
+  const pullSinkRef = useRef<((dy: number) => void) | null>(null)
+  const hasRefresh = builtInScroll && pullDownRefresh !== undefined
+  const refreshStyle = pullDownRefresh?.style ?? kitPageDefaults.pullDownRefresh.style
+  const refreshThreshold = resolvePositiveNumber(
+    pullDownRefresh?.threshold,
+    kitPageDefaults.pullDownRefresh.threshold,
+    'pullDownRefresh.threshold',
+  )
+  const configuredMaxDistance = resolvePositiveNumber(
+    pullDownRefresh?.maxDistance,
+    kitPageDefaults.pullDownRefresh.maxDistance,
+    'pullDownRefresh.maxDistance',
+  )
+  if (hasRefresh && configuredMaxDistance < refreshThreshold) {
+    console.warn(
+      `[mp-taro-kit/kit-page] pullDownRefresh.maxDistance (${String(configuredMaxDistance)}) 小于 threshold `
+      + `(${String(refreshThreshold)})，已按 threshold 纠正`,
+    )
+  }
+  const refreshMaxDistance = Math.max(configuredMaxDistance, refreshThreshold)
+  const customIndicator = pullDownRefresh?.indicator
+  const refresherDefaultStyle = hasRefresh
+    ? resolveRefresherDefaultStyle(refreshStyle, customIndicator !== undefined)
+    : undefined
+  const trackDy = hasRefresh && refresherDefaultStyle === 'none'
+
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
   if (internalIdRef.current === undefined) {
@@ -260,20 +426,54 @@ export function KitPage({
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
   const dark = useThemeDark()
   const navBarProps = resolveNavBarProps(navBar)
+  // Skyline 不支持 scroll-view 子节点的百分比高度，量滚动区实高给内容确定 px 兜底，
+  // 保证短内容也能触发顶部下拉、长内容自然溢出可滚。
+  const [contentMinHeight, setContentMinHeight] = useState<number | null>(null)
+  const [headerHeight, setHeaderHeight] = useState<number | null>(null)
+  const measureLayout = useCallback((): void => {
+    if (!builtInScroll) return
+    Taro.createSelectorQuery()
+      .select(`#${internalIdRef.current}-header`)
+      .boundingClientRect()
+      .select(`#${internalIdRef.current}`)
+      .boundingClientRect()
+      .exec((res) => {
+        const header = (res?.[0] as { height?: unknown } | null | undefined)?.height
+        const height = (res?.[1] as { height?: unknown } | null | undefined)?.height
+        const nextHeader = typeof header === 'number' && Number.isFinite(header) ? header : null
+        setHeaderHeight((prev) => (prev === nextHeader ? prev : nextHeader))
+        if (typeof height === 'number' && Number.isFinite(height) && height > 0) {
+          setContentMinHeight((prev) => (prev === height ? prev : height))
+        }
+      })
+  }, [builtInScroll])
+  // resize 监听只跟 builtInScroll 走，不让内联 header 的每次渲染反复 off/on。
+  useEffect(() => {
+    if (!builtInScroll) return
+    Taro.onWindowResize(measureLayout)
+    return () => {
+      Taro.offWindowResize(measureLayout)
+    }
+  }, [measureLayout, builtInScroll])
+  // 同一 header 节点内部高度动态变化无 ResizeObserver 监听：由 window resize / useDidShow / headerHeight 变化重算。
+  useEffect(() => {
+    measureLayout()
+  }, [measureLayout, navBarProps === null, header != null, headerHeight])
 
   // 官方 DarkMode 按系统主题画首帧；每次页面显示按当前主题重刷窗口色，
   // 覆盖用户自设主题与系统相反时滑入露出的相反色。
   useDidShow(() => {
     syncWindowBackground(getThemeSnapshot().dark)
+    measureLayout()
   })
 
   // 没显式给 id 就自动认领 children 里的第一个 ScrollView：注入 id / enhanced / onScroll。
   // 认领不到就保持原样、回顶静默无效——不报错、不隐藏按钮。
-  const auto = scrollViewId === undefined
+  const auto = !builtInScroll && scrollViewId === undefined
     ? injectFirstScrollView(children, ScrollView, { id: internalIdRef.current, onScroll })
     : null
-  const renderedChildren = auto?.children ?? children
-  const targetId = scrollViewId ?? auto?.id ?? null
+  const renderedChildren = builtInScroll ? children : (auto?.children ?? children)
+  const targetId = builtInScroll ? internalIdRef.current : (scrollViewId ?? auto?.id ?? null)
 
   const resolveNode = useCallback((emit: (node: ScrollNode) => void): void => {
     if (targetId === null) return
@@ -378,8 +578,35 @@ export function KitPage({
     return subscribePageShare(sync)
   }, [shareKey])
 
+  // 只在 detail.dy 是有效数字时喂给指示器；缺 dy 的 status 事件不得把当前位移打回 0。
+  const handleRefresherPull = (event: unknown): void => {
+    const dy = (event as { detail?: { dy?: unknown } } | undefined)?.detail?.dy
+    if (typeof dy === 'number' && Number.isFinite(dy)) pullSinkRef.current?.(dy)
+  }
+  // 与 NavBar 的 invokeCallback 同口径：同步抛与异步 reject 都告警，不留未处理拒绝；
+  // settle 时与 triggered 同批复位指示器 dy，避免旧 ready 帧闪动。
+  const resetPullSink = (): void => {
+    pullSinkRef.current?.(0)
+  }
+  const handleRefresherRefresh = (): void => {
+    if (refreshState.isInFlight()) return
+    const report = (error: unknown): void => {
+      console.warn('[mp-taro-kit/kit-page] 下拉刷新回调抛错：', error)
+    }
+    try {
+      void Promise.resolve(refreshState.refresh()).catch(report).finally(resetPullSink)
+    } catch (error) {
+      report(error)
+      resetPullSink()
+    }
+  }
+  // 在飞时不打断指示器；不在飞（含未过阈值松手）一律复位，避免 pulling / ready 卡住。
+  const handleRefresherEnd = (): void => {
+    if (!refreshState.isInFlight()) resetPullSink()
+  }
+
   return (
-    <View className={['mptk-page-shell', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>
+    <View className={['mptk-page-shell', builtInScroll ? 'mptk-page-shell--scroll' : '', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>
       <KitPageScrollContext.Provider value={onScroll}>
         {/*
          * 宿主渲染在 children 之前：React 的 effect 按子组件顺序执行，
@@ -396,7 +623,50 @@ export function KitPage({
             ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
             : null}
           {navBarProps === null ? null : <NavBar {...navBarProps} />}
-          {renderedChildren}
+          {header !== null && header !== undefined
+            ? <View id={`${internalIdRef.current}-header`}>{header}</View>
+            : null}
+          {builtInScroll ? (
+            <ScrollView
+              id={internalIdRef.current}
+              className="mptk-kit-page__scroll"
+              type="custom"
+              scrollY
+              enhanced
+              lowerThreshold={lowerThreshold}
+              showScrollbar={showScrollbar}
+              onScroll={(event) => onScroll(event.detail.scrollTop)}
+              onScrollToLower={onReachBottom}
+              refresherEnabled={hasRefresh}
+              refresherTriggered={refreshState.state.triggered}
+              refresherDefaultStyle={refresherDefaultStyle}
+              refresherThreshold={hasRefresh ? refreshThreshold : undefined}
+              onRefresherPulling={trackDy ? handleRefresherPull : undefined}
+              onRefresherStatusChange={trackDy ? handleRefresherPull : undefined}
+              onRefresherRefresh={hasRefresh ? handleRefresherRefresh : undefined}
+              onRefresherRestore={hasRefresh ? handleRefresherEnd : undefined}
+              onRefresherAbort={hasRefresh ? handleRefresherEnd : undefined}
+            >
+              {trackDy ? (
+                <PullRefreshSlot
+                  sinkRef={pullSinkRef}
+                  triggered={refreshState.state.triggered}
+                  threshold={refreshThreshold}
+                  maxDistance={refreshMaxDistance}
+                  indicator={customIndicator}
+                />
+              ) : null}
+              <View
+                className={['mptk-kit-page__content', safeAreaBottom ? 'mptk-kit-page__content--safe-bottom' : ''].filter(Boolean).join(' ')}
+                style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeight)}px` }}
+              >
+                {renderedChildren}
+              </View>
+            </ScrollView>
+          ) : renderedChildren}
+          {builtInScroll || overlay !== undefined ? (
+            <View className="mptk-kit-page__overlay">{overlay}</View>
+          ) : null}
           {items.length === 0 ? null : (
             <FloatingActionGroup position={position}>{items}</FloatingActionGroup>
           )}

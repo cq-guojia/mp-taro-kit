@@ -29,7 +29,9 @@ const AUTHOR_SHAPE = {
   foundation: [...FOUNDATION_GROUPS, 'internals'],
   component: ['color', 'geometry', 'motion', 'raw'],
   componentColor: ['light', 'dark'],
-  runtime: ['ui', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading'],
+  runtime: ['ui', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage'],
+  runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'pullDownRefresh'],
+  runtimeKitPagePullDownRefresh: ['style', 'threshold', 'maxDistance'],
   runtimeUi: ['controlSizeDefault', 'toast'],
   runtimeButtonColor: ['strategy', 'minTextContrast', 'minNonTextContrast', 'inkOnBrightAccent', 'light', 'dark'],
   runtimeButtonColorMode: ['softContainerTone', 'onSoftContainerTone', 'borderTone'],
@@ -138,6 +140,12 @@ export function toCanonicalIR(raw) {
       }
     }
   }
+  if (runtimeShape.kitPage !== undefined) {
+    assertShape(runtimeShape.kitPage, AUTHOR_SHAPE.runtimeKitPage, 'runtime.kitPage')
+    if (runtimeShape.kitPage.pullDownRefresh !== undefined) {
+      assertShape(runtimeShape.kitPage.pullDownRefresh, AUTHOR_SHAPE.runtimeKitPagePullDownRefresh, 'runtime.kitPage.pullDownRefresh')
+    }
+  }
   if (runtimeShape.request !== undefined) assertShape(runtimeShape.request, AUTHOR_SHAPE.runtimeRequest, 'runtime.request')
   if (runtimeShape.router !== undefined) assertShape(runtimeShape.router, AUTHOR_SHAPE.runtimeRouter, 'runtime.router')
   if (runtimeShape.storage !== undefined) assertShape(runtimeShape.storage, AUTHOR_SHAPE.runtimeStorage, 'runtime.storage')
@@ -188,7 +196,7 @@ export function toCanonicalIR(raw) {
     if (runtime.ui.controlSizeDefault !== undefined) canonicalRuntime.controlSizeDefault = runtime.ui.controlSizeDefault
     if (runtime.ui.toast !== undefined) canonicalRuntime.toast = runtime.ui.toast
   }
-  for (const key of ['buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading']) {
+  for (const key of ['buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage']) {
     if (runtime[key] !== undefined) canonicalRuntime[key] = runtime[key]
   }
 

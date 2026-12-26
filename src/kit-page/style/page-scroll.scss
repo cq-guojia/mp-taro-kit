@@ -1,0 +1,53 @@
+/* KitPage 内置滚动壳：仅 --scroll 模式生效，不影响 scroll={false} 的旧页面布局。 */
+.mptk-page-shell--scroll {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: var(--mptk-s-full);
+}
+
+.mptk-kit-page__scroll {
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-basis: var(--mptk-s-zero);
+  height: var(--mptk-s-zero);
+  width: var(--mptk-s-full);
+}
+
+/* 内容自然增高时自动溢出可滚；短内容与 Skyline 下不靠百分比高度，由 KitPage 量滚动区实高内联兜底。 */
+.mptk-kit-page__content {
+  box-sizing: border-box;
+  width: var(--mptk-s-full);
+}
+
+/* 底部安全区是内容容器的 padding（box-sizing: border-box 计入 min-height），
+ * 短内容不多出可滚高度，长内容滚到底仍留出安全区尾距。 */
+.mptk-kit-page__content--safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* 恒定存在的浮层分支：不设定位 / 层级，内部 fixed 浮层开合不会重建原生 scroll-view。 */
+.mptk-kit-page__overlay {
+  width: var(--mptk-s-full);
+}
+
+/* 下拉刷新的底座统一指示器（refresher-default-style="none" 时走 slot="refresher"）。 */
+.mptk-kit-pull-refresh {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  width: var(--mptk-s-full);
+}
+
+.mptk-kit-pull-refresh__inner {
+  align-items: center;
+  color: var(--mptk-fg-2);
+  display: flex;
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+.mptk-kit-pull-refresh__spinner {
+  margin-right: var(--mptk-space-2);
+}

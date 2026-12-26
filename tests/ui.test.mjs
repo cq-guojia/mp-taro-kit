@@ -1676,7 +1676,7 @@ test('自动回顶：阈值变化即重算、一次节点命令回顶、无逐�
   for (const label of ['回顶阈值', '回顶动画']) {
     assert.ok(page.includes(`title="${label}"`), `演示页缺「${label}」配置 cell`)
   }
-  const shell = read('../demo/src/components/DemoShell.tsx')
+  const shell = read('../demo/src/components/DemoBlock.tsx')
   assert.doesNotMatch(shell, /scrollTop=\{scrollTop\}/, '外壳不能受控 scrollTop —— 回弹根因')
   assert.match(shell, /onScrollTop\?\.\(event\.detail\.scrollTop\)/, '外壳没只读回传滚动位置')
   assert.match(shell, /enhanced/, '滚动区没开 enhanced，节点 scrollTo 不生效')
@@ -1918,7 +1918,7 @@ test('Toast 退场计时与动画时长同值：只读配置，不复制常量',
 })
 
 test('navigation 页经 KitPage.navBar 配置导航，卡内只留参数切换', () => {
-  const shell = read('../demo/src/components/DemoShell.tsx')
+  const shell = read('../demo/src/components/DemoBlock.tsx')
   assert.match(shell, /navBar=\{shellNavBar\}/, '外壳没把导航栏交给 KitPage 装配')
   assert.doesNotMatch(shell, /DemoNav/, '外壳仍保留独立的 DemoNav 导航条')
 

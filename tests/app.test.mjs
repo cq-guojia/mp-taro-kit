@@ -222,7 +222,7 @@ test('回顶自动认领第一个 ScrollView，找不到静默无效，显式 id
   assert.match(inject, /enhanced: true/, '没强制开增强模式（ScrollViewContext 才生效）')
   assert.match(inject, /injection\.onScroll\(event\.detail\.scrollTop\)/, '没把滚动位置喂给回执')
   assert.match(inject, /props\.onScroll\?\.\(event\)/, '吞掉了消费方自己的 onScroll')
-  assert.doesNotMatch(kit, /ScrollKeeper|lastTopRef|getScrollTop|useScrollLocked|scrollY/, '页面壳仍用已废弃的滚动方案')
+  assert.doesNotMatch(kit, /ScrollKeeper|lastTopRef|getScrollTop|useScrollLocked/, '页面壳仍用已废弃的滚动方案')
 
   // 产物齐全：纯函数必须真进 dist，否则 app 出口运行时报错。
   assert.equal(existsSync(join(root, 'dist/kit-page/scroll-inject.js')), true, 'dist 缺 scroll-inject.js')
@@ -235,14 +235,15 @@ test('demo 一条接入 + 页面壳统一走 KitPage', () => {
   assert.match(app, /createKitApp\(/, 'demo 入口没用 createKitApp')
   assert.doesNotMatch(app, /configureSafeArea\(/, 'demo 不该再手写安全区')
   assert.doesNotMatch(app, /configure\(faces\)/, 'demo 不该再手写 faces')
-  const shell = read('demo/src/components/DemoShell.tsx')
-  assert.match(shell, /<KitPage/, 'DemoShell 没用 KitPage')
-  assert.doesNotMatch(shell, /useKitPageScroll/, 'DemoShell 主路径不该手写滚动回执（KitPage 自动注入）')
-  // 导航栏走 KitPage.navBar；ScrollView 是 KitPage 直接子节点才能被认领，不写死 id / enhanced。
+  const shell = read('demo/src/components/DemoBlock.tsx')
+  assert.match(shell, /<KitPage/, 'DemoPage 没用 KitPage')
+  assert.doesNotMatch(shell, /useKitPageScroll/, 'DemoPage 主路径不该手写滚动回执（KitPage 自动注入）')
+  // 导航栏走 KitPage.navBar；主路径直接吃 KitPage 内置滚动壳，只有 scroll={false} 的演示页保留手写 ScrollView。
   assert.match(shell, /<KitPage[^>]*navBar=\{shellNavBar\}/, '外壳没把导航栏交给 KitPage 装配')
-  assert.match(shell, /<KitPage[^>]*>[\s\S]*?<ScrollView/, 'ScrollView 不是 KitPage 直接子节点')
+  assert.match(shell, /scroll=\{false\}/, '底层轴演示页没走 scroll={false} 兼容路径')
+  assert.match(shell, /<KitPage[^>]*>[\s\S]*?<ScrollView/, '兼容路径的 ScrollView 不是 KitPage 直接子节点')
   assert.doesNotMatch(shell, /DemoNav/, '页面壳仍保留独立的 DemoNav 导航条')
-  assert.match(shell, /enhanced=\{scrollViewId !== undefined\}/, '主路径还自己写了 enhanced')
+  assert.equal(existsSync(join(root, 'demo/src/components/DemoShell.tsx')), false, '私有 DemoShell 没删净')
 })
 
 /** 用 Taro 桩加载 current-page，避免把 Taro runtime 拉进 Node 测试。 */

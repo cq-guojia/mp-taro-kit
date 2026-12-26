@@ -66,6 +66,17 @@ export const HOST_KIT_CONFIG = {
       "hideDelay": 120,
       "bottomOffset": 0,
     },
+    "kitPage": {
+      "scroll": true,
+      "lowerThreshold": 50,
+      "showScrollbar": true,
+      "safeAreaBottom": false,
+      "pullDownRefresh": {
+        "style": "base",
+        "threshold": 45,
+        "maxDistance": 90,
+      },
+    },
   },
   "window": {
     "light": {

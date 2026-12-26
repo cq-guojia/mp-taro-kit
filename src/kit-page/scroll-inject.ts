@@ -50,3 +50,10 @@ export function injectFirstScrollView(
   })
   return { children: next, id }
 }
+
+/** 内置滚动壳开启时，检测直接子节点里是否还有手写 ScrollView，避免嵌套滚动。 */
+export function hasDirectScrollView(children: ReactNode, scrollViewType: unknown): boolean {
+  return Children.toArray(children).some((child) =>
+    isValidElement(child) && (child.type === scrollViewType || child.type === 'scroll-view'),
+  )
+}
