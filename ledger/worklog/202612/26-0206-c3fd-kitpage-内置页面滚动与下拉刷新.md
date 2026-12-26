@@ -1,7 +1,7 @@
 # 20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新: KitPage 内置页面滚动与下拉刷新
 
 - **Tags**: KitPage, 页面滚动, 下拉刷新, 底座
-- **Status**: doing · 2026-12-26 03:02:59 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-26 03:28:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-26 02:06:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -47,23 +47,22 @@
 - [x] **demo 更新**：删除 `demo/src/components/DemoShell.tsx`，`DemoPage` 直接消费 `KitPage` 内置滚动；`demo/src/pages/kit-page/index.tsx` 补短/长内容、有/无导航栏、触底加载、两种刷新样式、稳定 overlay 浮层交互演示；`layout` 页保留 `scroll={false}` 兼容路径。
 - [x] **测试与门禁**：新增 `tests/kit-page-scroll.test.mjs`（7 个用例）并更新受影响的 5 个测试文件与 3 份 golden；`pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（975/975）→ `pnpm run guard` → `koc-codelint` → `docwriter check` 全过。
 - [ ] **文档与发版**：文档已更新（app / config / skyline-rendering / demo-mapping / build-and-test / README）；发版需按底座流程打 `v*` tag 由 CI 执行，当前未打 tag，宿主升级待发版后执行。
-- [ ] **第二轮审查修复（先做；全部通过前不要提交/发版；逐条要求见 Process「第二轮审查问题与修改要求」）**：
-  - [ ] 问题 1：自定义刷新指示器 `slot="refresher"` 未进入 Taro 编译产物，改用 Taro 原生 slot 能力并补产物断言；
-  - [ ] 问题 2：短内容下拉依赖 `min-height: 100%` 与 Skyline 约束冲突，改 Skyline 可行的确定高度方案并真机验证；
-  - [ ] 问题 3：`onRefresh` reject / 同步抛错未收口，KitPage 侧 catch + 告警并补集成测试；
-  - [ ] 问题 4：`restore/abort` 与在飞刷新 Promise 的状态竞态，引入 runId / token；
-  - [ ] 问题 5：下拉过程逐帧 `setState`，原生样式不追踪 dy，自定义指示器隔离/节流；
-  - [ ] 问题 6：`applyDisableScroll` 路径匹配过窄，覆盖子包与深层页面路径；
-  - [ ] 问题 7：`scroll={false}` 下 `pullDownRefresh` / `onReachBottom` 静默忽略，开发期提示；
-  - [ ] 问题 8：页面级 `maxDistance < threshold` 时状态永远到不了 ready，校验或改用原始 dy；
-  - [ ] 问题 9：`onRefresherStatusChange` 缺 dy 时按 0 打回 idle，按实际字段保护并真机确认；
-  - [ ] 补测试与真机验证：覆盖以上问题；确认 `short content 下拉`、`base` / 自定义指示器渲染、overlay 开合不丢 `scrollTop`。
+- [x] **第二轮审查修复（代码与自动化回归已完成，逐条结论见 Conclusion「第二轮审查修复结论」；真机验证与发版仍待执行）**：
+  - [x] 问题 1：自定义刷新指示器 `slot="refresher"` 未进入 Taro 编译产物，改用 Taro `<Slot name="refresher">` 并补 WXML 产物断言；
+  - [x] 问题 2：短内容下拉依赖 `min-height: 100%` 与 Skyline 约束冲突，改为测量滚动区实高写确定 px 最小高度；
+  - [x] 问题 3：`onRefresh` reject / 同步抛错未收口，KitPage 侧 catch + 告警并补集成测试；
+  - [x] 问题 4：`restore/abort` 与在飞刷新 Promise 的状态竞态，引入 `inFlight` / `runId`；
+  - [x] 问题 5：下拉过程逐帧 `setState`，原生样式不追踪 dy，自定义指示器子树隔离；
+  - [x] 问题 6：`applyDisableScroll` 路径匹配过窄，按 `app.json` 的 `pages` + `subPackages` / `subpackages` 覆盖子包与深层路径；
+  - [x] 问题 7：`scroll={false}` 下 `pullDownRefresh` / `onReachBottom` 静默忽略，开发期告警；
+  - [x] 问题 8：页面级 `maxDistance < threshold` 时状态永远到不了 ready，ready 判定改用原始 dy 并按 threshold 纠正上限；
+  - [x] 问题 9：`onRefresherStatusChange` 缺 dy 时按 0 打回 idle，仅有效数字更新；
+  - [ ] 真机/开发者工具验证：自动化回归已补齐（982/982），Skyline 真机确认 `short content 下拉`、`base` / 自定义指示器渲染、下拉/收起动画、overlay 开合不丢 `scrollTop` 仍待宿主环境执行。
 
 ## Next
 
-- **当前优先**：底座执行者先读下面 Process「第二轮审查问题与修改要求」，逐条修复并补测试；修复并复跑全量门禁前不要提交/发版。
-- 修复后重跑：`pnpm run build` → `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test` → `pnpm run guard` → `koc-codelint` → `docwriter check`，并做 Skyline 真机/开发者工具验证（短内容下拉、指示器渲染、overlay 开合不丢 `scrollTop`）。
-- 全部通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
+- **当前优先**：在 Skyline 真机 / 开发者工具做实机验证（短内容下拉、`base` / 自定义指示器渲染与收起动画、overlay 开合不丢 `scrollTop`）；自动化门禁已全绿。
+- 实机验收通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
 
 ## Process
 
@@ -156,7 +155,23 @@
 
 ## Conclusion
 
-- **当前状态：第一轮实现已交付待验收；第二轮审查发现 9 项逻辑/程序问题（详见 Process「第二轮审查问题与修改要求」），尚未修复。修复并复跑全部门禁、补真机验证前不要提交/发版。**
+- **当前状态：第二轮审查 9 项已全部修复并通过自动化门禁（982/982、demo 编译、guard、codelint、docwriter check）；Skyline 真机/开发者工具验证与发版待执行，尚未提交/打 tag。**
+
+### 第二轮审查修复结论
+
+| 编号 | 改法 | 位置 | 验证证据 |
+|---|---|---|---|
+| 1 | 弃用普通 `View` 硬塞 `slot`，改用 Taro `<Slot name="refresher">`（编译为 `<view slot="{{i.p0}}">`）；测试桩只认 `Slot.name`，不补 `View.slot` | `src/kit-page/KitPage.tsx:290,322`；`tests/kit-page-scroll.test.mjs:24` | `demo/dist/base.wxml` 出现 8 处 `<view slot="{{i.p0}}"`，`demo/dist/common.js` 含 `name:"refresher"`；`tests/kit-page-scroll.test.mjs:391` 断言产物 |
+| 2 | 去掉 `.mptk-kit-page__content` 的 `min-height: 100%`，`KitPage` 用 `boundingClientRect` 量滚动区实高写 px 最小高度，页面显示与导航/头部变化时重算 | `src/kit-page/style/page-scroll.scss:18`；`src/kit-page/KitPage.tsx:407,408,428,614` | `demo/dist/common.wxss` 内容类不含百分比高度；`tests/kit-page-scroll.test.mjs:391` 断言 `min-height: 640px` |
+| 3 | `onRefresherRefresh` 用 `Promise.resolve(...).catch(report)` + `try/catch` 收口同步抛与 reject，告警且 `triggered` 复位 | `src/kit-page/KitPage.tsx:548` | `tests/kit-page-scroll.test.mjs:405` 集成测试覆盖 reject 与同步抛错 |
+| 4 | 独立 `inFlight` / `runId` 闸门；`restore` / `abort` 在飞时不释放闸门，`finally` 仅当前 run 复位 | `src/kit-page/pull-down-refresh.ts:65,83,90,97,101` | `tests/kit-page-scroll.test.mjs:423` 并发测试 |
+| 5 | 原生样式不挂 dy 回调；`base` / 自定义指示器把 dy 收敛到 `PullRefreshSlot` 子树 | `src/kit-page/KitPage.tsx:290,597,598` | `tests/kit-page-scroll.test.mjs:450` 断言原生无逐帧回调、下拉 6 帧页面 children 不重渲染 |
+| 6 | `collectPageJsonNames` 按 `app.json` 的 `pages` + `subPackages` / `subpackages` 解析页面清单 | `scripts/plugin/index.cjs:144,166` | `tests/kit-page-scroll.test.mjs:486` 覆盖子包、深层路径与显式 `false`；demo 32 页 JSON 全含 `disableScroll: true` |
+| 7 | `scroll={false}` 下传 `pullDownRefresh` / `onReachBottom` 开发期告警；文档写明 | `src/kit-page/KitPage.tsx:373`；`docs/api/app.md:323` | `tests/kit-page-scroll.test.mjs:511` |
+| 8 | `ready` 用原始 dy 判定；`maxDistance < threshold` 时开发期告警并按 `threshold` 纠正上限 | `src/kit-page/pull-down-refresh.ts:78`；`src/kit-page/KitPage.tsx:385` | `tests/kit-page-scroll.test.mjs:522` 断言状态 `ready:60` |
+| 9 | `handleRefresherPull` 仅接受 `number` 且有限值，缺 dy / `NaN` 不覆盖当前位移 | `src/kit-page/KitPage.tsx:543` | `tests/kit-page-scroll.test.mjs:450` 断言不回退到 `idle` |
+
+自动化门禁：`pnpm run build`（819 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（982/982，demo `tsc --noEmit` 通过）→ `pnpm run guard` → `koc-codelint`（38 文件全过）→ `docwriter check`（33 篇全过）。真机/开发者工具验证仍未执行，见 `## Next`。
 - 最终 API 与命名（当前实现，修复后如无冲突保持不变）：配置 `runtime.kitPage.{scroll,lowerThreshold,showScrollbar,safeAreaBottom,pullDownRefresh.{style,threshold,maxDistance}}`（6.x 库默认 `scroll: false`）；`KitPage` props `scroll?: boolean | KitPageScrollOptions`、`onReachBottom`、`header`、`overlay`、`pullDownRefresh?: { onRefresh, style?, indicator?, threshold?, maxDistance? }`；`mp-taro-kit/kit-page` 出口补导对应类型。
 - 扩展点（供二楼任务）：`KitPage` 内置 `ScrollView` 的 refresher 分支与 `src/kit-page/pull-down-refresh.ts` 状态机、`header` / `overlay` 槽即为可复用滚动区扩展点；二楼与 `pullDownRefresh` 应互斥，不复用同一刷新状态机。
 - 第一轮验证现状：`pnpm run build`（819 产物）→ `pnpm --filter mp-taro-kit-demo build:weapp` → `pnpm test`（975/975，含新增 7 个内置滚动/下拉刷新用例，demo `tsc --noEmit` 通过）→ `pnpm run guard` → `koc-codelint`（37 文件全过）→ `docwriter check`（33 篇全过）。但测试桩掩盖了问题 1，且 Skyline 真机/开发者工具未验证；修复后必须重跑并补真机验证。
@@ -171,3 +186,4 @@
 - 2026-12-26 02:26:53 · claim · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed → doing
 - 2026-12-26 02:51:15 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：KitPage 内置滚动壳 + onReachBottom + pullDownRefresh 三档样式 + header/overlay 槽 + runtime.kitPage 配置 + 插件 disableScroll 注入；删 DemoShell，975 测试与全部门禁通过，详见 Conclusion
 - 2026-12-26 03:02:59 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮审查：写入 9 项问题与修改要求（slot 未编译、短内容 min-height 与 Skyline 冲突、onRefresh reject 未收口、restore/abort 竞态、逐帧 setState、disableScroll 路径过窄、scroll=false 静默忽略、maxDistance<threshold、statusChange 缺 dy），要求逐条修复+补测试+真机验证后再提交发版
+- 2026-12-26 03:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮审查 9 项已修复：Taro Slot 编译原生 refresher 插槽、测量 px 兜底短内容、onRefresh 异常收口、inFlight/runId 防竞态、指示器子树隔离 dy、disableScroll 覆盖子包深层、scroll=false/maxDistance 告警、缺 dy 保护；982/982 测试与全部门禁通过，真机验证与发版待执行
