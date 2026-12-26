@@ -1,7 +1,7 @@
 # 20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新: KitPage 内置页面滚动与下拉刷新
 
 - **Tags**: KitPage, 页面滚动, 下拉刷新, 底座
-- **Status**: doing · 2026-12-26 03:28:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-26 03:48:46 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-26 02:06:17 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -58,11 +58,17 @@
   - [x] 问题 8：页面级 `maxDistance < threshold` 时状态永远到不了 ready，ready 判定改用原始 dy 并按 threshold 纠正上限；
   - [x] 问题 9：`onRefresherStatusChange` 缺 dy 时按 0 打回 idle，仅有效数字更新；
   - [ ] 真机/开发者工具验证：自动化回归已补齐（982/982），Skyline 真机确认 `short content 下拉`、`base` / 自定义指示器渲染、下拉/收起动画、overlay 开合不丢 `scrollTop` 仍待宿主环境执行。
+- [ ] **第三轮审查修复（先做；只修代码/逻辑，真机验证先不管；逐条要求见 Process「第三轮审查问题与修改要求」）**：
+  - [ ] 问题 1（P2）：`safeAreaBottom` 与内容最小高度叠加，短内容多出安全区可滚高度，改内容容器 padding + `box-sizing: border-box`（或等价减扣）并补测试；
+  - [ ] 问题 2（P2）：`usePullDownRefresh` 控制器 `pulling` / dy / status 与 `PullRefreshSlot` 状态重复、控制器字段已无人使用，收敛为单一状态源并更新测试；
+  - [ ] 问题 3（P2）：刷新结束 / `restore` / `abort` 时指示器状态闪动与 dy 跳变，刷新 settle 同步复位 sink、在飞时 restore/abort 不重置 sink，并补测试；
+  - [ ] 问题 4（P3）：`measureScrollHeight` 只在挂载 / 显示 / 导航 / header 有无变化时重算，补窗口 resize 与 header 动态高度重算（或写明边界）；
+  - [ ] 问题 5（P3）：同步 worklog 第一轮旧描述（To Do 40 / 44 / 45 行、Process 71 / 72 行）与当前实现一致。
 
 ## Next
 
-- **当前优先**：在 Skyline 真机 / 开发者工具做实机验证（短内容下拉、`base` / 自定义指示器渲染与收起动画、overlay 开合不丢 `scrollTop`）；自动化门禁已全绿。
-- 实机验收通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
+- **当前优先**：底座执行者先读下面 Process「第三轮审查问题与修改要求」，逐条修复并补测试；先不管真机验证，但修完必须重跑全量自动化门禁（`pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`pnpm run guard`、`koc-codelint`、`docwriter check`）。
+- 第三轮自动化通过后再安排真机/开发者工具验收，通过后按底座流程打 `v*` tag 发版；宿主 `koc-weapp-zuche` 迁移清单见 Conclusion。
 
 ## Process
 
@@ -153,9 +159,65 @@
 - 真机/开发者工具验证：短内容下拉、`base` 与自定义指示器渲染在原生刷新区域、下拉/收起动画、overlay 开合不丢 `scrollTop`。
 - 结论里逐条写：问题编号、改法、涉及文件:行号、验证证据；全部通过后再打 `v*` tag 发版。
 
+### 第三轮审查问题与修改要求（2026-12-26，代码/逻辑修复，真机先不管）
+
+本轮只修代码和逻辑，不要求真机验证；修完重跑自动化门禁并在 Conclusion 补第三轮结论。以下问题按严重程度排列。
+
+#### 问题 1（P2）：`safeAreaBottom` 与内容最小高度叠加，短内容多出安全区可滚高度
+
+- **位置**：`src/kit-page/KitPage.tsx:612-618`；`src/kit-page/style/page-scroll.scss:18-27`。
+- **现象**：短内容时 `.mptk-kit-page__content` 的内联 `minHeight` 被设为滚动区实高（如 640px），同时 `safeAreaBottom` 又在内容末尾渲染 `.mptk-kit-page__safe-bottom`（`padding-bottom: env(safe-area-inset-bottom)`，如 34px）。内容总高度变成 640 + 34 = 674px，短内容也会多出一段可滚高度；Skyline 不显示滚动条但能滚，WebView 在 `showScrollbar: true` 时还可能显示滚动条，与“短内容不滚/不出滚动条”的预期不符。
+- **改法**：
+  1. 推荐去掉独立的 `.mptk-kit-page__safe-bottom` 节点，把底部安全区改成内容容器自身的 `padding-bottom: env(safe-area-inset-bottom)`（给 `.mptk-kit-page__content` 加条件类或内联样式），保持 `box-sizing: border-box`。这样短内容时 `min-height` 已包含 padding，内容总高正好等于滚动区高度、不产生额外滚动；长内容时 padding 仍在内容末尾，保留滚到底露出安全区的尾距。
+  2. 如果保留独立尾距节点，则必须把 `contentMinHeight` 减掉安全区高度（实测安全区节点高度或从安全区快照取值），保证短内容总高不超过滚动区高度。
+  3. 补测试：`safeAreaBottom: true` 时不再渲染独立 spacer（或 min-height 已扣减），短内容内容盒总高不超过滚动区高度；`safeAreaBottom: false` 不产生底部 padding；长内容仍保留底部安全区尾距。
+  4. 同步更新 `docs/api/app.md` / `docs/dependencies/skyline-rendering.md` 中相关描述。
+
+#### 问题 2（P2）：`usePullDownRefresh` 控制器与 `PullRefreshSlot` 状态重复，控制器 `pulling` / dy / status 已无人使用
+
+- **位置**：`src/kit-page/pull-down-refresh.ts:22-34,60-104`；`src/kit-page/KitPage.tsx:543-546,597-598`；`tests/kit-page-scroll.test.mjs` 中控制器 `pulling` 用例。
+- **现象**：`handleRefresherPull` 只把 dy 喂给 `pullSinkRef`（`PullRefreshSlot` 内部 state），从未调用 `refreshState.pulling()`；`KitPage` 只读 `refreshState.state.triggered`。结果控制器里的 `pulling()`、`state.dy`、`state.status` 在生产路径完全不参与 UI，真正生效的是 `PullRefreshSlot` 的本地 state；两条状态来源容易在后续改动中分叉，而且现有单测还在测控制器 `pulling()`，给的是生产不走的路径覆盖。
+- **改法**：
+  1. 收敛为单一状态源：控制器只负责 `triggered` / `inFlight` / `runId` / `refresh` / `restore` / `abort`，去掉 `pulling()` 以及 `PullDownRefreshState` 里的 `dy` / `status`（或拆成最小 `triggered` 状态）；`PullDownRefreshIndicatorState` / `PullDownRefreshStatus` 类型保留给 `PullRefreshSlot` 使用。
+  2. `refresh()` 不再依赖 `state.dy`，直接以 `threshold` 作为触发态高度（实际下拉高度由 `PullRefreshSlot` 自己的 state 展示）；`usePullDownRefresh` 返回类型同步删掉 `pulling`。
+  3. 调整测试：去掉/改写控制器 `pulling` 用例，把 dy/status 断言集中到 `PullRefreshSlot` 的真实路径（下拉、ready、缺 dy、maxDistance 等）；补断言控制器不再暴露/使用 dy、status。
+  4. 如文档提到控制器状态机或 `pulling`，同步更新。
+
+#### 问题 3（P2）：刷新结束 / `restore` / `abort` 时指示器状态闪动与 dy 跳变
+
+- **位置**：`src/kit-page/KitPage.tsx:311-319`（`PullRefreshSlot` 的 `useEffect` 复位）、`:548-557`（`handleRefresherRefresh`）、`:558-561`（`handleRefresherRestore`）；`src/kit-page/pull-down-refresh.ts:96-103`（`restore` / `abort` 在飞时直接 return）。
+- **现象**：
+  1. 刷新结束：控制器 `finally` 把 `triggered` 置 false，`PullRefreshSlot` 当次渲染仍带着旧的 `pull` 状态（例如 `ready`、dy 60），`useEffect` 在绘制后才复位，可能出现一帧“松开立即刷新 / 指示器仍撑开”的闪动。
+  2. 刷新在飞时收到 `onRefresherRestore` / `onRefresherAbort`：控制器 `restore()` 因 `inFlight` 提前 return，但 `handleRefresherRestore` 仍无条件 `pullSinkRef.current?.(0)`，把指示器 dy 从实际下拉值（如 90）瞬间打回 `threshold`（如 45），刷新中高度跳变、状态与控制器不一致。
+- **改法**：
+  1. 刷新 settle 时同步复位指示器：在 `handleRefresherRefresh` 的 Promise 链补 `.finally(() => pullSinkRef.current?.(0))`（与控制器把 `triggered` 置 false 同一批更新），确保刷新结束那次渲染里 `triggered` 与 pull 状态一起归零，不出现旧 ready 帧；`PullRefreshSlot` 的 `useEffect` 保留兜底。
+  2. `restore` / `abort` 在飞时不要重置 sink：让控制器的 `restore()` / `abort()` 返回是否实际复位（或暴露 `isInFlight`），`handleRefresherRestore` 只在非在飞时 `pullSinkRef.current?.(0)`；在飞期间保持当前下拉 dy，等 settle 的 `.finally` 统一复位。
+  3. 补测试：刷新 resolve / reject 后同一次渲染 `triggered=false` 且 pull 状态为 idle（无旧 ready 残留）；在飞时触发 `onRefresherRestore` / `onRefresherAbort` 不重置 pull dy，settle 后才归零。
+
+#### 问题 4（P3）：`measureScrollHeight` 重算时机不全（窗口尺寸 / header 动态高度）
+
+- **位置**：`src/kit-page/KitPage.tsx:407-429`。
+- **现象**：`measureScrollHeight` 只在 `useEffect`（依赖 `measureScrollHeight`、`navBarProps === null`、`header != null`）和 `useDidShow` 时触发。窗口尺寸变化（横竖屏、分屏、PC 窗口缩放）或 `header` 内容高度动态变化（`header` 节点一直存在、高度变了）时，`contentMinHeight` 仍是旧值，短内容可能填不满或超出滚动区。
+- **改法**：
+  1. 订阅 `Taro.onWindowResize` 重新 `measureScrollHeight`，组件卸载时 `Taro.offWindowResize` 清理，避免泄漏。
+  2. `header` 动态高度：在 `header` 渲染后量其高度（或把 header 高度作为 state 依赖），高度变化时重新量滚动区；如果 Skyline 下暂不方便监听 header 尺寸，至少在文档/代码注释里写明边界，并保证 `header` 高度变化常见的 `header` 节点切换能重算。
+  3. 补测试：stub `Taro.onWindowResize` / `offWindowResize`，断言挂载注册、卸载清理、resize 回调触发重新查询并更新 `contentMinHeight`；header 高度变化路径按实现补测。
+
+#### 问题 5（P3）：worklog 第一轮旧描述与当前实现矛盾
+
+- **位置**：本文件 `## To Do` 第一轮条目（原 40 / 44 / 45 行附近）与 `## Process` 原 71 / 72 行附近。
+- **现象**：仍写着 `.mptk-kit-page__content` 用 `min-height: 100%`、普通 `View` 透传 `slot`、`triggered` 同时作在飞闸门、`refresh()` 原样透传 reject 等旧实现，与第二轮修复后的代码矛盾，后面的人读任务会被误导。
+- **改法**：把这些历史条目更新为当前实现（px 最小高度、`<Slot name="refresher">`、`inFlight` / `runId`、`PullRefreshSlot` 隔离 dy、异常 catch + 告警等）；如果保留第一轮历史说明，明确标注“已被第二轮/第三轮取代”，不要让旧描述与当前结论并列。
+
+#### 第三轮通用验收要求
+
+- 修完以上问题后重跑全量自动化门禁：`pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`pnpm run guard`、`koc-codelint`、`docwriter check`。
+- 在 `## Conclusion` 补「第三轮审查修复结论」表：问题编号、改法、涉及文件:行号、测试证据。
+- 本轮不要求真机验证；真机/开发者工具验收另安排，不要在未修完上述代码问题前提交/发版。
+
 ## Conclusion
 
-- **当前状态：第二轮审查 9 项已全部修复并通过自动化门禁（982/982、demo 编译、guard、codelint、docwriter check）；Skyline 真机/开发者工具验证与发版待执行，尚未提交/打 tag。**
+- **当前状态：第二轮审查 9 项已修复并通过自动化门禁；第三轮审查新发现 5 项代码/逻辑问题（见 Process「第三轮审查问题与修改要求」），待底座修复并重跑自动化门禁；真机验证与发版另安排，尚未提交/打 tag。**
 
 ### 第二轮审查修复结论
 
@@ -187,3 +249,4 @@
 - 2026-12-26 02:51:15 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：KitPage 内置滚动壳 + onReachBottom + pullDownRefresh 三档样式 + header/overlay 槽 + runtime.kitPage 配置 + 插件 disableScroll 注入；删 DemoShell，975 测试与全部门禁通过，详见 Conclusion
 - 2026-12-26 03:02:59 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮审查：写入 9 项问题与修改要求（slot 未编译、短内容 min-height 与 Skyline 冲突、onRefresh reject 未收口、restore/abort 竞态、逐帧 setState、disableScroll 路径过窄、scroll=false 静默忽略、maxDistance<threshold、statusChange 缺 dy），要求逐条修复+补测试+真机验证后再提交发版
 - 2026-12-26 03:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第二轮审查 9 项已修复：Taro Slot 编译原生 refresher 插槽、测量 px 兜底短内容、onRefresh 异常收口、inFlight/runId 防竞态、指示器子树隔离 dy、disableScroll 覆盖子包深层、scroll=false/maxDistance 告警、缺 dy 保护；982/982 测试与全部门禁通过，真机验证与发版待执行
+- 2026-12-26 03:48:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 第三轮审查：写入 5 项代码/逻辑问题与修改要求（safeAreaBottom 与 min-height 叠加、controller 与 PullRefreshSlot 状态重复、刷新结束/restore/abort 指示器闪动与 dy 跳变、measureScrollHeight 重算时机、worklog 旧描述同步）；先不管真机，修完重跑自动化门禁
