@@ -1,6 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
+    "20261226-0206-1233-kitpage-下拉上二楼能力": {"category": "新增能力", "created": "2026-12-26 02:06:37", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:27:39", "status": "doing", "tags": ["KitPage", "下拉二楼", "手势", "底座"], "title": "KitPage 下拉上二楼能力", "updated": "2026-12-26 02:27:39", "worklog": "worklog/202612/26-0206-1233-kitpage-下拉上二楼能力.md"},
     "20261226-0206-c3fd-kitpage-内置页面滚动与下拉刷新": {"category": "新增能力", "created": "2026-12-26 02:06:17", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:26:53", "status": "doing", "tags": ["KitPage", "页面滚动", "下拉刷新", "底座"], "title": "KitPage 内置页面滚动与下拉刷新", "updated": "2026-12-26 02:26:53", "worklog": "worklog/202612/26-0206-c3fd-kitpage-内置页面滚动与下拉刷新.md"}
   },
   "version": "20261022000000"
