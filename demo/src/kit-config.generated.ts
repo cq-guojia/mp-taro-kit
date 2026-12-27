@@ -1,4 +1,4 @@
-// @mptk-inputs:4839c5ad740a
+// @mptk-inputs:62fe50de558e
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -14,6 +14,16 @@ export interface KitConfigRow {
 }
 
 export const KIT_CONFIG_ROWS: KitConfigRow[] = [
+    {
+      "key": "--mptk-font-4xs",
+      "label": "字号 4XS",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "18px",
+      "alias": "",
+      "unit": "px",
+      "note": "font-4xs",
+    },
     {
       "key": "--mptk-font-3xs",
       "label": "字号 3XS",
@@ -83,6 +93,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "px",
       "note": "font-nav",
+    },
+    {
+      "key": "--mptk-line-4xs",
+      "label": "行高 4XS",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "26px",
+      "alias": "",
+      "unit": "px",
+      "note": "line-4xs",
     },
     {
       "key": "--mptk-line-3xs",
@@ -4890,6 +4910,7 @@ export const KIT_SIZE_TIERS: string[] = [
   ]
 
 export const KIT_FONT_TIERS: string[] = [
+    "4xs",
     "3xs",
     "xs",
     "sm",

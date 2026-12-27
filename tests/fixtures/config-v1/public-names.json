@@ -1653,6 +1653,14 @@
       "base": "20px"
     }
   },
+  "--mptk-font-4xs": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "18px"
+    }
+  },
   "--mptk-font-display": {
     "mixins": [
       "base"
@@ -1845,6 +1853,14 @@
     ],
     "valueByMixin": {
       "base": "28px"
+    }
+  },
+  "--mptk-line-4xs": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "26px"
     }
   },
   "--mptk-line-display": {

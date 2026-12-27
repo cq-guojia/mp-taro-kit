@@ -96,7 +96,7 @@
 
 | 组 | 档位 | 取值 |
 |---|---|---|
-| 字号 / 行高 | xs / sm / md / lg / xl | 24/34、28/40、30/44、34/48、44/60 |
+| 字号 / 行高 | 4xs / 3xs / xs / sm / md / lg / xl / nav / display | 18/26、20/28、24/34、28/40、30/44、34/48、44/60、30/48、192/1 |
 | 图标 | xs / sm / md / lg / xl / nav | 直接取上面的字号档，不另立图标像素表 |
 | 加载圈 | xs / sm / md / lg / xl | 40 / 44 / 48 / 56 / 72（750 稿，视觉 20 / 22 / 24 / 28 / 36pt，字号 × 1.6） |
 | 间距 | space-1 至 space-4 | 8 / 16 / 24 / 32 |
@@ -169,3 +169,4 @@
 - 2026-12-23 15:36:07：同步主题配置页四张卡片与单位表：dist/theme/*.css 主产物保持 px，rpx 仅注入层
 - 2026-12-26：新增 `platform.boxSizing` 与 `@mixin box-sizing`，三份主题出口在 `page` 外输出全局节点 reset，组件不再逐个写 `box-sizing`
 - 2026-12-27：JS 对外内联数字尺寸统一为 750 设计稿口径（经 `src/utils/css-length.ts` 转 `rpx` / 多端 `Taro.pxTransform`，字符串原样透传）；原生 API / 测量值与 `0px` 零基线保持逻辑 `px`
+- 2026-12-27：字号/行高新增最小档 `4xs`（18/26px，视觉 9pt，仍高于 8pt 可读下限）；字号表补全 3xs / nav / display；`platform.boxSizing.nodes` 纳入 `span`

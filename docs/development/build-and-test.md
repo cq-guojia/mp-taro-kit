@@ -77,6 +77,7 @@ pnpm pack --dry-run
 | `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter / 读失败告警与 `onRehydrateStorage`、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
+| `tests/text.test.mjs` | 内联文本：`Text` 原生 `text` 节点与 `size` 成对档位双端同构、`Span` 按 `Taro.getRenderer()` 分流 Skyline `span` / WebView `inline view`、样式与 `./text` 出口、演示站示例登记 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
 | `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、存在性断言查实现特征而非模板标识符（`function ...` / 专属类名）、app 默认入口只带 core 且四个 `withXxx` 各自按需带入互不串入、无静默 skip |
 | `tests/ui.test.mjs` | 挂载契约、命令式 API（含 showImagePopup / hideImagePopup）、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
@@ -166,3 +167,4 @@ pnpm pack --dry-run
 - 2026-12-26 11:55:00：测试表补第三轮审查（安全区 padding、单一状态源、settle 复位、resize 重算）
 - 2026-12-26 12:30:00：测试表补第四轮审查（isInFlight 门控、非法数值回落、内联 header 不重绑）
 - 2026-12-27：测试表补 `tests/icons-host.test.mjs`（宿主自定义图标库注入）
+- 2026-12-27：测试表补 `tests/text.test.mjs`（Text / Span 双端渲染结构与 4xs 档位）

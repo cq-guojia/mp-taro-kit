@@ -56,7 +56,7 @@
 
 - 按基线对齐（`align-items: baseline`）：标记与正文共用一条基线。`vertical-align` 在 flex 项上不生效，不要写，也不要靠负 margin 硬压。
 - 不撑行高：标记高 32，正文行高 40（`--mptk-line-sm` 及以上，均为 750 稿值）时整行还是 40。正文压到 32 行高及以下时标记会把那一行顶高，这种排版不要挂标记。
-- 再小没有档：全库最小字号是 `--mptk-font-3xs`（20px），最小高度档是 `--mptk-control-h-3xs`（32px），`3xs` 已经是这套刻度的底。视觉 8pt 级（稿面 16px）不做：低于可读下限，且加一档会让「同名档与控件等高」出现例外。
+- 全库最小字号是 `--mptk-font-4xs`（18px，视觉 9pt），配 `--mptk-line-4xs`（26px），仍高于原定 8pt 可读下限；最小高度档仍是 `--mptk-control-h-3xs`（32px），`3xs` 已是高度刻度的底。视觉 8pt 级（稿面 16px）不做：低于可读下限，且加一档会让「同名档与控件等高」出现例外。`4xs` 只服务 `Text` 等纯文字场景，不进 Tag 与可点控件高度档。
 
 ## 底色形态
 
@@ -115,7 +115,7 @@
 | `--mptk-c-border-w` | `2px`（750 稿） | `soft` / `outline` 的描边宽 |
 | `--mptk-business-soft` / `-success-soft` / `-warning-soft` / `-danger-soft` / `-default-soft` | 指向对应色板的浅色档 | `soft` 形态的底 |
 
-高度不再有专属变量：直接引用 `--mptk-control-h-3xs / -xxs / -xs / -sm / -md`。原先的 `--mptk-c-tag-py` / `--mptk-c-tag-line` 已删除——它们只用来「凑高度」，正是要根除的写法。`3xs` 档的字号取 `--mptk-font-3xs`（750 稿 20px，视觉 10pt），是字号轴新加的最小档。
+高度不再有专属变量：直接引用 `--mptk-control-h-3xs / -xxs / -xs / -sm / -md`。原先的 `--mptk-c-tag-py` / `--mptk-c-tag-line` 已删除——它们只用来「凑高度」，正是要根除的写法。`3xs` 档的字号取 `--mptk-font-3xs`（750 稿 20px，视觉 10pt），比纯文字最小档 `4xs`（18px）高一档。
 
 ## 与 Badge 的边界
 
@@ -135,3 +135,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，或独�
 - 2026-12-08：默认实心档底色改 `--mptk-neutral-solid`（明 `#6f7682` / 暗 `#626a75`），字色仍由底色派生，两档都是白字；删除没有消费方的 `--mptk-fg-on-accent`
 - 2026-12-10 16:25:33：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
+- 2026-12-27：纯文字最小档新增 `--mptk-font-4xs`（18px），Tag 高度档与 3xs 字号不变，修正「3xs 是字号最小档」口径

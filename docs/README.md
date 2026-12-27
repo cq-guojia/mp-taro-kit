@@ -38,6 +38,7 @@ docs/                                               # 项目文档库入口
 │   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、params 跨层合并与 paramsReplace、meta 透传与 transform 后置钩子、组件归属与微信桥接、插件 sharePages 白名单
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
+│   ├── text.md                                     # 内联文本 Text 与双端混排 Span：Skyline / WebView 一致的多段内联与字号档
 │   └── toast.md                                    # Toast 命令式轻提示：可序列化载荷、scope 交接、平铺与折叠堆叠、多按钮逐配外观与事件
 ├── development/                                    # 本地开发、构建与验证约定
 │   └── build-and-test.md                           # 构建与自检顺序、工程约定，以及实机验证不在这套自检内的边界
@@ -149,3 +150,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-25 16:15:50：overlay.md 说明补通用命令式弹窗宿主
 - 2026-12-26 10:48:40：索引同步 KitPage 内置滚动与下拉刷新、runtime.kitPage 与 Skyline disableScroll 自动注入
 - 2026-12-27：索引同步宿主自定义图标库注入（icons.packs / icon/host-packs）；图标、配置、更新指南与出口文档同步
+- 2026-12-27：索引补 api/text.md（内联文本 Text / Span 双端分流与 4xs 字号档）；组件出口直连数量同步 6 处

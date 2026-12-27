@@ -47,7 +47,7 @@ peer 版本区间：`@tarojs/taro >= 4.3.0 < 5.0.0`、`@tarojs/components >= 4.3
 | 层 | 是否 import Taro | 说明 |
 |---|---|---|
 | `config` / `platform` / `theme` / `store` / `storage` / `http` / `router` / `overlay` / `share` | 否 | 只认注入的 faces 或回调；`share` 的当前页 URL 由 `app.createKitApp` 注入读取器，公开出口仅 `useShare` 用 React |
-| 组件出口 | 5 处例外 | `ToastHost`、`ContentPopup`、`Segmented`、`KitPage`、`NavBar` 直接用 Taro 运行时 API（页面栈 / 测量 / 窗口事件 / 页面显示事件 / 页面分享回调）；其余组件只 import `@tarojs/components` 的视图组件 |
+| 组件出口 | 6 处例外 | `ToastHost`、`ContentPopup`、`Segmented`、`KitPage`、`NavBar` 直接用 Taro 运行时 API（页面栈 / 测量 / 窗口事件 / 页面显示事件 / 页面分享回调），`Span` 用 `Taro.getRenderer()` 判定渲染后端；其余组件只 import `@tarojs/components` 的视图组件 |
 | `app` | 是 | 唯一 Taro 适配层，生成 faces 并装配 |
 | 发布产物 | 不打包 Taro | ESM 保留 `import`，CJS 保留 `require` |
 
@@ -81,7 +81,7 @@ export default app.createKitApp(App, {
 1. 在对应 faces 接口增加函数；需要 Taro 默认实现时同步 `createTaroFaces`。
 2. 更新必填表、测试替身、`docs/api/platform.md` 的函数清单；不在多处写死数量。
 3. 新增可选能力时，同时补[对外出口](exports.md)的出口行与错误口径（失败是折成结果对象还是照抛要说清），并确认 `scripts/check.mjs` 的必需出口清单与产物路径一致。
-4. 组件出口的 5 处 Taro 运行时直连仅用于页面栈、测量、窗口事件、页面显示事件与页面分享回调，不作为新增平台能力的落点；新能力先进 faces / `configure`。
+4. 组件出口的 6 处 Taro 运行时直连仅用于页面栈、测量、窗口事件、页面显示事件、页面分享回调与渲染后端判定，不作为新增平台能力的落点；新能力先进 faces / `configure`。
 
 ### 无障碍属性的实际边界
 
@@ -112,3 +112,4 @@ Taro 4.3.x 编译出的微信端模板只绑定 `hover-class` / `animation` / `s
 - 2026-12-23 12:46:53：示例改 app.createKitApp 默认点用
 - 2026-12-23 13:19:06：全文同步默认门面点用：`app.createKitApp` / `platform.configure` / `platform.getFaces` / `theme.setThemeMode` / `toast.showToast` 等
 - 2026-12-25 17:49:00：commandHosts 契约补业务自定义 Host
+- 2026-12-27：组件出口 Taro 运行时直连增至 6 处：`Span` 用 `Taro.getRenderer()` 判定 Skyline / WebView 分流

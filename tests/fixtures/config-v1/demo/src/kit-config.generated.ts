@@ -14,6 +14,16 @@ export interface KitConfigRow {
 
 export const KIT_CONFIG_ROWS: KitConfigRow[] = [
     {
+      "key": "--mptk-font-4xs",
+      "label": "字号 4XS",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "18px",
+      "alias": "",
+      "unit": "px",
+      "note": "font-4xs",
+    },
+    {
       "key": "--mptk-font-3xs",
       "label": "字号 3XS",
       "group": "base",
@@ -82,6 +92,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "px",
       "note": "font-nav",
+    },
+    {
+      "key": "--mptk-line-4xs",
+      "label": "行高 4XS",
+      "group": "base",
+      "groupLabel": "基线与刻度",
+      "value": "26px",
+      "alias": "",
+      "unit": "px",
+      "note": "line-4xs",
     },
     {
       "key": "--mptk-line-3xs",
@@ -4889,6 +4909,7 @@ export const KIT_SIZE_TIERS: string[] = [
   ]
 
 export const KIT_FONT_TIERS: string[] = [
+    "4xs",
     "3xs",
     "xs",
     "sm",

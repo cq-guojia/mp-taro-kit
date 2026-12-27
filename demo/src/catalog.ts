@@ -1152,10 +1152,50 @@ export const pages: CatalogPage[] = [
       },
     ],
   },
+  {
+    id: 'text',
+    title: '内联文本',
+    path: 'pages/text/index',
+    summary: 'Text 内联多段文本与 4xs 字号档，Span 文本与图片混排（Skyline / WebView 双端）',
+    examples: [
+      {
+        id: 'inline-text',
+        title: '多段内联',
+        hint: '多段直接文本与嵌套 Text 内联横排，4xs 18px 说明含可点链接；点标题切换天数',
+        usage: '',
+        imports: ['mp-taro-kit/text'],
+        renderNotes: '根 Text 渲染原生 text 并补 display: block，嵌套 Text 保持内联；不拆成多个 Text 兄弟；嵌套换档仍在同一行；保持 defaultDisplayBlock: true',
+      },
+      {
+        id: 'long-wrap',
+        title: '长文换行',
+        hint: '长文案自然换行，行内可点链接不独占一行、不被 nowrap 锁死',
+        usage: '',
+        imports: ['mp-taro-kit/text'],
+        renderNotes: '同一 Text 容器包长文与可点嵌套 Text，容器满宽，不写 flex-row / nowrap 补丁',
+      },
+      {
+        id: 'span-mix',
+        title: '混排',
+        hint: 'Span 承载文本、图片与可点文本混排；Skyline 用原生 span，WebView 用 display: inline 的 view',
+        usage: '',
+        imports: ['mp-taro-kit/text'],
+        renderNotes: '按 Taro.getRenderer() 分流双端，Span props 两端一致且内部 Text 保持内联；双端实机未验证',
+      },
+      {
+        id: 'block-style',
+        title: '块级样式',
+        hint: '根 Text 直接承载 text-align: center、height 与 margin-top，双端块级语义一致',
+        usage: '',
+        imports: ['mp-taro-kit/text'],
+        renderNotes: '根 Text 显式 display: block，嵌套 Text 保持内联；块级样式两端生效，双端实机未验证',
+      },
+    ],
+  },
 ]
 
 // 菜单真源：首组是基础规范（Foundations），中间七组对齐 Vant Weapp 的公共分类 + 本库的浮层与弹出，
-// 后两组收纳本库独有的非 UI 能力。顺序固定：新增组件只把 planned 翻成 ready，不插队、不重排。
+// 后两组收纳本库独有的非 UI 能力。既有顺序固定：planned 原地翻 ready，本库独有的新能力追加到所在组末尾，不插队、不重排。
 // planned 不是待办清单，只占住位置，避免以后加内容时整段重排。
 // 浮层与弹出组内按「用户要做什么」排四档：通用容器 → 确认对话 → 操作面板 → 轻提示。
 export const menu: MenuGroup[] = [
@@ -1183,6 +1223,7 @@ export const menu: MenuGroup[] = [
       { id: 'overlay', label: 'Overlay 遮罩', status: 'ready', pageId: 'overlay' },
       { id: 'space', label: 'Space 间距', status: 'planned' },
       { id: 'safe-area', label: '安全区', status: 'ready', pageId: 'infra' },
+      { id: 'text', label: 'Text 内联文本', status: 'ready', pageId: 'text' },
     ],
   },
   {

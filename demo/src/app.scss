@@ -691,3 +691,36 @@ page {
   display: block;
   width: var(--mptk-s-full);
 }
+
+/* 内联文本示例：根 Text 块级 display，嵌套 Text 与 Span 内保持内联；Span 仅 WebView 分支吃 display: inline。 */
+.demo-text__line {
+  width: var(--mptk-s-full);
+}
+
+.demo-text__title {
+  color: var(--mptk-fg);
+}
+
+.demo-text__block {
+  height: var(--mptk-control-h-lg);
+  margin-top: var(--mptk-space-2);
+  text-align: center;
+}
+
+.demo-text__count {
+  color: var(--mptk-business);
+  font-size: var(--mptk-font-xl);
+  line-height: var(--mptk-line-tight);
+}
+
+.demo-text__link {
+  color: var(--mptk-business);
+}
+
+.demo-span__image {
+  width: var(--mptk-control-h-xs);
+  height: var(--mptk-control-h-xs);
+  margin-right: var(--mptk-space-0);
+  margin-left: var(--mptk-space-0);
+  border-radius: var(--mptk-radius-xs);
+}

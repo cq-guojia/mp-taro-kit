@@ -8,6 +8,7 @@ export const TARO_COMMON_API = `
   getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
   getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
   getAppBaseInfo: () => ({ theme: 'light' }),
+  getRenderer: () => 'webview',
   onThemeChange: noop,
   offThemeChange: noop,
   setBackgroundColor: noop,

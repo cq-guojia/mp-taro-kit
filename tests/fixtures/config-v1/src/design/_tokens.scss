@@ -12,7 +12,7 @@
 
 @mixin box-sizing {
   // @mptk-generated:box-sizing:start
-  page, view, scroll-view, image, input, text, button, i {
+  page, view, scroll-view, image, input, text, span, button, i {
     box-sizing: border-box;
   }
 // @mptk-generated:box-sizing:end
@@ -30,6 +30,7 @@
 
 @mixin base {
   // @mptk-generated:base:start
+  --mptk-font-4xs: 18px;
   --mptk-font-3xs: 20px;
   --mptk-font-xs: 24px;
   --mptk-font-sm: 28px;
@@ -37,6 +38,7 @@
   --mptk-font-lg: 34px;
   --mptk-font-xl: 44px;
   --mptk-font-nav: 30px;
+  --mptk-line-4xs: 26px;
   --mptk-line-3xs: 28px;
   --mptk-line-xs: 34px;
   --mptk-line-sm: 40px;

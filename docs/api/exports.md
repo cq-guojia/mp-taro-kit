@@ -4,7 +4,7 @@
 
 ## 出口清单
 
-本版本对外 **49 条 export 键** = 46 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
+本版本对外 **51 条 export 键** = 48 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
 
 ```text
 mp-taro-kit/
@@ -35,6 +35,7 @@ mp-taro-kit/
 ├── card/                         卡片（Card / CardHead / CardContent 同口）
 ├── cell/                         单元格（Cell / CellGroup 同口）
 ├── divider/  badge/  tag/        分隔线 / 角标 / 标签
+├── text/                         内联文本 Text 与双端内联混排 Span
 ├── icon/                         图标组件 + 类名解析 + 六个字体包全量样式
 │   └── host-packs/               宿主自定义图标库注册表虚拟模块，构建期内联
 ├── switch/  segmented/           表单控件
@@ -81,6 +82,7 @@ mp-taro-kit/
 | `storage` | `createStorage` / `setDefaultStorageDriver` / `hasDefaultStorageDriver` 等 27 个平铺运行时值 |
 | `share` | `dispatchShare` / `hasPageShare` / `createShareHandler` |
 | `countdown` | `splitCountdown` / `resolveCountdownTarget` |
+| `text` | `Text` / `Span` |
 | `toast` | `showToast` / `hideToast` / `closeToast` / `clearToasts` / `setToastExpansion` / `releaseToastExpansion` / `getToastExpansion` / `subscribeToastExpansion` / `setToastConfig` / `getToastConfig` |
 | `dialog` | `alert` / `confirm` |
 | `loading` | `beginLoading` / `withLoading` |
@@ -156,6 +158,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 - **behaviors**：只有类型，没有运行时函数。`KitBehaviorConfig` / `KitBehaviorHooks` / `KitBehaviorPageContext` / `KitBehaviorHookResult` / `KitBehaviorScope` / `KitBehaviorPhase` / `KitBehaviorMethodTable` / `KitBehaviorScheduleEntry` / `KitBehaviorSchedule` / `KitBehaviorHandles` / `KitBehaviorsOption` / `KitBehaviorsConfig` / `KitBehaviorSelection` / `KitBehaviorGroups`，以及两个扩展目标 `KitBehaviorsMap`（多套分组与参数）与 `KitBehaviorMethods`（单套方法）。注册走 `app.createKitApp` 的 `behaviors: withBehaviors(groups, { default })`，按对象形状分单套（一套配置）与多套（分组字典），多套默认调度由第二个参数提供；页面渲染 `<KitPage>` 自动驱动默认行为，hook 选项 `behaviors` 负责跳过（`null`）、调度数组或覆盖默认参数对象，返回值 `behaviors` 取方法；钩子拿到 `{ route, params }`（页面级 `params` 可写、组件级只读），相位覆盖 `load` / `ready` / `show` / `hide` / `unload`。公开出口零 Taro / React。完整契约见[业务行为](behaviors.md)。
 - **app / kit-page**：`app` 默认对象只含 `createKitApp`，具名转出 `createTaroFaces` / `createTaroStorageDriver` 与四个集成 builder `withHttp` / `withNavBar` / `withShare` / `withBehaviors`，以及 `CreateKitAppOptions` / `LifecycleStopHandler` 等类型；`CreateKitAppOptions` 是普通可变对象，支持顶层平铺与分块赋值。`theme` / `commandHosts` / `startup` / `onLifecycleStop` 由 core 直接装配，可选能力由 `http: withHttp(...)` / `share: withShare(...)` / `navBar: withNavBar(...)` / `behaviors: withBehaviors(...)` 显式带入依赖图；`onLifecycleStop` 是页面停止后的全局兜底，只对页面生效，不再有 `kitPage` 容器。`kit-page` 是每页外壳与页面行为，`navBar` 配置可按需装配导航栏，不再从 `app` 转发。页面生命周期由 `usePageLifecycle` 接管——页面相位（`load` / `ready` / `show` / `hide` / `unload`）+ 启动门 + 行为 + `stop()`，顺序固定为 `startup.init` → `load` → `ready` → `show`，`init` 失败则钩子都不调用；页面不调该 hook 时，`<KitPage>` 自动驱动同一核心，两者共存不重复触发；返回值另有 `route` 与 `behaviors`，生命周期钩子统一接收 `ctx = { route, params }`（页面 `ctx.params` 可写），停止语义见[生命周期停止](lifecycle-stop.md)。子组件用 `useComponentLifecycle(...)`：三个相位自动跟随页面，同时能跑自己的行为、单独停止；组件钩子同样接收只读 `ctx`（`ctx.params` 为冻结快照）；本页路由用 `usePageRoute()` 取，本页路由参数用 `usePageParams()` 取（`load` 兑现后返回页面级行为 / 页面钩子直接修改后的参数快照，后续修改通过订阅更新，返回类型 `PageParams` 同出口导出）。分享用 `useShare(...)` 登记：`<KitPage>` 只在「本页确实登记了页面分享」时挂一条 `useShareAppMessage` 回调（Taro 只取第一条，两条并存会互相顶掉）；不用 `<KitPage>` 壳的函数页调一次 `usePageShare()` 补同一条回调（壳内置桥接用的就是它，别与壳同时用）。取数时机另给三个 hook：`usePageLoad(callback)` 等页面 `load` 相位兑现后执行一次（语义是页面 load，不占 `usePageLifecycle` 首个 hook 的 owner；组件「首次显示加载」用 `useVisibleEffect(load, [])`，不用它）；`useVisibleEffect(effect, deps, options?)` 对齐 React `useEffect`（首次页面显示执行一次 + deps 变化执行），`useVisibleUpdateEffect(effect, deps, options?)` 对齐社区 `useUpdateEffect`（首次不执行，只处理 deps 变化）。两者有效可见 = 页面可见 && 组件祖先可见，默认无 Provider 时与页面可见一致；`<VisibilityProvider visible={boolean}>{children}</VisibilityProvider>` 由常驻挂载容器声明自身可见性（多层嵌套合并为 `parent && visible`，不卸载子树），`useComponentVisible()` 读取该有效值；`Popup` / `Dropdown` / `Drawer` 退场仍挂子节点期间已接入，派生自 `Popup` 的 `ContentPopup` / `Dialog` / `ImagePopup` 一并生效；Provider 只在「常驻挂载但隐藏」的容器边界包一次、子树继承，条件卸载无需 Provider，宿主自定义隐藏容器需自行包。可见时立即执行、隐藏时记 pending 等恢复可见后补一次，单飞 + 尾随一次，失败保留 pending 不自动循环重试，`options.enabled`（默认 true）为 false 时不监听 / 不执行 / 不记 pending，`false → true` 不自动触发；回调收 `{ signal }`（对齐 HTTP `RequestSignal`，缺失全局 `AbortController` 时自动退回最小实现），仅组件卸载 / 页面停止 / `enabled` 关闭时 abort，hide 不中止在途 effect；abort 后 reject 不记错误日志、不置 pending，真实错误仍记日志并保留 pending。类型 `UseVisibleEffectOptions` / `VisibleEffectContext` / `VisibleEffectCallback` / `VisibilityProviderProps` 同出口导出。三者均按本页作用域归属（`<KitPage>` 子树内取本页 key，不读栈顶），分享与生命周期之外不提供手动触发句柄。应用启动见[应用级接入](app.md#应用启动startup)，分享见[分享配置与透传](share.md)，业务行为见[业务行为](behaviors.md)。导航栏的返回 / 回首页策略归 `nav-bar` 自己：`NavBar` 读页面栈与 `createKitApp` 注入的全局策略，页面级 `navBar` 同名键覆盖；直接 `platform.configure` 的宿主用 `setNavBarHomePolicy` 注入，`getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 与 `NavBarHomeTarget`（`{ path, params? }`）/ `NavBarHomePayload` 等类型同出口导出，供独立 `NavBar` 之外的场景复用判定。
 - **close-glyph**：自绘关闭叉（View + CSS mask，颜色取 `currentColor`）；Popup 与 Toast 按整体装配，单独引这个出口也自带样式。
+- **text**：`Text` / `Span` 与 `TextProps` / `TextSize` / `SpanProps` 类型；`Text` 用原生 `text` 承载多段内联文本与字号档（含 `4xs` 18px），`Span` 按 `Taro.getRenderer()` 在 Skyline 用原生 `span`、WebView 用 `display: inline` 的 `view`，双端同一 API；字号档与 WebView inline 走内联变量，不依赖独立 CSS 文件。完整契约见[内联文本](text.md)。
 - **组件出口**：每个组件目录一条出口；`toast` / `dialog` / `loading` / `image-popup` 的命令收在默认对象，组件与 Host 具名导出。`icon` 把组件、类名解析与六个字体包样式收在同一出口；字体包不单独开口。`icon/host-packs` 与 `config/generated` 同为虚拟模块的物理空 stub，由宿主构建期插件替换，宿主不直接 import。
 - **theme/**：主题三选一（见下方《样式基线》），没有 `styles/*` 旧前缀。
 
@@ -537,3 +540,4 @@ export default {
 - 2026-12-25 17:09:53：同步 command-host 的 exclusive 与同 kind 唯一口径
 - 2026-12-25 17:33:28：同步 command-host 第二轮审查口径
 - 2026-12-27：新增 `./icon/host-packs` 虚拟模块 stub 出口（宿主 `icons.packs` 构建期注入）
+- 2026-12-27：新增 `./text` 出口（Text / Span，双端内联文本与混排），出口计数校正为 51 条 / 48 个 src 入口（含补登 12-27 的 icon/host-packs）；字号档位历史新增 `4xs` 18px / 26px

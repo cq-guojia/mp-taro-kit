@@ -21,7 +21,7 @@ const requiredExports = [
   './app', './config', './http', './router', './platform', './native', './design',
   './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',
-  './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs',
+  './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs', './text',
   './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './behaviors',

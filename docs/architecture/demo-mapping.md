@@ -8,14 +8,14 @@
 
 ## 2. 目录树
 
-小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 31 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。应用启动归基础能力组，独立成页且只做静态说明，演示站 app 入口保持原样；页面生命周期同组独立成页，页面侧为实时演示、子组件与停止为静态说明。常用函数（`js-utils/`）与倒计时（`countdown` hook）同归基础能力组，各占一页；Toast 独立成页；Loader 并入 Loading 页。
+小程序是线性页面栈，没有网页常驻侧栏，目录必须单独成页；展示端按能力域分页，便于 Skyline 与 WebView 逐页对照。共 1 个索引页 + 32 个展示页；基础规范组下的主题配置、设计基础与尺寸各成一页，不共用一个展示页，也不对应单个组件出口；运行时底座也独立成页，不再塞进 foundation。应用启动归基础能力组，独立成页且只做静态说明，演示站 app 入口保持原样；页面生命周期同组独立成页，页面侧为实时演示、子组件与停止为静态说明。常用函数（`js-utils/`）与倒计时（`countdown` hook）同归基础能力组，各占一页；Toast 独立成页；Loader 并入 Loading 页。
 
 以下是约定的目录结构，每个节点后的备注说明该路径的职责与对应的库侧能力域；骨架屏只在 `catalog.ts` 预留 id，树中不生成节点。
 
 ```text
 demo/                                               # 仓库内的 Taro 小程序宿主
 ├── package.json                                    # 演示站清单：mp-taro-kit 用 workspace:*，并装宿主 peer 与 Taro Vite 编译链
-├── app.config.ts                                   # 页面路由真源：pages 共 32 项，由 src/app.config.ts 转发给 Taro；darkmode 开关决定插件是否生成窗口主题
+├── app.config.ts                                   # 页面路由真源：pages 共 33 项，由 src/app.config.ts 转发给 Taro；darkmode 开关决定插件是否生成窗口主题
 ├── project.config.json                             # 微信开发者工具工程配置：工程名 / appid / 编译设置；不含 renderer
 ├── tsconfig.json                                   # 演示站 TS 配置：jsx 用 react-jsx、target 用 es2020
 ├── babel.config.js                                 # Taro React + Vite 的 babel 预设，编译期使用
@@ -27,7 +27,7 @@ demo/                                               # 仓库内的 Taro 小程�
 └── src/                                            # 演示站源码根：入口、目录数据、样式与页面
     ├── app.config.ts                               # Taro 入口配置：转发根目录 app.config.ts，满足 sourceRoot 约定
     ├── app.tsx                                     # 宿主入口：app.createKitApp 自动注入配置，装配平台 faces/安全区/主题/命令宿主；主题样式按 kit.config.mjs 的 theme 自动打包
-    ├── catalog.ts                                  # 单一事实源：31 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
+    ├── catalog.ts                                  # 单一事实源：32 个展示页 + 9 组菜单；页含 id / path / summary / examples，菜单条目含 label / status / pageId
     ├── app.scss                                    # 演示站全局样式：只写 var(--mptk-*)，不硬编码颜色
     ├── kit-config.generated.ts                     # 配置元数据表（键 / 中文名 / 分组 / 单位 / 当前值），由 --demo-assets 生成，勿手改
     ├── kit-swatches.generated.scss                 # 色板类名与颜色 token 映射，由 --demo-assets 生成，勿手改
@@ -39,7 +39,7 @@ demo/                                               # 仓库内的 Taro 小程�
     │   ├── DemoBlock.tsx                           # 单个示例外壳；另导出 DemoPage 页壳，按 catalog 铺块并把正文交给 DemoShell
     │   ├── DemoSettings.tsx                        # 站级设置面板：底部裸壳 Popup（高度按内容撑开），单组 CellGroup 放明暗模式 / 菜单显示 / 编译模式 / 当前版本；由 DemoShell 每页挂载
     │   └── DemoShell.tsx                           # 页面外壳：navBar 透传给 KitPage，右侧列常驻设置入口，滚动区仍是 KitPage 直接子节点
-    └── pages/                                      # 演示站页面：1 个索引页 + 31 个展示页
+    └── pages/                                      # 演示站页面：1 个索引页 + 32 个展示页
         ├── index/index.tsx                         # 目录页：主题三态与 menu 分组都用 Card 壳，页面级卡片统一挂 .demo-card 拿左右与纵向留白
         ├── theme-config/index.tsx                  # 主题配置：四张 Card（基础配置 / 颜色配置 / 默认值 / 可配分组）用 CardHead 做标题、列表是不带标题的 CellGroup，色条上写色板名字；页面级卡片同样挂 .demo-card
         ├── design-foundation/index.tsx             # 设计基础：中性灰阶、色相与明暗两套，独立成页
@@ -71,7 +71,8 @@ demo/                                               # 仓库内的 Taro 小程�
         ├── weapp/index.tsx                         # 微信能力：调用（call / callSync / callOn 写法）与返回值（success / data），对象方法与真机确认说明见 MD 文档
         ├── router/index.tsx                        # 路由操作：五跳转、声明式 navigate、页面栈治理、守卫与业务方法扩展
         ├── utils/index.tsx                         # js-utils/：delay 与 dayjs 的出口、写法与按需引入说明
-        └── countdown/index.tsx                     # src/countdown/：useCountdown 10 秒一轮循环，每秒刷新剩余秒数
+        ├── countdown/index.tsx                     # src/countdown/：useCountdown 10 秒一轮循环，每秒刷新剩余秒数
+        └── text/index.tsx                          # src/text/：Text 多段内联与 4xs 字号档，Span 文本 + 图片混排（双端分流）
 ```
 
 演示页只引组件出口，组件样式随出口自动带入；本版没有 `style` 子路径。
@@ -259,3 +260,4 @@ demo/                                               # 仓库内的 Taro 小程�
 - 2026-12-23 16:02:05：修正 icons 目录为 mp-taro-kit/demo 与 demo/color 两套命名空间
 - 2026-12-23 16:34:09：修正图标命名空间与 store 出口写法
 - 2026-12-26 10:48:41：演示站外壳改走 DemoPage → KitPage 内置滚动，layout 页保留 scroll={false}
+- 2026-12-27：新增 `src/text/` 内联文本展示页（页数 31→32、路由 32→33），基础组件组末尾追加 Text 入口；尺寸页字号档随生成表自动展示 4xs
