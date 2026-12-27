@@ -1,6 +1,6 @@
 // 图标库注册表的纯函数：id 解析、路径映射、生成期校验。不发请求、不落盘，便于单测。
 const SEGMENT = '[a-z0-9]+(?:-[a-z0-9]+)*'
-const ID_PATTERN = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT}){1,2}$`)
+export const ID_PATTERN = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT}){1,2}$`)
 const SOURCE_PATTERN = /^https:\/\/at\.alicdn\.com\/t\/c\/font_[a-z0-9]+_[a-z0-9]+\.css$/
 
 export function isColorId(id) {
@@ -46,15 +46,15 @@ export function validateRegistry(sources) {
 }
 
 /** 平台 CSS 解析结果 ↔ 注册表的交叉校验：不匹配就拒绝写出，避免类名悄悄漂移。 */
-export function validateParsed(pack, parsed) {
+export function validateParsed(pack, parsed, { prefix: expectedPrefix = `${parsed.baseClass}-` } = {}) {
   if (isColorId(pack.id) !== parsed.colored) {
     throw new Error(
       `[icons] ${pack.id} 彩色标记不符：id ${isColorId(pack.id) ? '带' : '不带'} .color，平台 CSS ${parsed.colored ? '是' : '不是'}彩色项目`,
     )
   }
-  if (parsed.prefix !== `${parsed.baseClass}-`) {
+  if (parsed.prefix !== expectedPrefix) {
     throw new Error(
-      `[icons] ${pack.id} 图标类前缀 ${parsed.prefix} 不等于基础类 ${parsed.baseClass} 加 -，平台设置可能变了`,
+      `[icons] ${pack.id} 图标类前缀 ${parsed.prefix} 不等于预期 ${expectedPrefix}，CSS 设置可能变了`,
     )
   }
   if (parsed.fontFamily !== parsed.baseClass) {

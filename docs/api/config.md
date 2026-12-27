@@ -18,6 +18,7 @@
 |---|---|---|
 | `mp-taro-kit/config` | ESM / CJS / `.d.ts` | 运行时配置契约：`KitConfig`、`KitConfigDefaults`、`defineKitConfig()`、`setKitConfig()`、`getKitConfig()`、`DEFAULT_KIT_CONFIG`。落点是 `dist/config/kit-config.*`；store 另作状态底座一级域，不为配置再建新域。 |
 | `mp-taro-kit/config/generated` | `.d.ts` + 空 stub（ESM/CJS） | 虚拟模块的静态契约：`HOST_KIT_CONFIG`。运行时由 `mp-taro-kit/plugin` 用 `resolveId` + `load` 提供字面量，不落文件；物理 stub 只为满足 exports 出口规则与 TS 解析。由 `createKitApp` 内部读取注入，宿主 app 入口无需手动 import。 |
+| `mp-taro-kit/icon/host-packs` | `.d.ts` + 空 stub（ESM/CJS） | 宿主自定义图标库注册表的静态契约与物理 stub；`mp-taro-kit/plugin` 在宿主构建期用虚拟模块替换为 `icons.packs` 生成结果，由 `mp-taro-kit/icon` 内部合并进 `iconPacks` / `iconNamesByPack` / `iconClassNamesByPack`。 |
 | `mp-taro-kit/plugin` | ESM / CJS / `.d.ts` | Taro 4 构建插件。`@tarojs/service` 用 `resolve.sync()` 加载插件，不认 `package.json#exports` 子路径，因此包根另有物理入口 `plugin/index.js` 转发到 `dist/plugin/index.cjs`；两条路是同一份实现。 |
 | `mptk-gen-config` | CLI（`dist/config/cli.mjs`） | 生成器。发布包默认 `--host`：用默认表 ⊕ 差异算出宿主三件套；`--print` 以 JSON 输出到 stdout 供 Taro 插件同步取用（不写盘），也是插件的常规通道；不带 `--print` 则仍落盘到 `--out`（仓库内迁移 / 排障用）。`--demo-assets` 单独生成演示页需要的 2 份展示数据；`--check` 按当前模式只比对不写盘，host 走内存产物。`--lib` 需要库源码模板，只在 mp-taro-kit 仓库内可用。三个模式互斥。CLI、纯函数依赖 `dist/config/lib/*` 与默认表 `dist/config/defaults.mjs` 一起随包发布。 |
 | `mp-taro-kit/design` | ESM / CJS / `.d.ts` | `CONTROL_SIZE_DEFAULT`，由生成器写成 design 层字面量；design 层不运行时 import 其他能力域，只读同层生成物。 |
@@ -26,7 +27,7 @@
 
 ## 配置形状
 
-配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有七个键（另加 `schemaVersion`）。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在同一 IR 目标（含最终发进 `@mixin base` 的 `foundation` / `component.<ns>.geometry|motion|raw` / `foundation.internals`）会在归一化阶段当场报错，不会静默让后写的覆盖前写的。
+配置文件是原生 ESM（`.mjs`，不依赖 `type: module`），`export default` 一个对象，顶层只有八个键（另加 `schemaVersion`）。只写要改的键，其余吃库默认；不建配置文件也行。**叶子键就是最终公共名**：分组只做导航，不参与改名；同一个叶子出现在同一 IR 目标（含最终发进 `@mixin base` 的 `foundation` / `component.<ns>.geometry|motion|raw` / `foundation.internals`）会在归一化阶段当场报错，不会静默让后写的覆盖前写的。
 
 | 顶层键 | 形状 | 职责 |
 |---|---|---|
@@ -38,6 +39,7 @@
 | `component` | `<命名空间>.{ color.light, color.dark, geometry, motion, raw }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效 / `raw`（无细分的原文令牌）走 `base`。 |
 | `runtime` | `ui` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` / `kitPage` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀，`kitPage` 是页面内置滚动与下拉刷新默认项。 |
 | `platform` | `page` / `surface` / `weapp.window` | 页面壳（页面底色与默认正文，独占 `@mixin page`）、编译期页面底色、微信窗口字段。 |
+| `icons` | `{ packs: [{ id, source, prefix }] }` | 宿主自定义图标库注入。`id` 用 `命名空间.库名[.color]` 且不得与内置库重名；`source` 是 `https://` / `//` CSS 链接或相对项目根的本地 `.css` 路径；`prefix` 是图标类前缀（以短横结尾，须与 CSS 解析结果一致）。由插件在宿主构建期生成注册表与字体样式，详见[图标字体](icons.md)。 |
 
 两条硬边界：
 
@@ -164,6 +166,7 @@ export default {
 | `dist/theme.json`（`--print` 内存 `themeJson`） | `--host` + 插件 emit | 微信官方窗口主题四字段（`bgColor` / `bgTxtStyle` / `navBgColor` / `navTxtStyle`）。**只有宿主 `app.config.ts` 写了 `darkmode: true` 且没有自带 `themeLocation`** 时，插件才把它 emit 到产物根，并给 `app.json` 补 `themeLocation` 与缺失的窗口背景 `@` 变量；宿主显式写过的字段不覆盖，导航栏字段不代写。没写 `darkmode` 时完全不碰 `app.json`。 |
 | `src/<宿主>/kit-config.generated.ts` | `--demo-assets`（可选） | `KIT_CONFIG_ROWS` / `KIT_CONFIG_BY_KEY`：全量键、中文名、英文键、单位、当前生效值、分组（含 `page.*` / `surface.*`）；明暗不同的别名值显示为「明 … / 暗 …」，不再只显示明档；另给 `KIT_SWATCH_HUES` / `KIT_SWATCH_TIERS` / `KIT_SWATCH_GRAYS` 三个展示清单，供配置页与设计基础页遍历。普通宿主用不到，不生成。 |
 | 虚拟模块 `mp-taro-kit/config/generated`（内存 `runtimeJs`） | `--host` + 插件 `resolveId`/`load` | `HOST_KIT_CONFIG`：最终生效的 `runtime` 与解析后的 `window` 字面量，由 `createKitApp` 自动读取并交给 `setKitConfig()`；CSS 只能管编译期外观，JS 运行时策略靠它同源。不落文件，内联进 `app.js`。 |
+| 虚拟模块 `mp-taro-kit/icon/host-packs`（内存 `hostIcons.js`）与 `app-origin` 尾部 `hostIcons.css` | `--host` + 插件 `resolveId`/`load` / `generateBundle` | 宿主 `icons.packs` 经生成期校验后的注册表与 `@font-face` / 类名样式；注册表并入 `iconClass`，样式按 rpx 注入层口径追加到 `app-origin`，`@font-face` 按需加载。本地 CSS 由 `watchChange` 监听重算。 |
 | 主题基础样式：主产物 `dist/theme/{light,dark,auto}.css` 由库构建产出并保持 px；插件注入层读同目录的 rpx 变体 `dist/theme/{light,dark,auto}.rpx.css` | 库构建产出主产物；`--host` + 插件 `generateBundle` 读取 rpx 变体并前插到 `app-origin` 样式层 | 按 `theme` 字段读取对应主题产物注入，消费方无需手写主题 import。固定单色（`light`/`dark`）只打一套并在运行时锁定模式，`auto` 明暗都打并支持运行时切换。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
 
@@ -176,7 +179,8 @@ export default {
 | 场景 | 行为 |
 |---|---|
 | 同时传多个生成模式（`--lib` / `--host` / `--demo-assets`） | 报「不能同时传」，不静默选一种让门禁失去意义。 |
-| 顶层键不在七个之内（含旧九组形状） | 报「未识别的顶层键」，不静默按别的意思生效。 |
+| 顶层键不在八个之内（含旧九组形状） | 报「未识别的顶层键」，不静默按别的意思生效。 |
+| `icons.packs` 重名、source / prefix 非法、拉取或校验失败 | 报出包 id 与具体原因，宿主构建中止，不写出半套图标注册表。 |
 | `theme` 不是 `'auto'` / `'light'` / `'dark'` | 生成前报错，不写出错误的主题产物。 |
 | 同一个叶子出现在同一 IR 目标（含同一 `@mixin base`） | 报出键名与两个归属，配置写重了必须自己决定放哪。 |
 | 明暗键不同名同数、档位未严格递增、运行时数值非法 | 生成前拦下，不写出半套产物。 |
@@ -250,3 +254,5 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-24 09:56:38：去重口径修正：beforeRequest / beforeSend 注入的易变头不进缓存与去重键
 - 2026-12-26 10:48:40：runtime.kitPage 新增内置滚动与下拉刷新默认值，附配置表与覆盖口径
 - 2026-12-27：同步内联尺寸契约：对外 JS 数字尺寸统一 750 稿口径（`rpx` / 多端 `Taro.pxTransform`），仅原生 API / 测量值保持逻辑 `px`
+- 2026-12-27：顶层新增 `icons.packs` 宿主自定义图标库注入；注册表走虚拟模块 `mp-taro-kit/icon/host-packs`、样式由插件注入 `app-origin`
+- 2026-12-27：`icons.packs` 的 `source` 允许协议相对链接，插件按内容指纹去重构建期生成

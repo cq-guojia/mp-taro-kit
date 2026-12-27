@@ -160,6 +160,10 @@ await cp(path.join(root, 'scripts/lib/kit-config.mjs'), path.join(configOut, 'li
 await cp(path.join(root, 'scripts/lib/kit-config-shape.mjs'), path.join(configOut, 'lib/kit-config-shape.mjs'))
 await cp(path.join(root, 'scripts/lib/derive-color.mjs'), path.join(configOut, 'lib/derive-color.mjs'))
 await cp(path.join(root, 'scripts/lib/css-units.mjs'), path.join(configOut, 'lib/css-units.mjs'))
+await cp(path.join(root, 'scripts/lib/icons-pack.mjs'), path.join(configOut, 'lib/icons-pack.mjs'))
+await cp(path.join(root, 'scripts/lib/icons-parse.mjs'), path.join(configOut, 'lib/icons-parse.mjs'))
+await cp(path.join(root, 'scripts/lib/icons-css.mjs'), path.join(configOut, 'lib/icons-css.mjs'))
+await cp(path.join(root, 'scripts/lib/icons-host.mjs'), path.join(configOut, 'lib/icons-host.mjs'))
 await cp(path.join(root, 'kit.config.mjs'), path.join(configOut, 'defaults.mjs'))
 // 虚拟模块 mp-taro-kit/config/generated 的静态契约：d.ts 真源 + 两个空实现 stub。
 // 运行时永远走 Taro 插件的 resolveId/load，stub 只为满足 exports 的物理出口规则与类型解析。

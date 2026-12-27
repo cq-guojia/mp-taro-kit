@@ -19,10 +19,12 @@
 const FOUNDATION_GROUPS = ['typography', 'spacing', 'radius', 'size', 'motion', 'opacity', 'elevation', 'layer', 'border']
 
 /** 作者树的合法顶层键；拼错或残留旧组名一律报错，不静默丢配置。 */
-const AUTHOR_KEYS = ['schemaVersion', 'theme', 'primitives', 'semantic', 'foundation', 'component', 'runtime', 'platform']
+const AUTHOR_KEYS = ['schemaVersion', 'theme', 'primitives', 'semantic', 'foundation', 'component', 'runtime', 'platform', 'icons']
 
 /** 各层允许的子块。顶层之外再错一层同样静默丢配置，所以每层都要白名单。 */
 const AUTHOR_SHAPE = {
+  icons: ['packs'],
+  iconsPack: ['id', 'source', 'prefix'],
   primitives: ['light', 'dark'],
   semantic: ['light', 'dark'],
   semanticMode: ['palette', 'role'],
@@ -177,6 +179,20 @@ export function toCanonicalIR(raw) {
   if (foundation.internals !== undefined && !isPlainObject(foundation.internals)) {
     throw new TypeError('foundation.internals 必须是对象')
   }
+  if (raw.icons !== undefined) {
+    assertShape(raw.icons, AUTHOR_SHAPE.icons, 'icons')
+    if (raw.icons.packs !== undefined) {
+      if (!Array.isArray(raw.icons.packs)) throw new TypeError('icons.packs 必须是数组')
+      for (const [index, pack] of raw.icons.packs.entries()) {
+        assertShape(pack, AUTHOR_SHAPE.iconsPack, `icons.packs[${index}]`)
+        for (const key of AUTHOR_SHAPE.iconsPack) {
+          if (pack[key] !== undefined && typeof pack[key] !== 'string') {
+            throw new TypeError(`icons.packs[${index}].${key} 必须是字符串`)
+          }
+        }
+      }
+    }
+  }
 
   const base = {}
   for (const group of FOUNDATION_GROUPS) assign(base, foundation[group], `foundation.${group}`)
@@ -224,6 +240,7 @@ export function toCanonicalIR(raw) {
 
   const canonical = {
     schemaVersion: raw.schemaVersion,
+    icons: { packs: raw.icons?.packs ?? [] },
     primitives: isPlainObject(raw.primitives) ? raw.primitives : {},
     base,
     boxSizing: { ...(isPlainObject(platform.boxSizing) ? platform.boxSizing : {}) },

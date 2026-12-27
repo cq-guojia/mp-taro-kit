@@ -13,15 +13,16 @@ const DARK_SUFFIX = '-dark'
  */
 export function parseIcons(css) {
   const colored = css.includes('/* Color fonts */')
-  const faceMatch = css.match(/@font-face\s*\{[^}]*font-family:\s*"([^"]+)"/)
+  // iconfont 导出会随项目设置用单引号或双引号，两种都要认，否则 font-family 校验会拿到 null。
+  const faceMatch = css.match(/@font-face\s*\{[^}]*font-family:\s*(['"])([^'"]+)\1/)
   const baseMatch = css.match(/\.([\w-]+)\s*\{[^}]*font-family/)
   if (baseMatch === null) {
     throw new Error('找不到带 font-family 的基础类，平台产物结构可能变了')
   }
 
-  const rules = [...css.matchAll(/\.([\w-]+):before\s*\{\s*content:\s*"([^"]*)"/g)].map((match) => ({
+  const rules = [...css.matchAll(/\.([\w-]+):before\s*\{\s*content:\s*(['"])([^'"]*)\2/g)].map((match) => ({
     className: match[1],
-    codepoint: match[2],
+    codepoint: match[3],
     name: '',
   }))
   if (rules.length === 0) {
@@ -48,7 +49,7 @@ export function parseIcons(css) {
 
   return {
     baseClass: baseMatch[1],
-    fontFamily: faceMatch?.[1] ?? null,
+    fontFamily: faceMatch?.[2] ?? null,
     prefix,
     icons,
     variants,

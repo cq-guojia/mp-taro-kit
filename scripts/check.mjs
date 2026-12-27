@@ -21,7 +21,7 @@ const requiredExports = [
   './app', './config', './http', './router', './platform', './native', './design',
   './theme', './theme/light', './theme/dark', './theme/auto',
   './storage', './store', './store/react', './testing',
-  './button', './card', './cell', './divider', './badge', './tag', './icon',
+  './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs',
   './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './behaviors',
@@ -404,6 +404,8 @@ if (release) {
   for (const relative of [
     'config/cli.mjs', 'config/lib/kit-config.mjs', 'config/lib/kit-config-shape.mjs',
     'config/lib/derive-color.mjs', 'config/lib/css-units.mjs', 'config/defaults.mjs',
+    'config/lib/icons-pack.mjs', 'config/lib/icons-parse.mjs',
+    'config/lib/icons-css.mjs', 'config/lib/icons-host.mjs',
     'config/generated.d.ts', 'config/generated.js', 'config/generated.cjs',
     'plugin/index.cjs', 'plugin/index.mjs', 'plugin/index.d.ts',
     'config/kit-config.js', 'config/kit-config.cjs', 'config/kit-config.d.ts',

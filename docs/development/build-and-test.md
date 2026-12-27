@@ -59,6 +59,7 @@ pnpm pack --dry-run
 | `tests/foundations.test.mjs` | 三份主题基础色板、灰阶与色相档位、token 与主题出口一致性、`app.wxss` 纯 `@import` 入口与覆盖层追加顺序 |
 | `tests/gate.test.mjs` | 浮层闸门 `decideGate` 唯一判定、嵌套例外合并 |
 | `tests/icons-aggregate.test.mjs` | 聚合图标入口覆盖全部对外库、不含演示站自有库 |
+| `tests/icons-host.test.mjs` | 宿主 `icons.packs` 注入：形状白名单、重名 / 非法 source / prefix、旧 iconfont 前缀与彩色 / 变体解析、固定字号剥离、拉取与校验报错、`--print` 与插件虚拟模块 / `app-origin` 注入 |
 | `tests/icons-registry.test.mjs` | 图标注册表记录自洽、public / demo 边界与产物 |
 | `tests/icons.test.mjs` | 图标名解析、基础类前缀与生成物 |
 | `tests/kit-config-chain.test.mjs` | 配置真源全量锚点、别名与合并、库 / 宿主 / 演示资产三模式产物、`--check` 三模式门禁与模式互斥、变异敏感性、运行时补丁与宿主入口注入 |
@@ -164,3 +165,4 @@ pnpm pack --dry-run
 - 2026-12-26 11:20:18：测试表补第二轮审查 9 项回归覆盖
 - 2026-12-26 11:55:00：测试表补第三轮审查（安全区 padding、单一状态源、settle 复位、resize 重算）
 - 2026-12-26 12:30:00：测试表补第四轮审查（isInFlight 门控、非法数值回落、内联 header 不重绑）
+- 2026-12-27：测试表补 `tests/icons-host.test.mjs`（宿主自定义图标库注入）

@@ -11,7 +11,7 @@ docs/                                               # 项目文档库入口
 │   ├── design-foundation.md                        # 基础色板、明暗对应与尺寸档位的设计依据
 │   └── overview.md                                 # 能力域（含 store 底座）的分层、依赖方向、关键链路与不可破约束
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
-│   └── icon-update.md                              # 平台增删图标后同步生成物与验证的操作步骤
+│   └── icon-update.md                              # 平台增删图标与宿主 icons.packs 注入后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
 │   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳（内置滚动壳、触底、下拉刷新、header / overlay 槽）、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
@@ -20,14 +20,14 @@ docs/                                               # 项目文档库入口
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
 │   ├── cell.md                                     # Cell / CellGroup 的 props、组内行为与四类用法代码
-│   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项（含 runtime.kitPage 默认值）
+│   ├── config.md                                   # 统一配置真源、生成链、Taro 插件一次性接入与全量可配项（含 runtime.kitPage 默认值与 icons.packs 宿主图标库注入）
 │   ├── content-popup.md                            # ContentPopup 内容弹窗：三档头部、背景三作用域、按钮两轴与外伸徽标
 │   ├── countdown.md                                # 倒计时：useCountdown 按结束时刻 / 时长每秒 tick，onTick / onEnd 与 start / pause / reset
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本区间
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
 │   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、beforeRequest / beforeSend 钩子分层、refreshOnExpired / retryOnExpired 过期刷新与重发、上传只刷新不重发、Result 返回与错误口径
-│   ├── icons.md                                    # 平台项目与命名规则、类名契约、多色行为与字体加载稳定性
+│   ├── icons.md                                    # 平台项目与命名规则、类名契约、宿主自定义库注入、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场、通用命令式弹窗宿主与安全区注入
@@ -148,3 +148,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-25 09:09:34：索引 app.md 说明补 VisibilityProvider 组件级可见性
 - 2026-12-25 16:15:50：overlay.md 说明补通用命令式弹窗宿主
 - 2026-12-26 10:48:40：索引同步 KitPage 内置滚动与下拉刷新、runtime.kitPage 与 Skyline disableScroll 自动注入
+- 2026-12-27：索引同步宿主自定义图标库注入（icons.packs / icon/host-packs）；图标、配置、更新指南与出口文档同步

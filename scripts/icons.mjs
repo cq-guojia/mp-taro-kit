@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SOURCES } from './icons.sources.mjs'
+import { normalizeIconCss } from './lib/icons-css.mjs'
 import { pathOf, validateParsed, validateRegistry } from './lib/icons-pack.mjs'
 import { parseIcons } from './lib/icons-parse.mjs'
 
@@ -18,27 +19,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 // 生成过程中解析出的基础类与前缀，聚合入口直接复用，不再读一遍 CSS。
 const resolved = new Map()
-
-// 平台产物给基础类写死 font-size: 16px，会盖住宿主设置的图标尺寸。
-// 图标是字体，应继承所在文字的字号；需要放大时由宿主/组件用 --mptk-font-* 档位显式决定。
-function stripBaseFontSize(css) {
-  return css.replace(/(\.[\w-]+\s*\{)([^}]*)(\})/g, (rule, open, declarations, close) => {
-    if (!declarations.includes('font-family')) return rule
-    return open + declarations.replace(/\s*font-size:\s*[^;]+;/g, '') + close
-  })
-}
-
-// 平台产物给基础类写了 font-smoothing，Skyline 不支持这两个属性，原样搬过来就是控制台噪声。
-// 字体平滑只在 WebView 起作用，字形与排版本身不依赖它，生成物一律剥掉。
-function stripFontSmoothing(css) {
-  return css.replace(/\s*(?:-webkit-font-smoothing|-moz-osx-font-smoothing)\s*:\s*[^;]+;/g, '')
-}
-
-// 平台产物用单冒号 :before/:after，Skyline 会提示应写双冒号。解析仍按平台原文，
-// 只在写出的 CSS 上规范化，避免 ::before 被二次替换成 :::before。
-function normalizePseudoSelectors(css) {
-  return css.replace(/(?<!:):(before|after)\b/g, '::$1')
-}
 
 function headerOf(pack, colored, paired) {
   return [
@@ -72,12 +52,7 @@ async function buildPack(pack) {
   validateParsed(pack, parsed)
   const { baseClass, prefix, icons, variants, paired, colored } = parsed
 
-  const body = normalizePseudoSelectors(stripFontSmoothing(stripBaseFontSize(
-    text.replace(/url\('\/\//g, "url('https://").replace(/url\("\/\//g, 'url("https://'),
-  )))
-  if (/\.[\w-]+\s*\{[^}]*font-family[^}]*font-size/.test(body)) {
-    throw new Error(`[icons] ${pack.id} 基础类仍带 font-size，拒绝写出：它会覆盖宿主的图标字号`)
-  }
+  const body = normalizeIconCss(pack, text)
 
   const dir = path.join(root, pathOf(pack))
   const styleDir = path.join(dir, 'style')
@@ -171,22 +146,38 @@ function buildAggregate() {
 
   const indexBody = [
     '// 本文件由 scripts/icons.mjs 生成，请勿手改。',
-    '// 全量图标入口：`库名:图标名` → className。新增图标库自动多一项。',
+    '// 全量图标入口：`库名:图标名` → className。新增图标库自动多一项；宿主自定义库由虚拟模块并入。',
+    "import { hostIconPacks, hostIconNamesByPack, hostIconClassNamesByPack } from 'mp-taro-kit/icon/host-packs'",
     ...imports,
     '',
-    '/** 已注册的对外图标库：库名 → 基础类与前缀。 */',
-    'export const iconPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {',
+    'const builtinPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {',
     ...packLines,
+    '}',
+    '',
+    'const builtinNamesByPack: Readonly<Record<string, readonly string[]>> = {',
+    ...nameLines,
+    '}',
+    '',
+    'const builtinClassNamesByPack: Readonly<Record<string, readonly string[]>> = {',
+    ...classLines,
+    '}',
+    '',
+    '/** 已注册的图标库：内置对外库 + 宿主构建期注入的自定义库。 */',
+    'export const iconPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {',
+    '  ...builtinPacks,',
+    '  ...hostIconPacks,',
     '}',
     '',
     '/** 各库当前图标名清单，供选择器与自检；-dark 变体不在其中。 */',
     'export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = {',
-    ...nameLines,
+    '  ...builtinNamesByPack,',
+    '  ...hostIconNamesByPack,',
     '}',
     '',
     '/** iconClass 的已注册名：主轴名 + -dark 变体，二者都从各包 iconMap 来。 */',
     'export const iconClassNamesByPack: Readonly<Record<string, readonly string[]>> = {',
-    ...classLines,
+    '  ...builtinClassNamesByPack,',
+    '  ...hostIconClassNamesByPack,',
     '}',
     '',
     'const warned = new Set<string>()',

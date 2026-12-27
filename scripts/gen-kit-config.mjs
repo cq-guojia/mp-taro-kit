@@ -8,13 +8,14 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   generate, loadConfigFile, readTokensTemplate, renderKitFiles, resolveConfig,
   resolveAlias, renderHostThemeWxss, renderThemeJson,
   renderRuntimePatchGenerated, SENTINEL, isPlainObject,
 } from './lib/kit-config.mjs'
 import { toCanonicalIR } from './lib/kit-config-shape.mjs'
+import { loadHostIcons, renderHostIconCss, renderHostIconRegistry } from './lib/icons-host.mjs'
 import { pxToRpx } from './lib/css-units.mjs'
 
 const cliPath = fileURLToPath(import.meta.url)
@@ -95,9 +96,21 @@ function stamp(files, fingerprint) {
   ]))
 }
 
-/** 宿主三件套的内存形态：插件 --print 与 --check 共用同一渲染入口，避免两份逻辑漂移。 */
-function hostAssets(config, canonicalOverrides, defaults) {
+/** 宿主三件套 + 自定义图标库的内存形态：插件 --print 与 --check 共用同一渲染入口，避免两份逻辑漂移。 */
+async function hostAssets(config, canonicalOverrides, defaults) {
   const runtimeTs = renderRuntimePatchGenerated(config)
+  const packs = config.icons?.packs ?? []
+  let loaded = []
+  if (packs.length > 0) {
+    const registryPath = packaged
+      ? path.resolve(cliDir, '..', 'icon', 'registry.js')
+      : path.resolve(cliDir, '..', 'dist', 'icon', 'registry.js')
+    const { iconPacks } = await import(pathToFileURL(registryPath).href)
+    loaded = await loadHostIcons(packs, {
+      root,
+      builtinIds: new Set(Object.keys(iconPacks)),
+    })
+  }
   return {
     theme: config.theme,
     themeCss: renderHostThemeWxss(config, canonicalOverrides, resolveConfig(defaults)),
@@ -106,6 +119,11 @@ function hostAssets(config, canonicalOverrides, defaults) {
     // 虚拟模块 id 无 .ts 后缀，Rollup 不做 TS 转译；as const 只服务 tsc（静态契约已由 d.ts 承担），
     // 运行时代码里剥掉它，避免 Rollup parse 报 Unexpected token。
     runtimeJs: runtimeTs.replace(/ as const\s*$/m, ''),
+    hostIcons: {
+      js: renderHostIconRegistry(loaded),
+      css: renderHostIconCss(loaded),
+      files: loaded.map((pack) => pack.file).filter(Boolean),
+    },
   }
 }
 
@@ -581,7 +599,7 @@ async function main() {
     if (mode !== 'host') fail('--print 仅支持 --host 模式')
     process.stdout.write(JSON.stringify({
       fingerprint,
-      ...hostAssets(config, canonicalOverrides, defaults),
+      ...await hostAssets(config, canonicalOverrides, defaults),
     }))
     return
   }
@@ -609,7 +627,7 @@ async function main() {
     // host 模式产品不落 src，漂移检测由独立重算 + 变异承担；产物刷新由 dist/.source-manifest.json
     // 的源码/产物双指纹门禁守护（scripts/lib/dist-freshness.mjs），这里不再逐文件读盘。
     try {
-      const live = mode === 'host' ? hostAssets(config, canonicalOverrides, defaults) : null
+      const live = mode === 'host' ? await hostAssets(config, canonicalOverrides, defaults) : null
       verifyIndependently(config, root, canonicalOverrides, resolveConfig(defaults), live)
       const changed = verifyMutation(defaults, files, overrides)
       console.log(

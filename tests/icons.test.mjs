@@ -32,6 +32,25 @@ test('parseIcons 解析基础类、前缀与图标名', () => {
   assert.deepEqual(parsed.paired, [])
 })
 
+test('parseIcons 兼容单引号与双引号的 @font-face 和 content', () => {
+  const single = `@font-face {
+  font-family: 'iconfont-zuche';
+  src: url('//at.alicdn.com/t/c/font_4685078_xxx.woff2') format('woff2');
+}
+.iconfont-zuche {
+  font-family: 'iconfont-zuche' !important;
+  font-size: 16px;
+}
+.icon-zuche-jiudian:before { content: '\\e6a8'; }
+`
+  const parsed = parseIcons(single)
+  assert.equal(parsed.fontFamily, 'iconfont-zuche')
+  assert.equal(parsed.baseClass, 'iconfont-zuche')
+  assert.equal(parsed.prefix, 'icon-zuche-')
+  assert.deepEqual(parsed.icons.map((icon) => icon.name), ['jiudian'])
+  assert.equal(parseIcons(single.replace(/'/g, '"')).fontFamily, 'iconfont-zuche')
+})
+
 test('parseIcons 认出彩色项目', () => {
   const colored = cssOf(['mptk-i-logo', '\\e87e']).replace(
     'font-family: "mptk-icons-base";',

@@ -30,6 +30,16 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 5. 跑 `pnpm test`（含注册表纯函数、聚合入口冒号协议、组件出口与基础类字号断言）、`pnpm run guard`（发布门禁校验每个 public 包有产物、demo 包不进 `dist/`），再跑 `pnpm --filter mp-taro-kit-demo build:weapp` 看演示站图标。
 6. 提交注册表、各包生成物，以及删库时一并删掉的旧目录。
 
+## 宿主自定义图标库（`icons.packs`）
+
+宿主自己的 iconfont 项目（含旧项目）不改底座 `scripts/icons.sources.mjs`，在宿主项目根 `kit.config.mjs` 声明即可：
+
+1. 在 `kit.config.mjs` 写 `icons.packs`，每项给 `id`（`命名空间.库名[.color]`，不与内置库重名）、`source`（`https://...css`、平台复制的 `//...css` 协议相对链接，或相对项目根的本地 `.css` 路径）与 `prefix`（图标类前缀，以 `-` 结尾）。CSS 中的 `font-family` / `content` 单双引号均可。
+2. 跑宿主 `pnpm build:weapp`：`mp-taro-kit/plugin` 自动拉取 / 读取 CSS、做生成期校验（彩色标记、`font-family`、类前缀、剥离基础类 `font-size` 与 `font-smoothing`、规范化 `::before`），把注册表作为虚拟模块 `mp-taro-kit/icon/host-packs` 内联进构建，字体样式追加进 `app-origin`。本地 CSS 变更会被 watch 监听。
+3. 宿主代码用 `<Icon name="库名:图标名" />` 或 `iconClass('库名:图标名')`，尺寸档、颜色与字体按需加载行为与内置库一致；旧 class 的翻译由宿主自己负责。
+
+失败时构建中止并报出包 id 与原因：重复 / 与内置库重名 `id`、非法 `source` / `prefix`、拉取失败、本地文件缺失、无 `@font-face` 或任一校验不符。
+
 ## 验证
 
 - `git diff --stat` 只出现 `scripts/icons.sources.mjs` 与各 id 对应目录下的生成物。
@@ -65,3 +75,5 @@ iconfont 平台上增删了图标、调整了项目设置，或要新增一个�
 - 2026-11-13 23:24:15：更新流程改为注册表驱动，补新增库、生成期校验与发布门禁步骤
 - 2026-11-13 23:51:56：更新步骤与验证补组件出口、聚合入口与冒号协议
 - 2026-12-11：出口重划后同步图标路径：生成物落 `src/icon/fonts/<id 连字符>/`，`mp-taro-kit/icon` 是唯一出口，无 `icon/all` / `icon/style` 子路径
+- 2026-12-27：补宿主自定义图标库 `icons.packs` 的配置、构建期注入与报错处理步骤
+- 2026-12-27：`source` 补协议相对链接与引号兼容说明

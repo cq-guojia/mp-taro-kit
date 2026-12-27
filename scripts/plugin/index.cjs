@@ -5,12 +5,15 @@
 // theme.json 由 generateBundle emit。app.wxss 保持 Taro 原生纯 @import 入口：Skyline 只认文件头的 @import。
 // CLI --print 以 stdout 输出内存 JSON，插件同步取用（CJS 无法同步 require ESM 生成器，spawnSync 是原生同步路径）。
 const { spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 
 const PLUGIN_NAME = 'mptk-kit-config'
 const VIRTUAL_ID = 'mp-taro-kit/config/generated'
 const RESOLVED_ID = `\0${VIRTUAL_ID}`
+const ICON_HOST_VIRTUAL_ID = 'mp-taro-kit/icon/host-packs'
+const ICON_HOST_RESOLVED_ID = `\0${ICON_HOST_VIRTUAL_ID}`
 
 /** 按 kit.config.mjs 的 theme 找到对应主题样式产物；优先随包发布目录。 */
 function resolveThemeCss(theme) {
@@ -1299,8 +1302,24 @@ module.exports = function kitConfigPlugin(ctx, options) {
   ]
 
   let cached = null
+  let cachedKey = null
+
+  // onBuildStart 与 Vite buildStart 会在同一次构建里各触发一次；按配置与本地图标 CSS 的内容指纹去重，
+  // 避免在线 source 被重复拉取（配置或本地 CSS 变更时 watchChange 会清空缓存）。
+  function cacheKey() {
+    const hash = createHash('sha256')
+    for (const file of [configFile, defaults, ...(cached?.hostIcons?.files ?? [])]) {
+      try {
+        hash.update(`${file}:${fs.readFileSync(file)}\n`)
+      } catch {
+        hash.update(`${file}:<absent>\n`)
+      }
+    }
+    return hash.digest('hex')
+  }
 
   function generate(reason) {
+    if (cached !== null && cacheKey() === cachedKey) return cached
     const result = spawnSync(process.execPath, args, { cwd: projectRoot, encoding: 'utf8' })
     if (result.status !== 0) {
       const detail = result.stderr || result.stdout || result.error?.message || '未知错误'
@@ -1313,6 +1332,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
       throw new Error(`[mp-taro-kit/plugin] ${reason}：生成产物 JSON 解析失败\n${error.message}`)
     }
     cached = parsed
+    cachedKey = cacheKey()
     return parsed
   }
 
@@ -1334,11 +1354,14 @@ module.exports = function kitConfigPlugin(ctx, options) {
       resolveId(id) {
         if (id === VIRTUAL_ID) return RESOLVED_ID
         if (id === RESOLVED_ID) return id
+        if (id === ICON_HOST_VIRTUAL_ID) return ICON_HOST_RESOLVED_ID
+        if (id === ICON_HOST_RESOLVED_ID) return id
         return null
       },
       load(id) {
-        if (id !== RESOLVED_ID) return null
-        return assets().runtimeJs
+        if (id === RESOLVED_ID) return assets().runtimeJs
+        if (id === ICON_HOST_RESOLVED_ID) return assets().hostIcons.js
+        return null
       },
     })
     // 分享开关只按页面自身声明注入：仅微信端，页面自己写了 share / useShare（或列在 sharePages 白名单），
@@ -1369,20 +1392,22 @@ module.exports = function kitConfigPlugin(ctx, options) {
         if (typeof this.addWatchFile === 'function') {
           this.addWatchFile(configFile)
           this.addWatchFile(defaults)
+          for (const file of assets().hostIcons.files) this.addWatchFile(file)
         }
         generate('Vite buildStart')
       },
 
       watchChange(id) {
         const changed = path.resolve(String(id).split('?')[0])
-        if (changed === configFile) {
+        if (changed === configFile || (cached?.hostIcons?.files ?? []).includes(changed)) {
           cached = null
-          generate('kit.config.mjs 变更')
+          cachedKey = null
+          generate('kit.config.mjs 或自定义图标 CSS 变更')
         }
       },
 
       generateBundle(_options, bundle) {
-        const { theme, themeCss, themeJson } = assets()
+        const { theme, themeCss, themeJson, hostIcons } = assets()
 
         // 主题基础样式按 kit.config.mjs 的 theme 从库产物注入，消费方无需写主题 import：
         // 前插让宿主自己 app.scss 的定制可覆盖库默认，后插宿主差异层让 kit.config 差异胜出。
@@ -1396,7 +1421,10 @@ module.exports = function kitConfigPlugin(ctx, options) {
             fs.readFileSync(resolveThemeCss(theme), 'utf8'),
             `主题基础样式 ${theme}`,
           )
-          appOrigin.source = `${themeBase}\n${before}\n${assertInjectRpx(themeCss, '宿主主题覆盖层')}`
+          const iconCss = hostIcons.css === ''
+            ? ''
+            : `\n${assertInjectRpx(hostIcons.css, '宿主自定义图标样式')}`
+          appOrigin.source = `${themeBase}\n${before}\n${assertInjectRpx(themeCss, '宿主主题覆盖层')}${iconCss}`
         } else if (bundle['app.json']) {
           throw new Error('[mp-taro-kit/plugin] 产物缺少 app-origin 样式层，无法注入主题样式')
         }
