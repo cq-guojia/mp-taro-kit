@@ -1,6 +1,5 @@
 {
   "tasks": {
-    "20261227-1038-1186-新增4xs字号与skyline内联文本": {"category": "能力增强", "created": "2026-12-27 10:38:22", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": null, "status": "open", "tags": ["字号档位", "内联文本", "Skyline", "基础能力"], "title": "新增4xs字号与Skyline内联文本", "updated": "2026-12-27 10:38:22", "worklog": "worklog/202612/27-1038-1186-新增4xs字号与skyline内联文本.md"}
   },
   "version": "20261022000000"
 }
