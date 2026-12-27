@@ -1,7 +1,8 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261226-0206-1233-kitpage-下拉上二楼能力": {"category": "新增能力", "created": "2026-12-26 02:06:37", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:27:39", "status": "doing", "tags": ["KitPage", "下拉二楼", "手势", "底座"], "title": "KitPage 下拉上二楼能力", "updated": "2026-12-26 02:27:39", "worklog": "worklog/202612/26-0206-1233-kitpage-下拉上二楼能力.md"}
+    "20261226-0206-1233-kitpage-下拉上二楼能力": {"category": "新增能力", "created": "2026-12-26 02:06:37", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:27:39", "status": "doing", "tags": ["KitPage", "下拉二楼", "手势", "底座"], "title": "KitPage 下拉上二楼能力", "updated": "2026-12-26 02:27:39", "worklog": "worklog/202612/26-0206-1233-kitpage-下拉上二楼能力.md"},
+    "20261227-0656-f634-支持宿主注入自定义图标库": {"category": null, "created": "2026-12-27 06:56:59", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-27 06:56:59", "status": "doing", "tags": ["图标库", "配置注入", "宿主扩展"], "title": "支持宿主注入自定义图标库", "updated": "2026-12-27 06:56:59", "worklog": "worklog/202612/27-0656-f634-支持宿主注入自定义图标库.md"}
   },
   "version": "20261022000000"
 }
