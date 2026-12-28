@@ -251,6 +251,7 @@ export default {
     "typography": {
       "--mptk-font-4xs": "18px",     // 字号极小档：与 line-4xs 成对，视觉 9pt，仍高于原定 8pt 可读下限
       "--mptk-font-3xs": "20px",     // 字号超小档：与 line-3xs 成对，只用于 16px 高的迷你标签
+      "--mptk-font-2xs": "22px",     // 字号 2XS 档：与 line-2xs 成对，补 20 / 24 之间的纯文字档（视觉 11pt）
       "--mptk-font-xs": "24px",      // 字号 XS 档：与 line-xs 成对
       "--mptk-font-sm": "28px",      // 字号小档：与 line-sm 成对
       "--mptk-font-md": "30px",      // 字号中档：与 line-md 成对
@@ -259,6 +260,7 @@ export default {
       "--mptk-font-nav": "30px",     // 字号导航档：与 line-nav 成对，对齐微信原生标题
       "--mptk-line-4xs": "26px",     // 行高极小档：与 font-4xs 成对
       "--mptk-line-3xs": "28px",     // 行高超小档：与 font-3xs 成对
+      "--mptk-line-2xs": "30px",     // 行高 2XS 档：与 font-2xs 成对，沿用小字端 +8px 行高差
       "--mptk-line-xs": "34px",      // 行高 XS 档：与 font-xs 成对
       "--mptk-line-sm": "40px",      // 行高小档：与 font-sm 成对
       "--mptk-line-md": "44px",      // 行高中档：与 font-md 成对
@@ -368,6 +370,15 @@ export default {
   },
 
   "component": {  // 组件视觉取值：组件样式只读 var()，不在此处以外写死
+    "badge": {
+      "geometry": {
+        // 红点直径独立派生档：750 稿 2px 一档（视觉 6 / 7 / 8 / 9pt），不复用控件高度刻度
+        "--mptk-c-badge-dot-xs": "12px",                // 红点最小档直径：视觉 6pt
+        "--mptk-c-badge-dot-sm": "14px",                // 红点小档直径：视觉 7pt，对齐宿主老样式
+        "--mptk-c-badge-dot-md": "var(--mptk-space-2)", // 红点默认档直径：16px，与既有红点完全一致
+        "--mptk-c-badge-dot-lg": "18px",                // 红点大档直径：视觉 9pt
+      },
+    },
     "card": {
       "geometry": {
         "--mptk-c-card-radius": "var(--mptk-radius-md)", // 卡片默认圆角：引用 radius-md
@@ -704,15 +715,22 @@ export default {
       "bottomOffset": 0,        // 仅 bottom 位置：在安全区 / edgeInset 基线上再上移的距离（750 稿 rpx，0 = 不偏移），用于躲开自定义 tabBar
       "estimatedHeight": 70,    // 首帧量不到真实高度时的兜底，量到后立刻重排
     },
-    "kitPage": {  // KitPage 内置滚动壳与下拉刷新的全局默认；6.x 默认关闭内置滚动以兼容旧页面
+    "kitPage": {  // KitPage 内置滚动壳、下拉刷新与下拉二楼的全局默认；6.x 默认关闭内置滚动以兼容旧页面
       "scroll": false,          // 是否默认启用内置滚动壳；宿主在 kit.config.mjs 打开后全页生效，单页用 scroll={false} 关闭
       "lowerThreshold": 50,     // 触底阈值（px，沿用 scroll-view lower-threshold）
       "showScrollbar": true,    // 滚动条显隐（Skyline 不显示，WebView 生效）
       "safeAreaBottom": true,   // 底部安全区是否作为滚动内容尾距，不截短可视区
+      "bounces": false,         // 到顶/到底弹性回弹；默认 false（未配置刷新/二楼时不拉出底色），显式 true 恢复
       "pullDownRefresh": {      // 下拉刷新默认样式与阈值；实际开启由页面传 pullDownRefresh={{ onRefresh }}
         "style": "base",        // base = 底座统一指示器；native-black / native-white = 微信原生黑 / 白样式
         "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
         "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
+      },
+      "secondFloor": {          // 下拉二楼默认阈值与行为；实际开启由页面传 secondFloor={{ content }}
+        "threshold": 150,       // 触发二楼的下拉距离（px，微信默认 150）
+        "closeThreshold": 80,   // 二楼内上推关闭的阈值（px，微信默认 80）
+        "scrollEnabled": true,  // 处于二楼状态时是否允许继续滚动
+        "pinned": true,         // 即将打开二楼时是否定住吸附（refresher-two-level-pinned）
       },
     },
     "buttonColor": {  // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果

@@ -143,11 +143,16 @@ export default {
 | `lowerThreshold` | `50` | 触底阈值（px，沿用 `scroll-view` 的 `lower-threshold`） |
 | `showScrollbar` | `true` | 滚动条显隐；Skyline 不显示滚动条，WebView 按该值生效 |
 | `safeAreaBottom` | `true` | 底部安全区是否作为滚动内容尾距（页面自己已加尾距时可关） |
+| `bounces` | `false` | 到顶/到底弹性回弹；默认 `false`（未配置刷新/二楼时不拉出底色），显式 `true` 恢复弹性 |
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式：`base` 底座统一指示器 / `native-black` / `native-white` 微信原生黑 / 白 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
+| `secondFloor.threshold` | `150` | 触发二楼的下拉距离（px，对齐微信默认 `150`） |
+| `secondFloor.closeThreshold` | `80` | 二楼内上推关闭的阈值（px，对齐微信默认 `80`） |
+| `secondFloor.scrollEnabled` | `true` | 处于二楼状态时是否允许继续滚动 |
+| `secondFloor.pinned` | `true` | 即将打开二楼时是否定住吸附（`refresher-two-level-pinned`） |
 
-页面级 `KitPage` 的 `scroll` / `pullDownRefresh` 同名键覆盖全局；下拉刷新是否开启仍由页面传 `pullDownRefresh={{ onRefresh }}` 决定。完整语义见 [KitPage](app.md#页面壳kitpage)。
+页面级 `KitPage` 的 `scroll` / `pullDownRefresh` / `secondFloor` 同名键覆盖全局；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
@@ -178,7 +183,7 @@ export default {
 | 主题基础样式：主产物 `dist/theme/{light,dark,auto}.css` 由库构建产出并保持 px；插件注入层读同目录的 rpx 变体 `dist/theme/{light,dark,auto}.rpx.css` | 库构建产出主产物；`--host` + 插件 `generateBundle` 读取 rpx 变体并前插到 `app-origin` 样式层 | 按 `theme` 字段读取对应主题产物注入，消费方无需手写主题 import。固定单色（`light`/`dark`）只打一套并在运行时锁定模式，`auto` 明暗都打并支持运行时切换。 |
 | `src/<宿主>/kit-swatches.generated.scss` | `--demo-assets`（可选） | `@mixin demo-swatches`：`light` 组每个颜色 token 一条 `.demo-swatch--*` 规则，取值一律 `var(--mptk-*)`。接演示页的宿主 `app.scss` 只 `@use` 并在原位置 `@include`，不另写色相 / 档位 / 灰阶清单。普通宿主用不到，不生成。 |
 
-当前规模（生成器实测）：作者树 672 个叶子（不含 `schemaVersion`）；生成 417 条 CSS 自定义属性声明、287 个去重公共名，其中 `light` / `dark` 各 130、`base` 157（含 33 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
+当前规模（生成器实测）：作者树 709 个叶子（不含 `schemaVersion`）；生成 430 条 CSS 自定义属性声明、299 个去重公共名，其中 `light` / `dark` 各 131、`base` 168（含 38 条 `internals` 与全部组件几何）；5 个关键帧停靠点只出 Sass 变量、不进公共名。
 
 `--check` 不是「重跑生成器再字符串自比」：它用独立期望算法（不调渲染函数）比对产物，并做变异测试 —— 改一个键必须且只能 diff 目标声明。`--lib` / `--demo-assets` 仍按哨兵从落盘文件独立抽声明核对；`--host` 改在内存产物上核对（`themeCss` / `themeJson` / `runtimeTs`），不再要求消费方 `src/` 下有生成物。输入指纹（默认表 / 宿主差异 / 生成器核心 / 插件 / CLI 的 sha256）随 `--print` 输出，消费方产物刷新由构建链保证（改配置触发重编，`app.json` / `theme.json` / `app.wxss` 随配置变）；库侧产物刷新仍由 `dist/.source-manifest.json` 的源码/产物双指纹门禁守护。`scripts/check.mjs` 对三种模式各跑一次，纳入 `pnpm test` 与 `pnpm run guard`。
 
@@ -266,3 +271,6 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-27：`icons.packs` 的 `source` 允许协议相对链接，插件按内容指纹去重构建期生成
 - 2026-12-28 11:36:04：runtime.toast 新增 bottomOffset（默认 0，>=0 有限数，750 稿 rpx，inline calc 叠加安全区/edgeInset）；单页可用 KitPage toastBottomOffset 覆盖
 - 2026-12-28：schemaVersion 升 4，作者树去掉 runtime.ui 中间层：controlSizeDefault / toast 直接挂 runtime.*，与运行时 KitConfig / DEFAULT_KIT_CONFIG 路径完全一致；原 runtime.ui.* 写法报未识别键，不再保留双轨
+- 2026-12-28：`runtime.kitPage` 新增 `bounces`（默认 `false`）与 `secondFloor` 默认组（`threshold: 150` / `closeThreshold: 80` / `scrollEnabled: true` / `pinned: true`）
+- 2026-12-28 22:14:55：同步新增红点直径令牌后的生成规模
+- 2026-12-28 23:19:16：同步新增 2xs 字号行高令牌后的生成规模

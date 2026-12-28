@@ -364,9 +364,9 @@ export function validateConfig(config) {
   if (!(Number.isFinite(loadingBottomOffset) && loadingBottomOffset >= 0)) {
     errors.push('runtime.loading.bottomOffset 必须是 >= 0 的数值（750 设计稿口径，运行时按 rpx 上移）')
   }
-  // KitPage 内置滚动与下拉刷新默认值。
+  // KitPage 内置滚动、下拉刷新与下拉二楼默认值。
   const kitPage = config.runtime?.kitPage
-  for (const key of ['scroll', 'showScrollbar', 'safeAreaBottom']) {
+  for (const key of ['scroll', 'showScrollbar', 'safeAreaBottom', 'bounces']) {
     if (typeof kitPage?.[key] !== 'boolean') errors.push(`runtime.kitPage.${key} 必须是 boolean`)
   }
   for (const key of ['lowerThreshold', 'threshold', 'maxDistance']) {
@@ -376,6 +376,14 @@ export function validateConfig(config) {
   }
   if (!PULL_DOWN_REFRESH_STYLES.includes(kitPage?.pullDownRefresh?.style)) {
     errors.push(`runtime.kitPage.pullDownRefresh.style 必须是 ${PULL_DOWN_REFRESH_STYLES.join('/')}`)
+  }
+  const secondFloor = kitPage?.secondFloor
+  for (const key of ['threshold', 'closeThreshold']) {
+    const value = secondFloor?.[key]
+    if (!(Number.isFinite(value) && value > 0)) errors.push(`runtime.kitPage.secondFloor.${key} 必须是 > 0 的数值（px）`)
+  }
+  for (const key of ['scrollEnabled', 'pinned']) {
+    if (typeof secondFloor?.[key] !== 'boolean') errors.push(`runtime.kitPage.secondFloor.${key} 必须是 boolean`)
   }
   // runtime 会被每种模式序列化成字面量；循环引用在这里拦下，避免某个入口不遍历它就栈溢出。
   const visitRuntime = (node, trail, seen = new Set()) => {
@@ -534,7 +542,9 @@ export function renderRuntimeGenerated(config) {
     `      lowerThreshold: number\n` +
     `      showScrollbar: boolean\n` +
     `      safeAreaBottom: boolean\n` +
+    `      bounces: boolean\n` +
     `      pullDownRefresh: { style: ${PULL_DOWN_REFRESH_STYLES.map((s) => `'${s}'`).join(' | ')}; threshold: number; maxDistance: number }\n` +
+    `      secondFloor: { threshold: number; closeThreshold: number; scrollEnabled: boolean; pinned: boolean }\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +
@@ -563,9 +573,9 @@ const LABELS = {
   '--mptk-control-h-xs': '控件高度 XS', '--mptk-control-h-sm': '控件高度 SM',
   '--mptk-control-h-md': '控件高度 MD', '--mptk-control-h-lg': '控件高度 LG',
   '--mptk-control-h-xl': '控件高度 XL',
-  '--mptk-font-4xs': '字号 4XS', '--mptk-font-3xs': '字号 3XS', '--mptk-font-xs': '字号 XS', '--mptk-font-sm': '字号 SM', '--mptk-font-md': '字号 MD',
+  '--mptk-font-4xs': '字号 4XS', '--mptk-font-3xs': '字号 3XS', '--mptk-font-2xs': '字号 2XS', '--mptk-font-xs': '字号 XS', '--mptk-font-sm': '字号 SM', '--mptk-font-md': '字号 MD',
   '--mptk-font-lg': '字号 LG', '--mptk-font-xl': '字号 XL', '--mptk-font-nav': '导航字号',
-  '--mptk-line-4xs': '行高 4XS', '--mptk-line-3xs': '行高 3XS', '--mptk-line-xs': '行高 XS', '--mptk-line-sm': '行高 SM', '--mptk-line-md': '行高 MD',
+  '--mptk-line-4xs': '行高 4XS', '--mptk-line-3xs': '行高 3XS', '--mptk-line-2xs': '行高 2XS', '--mptk-line-xs': '行高 XS', '--mptk-line-sm': '行高 SM', '--mptk-line-md': '行高 MD',
   '--mptk-line-lg': '行高 LG', '--mptk-line-xl': '行高 XL', '--mptk-line-nav': '导航行高',
   '--mptk-fg': '主要文字', '--mptk-fg-2': '次要文字', '--mptk-fg-3': '弱化文字', '--mptk-fg-4': '禁用文字',
   '--mptk-surface-1': '卡片面', '--mptk-surface-2': '次级面', '--mptk-surface-3': '下沉面',

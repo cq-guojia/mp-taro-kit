@@ -33,7 +33,7 @@ import {
 
 const PAGE_LOG = '[mp-taro-kit/kit-page]'
 
-const PAGE_ATTRIBUTE_HOOK_KEYS = ['onLoad', 'onReady', 'onShow', 'onHide', 'onUnload', 'onLifecycleStop'] as const
+const PAGE_ATTRIBUTE_HOOK_KEYS = ['onLoad', 'onReady', 'onShow', 'onHide', 'onUnload', 'onRefresh', 'onLifecycleStop'] as const
 
 /** 参数写入时跳过会触发原型链 setter / 污染原型的键。 */
 const UNSAFE_PARAM_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -49,6 +49,8 @@ export interface PageLifecycleOptions {
   onHide?(ctx: KitBehaviorPageContext): void | Promise<void>
   /** 页面卸载；正常卸载时执行，停止后的清理不触发。`ctx.params` 可写。 */
   onUnload?(ctx: KitBehaviorPageContext): void | Promise<void>
+  /** 下拉刷新钩子：页面实现它后，`<KitPage pullDownRefresh>` 无需再显式传 `onRefresh`。 */
+  onRefresh?(ctx: KitBehaviorPageContext): void | Promise<void>
   /** 停止后的善后：返回 `false` 表示自行接管，不再执行全局兜底。 */
   onLifecycleStop?(payload: unknown): unknown
   /** 行为调度：不写走默认；`null` 跳过全部；数组完整调度；对象只覆盖默认调度参数。 */
@@ -71,6 +73,7 @@ export interface PageLifecycleHandle {
   onShow?(ctx: KitBehaviorPageContext): void | Promise<void>
   onHide?(ctx: KitBehaviorPageContext): void | Promise<void>
   onUnload?(ctx: KitBehaviorPageContext): void | Promise<void>
+  onRefresh?(ctx: KitBehaviorPageContext): void | Promise<void>
   onLifecycleStop?(payload: unknown): unknown
 }
 
@@ -95,6 +98,8 @@ export interface PageLifecycleCore extends PageLifecycleHandle {
   settleMissedPhases(readyPassed?: boolean): void
   /** 隐藏页晚挂载回到前台时认领当前页身份，把临时作用域迁到真实页面 key（可显式传入已解析的真实 key）。 */
   adoptCurrentPageKey(key?: string): string
+  /** 执行本页生命周期的 `onRefresh` 钩子；未实现时静默返回。 */
+  refresh(): Promise<void>
   /** 页面卸载：先同步清本页资源并停止后续相位，再异步执行 onUnload 相位后收口。 */
   unload(): void
   dispose(): void
@@ -163,6 +168,7 @@ export function createPageLifecycle(
   const readOnShow = () => attrHooks.onShow ?? mutableOptions.onShow
   const readOnHide = () => attrHooks.onHide ?? mutableOptions.onHide
   const readOnUnload = () => attrHooks.onUnload ?? mutableOptions.onUnload
+  const readOnRefresh = () => attrHooks.onRefresh ?? mutableOptions.onRefresh
   const readOnLifecycleStop = () => attrHooks.onLifecycleStop ?? mutableOptions.onLifecycleStop
   let stopped = false
   let disposed = false
@@ -440,6 +446,8 @@ export function createPageLifecycle(
     set onHide(v) { attrHooks.onHide = v },
     get onUnload() { return readOnUnload() },
     set onUnload(v) { attrHooks.onUnload = v },
+    get onRefresh() { return readOnRefresh() },
+    set onRefresh(v) { attrHooks.onRefresh = v },
     get onLifecycleStop() { return readOnLifecycleStop() },
     set onLifecycleStop(v) { attrHooks.onLifecycleStop = v },
     publish() {
@@ -583,6 +591,16 @@ export function createPageLifecycle(
       if (!published || key !== pageKey) publishScopeKey(key)
       settleMissedPhases(true)
       return pageKey
+    },
+    async refresh() {
+      if (!isActive()) return
+      const hook = readOnRefresh()
+      if (typeof hook !== 'function') return
+      try {
+        await hook(createPageContext())
+      } catch (error) {
+        console.warn(`${PAGE_LOG} onRefresh`, error)
+      }
     },
     unload() {
       if (disposed || unloading) return

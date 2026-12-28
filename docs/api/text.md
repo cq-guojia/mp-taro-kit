@@ -15,7 +15,7 @@ import type { TextProps, TextSize, SpanProps } from 'mp-taro-kit/text'
 |---|---|
 | `Text` | 文本容器，渲染原生 `text`；根级 `display: block` 承载块级样式，直接文本 + 嵌套 `Text` 内联分段、长文自然换行与内联点击；嵌套 `Text` 保持内联 |
 | `Span` | 内联混排容器，承载 `text` 与 `image` / `navigator` 混排；Skyline 渲染原生 `span`，WebView 渲染 `display: inline` 的 `view`，同一套 props |
-| `TextSize` | `'4xs' \| '3xs' \| 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'nav'` |
+| `TextSize` | `'4xs' \| '3xs' \| '2xs' \| 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl' \| 'nav'` |
 | `TextProps` | Taro `TextProps` + `size?: TextSize` |
 | `SpanProps` | `id` / `className` / `style` / `hidden` / `onClick` / `children`（Taro `Span` 与 `View` 共同支持的属性集） |
 
@@ -27,7 +27,7 @@ import type { TextProps, TextSize, SpanProps } from 'mp-taro-kit/text'
 | `Text` 其余 props | Taro `TextProps` | 否 | 同 Taro | `className` / `style` / `onClick` / `selectable` / `maxLines` 等原样透传 |
 | `Span` props | `SpanProps` | 否 | 同表 | `className` / `style` / `hidden` / `onClick` 等在两端分支原样透传 |
 
-`4xs`（18/26px，视觉 9pt）是字号轴新加的最小档，仍高于原定 8pt 可读下限；字号档与控件高度档各自独立，`4xs` 不进 Tag / 可点控件的尺寸枚举。
+`4xs`（18/26px，视觉 9pt）是字号轴最小档，仍高于原定 8pt 可读下限；`2xs`（22/30px，视觉 11pt）补在 `3xs`（20/28px）与 `xs`（24/34px）之间，行高沿用小字端 +8px 节奏。字号档与控件高度档各自独立，`4xs` / `2xs` 只服务 `Text` 等纯文字场景，不进 Tag / 可点控件的尺寸枚举。
 
 ## 双端行为与边界
 
@@ -79,3 +79,4 @@ import type { TextProps, TextSize, SpanProps } from 'mp-taro-kit/text'
 
 - 2026-12-27：新建，记录 Text / Span 双端内联能力与 4xs 字号档契约
 - 2026-12-27 23:22:27：复审返修：根 Text 显式 display: block，嵌套 Text 与 Span 内保持内联；补 Span Nightly 工具门槛与块级样式迁移口径
+- 2026-12-28 23:19:16：TextSize 补 2xs 22/30 纯文字档

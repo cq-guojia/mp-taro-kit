@@ -3,7 +3,7 @@ import { Text as TaroText, type TextProps as TaroTextProps } from '@tarojs/compo
 import { InlineTextContext } from './inline-context.js'
 
 /** 字号/行高成对档位，与 `kit.config.mjs` 的 `foundation.typography` 一一对应；不传则继承所在文字。 */
-export type TextSize = '4xs' | '3xs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'nav'
+export type TextSize = '4xs' | '3xs' | '2xs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'nav'
 
 export interface TextProps extends TaroTextProps {
   size?: TextSize

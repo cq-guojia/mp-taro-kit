@@ -69,7 +69,7 @@
 
 ## 4. 尺寸
 
-本节数值都是 750 设计宽稿面口径（SCSS 写 750 稿 px 经 pxtransform 输出 `1px → 1rpx`，视觉 pt 约为数值的一半）；组件对外 JS 数字尺寸（`badge.size` / `overlap` / `offset` / `width` / `height` / `contentPadding` / `closeOffset` / `Icon.size` / `Button.width` / `Loader` / `Spinner` / `CloseGlyph` 等）同样按 750 稿口径经 `src/utils/css-length.ts` 输出（小程序为 `rpx`，经 `createKitApp` 注入 `Taro.pxTransform` 后多端按 Taro 口径，字符串 CSS 长度原样透传）。仅原生 API / 测量返回的运行时逻辑 px（状态栏、安全区、`boundingClientRect`、手势位移、`Toast` 堆叠测量）与 `0px` 零基线保持 `px`。
+本节数值都是 750 设计宽稿面口径（SCSS 写 750 稿 px 经 pxtransform 输出 `1px → 1rpx`，视觉 pt 约为数值的一半）；组件对外 JS 数字尺寸（`ContentPopup.badge.size` / `overlap` / `offset` / `width` / `height` / `contentPadding` / `closeOffset` / `Badge.dotSize` / `Icon.size` / `Button.width` / `Loader` / `Spinner` / `CloseGlyph` 等）同样按 750 稿口径经 `src/utils/css-length.ts` 输出（小程序为 `rpx`，经 `createKitApp` 注入 `Taro.pxTransform` 后多端按 Taro 口径，字符串 CSS 长度原样透传）。仅原生 API / 测量返回的运行时逻辑 px（状态栏、安全区、`boundingClientRect`、手势位移、`Toast` 堆叠测量）与 `0px` 零基线保持 `px`。
 
 单位分两条路，不能混：
 
@@ -96,9 +96,10 @@
 
 | 组 | 档位 | 取值 |
 |---|---|---|
-| 字号 / 行高 | 4xs / 3xs / xs / sm / md / lg / xl / nav / display | 18/26、20/28、24/34、28/40、30/44、34/48、44/60、30/48、192/1 |
+| 字号 / 行高 | 4xs / 3xs / 2xs / xs / sm / md / lg / xl / nav / display | 18/26、20/28、22/30、24/34、28/40、30/44、34/48、44/60、30/48、192/1 |
 | 图标 | xs / sm / md / lg / xl / nav | 直接取上面的字号档，不另立图标像素表 |
 | 加载圈 | xs / sm / md / lg / xl | 40 / 44 / 48 / 56 / 72（750 稿，视觉 20 / 22 / 24 / 28 / 36pt，字号 × 1.6） |
+| 红点直径 | xs / sm / md / lg | 12 / 14 / 16 / 18（750 稿，视觉 6 / 7 / 8 / 9pt，默认 md，`component.badge.geometry`） |
 | 间距 | space-1 至 space-4 | 8 / 16 / 24 / 32 |
 | 圆角 | xs / sm / md / lg / xl / pill | 8 / 16 / 24 / 32 / 40 / 全圆 |
 | 动效 | dur-fast / dur / dur-run | .12s / .2s / 500ms |
@@ -107,7 +108,7 @@
 
 **页面默认正文**：三份主题的 `page` 基线都带 `color: var(--mptk-fg)`、`font-size: var(--mptk-font-sm)` / `line-height: var(--mptk-line-sm)`（明档字色 `#323233`，取 Vant 4 `--van-text-color`，避开纯黑观感；稿面字号 28 / 40px，视觉 14 / 20pt），由 `kit.config.mjs` 的 `platform.page` 生成 `@mixin page`。所有没自带色与字号的节点都落在这档——组件各自写自己的色与字号，不受它影响；宿主可在自己的 `page` 样式里覆盖，或改配置重新生成。演示站不再自带 page 色与字号，避免两处真源。
 
-图标与文字共用这一套：字体图标本身继承所在文字字号，`Icon` 的 `size` 档位只是把这套字号档显式选出来，所以系统里只有一张尺寸表。加载圈是唯一的派生档，比例（字号 × 1.6）取自 TDesign 圈径与文案的字号比。
+图标与文字共用这一套：字体图标本身继承所在文字字号，`Icon` 的 `size` 档位只是把这套字号档显式选出来，所以系统里只有一张尺寸表。加载圈与红点直径是两套独立派生档：前者比例（字号 × 1.6）取自 TDesign 圈径与文案的字号比；后者按 750 稿 2px 一档，默认 `md` 继续引用 `--mptk-space-2` 保持既有 16px，不套控件高度刻度。
 
 ## 5. 不可破的约束
 
@@ -170,3 +171,6 @@
 - 2026-12-26：新增 `platform.boxSizing` 与 `@mixin box-sizing`，三份主题出口在 `page` 外输出全局节点 reset，组件不再逐个写 `box-sizing`
 - 2026-12-27：JS 对外内联数字尺寸统一为 750 设计稿口径（经 `src/utils/css-length.ts` 转 `rpx` / 多端 `Taro.pxTransform`，字符串原样透传）；原生 API / 测量值与 `0px` 零基线保持逻辑 `px`
 - 2026-12-27：字号/行高新增最小档 `4xs`（18/26px，视觉 9pt，仍高于 8pt 可读下限）；字号表补全 3xs / nav / display；`platform.boxSizing.nodes` 纳入 `span`
+- 2026-12-28 22:14:55：尺寸档补红点直径 xs/sm/md/lg 独立派生档
+- 2026-12-28 22:23:27：JS 数字尺寸清单补 Badge.dotSize，并将 badge.size 明确为 ContentPopup.badge.size
+- 2026-12-28 23:19:15：字号行高表补 2xs 22/30 档

@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/badge`：`Badge`、`BadgeProps`
+`mp-taro-kit/badge`：`Badge`、`BADGE_DOT_SIZES`、`BadgeProps`、`BadgeDotSize`
 `mp-taro-kit/badge`：Badge 组件出口，自动带入自己的样式
 
 徽标：在数字、文字或小红点上做角标，负责数值呈现与压角定位，不带业务语义。角标贴被标记物的右上角并外探半个身位；不给被标记物时角标自身成独立胶囊或圆点。效果展示在 `demo/` 徽标页。
@@ -13,6 +13,7 @@
 |---|---|---|---|---|
 | `count` | `number \| string` | 否 | — | 数字或文字角标；`0` 照常显示，不隐藏 |
 | `dot` | `boolean` | 否 | 默认 `false` | 小红点；给了它优先于 `count` |
+| `dotSize` | `BadgeDotSize \| number` | 否 | 档位 `xs`/`sm`/`md`/`lg` 或 750 稿数字 | 红点直径；仅对 `dot` 生效，不传取 `md`（16px） |
 | `max` | `number` | 否 | — | 数字封顶，超出显示 `${max}+`；只对 `number` 生效，文字不截 |
 | `color` | `string` | 否 | 色值或 CSS 变量字符串 | 角标底色，覆盖默认的 `--mptk-danger`；不做 WCAG 校验 |
 | `children` | `ReactNode` | 否 | — | 被标记物；不给则角标独立展示 |
@@ -21,6 +22,7 @@
 ## 行为
 
 - `dot` 与 `count` 同时给时只出红点，不往里塞数字。
+- `dotSize` 只改红点直径，不影响数字胶囊；档位走 `BADGE_DOT_SIZES` 指向的红点直径变量，数字按 750 稿口径经 `cssLength` 输出（小程序 `rpx`，多端按 `Taro.pxTransform`）。压角偏移是 `translate(50%, -50%)`，会随直径自动居中；独立展示同样按传入直径生效。
 - `max` 只比较 `number`：`9` / `20` / `120` 配 `max={99}` 得 `9` / `20` / `99+`；`count="99+"` 原样显示。
 - 无 `children` 且没有可显示角标（`count` 与 `dot` 都不给）时组件不渲染任何节点，不留空壳。
 - 有 `children` 时根收缩到被标记物宽高，角标压在右上角；无 `children` 时根就是角标本身，落在常规文档流里。
@@ -31,9 +33,18 @@
 | 类名 | 作用 |
 |---|---|
 | `.mptk-badge` | 根，相对定位 + `inline-block` 收缩包裹被标记物 |
-| `.mptk-badge__dot` | 圆点角标，直径 `--mptk-space-2` |
+| `.mptk-badge__dot` | 圆点角标，默认直径 `--mptk-c-badge-dot-md`（即 `--mptk-space-2`） |
 | `.mptk-badge__count` | 数字 / 文字胶囊，高 `--mptk-control-h-3xs`、左右 `--mptk-space-1` |
 | `.mptk-badge--standalone` | 独立展示：撤掉压角偏移，根即角标 |
+
+红点直径是独立派生档，真源在 `kit.config.mjs` 的 `component.badge.geometry`，取值见[设计基础](../architecture/design-foundation.md#42-其余档位)：
+
+| 档位 | 750 稿直径 | 变量 | 视觉 |
+|---|---|---|---|
+| `xs` | 12px | `--mptk-c-badge-dot-xs` | 6pt |
+| `sm` | 14px | `--mptk-c-badge-dot-sm` | 7pt |
+| `md`（默认） | 16px | `--mptk-c-badge-dot-md` → `var(--mptk-space-2)` | 8pt |
+| `lg` | 18px | `--mptk-c-badge-dot-lg` | 9pt |
 
 压角偏移走 `--mptk-s-half` / `--mptk-s-half-neg`，默认底色 `--mptk-danger`、字色 `--mptk-fg-on-danger`（按危险底色算对比度），圆角 `--mptk-radius-pill`，字号 `--mptk-font-3xs`（750 稿 20px，与 32px 高的 `--mptk-control-h-3xs` 配对，视觉仍是 10 / 16pt；比纯文字最小档 `4xs` 18px 高一档）。数字胶囊描边取 `--mptk-surface-2`、宽 `--mptk-c-border-w`，压在内容上时与底分开（对齐 Vant 的 badge-border）。
 
@@ -54,3 +65,4 @@ Badge 是角标：数字、文字与红点都挂在被标记物角上，独立�
 - 2026-12-10 16:25:31：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-27：纯文字最小档新增 `--mptk-font-4xs`（18px），修正「3xs 是字号最小档」口径，角标字号不变
+- 2026-12-28 22:14:55：新增 dotSize 红点四档与 750 稿数字，补样式契约与更新日志

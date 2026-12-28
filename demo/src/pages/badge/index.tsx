@@ -43,6 +43,17 @@ export default function BadgePage() {
         </View>
       )
     }
+    if (id === 'badge-dot-size') {
+      return (
+        <View className="demo-row">
+          {(['xs', 'sm', 'md', 'lg'] as const).map((size) => (
+            <Badge key={size} className="demo-badge-item" dot dotSize={size}><View className={SWATCH} /></Badge>
+          ))}
+          <Badge className="demo-badge-item" dot dotSize={14} />
+          <Badge className="demo-badge-item" dot dotSize={14}><View className={SWATCH} /></Badge>
+        </View>
+      )
+    }
     return null
   }
 

@@ -3,6 +3,7 @@ import type { HttpIntegrationOptions } from './integrations/http.js'
 import type { NavBarIntegrationOptions } from './integrations/nav-bar.js'
 import type { ShareIntegrationOptions } from './integrations/share.js'
 import type { BehaviorsIntegrationOptions } from './integrations/behaviors.js'
+import type { PullDownRefreshIntegrationOptions } from './integrations/pull-down-refresh.js'
 import type { CommandHost } from './kit-hosts.js'
 import type { LifecycleStopHandler } from './lifecycle-stop.js'
 import type { StartupHooks } from './startup.js'
@@ -42,4 +43,6 @@ export interface CreateKitAppOptions {
   navBar?: KitIntegration<NavBarIntegrationOptions>
   /** 页面 / 组件生命周期行为：由 `withBehaviors()` 创建，每次重设。 */
   behaviors?: KitIntegration<BehaviorsIntegrationOptions>
+  /** 应用级下拉刷新默认策略：由 `withPullDownRefresh()` 创建，每次重设。 */
+  pullDownRefresh?: KitIntegration<PullDownRefreshIntegrationOptions>
 }

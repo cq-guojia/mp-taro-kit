@@ -9,8 +9,20 @@ export {
   type KitPagePullDownRefreshOptions,
   type KitPagePullDownRefreshStyle,
   type KitPagePullDownRefreshState,
+  type KitPageSecondFloorOptions,
+  type KitPageSecondFloorMode,
+  type KitPageSecondFloorStatus,
+  type KitPageSecondFloorState,
+  type KitPageSecondFloorOpenContext,
   type KitAction,
+  type PullDownRefreshBackground,
+  type PullDownRefreshGradientStop,
+  type PullDownRefreshPolicy,
+  type PullDownRefreshRingOptions,
+  type PullDownRefreshWaveGradient,
+  type PullDownRefreshWaveState,
 } from './KitPage.js'
+export { ElasticWaveIndicator, type ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
 export { SafeArea, type SafeAreaProps } from './SafeArea.js'
 // 不用 <KitPage> 壳的函数页面，用它补上分享回调（与壳内置桥接同一份实现）。
 export { usePageShare } from './use-page-share.js'

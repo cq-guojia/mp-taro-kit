@@ -32,5 +32,6 @@ export const Button = make(${JSON.stringify(tag('button'))})
 export const Image = make(${JSON.stringify(tag('image'))})
 export const Swiper = make(${JSON.stringify(tag('swiper'))})
 export const SwiperItem = make(${JSON.stringify(tag('swiper-item'))})
+export const Canvas = make(${JSON.stringify(tag('canvas'))})
 `
 }

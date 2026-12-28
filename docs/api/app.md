@@ -322,12 +322,17 @@ function MyPage() {
 
 6.x 库默认 `scroll: false`，保持旧页面兼容；宿主在 `kit.config.mjs` 配 `runtime.kitPage.scroll: true` 后所有页面零配置获得 Skyline 滚动壳，个别全屏不滚页用 `scroll={false}` 关闭。开启后 `KitPage` 自己持有唯一 `ScrollView`（`type="custom" scrollY enhanced`，`flex: 1 1 0; height: 0`），导航栏与 `header` 在流内占自身高度，children 直接放滚动区内，**不要再包 `ScrollView`**（直接子节点里检测到会当场报错）。Skyline 不支持 `scroll-view` 子节点的百分比高度，短内容兜底由 `KitPage` 用 `boundingClientRect` 量滚动区实高并给内容设确定 px 最小高度（页面显示、窗口 `onWindowResize`、导航/header 容器高度变化时重算；同一 header 节点内部高度动态变化需窗口 resize 或下次显示才重算），不要求业务写 `min-height: 100vh`；页面级 `lowerThreshold` / `threshold` / `maxDistance` 若传非有限正数，开发期告警并回落 `runtime.kitPage` 默认值；长内容自然溢出可滚；底部安全区默认作为内容容器 `padding-bottom: env(safe-area-inset-bottom)` 计入 `box-sizing: border-box`，不额外撑出短内容可滚高度，也不截短可视区。`scroll={false}` 下传 `pullDownRefresh` 或 `onReachBottom` 不生效，开发期会告警提示开启内置滚动。
 
-`scroll` 也支持对象覆盖：`scroll={{ lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false }}`，未给的项回落 `runtime.kitPage`。Skyline 不显示滚动条，WebView 按 `showScrollbar` 生效。要跟着滚的头部放 children；要固定但自绘的头放 `header` 槽（位于滚动区上方、导航栏下方）。
+`scroll` 也支持对象覆盖：`scroll={{ lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false, bounces: true }}`，未给的项回落 `runtime.kitPage`。Skyline 不显示滚动条，WebView 按 `showScrollbar` 生效。`bounces` 默认 `false`（未配置刷新与二楼时到顶锁死、不拉出底色），显式传 `true` 可恢复弹性回弹。要跟着滚的头部放 children；要固定但自绘的头放 `header` 槽（位于滚动区上方、导航栏下方）。
 
-### 触底与下拉刷新
+### 触底、下拉刷新与下拉二楼
 
 - `onReachBottom`：转发到内置滚动区的 `onScrollToLower`，阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`。**内部滚动区场景不再使用 Taro `useReachBottom`**（它只监听页面滚动）；页面自行用 loading / done 防重入。
 - `pullDownRefresh`：`{ onRefresh, style?, indicator?, threshold?, maxDistance? }`，`onRefresh` 返回 Promise，执行期间由独立的在飞闸门防重复触发（`restore` / `abort` 在飞时不释放闸门，旧 Promise 不会清掉新状态）；成功或 reject 都自动复位，KitPage 事件回调统一告警并记录同步抛错与异步 reject（不留未处理拒绝，业务错误由页面自行 toast）。`style` 三档：`base`（底座统一指示器，跟随明暗主题）、`native-black` / `native-white`（微信原生黑 / 白指示器）；`indicator` 可给节点或 `(state) => ReactNode` 自定义指示器。`base` 与自定义指示器用 Taro `<Slot name="refresher">` 编译出原生 `slot="refresher"` 进入刷新区，dy 状态隔离在指示器子树、缺 `dy` 的事件不回退；原生样式不订阅 dy 逐帧回调。`maxDistance` 约束自定义指示器位移上限，页面级小于 `threshold` 时开发期告警并按 `threshold` 纠正；默认样式与阈值走 `runtime.kitPage.pullDownRefresh`，页面级同名键覆盖。
+- `secondFloor`：`{ content?, mode?, height?, threshold?, closeThreshold?, scrollEnabled?, pinned?, readyText?, closeText?, onOpen?, onClose? }`，基于微信 Skyline 原生 `scroll-view` 的 `refresherTwoLevelEnabled`（基础库 `3.0.0+`；WebView 下开发期告警并降级为仅 `pullDownRefresh`）。与 `pullDownRefresh` **非互斥**，四态矩阵如下：
+  - 未配置（默认）：`bounces={false}` + `refresherEnabled={false}`（禁露底）；显式 `scroll={{ bounces: true }}` 可恢复弹性露底；
+  - 仅 `pullDownRefresh`：一段阈值，`下拉可以刷新` → `松开立即刷新` → 松手转圈刷新；
+  - 仅 `secondFloor`：底座内部开启 `refresherEnabled` 但吞掉刷新回调，跳过刷新文案，直接走二楼阈值与展开；
+  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（默认 `45px` 刷新 / `150px` 二楼 / `80px` 上推关闭），下拉二楼卡片靠 CSS `transition` 从小到大渐显，松手展开为 `full`（铺满滚动区实高 px）或 `panel`（`height` 支持 750 稿 rpx 数字或 CSS 长度串），底部小圆点/把手点击或上推关闭。`onOpen({ close })` 支持重度业务在展开后跳转独立页并主动收起。
 
 ### 浮层隔离与兼容路径
 
@@ -341,9 +346,10 @@ function MyPage() {
 
 | prop | 默认 | 说明 |
 |---|---|---|
-| `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` |
+| `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` / `bounces` |
 | `onReachBottom` | 不传 | 内置滚动区触底回调（转发 `onScrollToLower`），不用 Taro `useReachBottom` |
-| `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance? }`；不传不开启 refresher |
+| `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance? }`；可与 `secondFloor` 组合 |
+| `secondFloor` | 不传 | 下拉二楼配置（Skyline 3.0+ 原生能力，WebView 降级并告警）；支持 `full` / `panel` 与 `onOpen({ close })` |
 | `header` | 不传 | 滚动区上方的固定自绘头槽；跟内容滚的头放 children |
 | `overlay` | 不传 | 滚动区外的恒定浮层槽，开合不重建原生 `scroll-view` |
 | `backToTop` | `true` | 默认回顶按钮；`backToTop={false}` 是关它的主口径 |

@@ -1,0 +1,112 @@
+import { cssLength } from '../utils/css-length.js'
+
+/** full = 铺满滚动视口（覆盖全屏感）；panel = 局部面板（配合 height）。 */
+export type SecondFloorMode = 'full' | 'panel'
+
+/** 底座语义状态：映射自微信 ScrollView RefreshStatus 与 dy。 */
+export type SecondFloorStatus = 'idle' | 'pulling' | 'ready' | 'opening' | 'open' | 'closing'
+
+/** 归一后的原生下拉状态（同时兼容 Taro 数值枚举 0..8 与微信文档字符串名）。 */
+export type RefresherNativeStatus =
+  | 'idle'
+  | 'canRefresh'
+  | 'refreshing'
+  | 'completed'
+  | 'failed'
+  | 'canTwoLevel'
+  | 'twoLevelOpening'
+  | 'twoLeveling'
+  | 'twoLevelClosing'
+
+const NUMERIC_STATUS_MAP: readonly RefresherNativeStatus[] = [
+  'idle',
+  'canRefresh',
+  'refreshing',
+  'completed',
+  'failed',
+  'canTwoLevel',
+  'twoLevelOpening',
+  'twoLeveling',
+  'twoLevelClosing',
+]
+
+const STRING_STATUS_MAP: Record<string, RefresherNativeStatus> = {
+  idle: 'idle',
+  canrefresh: 'canRefresh',
+  refreshing: 'refreshing',
+  completed: 'completed',
+  failed: 'failed',
+  cantwolevel: 'canTwoLevel',
+  twolevelopening: 'twoLevelOpening',
+  twoleveling: 'twoLeveling',
+  twolevelclosing: 'twoLevelClosing',
+}
+
+/**
+ * 归一微信 scroll-view refresherstatuschange 的 detail.status。
+ * Taro 类型声明为数值枚举 0..8，部分基础库/文档使用字符串名，此处统一收口。
+ */
+export function normalizeRefresherStatus(raw: unknown): RefresherNativeStatus | null {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < NUMERIC_STATUS_MAP.length) {
+    return NUMERIC_STATUS_MAP[raw] ?? null
+  }
+  if (typeof raw === 'string') {
+    return STRING_STATUS_MAP[raw.trim().toLowerCase()] ?? null
+  }
+  return null
+}
+
+/**
+ * 计算二楼语义状态；优先服从原生状态机，其次按 dy 阈值推断下拉 / 就绪态。
+ */
+export function resolveSecondFloorStatus(input: {
+  dy: number
+  threshold: number
+  nativeStatus: RefresherNativeStatus | null
+  triggered: boolean
+}): SecondFloorStatus {
+  const { dy, threshold, nativeStatus, triggered } = input
+  if (nativeStatus === 'twoLevelClosing') return 'closing'
+  if (nativeStatus === 'twoLeveling' || triggered) return 'open'
+  if (nativeStatus === 'twoLevelOpening') return 'opening'
+  if (nativeStatus === 'canTwoLevel' || (Number.isFinite(dy) && dy >= threshold)) return 'ready'
+  if (Number.isFinite(dy) && dy > 0) return 'pulling'
+  return 'idle'
+}
+
+/** 归一化下拉进度 0..1，供二楼预览缩放 / 渐显使用。 */
+export function resolvePullProgress(dy: number, threshold: number): number {
+  if (!Number.isFinite(dy) || dy <= 0 || !Number.isFinite(threshold) || threshold <= 0) return 0
+  return Math.min(dy / threshold, 1)
+}
+
+/**
+ * 开启二楼时放大指示器位移上限，避免自定义区域停在 refresh maxDistance 而跟不上二楼阈值。
+ */
+export function resolveEffectiveMaxDistance(
+  refreshMaxDistance: number,
+  twoLevelActive: boolean,
+  secondFloorThreshold: number,
+): number {
+  if (!twoLevelActive) return refreshMaxDistance
+  return Math.max(refreshMaxDistance, secondFloorThreshold + 40)
+}
+
+/**
+ * 解析二楼展开容器高度：
+ * - full 模式用 KitPage 测得的滚动区实高 px（Skyline 不支持 scroll-view 子节点百分比高度）；
+ * - panel 模式走 cssLength（number 按 750 稿 rpx，string 原样透传），默认 520rpx。
+ */
+export function resolveSecondFloorHeight(
+  mode: SecondFloorMode,
+  configuredHeight: number | string | undefined,
+  scrollHeight: number | null,
+): string | undefined {
+  if (mode === 'full') {
+    return typeof scrollHeight === 'number' && Number.isFinite(scrollHeight) && scrollHeight > 0
+      ? `${String(scrollHeight)}px`
+      : undefined
+  }
+  const normalized = cssLength(configuredHeight)
+  return normalized !== undefined && normalized.trim() !== '' ? normalized : '520rpx'
+}

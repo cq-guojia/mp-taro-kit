@@ -126,19 +126,24 @@ test('页面默认正文字号由框架统一给：三主题 page 都带 14/20�
   assert.match(read('../kit.config.mjs'), /"font-size":\s*"var\(--mptk-font-sm\)"/, '默认字号真源在 kit.config')
 })
 
-test('字号最小档 4xs 成对落进三主题与生成表，span 纳入全局盒模型', () => {
+test('字号最小档 4xs 与新增 2xs 成对落进三主题与生成表，span 纳入全局盒模型', () => {
   const tokens = tokensOf()
-  assert.equal(tokens['--mptk-font-4xs'], '18px')
-  assert.equal(tokens['--mptk-line-4xs'], '26px')
-  for (const mode of MODES) {
-    const css = read(`../dist/theme/${mode}.css`)
-    assert.equal(cssValue(css, 'font-4xs'), '18px', `${mode} 缺 font-4xs`)
-    assert.equal(cssValue(css, 'line-4xs'), '26px', `${mode} 缺 line-4xs`)
+  for (const [tier, size, leading] of [['4xs', '18px', '26px'], ['2xs', '22px', '30px']]) {
+    assert.equal(tokens[`--mptk-font-${tier}`], size)
+    assert.equal(tokens[`--mptk-line-${tier}`], leading)
+    for (const mode of MODES) {
+      const css = read(`../dist/theme/${mode}.css`)
+      assert.equal(cssValue(css, `font-${tier}`), size, `${mode} 缺 font-${tier}`)
+      assert.equal(cssValue(css, `line-${tier}`), leading, `${mode} 缺 line-${tier}`)
+    }
   }
   const generated = read('../demo/src/kit-config.generated.ts')
   const tiers = /export const KIT_FONT_TIERS: string\[\] = \[([\s\S]*?)\]/.exec(generated)?.[1] ?? ''
   assert.ok(tiers.includes('"4xs"'), 'KIT_FONT_TIERS 缺 4xs')
+  assert.ok(tiers.includes('"2xs"'), 'KIT_FONT_TIERS 缺 2xs')
   assert.ok(tiers.indexOf('"4xs"') < tiers.indexOf('"3xs"'), '4xs 应排在 3xs 之前')
+  assert.ok(tiers.indexOf('"3xs"') < tiers.indexOf('"2xs"'), '2xs 应排在 3xs 之后')
+  assert.ok(tiers.indexOf('"2xs"') < tiers.indexOf('"xs"'), '2xs 应排在 xs 之前')
   assert.ok(config.boxSizing.nodes.includes('span'), 'boxSizing.nodes 缺 span')
 })
 

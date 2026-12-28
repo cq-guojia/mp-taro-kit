@@ -15,7 +15,7 @@ docs/                                               # 项目文档库入口
 ├── api/                                            # 对外承诺的契约与导出
 │   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳（内置滚动壳、触底、下拉刷新、header / overlay 槽）、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
-│   ├── badge.md                                    # 徽标的压角定位、字号、封顶、换色与独立展示契约
+│   ├── badge.md                                    # 徽标的压角定位、红点尺寸档、字号、封顶、换色与独立展示契约
 │   ├── behaviors.md                                # 业务行为：withBehaviors 注册与默认调度、页面覆盖 / 跳过、路由上下文、五个相位、方法句柄与类型扩展
 │   ├── button.md                                   # Button 的四轴外观、品牌色派生、纯图标正方形与三档加载
 │   ├── card.md                                     # Card 的竞品对比结论、槽位与设置契约、颜色双路、块组合规则
@@ -155,3 +155,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-28：索引同步配置作者树去掉 runtime.ui 中间层（schemaVersion 4，controlSizeDefault / toast 直接挂 runtime.*）
 - 2026-12-28：`cell.md` 同步 `isLink` 默认箭头改用内置 `common.base:move-*` 图标及 `rightIcon` 固定正方形居中槽位（7.1.3）
 - 2026-12-28：`toast.md` 与 `content-popup.md` 同步 `bottomOffset` 与 `safe.bottom` 取 max 不重复叠加、`joined` 主操作/语义按钮默认 `font-weight: 600`（7.1.4）
+- 2026-12-28 22:14:55：索引同步 badge.md 红点尺寸档

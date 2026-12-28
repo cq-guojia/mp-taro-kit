@@ -9,6 +9,7 @@ import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
 
 import { menu, pagePathOf } from '../../catalog'
+import { usePageLifecycle } from 'mp-taro-kit/kit-page'
 import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 
@@ -33,8 +34,15 @@ export default function IndexPage() {
     void Taro.navigateTo({ url: `/${pagePathOf(pageId)}` })
   }
 
+  // 统一生命周期刷新钩子：页面只实现 onRefresh，不再每页手写 pullDownRefresh.onRefresh。
+  usePageLifecycle({
+    onRefresh: () => new Promise<void>((resolve) => {
+      setTimeout(resolve, 1200)
+    }),
+  })
+
   return (
-    <DemoPage title="MP-TARO-KIT" logo>
+    <DemoPage title="MP-TARO-KIT" logo pullDownRefresh>
       <View className="demo-hero">
         <Text className={`${DEMO_LOGO_CLASS} demo-hero__logo`} />
         <Text className="demo-hero__desc">基于 Taro + React 的小程序基础库</Text>

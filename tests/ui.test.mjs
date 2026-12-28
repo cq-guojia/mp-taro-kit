@@ -1287,7 +1287,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
     assert.ok(entry.examples.some((example) => example.id === id), `${id} 页缺自己的示例块`)
   }
 
-  const badgeIds = ['badge', 'badge-max', 'badge-color', 'badge-standalone']
+  const badgeIds = ['badge', 'badge-max', 'badge-color', 'badge-standalone', 'badge-dot-size']
   const badgeEntry = catalogPages.find((item) => item.id === 'badge')
   const badgePage = read('../demo/src/pages/badge/index.tsx')
   for (const id of badgeIds) {
@@ -1297,9 +1297,20 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   assert.equal((badgePage.match(/id === '/g) ?? []).length, badgeIds.length, 'badge 页分支数与 catalog 不一致')
   assert.match(badgePage, /max=\{99\}/, '最大值示例必须传 max')
   assert.match(badgePage, /color="var\(--mptk-/, '换色示例必须传 color')
+  assert.match(badgePage, /dotSize=\{14\}/, '红点尺寸示例必须给出 750 稿数字 14')
+  assert.match(badgePage, /dotSize=\{size\}/, '红点尺寸示例必须遍历尺寸档')
 
   const badgeCss = read('../dist/badge/style/index.css')
   assert.match(badgeCss, /\.mptk-badge\s*\{[^}]*display:\s*inline-block/, '角标根要用 inline-block 收缩包裹被标记物')
+  assert.match(
+    badgeCss,
+    /\.mptk-badge__dot\s*\{[^}]*width:\s*var\(--mptk-c-badge-dot-md\);\s*height:\s*var\(--mptk-c-badge-dot-md\)/,
+    '红点默认直径走 md 档变量，与既有 16px 一致',
+  )
+  const badgeTokens = read('../dist/theme/auto.css')
+  for (const [tier, value] of [['xs', '12px'], ['sm', '14px'], ['md', 'var(--mptk-space-2)'], ['lg', '18px']]) {
+    assert.ok(badgeTokens.includes(`--mptk-c-badge-dot-${tier}: ${value};`), `缺红点 ${tier} 档令牌`)
+  }
   const markRule = badgeCss.match(/\.mptk-badge__dot,\s*\.mptk-badge__count\s*\{([^}]*)\}/)
   assert.ok(markRule, '缺角标定位规则')
   assert.match(markRule[1], /transform:\s*translate\(var\(--mptk-s-half\),\s*var\(--mptk-s-half-neg\)\)/, '角标必须压在右上角并外探半个身位')

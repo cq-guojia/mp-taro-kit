@@ -63,7 +63,7 @@ const CASES = [
     key: './app',
     file: 'dist/app/index.js',
     defaultKeys: ['createKitApp'],
-    namedKeys: ['createTaroFaces', 'createTaroStorageDriver', 'withHttp', 'withNavBar', 'withShare', 'withBehaviors'],
+    namedKeys: ['createTaroFaces', 'createTaroStorageDriver', 'withHttp', 'withNavBar', 'withShare', 'withBehaviors', 'withPullDownRefresh'],
   },
   {
     key: './js-utils/result',

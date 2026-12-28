@@ -14,8 +14,10 @@
   width: var(--mptk-s-full);
 }
 
-/* 内容自然增高时自动溢出可滚；短内容与 Skyline 下不靠百分比高度，由 KitPage 量滚动区实高内联兜底。 */
+/* 内容自然增高时自动溢出可滚；短内容与 Skyline 下不靠百分比高度，由 KitPage 量滚动区实高内联兜底。
+ * 显式铺页面底色，与 ScrollView 下拉区底色（--mptk-surface-3）严格分层。 */
 .mptk-kit-page__content {
+  background-color: var(--mptk-surface-base);
   box-sizing: border-box;
   width: var(--mptk-s-full);
 }
@@ -31,23 +33,173 @@
   width: var(--mptk-s-full);
 }
 
-/* 下拉刷新的底座统一指示器（refresher-default-style="none" 时走 slot="refresher"）。 */
+/* 下拉刷新的底座统一指示器（refresher-default-style="none" 时走 slot="refresher"）。
+ * 自身背景透明，由 ScrollView + refresherBackground 统一铺 --mptk-surface-3，彻底消除双色横条拼接。
+ * 不写 overflow: hidden，避免高指示器（如 Canvas 水滴）在阈值附近被硬裁上半截。 */
 .mptk-kit-pull-refresh {
   align-items: center;
+  background-color: transparent;
+  box-sizing: border-box;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  justify-content: flex-end;
   overflow: hidden;
+  position: relative;
   width: var(--mptk-s-full);
+}
+
+.mptk-kit-pull-refresh--active {
+  overflow: visible;
+}
+
+.mptk-kit-pull-refresh--expanded {
+  justify-content: flex-start;
 }
 
 .mptk-kit-pull-refresh__inner {
   align-items: center;
   color: var(--mptk-fg-2);
   display: flex;
+  flex-direction: row;
   font-size: var(--mptk-font-xs);
+  justify-content: center;
   line-height: var(--mptk-line-xs);
+  padding-top: var(--mptk-space-2);
+  padding-bottom: var(--mptk-space-2);
+  position: relative;
+  z-index: 2;
 }
 
 .mptk-kit-pull-refresh__spinner {
   margin-right: var(--mptk-space-2);
+}
+
+.mptk-kit-pull-refresh__indicator {
+  background-color: var(--mptk-fg-3);
+  border-radius: var(--mptk-radius-pill);
+  height: 10px;
+  margin-right: var(--mptk-space-2);
+  transition-duration: var(--mptk-dur-fast);
+  transition-property: transform, background-color;
+  width: 10px;
+}
+
+.mptk-kit-pull-refresh__indicator--ready {
+  background-color: var(--mptk-business);
+  transform: scale(1.25);
+}
+
+.mptk-kit-pull-refresh__text {
+  color: var(--mptk-fg-2);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+}
+
+/* 下拉二楼容器：与下拉刷新区共享 --mptk-surface-3 整套底色。 */
+.mptk-kit-second-floor {
+  background-color: var(--mptk-surface-3);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: var(--mptk-s-full);
+  justify-content: space-between;
+  left: 0;
+  opacity: 0;
+  overflow: hidden;
+  position: absolute;
+  top: 0;
+  transition-duration: var(--mptk-dur);
+  transition-property: opacity, transform;
+  width: var(--mptk-s-full);
+  z-index: 1;
+}
+
+.mptk-kit-second-floor--panel {
+  border-bottom-left-radius: var(--mptk-radius-lg);
+  border-bottom-right-radius: var(--mptk-radius-lg);
+}
+
+.mptk-kit-second-floor--visible {
+  opacity: 1;
+}
+
+.mptk-kit-second-floor--open {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mptk-kit-second-floor__body {
+  box-sizing: border-box;
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  min-height: var(--mptk-s-zero);
+  width: var(--mptk-s-full);
+}
+
+/* 底部小圆点/把手提示：点击或上推返回一楼。 */
+.mptk-kit-second-floor__handle {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: var(--mptk-space-3);
+  padding-bottom: env(safe-area-inset-bottom);
+  width: var(--mptk-s-full);
+}
+
+.mptk-kit-second-floor__dot {
+  background-color: var(--mptk-fg-4);
+  border-radius: var(--mptk-radius-pill);
+  height: 8px;
+  margin-bottom: var(--mptk-space-1);
+  width: 48px;
+}
+
+.mptk-kit-second-floor__close-text {
+  color: var(--mptk-fg-3);
+  font-size: var(--mptk-font-xs);
+  line-height: var(--mptk-line-xs);
+  padding-bottom: var(--mptk-space-2);
+}
+
+/* 内置居中弹性波浪刷新头（height / bottom 走内联 px，锚定 slot 底边，上方纯 CSS bleed 零重绘成本遮盖）。 */
+.mptk-wave {
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  width: var(--mptk-s-full);
+}
+
+.mptk-wave__bleed {
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  width: var(--mptk-s-full);
+}
+
+.mptk-wave__canvas {
+  display: block;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: var(--mptk-s-full);
+}
+
+.mptk-wave__slot {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  left: 0;
+  position: absolute;
+  right: 0;
+  width: var(--mptk-s-full);
+}
+
+.mptk-wave__pulling {
+  align-items: center;
+  display: flex;
+  justify-content: center;
 }

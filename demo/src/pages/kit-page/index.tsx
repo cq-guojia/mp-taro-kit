@@ -4,24 +4,42 @@ import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
-import type { KitAction, KitPagePullDownRefreshStyle } from 'mp-taro-kit/kit-page'
+import type {
+  KitAction,
+  KitPagePullDownRefreshStyle,
+} from 'mp-taro-kit/kit-page'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { pagePathOf } from '../../catalog'
 
-const REFRESH_STYLES: { value: KitPagePullDownRefreshStyle; label: string }[] = [
-  { value: 'base', label: '底座样式' },
+type PullMode = 'locked' | 'bounce' | 'refresh'
+type DemoRefreshStyle = 'wave' | KitPagePullDownRefreshStyle
+
+const REFRESH_STYLES: { value: DemoRefreshStyle; label: string }[] = [
+  { value: 'wave', label: '弹性波浪' },
   { value: 'native-white', label: '原生白色' },
+  { value: 'native-black', label: '原生黑色' },
 ]
 
-/** 与基础能力页同构：标题与说明由 catalog 提供，块内只放能力对照、跳转按钮与滚动壳交互演示。 */
+// 暂先隐藏二楼入口，集中把下拉刷新与波浪动效调顺后再重新放开。
+const PULL_MODES: { value: PullMode; label: string }[] = [
+  { value: 'locked', label: '禁露底' },
+  { value: 'bounce', label: '可露底' },
+  { value: 'refresh', label: '下拉刷新' },
+]
+
+/** 与基础能力页同构：标题与说明由 catalog 提供，块内只放能力对照、跳转按钮与滚动壳下拉刷新演示。 */
 export default function KitPageDemo() {
   const [longContent, setLongContent] = useState(false)
   const [withNavBar, setWithNavBar] = useState(true)
-  const [refreshStyle, setRefreshStyle] = useState<KitPagePullDownRefreshStyle>('base')
+  const [pullMode, setPullMode] = useState<PullMode>('refresh')
+  const [refreshStyle, setRefreshStyle] = useState<DemoRefreshStyle>('wave')
   const [refreshCount, setRefreshCount] = useState(0)
   const [bottomCount, setBottomCount] = useState(0)
   const [overlayOpen, setOverlayOpen] = useState(false)
+
+  const enableRefresh = pullMode === 'refresh'
+  const allowBounce = pullMode === 'bounce'
 
   const open = (pageId: string) => {
     void Taro.navigateTo({ url: `/${pagePathOf(pageId)}` })
@@ -45,7 +63,7 @@ export default function KitPageDemo() {
           </CellGroup>
           <View className="demo-scroll-demo">
             <View className="demo-scroll-demo__status">
-              <Text>{`刷新 ${refreshCount} 次 · 触底 ${bottomCount} 次 · 内容${longContent ? '长' : '短'} · ${withNavBar ? '有' : '无'}导航栏`}</Text>
+              <Text>{`刷新 ${refreshCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏`}</Text>
             </View>
             <View className="demo-scroll-demo__row">
               <Button className="demo-item" size="xs" onClick={() => setLongContent((value) => !value)}>
@@ -57,11 +75,16 @@ export default function KitPageDemo() {
               <Button className="demo-item" size="xs" onClick={() => setOverlayOpen(true)}>打开浮层</Button>
             </View>
             <View className="demo-scroll-demo__row">
-              <Segmented items={REFRESH_STYLES} value={refreshStyle} onChange={setRefreshStyle} />
+              <Segmented items={PULL_MODES} value={pullMode} onChange={setPullMode} />
             </View>
+            {enableRefresh ? (
+              <View className="demo-scroll-demo__row">
+                <Segmented items={REFRESH_STYLES} value={refreshStyle} onChange={setRefreshStyle} />
+              </View>
+            ) : null}
             <View className="demo-filler">
               <View className="demo-filler__note">
-                下拉触发刷新；长内容滚到底触发 onReachBottom；浮层开合不应让滚动位置归零。
+                当前默认「弹性波浪」（DGElasticPullToRefresh 风格，正中小波浪 + 内置正圆 Spinner）：有导航栏时波浪与导航栏同色无缝衔接，无导航栏时用固定对比色；二楼已暂时隐藏。
               </View>
               {longContent ? <View className="demo-filler__spacer" /> : null}
             </View>
@@ -84,13 +107,16 @@ export default function KitPageDemo() {
       render={render}
       actions={actions}
       navBar={withNavBar ? undefined : false}
+      scrollOptions={{ bounces: allowBounce }}
       onReachBottom={() => { if (longContent) setBottomCount((value) => value + 1) }}
-      pullDownRefresh={{
-        style: refreshStyle,
+      pullDownRefresh={enableRefresh ? {
+        style: refreshStyle === 'wave' ? 'base' : refreshStyle,
+        threshold: refreshStyle === 'wave' ? 64 : 45,
+        maxDistance: refreshStyle === 'wave' ? 420 : 90,
         onRefresh: () => new Promise<void>((resolve) => {
-          setTimeout(resolve, 500)
+          setTimeout(resolve, 1200)
         }).then(() => setRefreshCount((value) => value + 1)),
-      }}
+      } : undefined}
       overlayExtra={overlayOpen ? (
         <View className="demo-scroll-overlay demo-stack demo-stack--fill">
           <Text>浮层在 KitPage 恒定 overlay 槽内，开合不重建滚动区</Text>

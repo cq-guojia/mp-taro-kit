@@ -9,6 +9,8 @@ import {
   type KitAction,
   type KitPageNavBarProps,
   type KitPagePullDownRefreshOptions,
+  type KitPageScrollOptions,
+  type KitPageSecondFloorOptions,
 } from 'mp-taro-kit/kit-page'
 import { catalogPages, pageTitleOf, type CatalogExample } from '../catalog'
 import { DEMO_LOGO_CLASS } from '../icons/mp-taro-kit/demo/color/class'
@@ -112,6 +114,8 @@ export function DemoPage({
   onScrollTop,
   onReachBottom,
   pullDownRefresh,
+  secondFloor,
+  scrollOptions,
   overlayExtra,
   children,
 }: {
@@ -128,7 +132,9 @@ export function DemoPage({
   floating?: ReactNode
   onScrollTop?: (top: number) => void
   onReachBottom?: () => void
-  pullDownRefresh?: KitPagePullDownRefreshOptions
+  pullDownRefresh?: boolean | KitPagePullDownRefreshOptions
+  secondFloor?: KitPageSecondFloorOptions
+  scrollOptions?: boolean | KitPageScrollOptions
   overlayExtra?: ReactNode
   children?: ReactNode
 }) {
@@ -187,6 +193,7 @@ export function DemoPage({
         backToTop={backToTop}
         onReachBottom={onReachBottom}
         pullDownRefresh={pullDownRefresh}
+        secondFloor={secondFloor}
         overlay={overlays}
       >
         <ScrollView
@@ -211,8 +218,10 @@ export function DemoPage({
       actions={allActions}
       hideActions={hideActions}
       backToTop={backToTop}
+      scroll={scrollOptions}
       onReachBottom={onReachBottom}
       pullDownRefresh={pullDownRefresh}
+      secondFloor={secondFloor}
       overlay={overlays}
     >
       <View className="demo-page">{body}</View>

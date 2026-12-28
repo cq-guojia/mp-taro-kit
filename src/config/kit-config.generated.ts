@@ -1,4 +1,4 @@
-// @mptk-inputs:9c66ff657af1
+// @mptk-inputs:962f53738a7d
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -48,7 +48,9 @@ export interface KitConfigDefaults {
       lowerThreshold: number
       showScrollbar: boolean
       safeAreaBottom: boolean
+      bounces: boolean
       pullDownRefresh: { style: 'base' | 'native-black' | 'native-white'; threshold: number; maxDistance: number }
+      secondFloor: { threshold: number; closeThreshold: number; scrollEnabled: boolean; pinned: boolean }
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -125,10 +127,17 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "lowerThreshold": 50,
         "showScrollbar": true,
         "safeAreaBottom": true,
+        "bounces": false,
         "pullDownRefresh": {
           "style": "base",
           "threshold": 45,
           "maxDistance": 90,
+        },
+        "secondFloor": {
+          "threshold": 150,
+          "closeThreshold": 80,
+          "scrollEnabled": true,
+          "pinned": true,
         },
       },
     },

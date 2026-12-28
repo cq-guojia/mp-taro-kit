@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import app, { createTaroStorageDriver } from 'mp-taro-kit/app'
+import app, { createTaroStorageDriver, withPullDownRefresh } from 'mp-taro-kit/app'
 import storage from 'mp-taro-kit/storage'
 import { ToastHost } from 'mp-taro-kit/toast'
 import { DialogHost } from 'mp-taro-kit/dialog'
@@ -22,4 +22,10 @@ storage.setDefaultStorageDriver(createTaroStorageDriver())
 export default app.createKitApp(App, {
   theme: { mode: initialThemeMode() },
   commandHosts: [ToastHost, DialogHost],
+  // 全局统一配置下拉刷新默认值：所有开了 pullDownRefresh 的页面默认继承弹性波浪 + 品牌色圆环。
+  pullDownRefresh: withPullDownRefresh({
+    threshold: 84,
+    maxDistance: 420,
+    ring: { size: 28, thickness: 2.6 },
+  }),
 })

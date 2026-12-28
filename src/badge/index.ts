@@ -1,3 +1,3 @@
 import './style/index.css'
 
-export { Badge, type BadgeProps } from './Badge.js'
+export { Badge, BADGE_DOT_SIZES, type BadgeProps, type BadgeDotSize } from './Badge.js'

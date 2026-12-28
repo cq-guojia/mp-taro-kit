@@ -306,12 +306,14 @@ test('app 默认入口只带 core，四个 withXxx 各自按需带入，互不�
       share: { kept: [/setGlobalShare/], gone: ['setGlobalShare'] },
       navBar: { kept: [/setNavBarHomePolicy/], gone: ['setNavBarHomePolicy'] },
       behaviors: { kept: [/setBehaviorRegistry/], gone: ['setBehaviorRegistry'] },
+      pullDownRefresh: { kept: [/setPullDownRefreshPolicy/], gone: ['setPullDownRefreshPolicy'] },
     }
     const integrations = [
       { builder: 'withHttp', own: 'http' },
       { builder: 'withShare', own: 'share' },
       { builder: 'withNavBar', own: 'navBar' },
       { builder: 'withBehaviors', own: 'behaviors' },
+      { builder: 'withPullDownRefresh', own: 'pullDownRefresh' },
     ]
     for (const { builder, own } of integrations) {
       const bundled = bundleDefault([], dir, from, [builder])

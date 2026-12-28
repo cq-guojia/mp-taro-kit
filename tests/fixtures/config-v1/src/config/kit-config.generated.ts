@@ -47,7 +47,9 @@ export interface KitConfigDefaults {
       lowerThreshold: number
       showScrollbar: boolean
       safeAreaBottom: boolean
+      bounces: boolean
       pullDownRefresh: { style: 'base' | 'native-black' | 'native-white'; threshold: number; maxDistance: number }
+      secondFloor: { threshold: number; closeThreshold: number; scrollEnabled: boolean; pinned: boolean }
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -124,10 +126,17 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "lowerThreshold": 50,
         "showScrollbar": true,
         "safeAreaBottom": true,
+        "bounces": false,
         "pullDownRefresh": {
           "style": "base",
           "threshold": 45,
           "maxDistance": 90,
+        },
+        "secondFloor": {
+          "threshold": 150,
+          "closeThreshold": 80,
+          "scrollEnabled": true,
+          "pinned": true,
         },
       },
     },

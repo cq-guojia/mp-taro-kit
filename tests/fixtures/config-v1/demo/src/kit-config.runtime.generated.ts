@@ -72,10 +72,17 @@ export const HOST_KIT_CONFIG = {
       "lowerThreshold": 50,
       "showScrollbar": true,
       "safeAreaBottom": false,
+      "bounces": false,
       "pullDownRefresh": {
         "style": "base",
         "threshold": 45,
         "maxDistance": 90,
+      },
+      "secondFloor": {
+        "threshold": 150,
+        "closeThreshold": 80,
+        "scrollEnabled": true,
+        "pinned": true,
       },
     },
   },

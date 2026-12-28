@@ -115,6 +115,38 @@
       "light": "var(--mptk-blue-soft)"
     }
   },
+  "--mptk-c-badge-dot-lg": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "18px"
+    }
+  },
+  "--mptk-c-badge-dot-md": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "var(--mptk-space-2)"
+    }
+  },
+  "--mptk-c-badge-dot-sm": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "14px"
+    }
+  },
+  "--mptk-c-badge-dot-xs": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "12px"
+    }
+  },
   "--mptk-c-border-w": {
     "mixins": [
       "base"
@@ -1655,6 +1687,14 @@
       "light": "#1f2328"
     }
   },
+  "--mptk-font-2xs": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "22px"
+    }
+  },
   "--mptk-font-3xs": {
     "mixins": [
       "base"
@@ -1855,6 +1895,14 @@
     "valueByMixin": {
       "dark": "var(--mptk-fg)",
       "light": "#3b434d"
+    }
+  },
+  "--mptk-line-2xs": {
+    "mixins": [
+      "base"
+    ],
+    "valueByMixin": {
+      "base": "30px"
     }
   },
   "--mptk-line-3xs": {

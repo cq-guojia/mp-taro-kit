@@ -1604,6 +1604,27 @@ test('Badge 角标：封顶、红点优先、换色与无 children 独立展示�
   assert.equal(render(h(Badge)), '', '没有任何可显示角标时不渲染节点')
 })
 
+test('Badge 红点尺寸：四档与 750 稿数字对压角和独立展示都生效，不传仍走默认 16px', () => {
+  const child = h('span', null, '消息')
+  const defaultDot = render(h(Badge, { dot: true }, child))
+  assert.match(defaultDot, /class="mptk-badge__dot"/)
+  assert.doesNotMatch(defaultDot, /style="[^"]*width:/, '不传 dotSize 时不写内联尺寸，继续吃 md 档默认 16px')
+
+  for (const size of ['xs', 'sm', 'md', 'lg']) {
+    const token = `width:var(--mptk-c-badge-dot-${size});height:var(--mptk-c-badge-dot-${size})`
+    assert.ok(render(h(Badge, { dot: true, dotSize: size }, child)).includes(token), `压角红点 ${size} 档未落到节点`)
+    assert.ok(render(h(Badge, { dot: true, dotSize: size })).includes(token), `独立红点 ${size} 档未落到节点`)
+  }
+
+  const numeric = render(h(Badge, { dot: true, dotSize: 14, color: 'var(--mptk-business)' }, child))
+  assert.match(numeric, /width:14rpx;height:14rpx/, '750 稿数字经 cssLength 输出 rpx')
+  assert.match(numeric, /background-color:var\(--mptk-business\)/, '尺寸与换色合并到同一 style')
+  assert.match(render(h(Badge, { dot: true, dotSize: 14 })), /width:14rpx;height:14rpx/, '独立红点数字尺寸同样生效')
+
+  const capsule = render(h(Badge, { count: 5, dotSize: 14 }, child))
+  assert.doesNotMatch(capsule, /width:14rpx/, 'dotSize 只对红点生效，不污染数字胶囊')
+})
+
 test('KitPage 按整体装配 NavBar：默认关闭，开启后按注入真值排版且独立出口仍可用', () => {
   resetKitForTests()
   configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })

@@ -48,6 +48,7 @@ test('Text 渲染原生 text，根级 display:block 与嵌套 Text 内联、size
   const tree = () => h(Text, { size: '4xs', className: 'custom', style: { textAlign: 'center', marginTop: '16px', height: '96px' } },
     '签到领取',
     h(Text, { size: 'sm', onClick: () => {} }, '我的油箱'),
+    h(Text, { size: '2xs' }, '几天自驾'),
     '查看')
   globalThis.__mptkRenderer = 'skyline'
   const skyline = renderToStaticMarkup(tree())
@@ -56,6 +57,7 @@ test('Text 渲染原生 text，根级 display:block 与嵌套 Text 内联、size
   assert.equal(skyline, webview, 'Text 不随 renderer 变化')
   assert.match(skyline, /^<text class="custom" style="display:block;font-size:var\(--mptk-font-4xs\);line-height:var\(--mptk-line-4xs\);text-align:center;margin-top:16px;height:96px">/, '根级补块级 display，块级样式两端生效')
   assert.match(skyline, /<text style="font-size:var\(--mptk-font-sm\);line-height:var\(--mptk-line-sm\)">我的油箱<\/text>/, '嵌套 Text 保持内联')
+  assert.match(skyline, /<text style="font-size:var\(--mptk-font-2xs\);line-height:var\(--mptk-line-2xs\)">几天自驾<\/text>/, '2xs 档成对指向 font-2xs / line-2xs')
   assert.equal((skyline.match(/display:/g) ?? []).length, 1, '只有根级输出 display')
   const overridden = renderToStaticMarkup(h(Text, { style: { display: 'inline', color: 'red' } }, 'x'))
   assert.match(overridden, /^<text style="display:inline;color:red">/, '宿主 style 可覆盖根级 display')
@@ -84,7 +86,7 @@ test('Span 按 Taro.getRenderer() 分流：Skyline 原生 span，WebView inline 
 
 test('字号档都成对指向配置变量，./text 细路径出口齐全且无独立 CSS 文件', () => {
   const source = read('src/text/Text.tsx')
-  for (const tier of ['4xs', '3xs', 'xs', 'sm', 'md', 'lg', 'xl', 'nav']) {
+  for (const tier of ['4xs', '3xs', '2xs', 'xs', 'sm', 'md', 'lg', 'xl', 'nav']) {
     assert.ok(source.includes(`'${tier}'`), `TextSize 缺 ${tier}`)
   }
   const pkg = JSON.parse(read('package.json'))

@@ -120,6 +120,8 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
       set onHide(v) { writeAttributeHook((active) => { active.onHide = v }) },
       get onUnload() { return coreRef.current?.onUnload },
       set onUnload(v) { writeAttributeHook((active) => { active.onUnload = v }) },
+      get onRefresh() { return coreRef.current?.onRefresh },
+      set onRefresh(v) { writeAttributeHook((active) => { active.onRefresh = v }) },
       get onLifecycleStop() { return coreRef.current?.onLifecycleStop },
       set onLifecycleStop(v) { writeAttributeHook((active) => { active.onLifecycleStop = v }) },
     }

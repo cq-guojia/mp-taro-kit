@@ -32,8 +32,9 @@ const AUTHOR_SHAPE = {
   component: ['color', 'geometry', 'motion', 'raw'],
   componentColor: ['light', 'dark'],
   runtime: ['controlSizeDefault', 'toast', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage'],
-  runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'pullDownRefresh'],
+  runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'bounces', 'pullDownRefresh', 'secondFloor'],
   runtimeKitPagePullDownRefresh: ['style', 'threshold', 'maxDistance'],
+  runtimeKitPageSecondFloor: ['threshold', 'closeThreshold', 'scrollEnabled', 'pinned'],
   runtimeButtonColor: ['strategy', 'minTextContrast', 'minNonTextContrast', 'inkOnBrightAccent', 'light', 'dark'],
   runtimeButtonColorMode: ['softContainerTone', 'onSoftContainerTone', 'borderTone'],
   runtimeDialog: ['confirmText', 'cancelText', 'confirm', 'cancel'],
@@ -143,6 +144,9 @@ export function toCanonicalIR(raw) {
     assertShape(runtimeShape.kitPage, AUTHOR_SHAPE.runtimeKitPage, 'runtime.kitPage')
     if (runtimeShape.kitPage.pullDownRefresh !== undefined) {
       assertShape(runtimeShape.kitPage.pullDownRefresh, AUTHOR_SHAPE.runtimeKitPagePullDownRefresh, 'runtime.kitPage.pullDownRefresh')
+    }
+    if (runtimeShape.kitPage.secondFloor !== undefined) {
+      assertShape(runtimeShape.kitPage.secondFloor, AUTHOR_SHAPE.runtimeKitPageSecondFloor, 'runtime.kitPage.secondFloor')
     }
   }
   if (runtimeShape.request !== undefined) assertShape(runtimeShape.request, AUTHOR_SHAPE.runtimeRequest, 'runtime.request')

@@ -538,6 +538,14 @@ export const pages: CatalogPage[] = [
         imports: ['mp-taro-kit/badge'],
         renderNotes: '无被标记物时不再留空壳，角标直接落在文档流里',
       },
+      {
+        id: 'badge-dot-size',
+        title: '红点尺寸',
+        hint: 'dotSize 收 xs/sm/md/lg 档位或 750 稿数字，压角与独立展示都生效',
+        usage: '<Badge dot dotSize="sm">…</Badge> / <Badge dot dotSize={14}>…</Badge>',
+        imports: ['mp-taro-kit/badge'],
+        renderNotes: '四档 12 / 14 / 16 / 18 与数字 14 对照，默认 md 为 16px',
+      },
     ],
   },
   {
