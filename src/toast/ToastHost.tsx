@@ -189,16 +189,16 @@ export function ToastHost({ className }: ToastHostProps) {
     <View className={['mptk-toast-host', className].filter(Boolean).join(' ')}>
       {isExpanded && foldingEnabled ? <View className="mptk-toast-outside" catchMove={false} onClick={toggle} /> : null}
       {groups.map(({ position, visible }) => {
-        const inset = (position === 'top' ? safe.top : position === 'bottom' ? safe.bottom : 0) + edgeInset
+        // bottomOffset 是「从屏幕底算起的 tabBar/圆钮高度（750 稿 rpx）」，与系统底部横条 safe.bottom 是重叠关系，
+        // 两者取 max 后再加 edgeInset 呼吸距，避免全面屏上把 safe.bottom 与 bottomOffset 叠加两遍。
+        const effectiveScreenWidth = Number.isFinite(screenWidth) && screenWidth > 0 ? screenWidth : 375
+        const bottomOffsetPx = bottomOffsetRpx > 0 ? (bottomOffsetRpx * effectiveScreenWidth) / 750 : 0
+        const bottomBase = bottomOffsetRpx > 0 ? Math.max(safe.bottom, bottomOffsetPx) : safe.bottom
+        const inset = (position === 'top' ? safe.top : position === 'bottom' ? bottomBase : 0) + edgeInset
         const layerStyle = position === 'top'
           ? { paddingTop: `${String(inset)}px` }
           : position === 'bottom'
-            ? {
-              // 偏移是 750 稿 rpx 口径，基线 inset 是 JS 逻辑 px（safe.bottom + edgeInset），用 calc 叠加，不走 pxTransform。
-              paddingBottom: bottomOffsetRpx > 0
-                ? `calc(${String(inset)}px + ${String(bottomOffsetRpx)}rpx)`
-                : `${String(inset)}px`,
-            }
+            ? { paddingBottom: `${String(inset)}px` }
             : {}
         return (
           <View key={position} className={`mptk-toast-layer mptk-toast-layer--${position}`} style={layerStyle}>

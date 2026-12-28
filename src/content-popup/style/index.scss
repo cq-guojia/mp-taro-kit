@@ -420,6 +420,14 @@
   border-radius: var(--mptk-radius-none);
 }
 
+/* joined 通栏带线按钮栏：主操作与语义操作按钮默认加粗，与默认「取消」拉开视觉层级。 */
+.mptk-content-popup__actions--joined .mptk-btn--primary,
+.mptk-content-popup__actions--joined .mptk-btn--danger,
+.mptk-content-popup__actions--joined .mptk-btn--success,
+.mptk-content-popup__actions--joined .mptk-btn--warning {
+  font-weight: 600;
+}
+
 /* 中间分隔线：横排画左边框、竖排画上边框，色走 token；dividerColor 由 JS 内联覆盖。 */
 .mptk-content-popup__actions--row.mptk-content-popup__actions--joined .mptk-content-popup__action--divided {
   border-left-width: var(--mptk-c-border-w);

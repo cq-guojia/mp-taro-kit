@@ -154,3 +154,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-28 11:36:04：索引同步 Toast 底部偏移：runtime.toast.bottomOffset 全局配置与 KitPage toastBottomOffset 页面级槽位（默认 0，仅 bottom 位置生效）
 - 2026-12-28：索引同步配置作者树去掉 runtime.ui 中间层（schemaVersion 4，controlSizeDefault / toast 直接挂 runtime.*）
 - 2026-12-28：`cell.md` 同步 `isLink` 默认箭头改用内置 `common.base:move-*` 图标及 `rightIcon` 固定正方形居中槽位（7.1.3）
+- 2026-12-28：`toast.md` 与 `content-popup.md` 同步 `bottomOffset` 与 `safe.bottom` 取 max 不重复叠加、`joined` 主操作/语义按钮默认 `font-weight: 600`（7.1.4）

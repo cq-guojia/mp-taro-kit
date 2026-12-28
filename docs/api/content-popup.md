@@ -322,3 +322,4 @@ interface ContentPopupFooterConfig {
 - 2026-12-27：内联数字尺寸统一为 750 稿口径（`badge.size` / `overlap` / `offset` / `border.width` / `radius` / `overlay.offset` / `badgeReserve` / `width` / `image.*` / `iconClass.size` 经 `cssLength` 输出 `rpx` 或多端 `Taro.pxTransform`）；`DEFAULT_CONTAINER_WIDTH` 对齐 `640`，测量宽度路径显式传 `{ widthUnit: 'px' }` 消除跨单位混算
 - 2026-12-23 15:36:08：修正 Popup 底座样式口径：随组件出口自动带入，无需手写 import
 - 2026-12-26：`initialOpen` 默认改为 `false`；`image` 形态支持 `chooseAvatar` / `onChooseAvatar` 回传头像（原生 Button 自带 `::after` 边框 reset）；外伸徽标新增 `overlay` 四角叠位插槽（默认右下、中心锚定角点、`offset` 支持单值或 `{x,y}` 分轴、正内收负外挂且字符串兼容前导 `+`），定位挂外层 wrap 不被圆角裁切，默认 `pointer-events: none` 不拦截头像点击，`interactive` 可显式恢复
+- 2026-12-28：`joined` 通栏带线底栏的主操作与语义按钮（`primary` / `danger` / `success` / `warning`）默认 `font-weight: 600`（7.1.4），与 `default`「取消」拉开层级

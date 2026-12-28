@@ -1500,14 +1500,16 @@ function openPositionToast(position, now = Date.now()) {
   }, '')
 }
 
-test('Toast 底部偏移：全局 runtime.toast.bottomOffset 只抬 bottom 层，top / center 不受影响', () => {
+test('Toast 底部偏移：全局 runtime.toast.bottomOffset 只抬 bottom 层，与 safe.bottom 取 max 不重复叠加', () => {
   resetKitForTests()
-  setKitConfig({ runtime: { toast: { bottomOffset: 120 } } })
+  safeAreaState().configure({ bottomInset: 34 })
+  setKitConfig({ runtime: { toast: { bottomOffset: 160 } } })
   const now = Date.now()
   for (const position of ['top', 'center', 'bottom']) openPositionToast(position, now)
   const html = render(h(ToastHost))
-  const bottomInset = safeAreaState().getSnapshot().bottom + 16
-  assert.match(layerStyle(html, 'bottom'), new RegExp(`padding-bottom:\\s*calc\\(${String(bottomInset)}px \\+ 120rpx\\)`))
+  const windowWidth = 375
+  const expectedBottom = Math.max(34, (160 * windowWidth) / 750) + 16
+  assert.equal(layerStyle(html, 'bottom'), `padding-bottom:${String(expectedBottom)}px`)
   const topStyle = layerStyle(html, 'top')
   assert.match(topStyle, new RegExp(`padding-top:\\s*${String(safeAreaState().getSnapshot().top + 16)}px`))
   assert.doesNotMatch(topStyle, /calc|rpx/, '顶部层不能吃底部偏移')
@@ -1519,34 +1521,34 @@ test('Toast 底部偏移：页面 context 覆盖全局，显式 0 与非法值�
   resetKitForTests()
   setKitConfig({ runtime: { toast: { bottomOffset: 120 } } })
   openPositionToast('bottom')
+  const windowWidth = 375
   const withContext = (value) => render(
     h(ToastBottomOffsetContext.Provider, { value }, h(ToastHost)),
   )
-  const overridden = layerStyle(withContext(200), 'bottom')
-  assert.match(overridden, /calc\(\d+(?:\.\d+)?px \+ 200rpx\)/, '页面值必须覆盖全局 120')
-  assert.doesNotMatch(overridden, /120rpx/)
+  const expected200 = Math.max(safeAreaState().getSnapshot().bottom, (200 * windowWidth) / 750) + 16
+  assert.equal(layerStyle(withContext(200), 'bottom'), `padding-bottom:${String(expected200)}px`, '页面值必须覆盖全局 120')
 
-  const zero = layerStyle(withContext(0), 'bottom')
-  assert.match(zero, /^padding-bottom:\s*\d+(?:\.\d+)?px;?$/)
-  assert.doesNotMatch(zero, /calc|rpx|0rpx/, '显式 0 压过全局，且不能拼出 calc(... + 0rpx)')
+  const defaultInset = safeAreaState().getSnapshot().bottom + 16
+  assert.equal(layerStyle(withContext(0), 'bottom'), `padding-bottom:${String(defaultInset)}px`, '显式 0 压过全局')
 
   for (const invalid of [-40, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.doesNotMatch(layerStyle(withContext(invalid), 'bottom'), /calc|rpx/, `${String(invalid)} 必须按 0 收口`)
+    assert.equal(layerStyle(withContext(invalid), 'bottom'), `padding-bottom:${String(defaultInset)}px`, `${String(invalid)} 必须按 0 收口`)
   }
 
-  assert.match(layerStyle(render(h(ToastHost)), 'bottom'), /120rpx/, '无 Provider（手动挂载）回落全局')
+  const expected120 = Math.max(safeAreaState().getSnapshot().bottom, (120 * windowWidth) / 750) + 16
+  assert.equal(layerStyle(render(h(ToastHost)), 'bottom'), `padding-bottom:${String(expected120)}px`, '无 Provider（手动挂载）回落全局')
   resetKitForTests()
 
   // 复位后配置槽重建为默认表（bottomOffset = 0）：输出必须与旧版逐字一致，不能有无谓 calc。
   openPositionToast('bottom')
-  const defaultInset = safeAreaState().getSnapshot().bottom + 16
-  assert.equal(layerStyle(render(h(ToastHost)), 'bottom'), `padding-bottom:${String(defaultInset)}px`)
+  assert.equal(layerStyle(render(h(ToastHost)), 'bottom'), `padding-bottom:${String(safeAreaState().getSnapshot().bottom + 16)}px`)
   resetKitForTests()
 })
 
 test('Toast 底部偏移：同屏两棵 Provider 子树各取各的偏移，互不串值', () => {
   resetKitForTests()
   openPositionToast('bottom')
+  const windowWidth = 375
   const html = render(h(
     React.Fragment,
     null,
@@ -1555,8 +1557,10 @@ test('Toast 底部偏移：同屏两棵 Provider 子树各取各的偏移，互�
   ))
   const values = [...html.matchAll(/mptk-toast-layer--bottom"[^>]*?style="([^"]*)"/g)].map((match) => match[1])
   assert.equal(values.length, 2, '两棵 ToastHost 各画一个 bottom 层')
-  assert.match(values[0], /100rpx/)
-  assert.match(values[1], /200rpx/)
+  const expected100 = Math.max(safeAreaState().getSnapshot().bottom, (100 * windowWidth) / 750) + 16
+  const expected200 = Math.max(safeAreaState().getSnapshot().bottom, (200 * windowWidth) / 750) + 16
+  assert.equal(values[0], `padding-bottom:${String(expected100)}px`)
+  assert.equal(values[1], `padding-bottom:${String(expected200)}px`)
   resetKitForTests()
 })
 

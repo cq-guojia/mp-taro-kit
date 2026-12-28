@@ -110,3 +110,4 @@ export default app.createKitApp(App, { commandHosts: [ToastHost] })
 - 2026-12-23 12:46:53：Toast 命令改默认 toast 点用，app 入口改默认导入
 - 2026-12-23 13:19:06：同步单默认出口示例：命令与全局配置统一走 `toast.showToast` / `toast.setToastConfig` 等点用写法
 - 2026-12-28 11:36:04：底部 Toast 支持 bottomOffset：全局 runtime.toast.bottomOffset（默认 0，750 稿 rpx）+ KitPage toastBottomOffset 页面级覆盖，calc 叠加安全区/edgeInset 基线，仅 bottom 生效
+- 2026-12-28：修复 bottomOffset 与 safe.bottom 重复叠加（7.1.4）：bottomOffset 大于 0 时与 safe.bottom 取 `Math.max` 后再加 `edgeInset`，全面屏与普通机观感一致
