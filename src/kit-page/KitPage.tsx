@@ -160,7 +160,7 @@ export interface KitPageProps {
   /**
    * 底部位置 Toast 相对默认位置的额外底部上移量，750 设计稿口径（数值 160 = 160rpx，与自定义 tabBar 同单位），
    * 叠加在安全区 / edgeInset 基线之上，只作用于 position="bottom" 的 Toast。
-   * 不传（undefined）时用全局 runtime.ui.toast.bottomOffset；显式传 0 覆盖全局为 0。top / center Toast 不受影响。
+   * 不传（undefined）时用全局 runtime.toast.bottomOffset；显式传 0 覆盖全局为 0。top / center Toast 不受影响。
    */
   toastBottomOffset?: number
   /**
@@ -370,7 +370,7 @@ export function KitPage({
   navBar,
   // 不给默认值：undefined 是「未传」，要保留给 LoadingFollowCount 回落全局；显式 0 仍须覆盖全局。
   loadingBottomOffset,
-  toastBottomOffset, // 同理不设默认值：undefined 让 ToastHost 回落全局 runtime.ui.toast.bottomOffset，显式 0 覆盖全局
+  toastBottomOffset, // 同理不设默认值：undefined 让 ToastHost 回落全局 runtime.toast.bottomOffset，显式 0 覆盖全局
   scroll,
   onReachBottom,
   header,

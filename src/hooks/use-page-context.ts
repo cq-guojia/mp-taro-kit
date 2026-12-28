@@ -20,7 +20,7 @@ export function usePageKey(): string | null | undefined {
 
 /**
  * KitPage 下发给本页命令宿主的 Toast 底部偏移（750 稿 rpx）：undefined = 无 Provider / 未传，
- * ToastHost 回落全局 runtime.ui.toast.bottomOffset；显式 0 表示压过全局为 0。
+ * ToastHost 回落全局 runtime.toast.bottomOffset；显式 0 表示压过全局为 0。
  * 与 PageKeyContext 同因中立放在 hooks 并用 createSingleton 跨副本共享，不能由 kit-page 反向引 toast。
  */
 export const ToastBottomOffsetContext: Context<number | undefined> = createSingleton(

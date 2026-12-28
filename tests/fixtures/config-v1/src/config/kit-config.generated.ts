@@ -54,7 +54,7 @@ export interface KitConfigDefaults {
 }
 
 export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "runtime": {
       "controlSizeDefault": "sm",
       "toast": {

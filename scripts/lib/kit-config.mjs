@@ -184,7 +184,7 @@ export function validateConfig(config) {
   for (const group of MERGEABLE_GROUPS) {
     if (!isPlainObject(config[group])) errors.push(`缺分组 ${group}`)
   }
-  if (config.schemaVersion !== 3) errors.push(`schemaVersion 只支持 3，收到 ${config.schemaVersion}`)
+  if (config.schemaVersion !== 4) errors.push(`schemaVersion 只支持 4，收到 ${config.schemaVersion}`)
   if (!['auto', 'light', 'dark'].includes(config.theme)) errors.push(`theme 只能是 'auto' / 'light' / 'dark'，收到 ${String(config.theme)}`)
 
   const keys = (group) => Object.keys(config[group] ?? {}).sort()

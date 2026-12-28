@@ -31,10 +31,9 @@ const AUTHOR_SHAPE = {
   foundation: [...FOUNDATION_GROUPS, 'internals'],
   component: ['color', 'geometry', 'motion', 'raw'],
   componentColor: ['light', 'dark'],
-  runtime: ['ui', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage'],
+  runtime: ['controlSizeDefault', 'toast', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage'],
   runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'pullDownRefresh'],
   runtimeKitPagePullDownRefresh: ['style', 'threshold', 'maxDistance'],
-  runtimeUi: ['controlSizeDefault', 'toast'],
   runtimeButtonColor: ['strategy', 'minTextContrast', 'minNonTextContrast', 'inkOnBrightAccent', 'light', 'dark'],
   runtimeButtonColorMode: ['softContainerTone', 'onSoftContainerTone', 'borderTone'],
   runtimeDialog: ['confirmText', 'cancelText', 'confirm', 'cancel'],
@@ -123,10 +122,7 @@ export function toCanonicalIR(raw) {
   if (raw.runtime !== undefined && !isPlainObject(raw.runtime)) throw new TypeError('runtime 必须是对象')
   const runtimeShape = isPlainObject(raw.runtime) ? raw.runtime : {}
   assertShape(runtimeShape, AUTHOR_SHAPE.runtime, 'runtime')
-  if (runtimeShape.ui !== undefined) {
-    assertShape(runtimeShape.ui, AUTHOR_SHAPE.runtimeUi, 'runtime.ui')
-    if (runtimeShape.ui.toast !== undefined) assertShape(runtimeShape.ui.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.ui.toast')
-  }
+  if (runtimeShape.toast !== undefined) assertShape(runtimeShape.toast, AUTHOR_SHAPE.runtimeToast, 'runtime.toast')
   if (runtimeShape.buttonColor !== undefined) {
     assertShape(runtimeShape.buttonColor, AUTHOR_SHAPE.runtimeButtonColor, 'runtime.buttonColor')
     for (const mode of AUTHOR_SHAPE.primitives) {
@@ -215,10 +211,8 @@ export function toCanonicalIR(raw) {
 
   const runtime = isPlainObject(raw.runtime) ? raw.runtime : {}
   const canonicalRuntime = {}
-  if (isPlainObject(runtime.ui)) {
-    if (runtime.ui.controlSizeDefault !== undefined) canonicalRuntime.controlSizeDefault = runtime.ui.controlSizeDefault
-    if (runtime.ui.toast !== undefined) canonicalRuntime.toast = runtime.ui.toast
-  }
+  if (runtime.controlSizeDefault !== undefined) canonicalRuntime.controlSizeDefault = runtime.controlSizeDefault
+  if (runtime.toast !== undefined) canonicalRuntime.toast = runtime.toast
   for (const key of ['buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage']) {
     if (runtime[key] !== undefined) canonicalRuntime[key] = runtime[key]
   }

@@ -1,4 +1,4 @@
-// @mptk-inputs:f7d4d209f421
+// @mptk-inputs:966efe90e97e
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -55,7 +55,7 @@ export interface KitConfigDefaults {
 }
 
 export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
-    "schemaVersion": 3,
+    "schemaVersion": 4,
     "runtime": {
       "controlSizeDefault": "sm",
       "toast": {

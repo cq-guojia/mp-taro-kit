@@ -7,7 +7,7 @@
 // 由 scripts/lib/kit-config.mjs 的 generate() 统一完成 —— 库默认表与宿主差异文件因此是同一个形状。
 // 长度值按 Taro 默认 designWidth: 750 书写（1px→1rpx，旧 375 稿 1pt 对应这里 2px）；0px 零基线不翻倍。
 export default {
-  schemaVersion: 3,
+  schemaVersion: 4,
 
   // 构建期主题样式打包模式：'auto' 明暗两套都打并支持切换（默认）；'light' / 'dark' 只打对应一套，不可切换。
   theme: 'auto',
@@ -690,7 +690,18 @@ export default {
     },
   },
 
-  "runtime": {  // 运行时行为默认值：默认档位 / core / dialog / http / loading / kitPage
+  "runtime": {  // 运行时行为默认值：默认档位 / toast / dialog / http / loading / kitPage
+    "controlSizeDefault": "sm", // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
+    "toast": {                  // Toast 的全局默认：单条可在调用时覆盖，这里只给基线
+      "duration": 4000,         // 默认停留毫秒数：0 = 常驻，由调用方显式关闭
+      "enableStacking": false,  // 是否默认折叠堆叠：关时平铺
+      "visibleToasts": 3,       // 每摞堆叠态最多显示几条：top / center / bottom 各自裁剪，不是全屏总数
+      "exitDuration": 300,      // 退场移除计时：必须与 --mptk-c-toast-enter-dur 同值，生成器会校验
+      "stackGap": 8,            // 折叠堆叠相邻两层露出的边，与 stackScaleX 共用
+      "edgeInset": 16,          // top / bottom 摞相对安全区再让出的距离
+      "bottomOffset": 0,        // 仅 bottom 位置：在安全区 / edgeInset 基线上再上移的距离（750 稿 rpx，0 = 不偏移），用于躲开自定义 tabBar
+      "estimatedHeight": 70,    // 首帧量不到真实高度时的兜底，量到后立刻重排
+    },
     "kitPage": {  // KitPage 内置滚动壳与下拉刷新的全局默认；6.x 默认关闭内置滚动以兼容旧页面
       "scroll": false,          // 是否默认启用内置滚动壳；宿主在 kit.config.mjs 打开后全页生效，单页用 scroll={false} 关闭
       "lowerThreshold": 50,     // 触底阈值（px，沿用 scroll-view lower-threshold）
@@ -700,19 +711,6 @@ export default {
         "style": "base",        // base = 底座统一指示器；native-black / native-white = 微信原生黑 / 白样式
         "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
         "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
-      },
-    },
-    "ui": {
-      "controlSizeDefault": "sm", // 未传 size 时 Button / Switch / Segmented 的默认档：32 / 14，与 WeUI mini 对齐
-      "toast": {                  // Toast 的全局默认：单条可在调用时覆盖，这里只给基线
-        "duration": 4000,         // 默认停留毫秒数：0 = 常驻，由调用方显式关闭
-        "enableStacking": false,  // 是否默认折叠堆叠：关时平铺
-        "visibleToasts": 3,       // 每摞堆叠态最多显示几条：top / center / bottom 各自裁剪，不是全屏总数
-        "exitDuration": 300,      // 退场移除计时：必须与 --mptk-c-toast-enter-dur 同值，生成器会校验
-        "stackGap": 8,            // 折叠堆叠相邻两层露出的边，与 stackScaleX 共用
-        "edgeInset": 16,          // top / bottom 摞相对安全区再让出的距离
-        "bottomOffset": 0,        // 仅 bottom 位置：在安全区 / edgeInset 基线上再上移的距离（750 稿 rpx，0 = 不偏移），用于躲开自定义 tabBar
-        "estimatedHeight": 70,    // 首帧量不到真实高度时的兜底，量到后立刻重排
       },
     },
     "buttonColor": {  // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果

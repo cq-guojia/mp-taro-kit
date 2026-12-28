@@ -50,7 +50,7 @@ toast.hideToast(id)
 - `enableStacking: true`：折叠成一摞，下层只露 8px 边，并按 sonner-native 的 `scaleX` 横向收窄（每层多收 `2 × 8px / 屏宽`，下限 80%；只改视觉宽度不改布局宽度，避免文字重排）。折叠顺序在所有位置统一「新→旧」：**最新那条最宽、在最上层，往下逐层变窄、藏在后面**；顶部从上方往下叠、底部从下方往上叠只是锚点与 y 符号不同。点任意一条整叠展开为全宽竖排列表，点外部或再点收起。**折叠只是表现形式，点开后按平铺逻辑显示所有条**，不受 `visibleToasts` 限制；展开态每页一份（默认折叠），它只是折叠的第三种呈现：展开、收起、切页都不改任何 `expiresAt`，条目各自到点消失，关闭到剩 1 条自动收起。`visibleToasts` 默认 3，**只在真正堆叠时裁剪**，超出的整条隐藏（隐藏条目照常计时）；传 0 也至少保留 1 条，避免出现整摞空白。
 - 移除一条后余项按 600ms easeOutQuart 平滑补位，不瞬移；卡片绝对定位、位置由 `transform` 过渡驱动。卡片高度按真实内容实测（标题 / 描述 / action 按钮高度都算进去），首帧兜底 70px。
 - 卡片圆角 `--mptk-radius-md`（750 稿 24px）、四边内边距 `--mptk-space-3`（750 稿 24px）；主标题与说明之间 4px。卡面在 tone 实底上叠一层极浅的 45° 斜纹（750 稿 4px 暗纹 + 4px 明底，明档黑 2% / 暗档白 2%），消解纯色生硬感；整条渐变作为 `--mptk-c-toast-stripe` token 明暗同名同数下发。顶部 / 底部在安全区之外另留 16px JS 逻辑值；卡片左右边距为 750 稿 32px（视觉 16pt），两者视觉同值。
-- 底部 Toast 被自定义 tabBar 遮挡时可整体上移：全局在 `kit.config.mjs` 配 `runtime.ui.toast.bottomOffset`（作者路径；生成后的规范槽与运行时读取键为 `runtime.toast.bottomOffset`，默认 `0`，750 稿 rpx），单页用 `<KitPage toastBottomOffset={160}>` 覆盖——不传回落全局，显式 `0` 压过全局。偏移只对 `position: 'bottom'` 生效，按 `calc(安全区 + edgeInset 基线 px + N rpx)` 叠加而非替代基线；top / center、计时与堆叠均不受影响，全局和页面都为 `0` 时底部样式与旧版逐字一致。
+- 底部 Toast 被自定义 tabBar 遮挡时可整体上移：全局在 `kit.config.mjs` 配 `runtime.toast.bottomOffset`（默认 `0`，750 稿 rpx），单页用 `<KitPage toastBottomOffset={160}>` 覆盖——不传回落全局，显式 `0` 压过全局。偏移只对 `position: 'bottom'` 生效，按 `calc(安全区 + edgeInset 基线 px + N rpx)` 叠加而非替代基线；top / center、计时与堆叠均不受影响，全局和页面都为 `0` 时底部样式与旧版逐字一致。
 - `actions` 是自定义操作按钮数组，可同时放多个，横排、彼此间距 16px（750 稿，视觉 8pt），与正文间距 8px（750 稿，视觉 4pt）。每项字段：
 
   | 字段 | 含义 |
@@ -109,4 +109,4 @@ export default app.createKitApp(App, { commandHosts: [ToastHost] })
 - 2026-12-11 23:33:59：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-23 12:46:53：Toast 命令改默认 toast 点用，app 入口改默认导入
 - 2026-12-23 13:19:06：同步单默认出口示例：命令与全局配置统一走 `toast.showToast` / `toast.setToastConfig` 等点用写法
-- 2026-12-28 11:36:04：底部 Toast 支持 bottomOffset：全局 runtime.ui.toast.bottomOffset（规范槽 runtime.toast，默认 0，750 稿 rpx）+ KitPage toastBottomOffset 页面级覆盖，calc 叠加安全区/edgeInset 基线，仅 bottom 生效
+- 2026-12-28 11:36:04：底部 Toast 支持 bottomOffset：全局 runtime.toast.bottomOffset（默认 0，750 稿 rpx）+ KitPage toastBottomOffset 页面级覆盖，calc 叠加安全区/edgeInset 基线，仅 bottom 生效

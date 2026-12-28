@@ -151,4 +151,5 @@ docs/                                               # 项目文档库入口
 - 2026-12-26 10:48:40：索引同步 KitPage 内置滚动与下拉刷新、runtime.kitPage 与 Skyline disableScroll 自动注入
 - 2026-12-27：索引同步宿主自定义图标库注入（icons.packs / icon/host-packs）；图标、配置、更新指南与出口文档同步
 - 2026-12-27：索引补 api/text.md（内联文本 Text / Span 双端分流与 4xs 字号档）；组件出口直连数量同步 6 处
-- 2026-12-28 11:36:04：索引同步 Toast 底部偏移：runtime.ui.toast.bottomOffset 全局配置与 KitPage toastBottomOffset 页面级槽位（默认 0，仅 bottom 位置生效）
+- 2026-12-28 11:36:04：索引同步 Toast 底部偏移：runtime.toast.bottomOffset 全局配置与 KitPage toastBottomOffset 页面级槽位（默认 0，仅 bottom 位置生效）
+- 2026-12-28：索引同步配置作者树去掉 runtime.ui 中间层（schemaVersion 4，controlSizeDefault / toast 直接挂 runtime.*）

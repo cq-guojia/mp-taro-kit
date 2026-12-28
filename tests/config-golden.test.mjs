@@ -174,12 +174,12 @@ test('每个产物都跟着配置走：改对应键，目标产物必须变化',
   expectChanged(
     '控件默认档',
     'src/design/kit-config.generated.ts',
-    mutate((tree) => { tree.runtime.ui.controlSizeDefault = 'lg' }),
+    mutate((tree) => { tree.runtime.controlSizeDefault = 'lg' }),
   )
   expectChanged(
     'Toast 时长',
     'src/config/kit-config.generated.ts',
-    mutate((tree) => { tree.runtime.ui.toast.duration = 9999 }),
+    mutate((tree) => { tree.runtime.toast.duration = 9999 }),
   )
   const windowFiles = mutate((tree) => { tree.platform.weapp.window.light.bgColor = '#123456' })
   expectChanged('窗口底色', 'demo/src/theme.json', windowFiles)
@@ -347,9 +347,14 @@ test('只接受作者树：旧九组形状的配置当场报错，不静默按�
     '组件子块拼错必须报错',
   )
   assert.throws(
-    () => toCanonicalIR({ runtime: { ui: { tost: { duration: 1000 } } } }),
-    /未识别的键：runtime\.ui\.tost/,
+    () => toCanonicalIR({ runtime: { toast: { tost: { duration: 1000 } } } }),
+    /未识别的键：runtime\.toast\.tost/,
     'runtime 子键拼错必须报错',
+  )
+  assert.throws(
+    () => toCanonicalIR({ runtime: { ui: { toast: { duration: 1000 } } } }),
+    /未识别的键：runtime\.ui/,
+    '旧的 runtime.ui 中间层必须报错，不能再与 runtime.toast 双轨',
   )
   assert.throws(
     () => toCanonicalIR({ platform: { weapp: { windo: {} } } }),
@@ -448,7 +453,7 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
     '超时 Infinity 没有报错',
   )
   assert.throws(
-    () => resolveConfig(bad((tree) => { tree.runtime.ui.toast.visibleToasts = 0 })),
+    () => resolveConfig(bad((tree) => { tree.runtime.toast.visibleToasts = 0 })),
     /visibleToasts 必须是 >= 1 的整数/,
     'Toast 条数 0 没有报错',
   )
@@ -465,14 +470,14 @@ test('校验器的负向行为：删掉任一约束都必须让构建失败', ()
   assert.doesNotThrow(
     () => resolveConfig(bad((tree) => {
       tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '0.07s'
-      tree.runtime.ui.toast.exitDuration = 70
+      tree.runtime.toast.exitDuration = 70
     })),
     '0.07s 换算必须量化到 70ms，不能被浮点误差误报',
   )
   assert.doesNotThrow(
     () => resolveConfig(bad((tree) => {
       tree.component.toast.geometry['--mptk-c-toast-enter-dur'] = '.5s'
-      tree.runtime.ui.toast.exitDuration = 500
+      tree.runtime.toast.exitDuration = 500
     })),
     '.5s 省略整数位写法必须合法',
   )

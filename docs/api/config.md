@@ -31,13 +31,13 @@
 
 | 顶层键 | 形状 | 职责 |
 |---|---|---|
-| `schemaVersion` | `3` | 形状版本。旧九组形状不兼容（开发期未发布、无接入方），误传会报「未识别的顶层键」。 |
+| `schemaVersion` | `4` | 形状版本。4 去掉 `runtime.ui` 中间层（`controlSizeDefault` / `toast` 直接挂 `runtime.*`，与运行时同槽）；旧形状不兼容，误传会报「未识别的键」。 |
 | `theme` | `'auto'`（默认）/ `'light'` / `'dark'` | 构建期主题样式打包模式。`auto` 明暗两套都打包并支持 `theme.setThemeMode` 切换；`light` / `dark` 只打对应一套、体积更小且不可切。 |
 | `primitives` | `{ light, dark }` 两套色板 | 原始色值，只写一次；语义色用 `@name` 引用它。 |
 | `semantic` | `{ light, dark }`，内分 `palette` / `role` | `palette` 是色相与灰阶 API（组件可直接用），`role` 是语义角色（fg / surface / border / 业务色 / 控件轴）；两档键同名同数。 |
 | `foundation` | `typography` / `spacing` / `radius` / `size` / `motion` / `opacity` / `elevation` / `layer` / `border` / `internals` | 不随明暗变化的刻度与内部常量，生成到 `@mixin base`；`internals` 只减不增。 |
 | `component` | `<命名空间>.{ color.light, color.dark, geometry, motion, raw }` | 每个组件一个命名空间；颜色走主题 mixin，几何 / 动效 / `raw`（无细分的原文令牌）走 `base`。 |
-| `runtime` | `ui` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` / `kitPage` | JS 运行时策略，生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀，`kitPage` 是页面内置滚动与下拉刷新默认项。 |
+| `runtime` | `controlSizeDefault` / `toast` / `buttonColor` / `dialog` / `request` / `router` / `storage` / `http` / `loading` / `kitPage` | JS 运行时策略，作者路径与运行时读取槽同名（不再有 `runtime.ui` 中间层），生成 `DEFAULT_KIT_CONFIG` 与宿主运行时补丁。`request` 是请求超时与默认请求头，`router.warn` 是路由开发期告警，`storage.prefix` 是存储键前缀，`kitPage` 是页面内置滚动与下拉刷新默认项。 |
 | `platform` | `page` / `surface` / `weapp.window` | 页面壳（页面底色与默认正文，独占 `@mixin page`）、编译期页面底色、微信窗口字段。 |
 | `icons` | `{ packs: [{ id, source, prefix }] }` | 宿主自定义图标库注入。`id` 用 `命名空间.库名[.color]` 且不得与内置库重名；`source` 是 `https://` / `//` CSS 链接或相对项目根的本地 `.css` 路径；`prefix` 是图标类前缀（以短横结尾，须与 CSS 解析结果一致）。由插件在宿主构建期生成注册表与字体样式，详见[图标字体](icons.md)。 |
 
@@ -127,7 +127,7 @@ export default {
 
 全局值对所有开了 `defaultUi` 的页面生效；单个 `KitPage` 可用 `loadingBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移只作用于默认角标的定位，不影响计数、显隐延迟与其它 loading 表现；全局和页面都为 0 时不写 inline 定位，位置与旧版完全一致。
 
-`runtime.ui.toast.bottomOffset`（作者配置路径；经 `toCanonicalIR` 拍平后，规范槽与运行时读取键是 `runtime.toast.bottomOffset`，默认 `0`）给底部 Toast 一个额外上移量，解决自定义 tabBar 遮住底部提示的问题：
+`runtime.toast.bottomOffset`（默认 `0`，作者树与运行时同槽）给底部 Toast 一个额外上移量，解决自定义 tabBar 遮住底部提示的问题：
 
 | 键 | 含义 | 取值 |
 |---|---|---|
@@ -264,4 +264,5 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-27：同步内联尺寸契约：对外 JS 数字尺寸统一 750 稿口径（`rpx` / 多端 `Taro.pxTransform`），仅原生 API / 测量值保持逻辑 `px`
 - 2026-12-27：顶层新增 `icons.packs` 宿主自定义图标库注入；注册表走虚拟模块 `mp-taro-kit/icon/host-packs`、样式由插件注入 `app-origin`
 - 2026-12-27：`icons.packs` 的 `source` 允许协议相对链接，插件按内容指纹去重构建期生成
-- 2026-12-28 11:36:04：runtime.ui.toast 新增 bottomOffset（规范槽 runtime.toast.bottomOffset，默认 0，>=0 有限数，750 稿 rpx，inline calc 叠加安全区/edgeInset）；单页可用 KitPage toastBottomOffset 覆盖
+- 2026-12-28 11:36:04：runtime.toast 新增 bottomOffset（默认 0，>=0 有限数，750 稿 rpx，inline calc 叠加安全区/edgeInset）；单页可用 KitPage toastBottomOffset 覆盖
+- 2026-12-28：schemaVersion 升 4，作者树去掉 runtime.ui 中间层：controlSizeDefault / toast 直接挂 runtime.*，与运行时 KitConfig / DEFAULT_KIT_CONFIG 路径完全一致；原 runtime.ui.* 写法报未识别键，不再保留双轨

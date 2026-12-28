@@ -176,7 +176,7 @@ export function ToastHost({ className }: ToastHostProps) {
   }
 
   const safe = safeAreaState().getSnapshot()
-  // 页面 prop 优先：undefined 才算没传、回落全局 runtime.ui.toast.bottomOffset（规范槽 runtime.toast），显式 0 压过全局。
+  // 页面 prop 优先：undefined 才算没传、回落全局 runtime.toast.bottomOffset，显式 0 压过全局。
   const requestedBottomOffset = pageBottomOffset === undefined
     ? getKitConfig().runtime.toast.bottomOffset
     : pageBottomOffset

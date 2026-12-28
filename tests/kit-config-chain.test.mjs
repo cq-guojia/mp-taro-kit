@@ -28,7 +28,7 @@ const GROUPS = ['primitives', 'base', 'page', 'surface', 'light', 'dark', 'compo
 test('配置真源全量可配：十组齐备、明暗同名同数、键数有锚点', () => {
   assert.doesNotThrow(() => validateConfig(defaults))
   for (const group of GROUPS) assert.equal(typeof defaults[group], 'object', `缺分组 ${group}`)
-  assert.equal(defaults.schemaVersion, 3)
+  assert.equal(defaults.schemaVersion, 4)
   assert.deepEqual(Object.keys(defaults.light).sort(), Object.keys(defaults.dark).sort())
   assert.deepEqual(Object.keys(defaults.primitives.light).sort(), Object.keys(defaults.primitives.dark).sort())
   const total = ['base', 'light', 'dark', 'component', 'structure']
@@ -355,7 +355,7 @@ test('runtime.loading.bottomOffset：默认 0、非负数值校验、形状白�
   assert.equal(getKitConfig().runtime.loading.defaultUi, true)
 })
 
-test('runtime.toast.bottomOffset：默认 0、非负数值校验、形状白名单（作者树在 runtime.ui.toast）、生成表与运行时合并', async () => {
+test('runtime.toast.bottomOffset：默认 0、非负数值校验、形状白名单（作者树与运行时同槽 runtime.toast）、生成表与运行时合并', async () => {
   assert.equal(defaults.runtime.toast.bottomOffset, 0, '库默认不偏移，保持现有位置')
   const mutate = (patch) => {
     const config = structuredClone(defaults)
@@ -367,15 +367,20 @@ test('runtime.toast.bottomOffset：默认 0、非负数值校验、形状白名�
   assert.throws(() => validateConfig(mutate({ bottomOffset: -1 })), /runtime\.toast\.bottomOffset/)
   assert.throws(() => validateConfig(mutate({ bottomOffset: '160' })), /runtime\.toast\.bottomOffset/)
   assert.throws(() => validateConfig(mutate({ bottomOffset: Number.NaN })), /runtime\.toast\.bottomOffset/)
-  // 作者树里 toast 位于 runtime.ui.toast（shape 白名单 runtimeToast 校验的是这条作者路径），
-  // 经 toCanonicalIR 拍平成规范槽 runtime.toast；拼错必须在形状阶段报错而不是静默丢键。
+  // 作者树与运行时同槽：toast 直接挂在 runtime.toast，不再有 runtime.ui 中间层。
+  // 拼错必须在形状阶段报错而不是静默丢键。
   assert.throws(
-    () => toCanonicalIR({ runtime: { ui: { toast: { bottomOfset: 1 } } } }),
-    /未识别的键：runtime\.ui\.toast\.bottomOfset/,
+    () => toCanonicalIR({ runtime: { toast: { bottomOfset: 1 } } }),
+    /未识别的键：runtime\.toast\.bottomOfset/,
     '作者树子块键名拼错必须当场报错',
   )
-  const ir = toCanonicalIR({ runtime: { ui: { toast: { bottomOffset: 120 } } } })
-  assert.equal(ir.runtime.toast.bottomOffset, 120, '作者树 runtime.ui.toast 必须映射到规范 runtime.toast')
+  assert.throws(
+    () => toCanonicalIR({ runtime: { ui: { toast: { bottomOffset: 120 } } } }),
+    /未识别的键：runtime\.ui/,
+    '旧的 runtime.ui 中间层必须报错，不能保留双轨',
+  )
+  const ir = toCanonicalIR({ runtime: { toast: { bottomOffset: 120 } } })
+  assert.equal(ir.runtime.toast.bottomOffset, 120, '作者树 runtime.toast 必须原样进入运行时同槽')
 
   const generated = read('demo/src/kit-config.generated.ts')
   assert.match(generated, /"key": "runtime\.toast\.bottomOffset"/)
