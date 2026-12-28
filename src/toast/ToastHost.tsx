@@ -6,7 +6,8 @@ import { markHostMounted, markHostUnmounted } from '../utils/host-mounts.js'
 import { closeToast, retargetToasts, sweepExpiredToasts, subscribeToastExpansion, isToastExpanded, releaseToastExpansion, setToastExpansion, getToastConfig } from './commands.js'
 import { toastState } from './state.js'
 import type { ToastPosition } from './state.js'
-import { PageKeyContext } from '../hooks/use-page-context.js'
+import { PageKeyContext, ToastBottomOffsetContext } from '../hooks/use-page-context.js'
+import { getKitConfig } from '../config/kit-config.js'
 import { hostMountScope } from '../utils/host-mounts.js'
 import { safeAreaState } from '../utils/safe-area.js'
 import { ToastView } from './ToastView.js'
@@ -43,6 +44,8 @@ function stackScaleX(index: number, screenWidth: number, stackGap: number): numb
  */
 export function ToastHost({ className }: ToastHostProps) {
   const pageKey = useContext(PageKeyContext)
+  // KitPage 下发的本页偏移；undefined（手动挂载 / 未传 prop）时在渲染处回落全局配置。
+  const pageBottomOffset = useContext(ToastBottomOffsetContext)
   /** null = 拿不到页面身份；'' = 手动挂载的兜底宿主；其余是本页 id。 */
   const scope = hostMountScope(pageKey)
   const state = toastState()
@@ -173,6 +176,14 @@ export function ToastHost({ className }: ToastHostProps) {
   }
 
   const safe = safeAreaState().getSnapshot()
+  // 页面 prop 优先：undefined 才算没传、回落全局 runtime.ui.toast.bottomOffset（规范槽 runtime.toast），显式 0 压过全局。
+  const requestedBottomOffset = pageBottomOffset === undefined
+    ? getKitConfig().runtime.toast.bottomOffset
+    : pageBottomOffset
+  // NaN / Infinity / 负数统一按 0 收口：非法值拼进 calc 会让整条 padding-bottom 声明失效，Toast 反而贴到屏幕底。
+  const bottomOffsetRpx = Number.isFinite(requestedBottomOffset) && requestedBottomOffset > 0
+    ? requestedBottomOffset
+    : 0
 
   return (
     <View className={['mptk-toast-host', className].filter(Boolean).join(' ')}>
@@ -182,7 +193,12 @@ export function ToastHost({ className }: ToastHostProps) {
         const layerStyle = position === 'top'
           ? { paddingTop: `${String(inset)}px` }
           : position === 'bottom'
-            ? { paddingBottom: `${String(inset)}px` }
+            ? {
+              // 偏移是 750 稿 rpx 口径，基线 inset 是 JS 逻辑 px（safe.bottom + edgeInset），用 calc 叠加，不走 pxTransform。
+              paddingBottom: bottomOffsetRpx > 0
+                ? `calc(${String(inset)}px + ${String(bottomOffsetRpx)}rpx)`
+                : `${String(inset)}px`,
+            }
             : {}
         return (
           <View key={position} className={`mptk-toast-layer mptk-toast-layer--${position}`} style={layerStyle}>

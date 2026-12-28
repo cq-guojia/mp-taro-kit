@@ -5,7 +5,7 @@ export interface KitConfigDefaults {
   schemaVersion: number
   runtime: {
     controlSizeDefault: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
-    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; estimatedHeight: number }
+    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; bottomOffset: number; estimatedHeight: number }
     buttonColor: {
       strategy: string
       minTextContrast: number
@@ -64,6 +64,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "exitDuration": 300,
         "stackGap": 8,
         "edgeInset": 16,
+        "bottomOffset": 0,
         "estimatedHeight": 70,
       },
       "buttonColor": {

@@ -4414,6 +4414,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "toast.edgeInset",
     },
     {
+      "key": "runtime.toast.bottomOffset",
+      "label": "运行时默认 · toast.bottomOffset",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "0",
+      "alias": "",
+      "unit": "",
+      "note": "toast.bottomOffset",
+    },
+    {
       "key": "runtime.toast.estimatedHeight",
       "label": "运行时默认 · toast.estimatedHeight",
       "group": "runtime",

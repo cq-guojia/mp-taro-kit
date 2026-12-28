@@ -13,7 +13,7 @@ import {
   useBackToTop,
   type FloatingActionPosition,
 } from '../floating-action/index.js'
-import { PageKeyContext, usePageKey } from '../hooks/use-page-context.js'
+import { PageKeyContext, ToastBottomOffsetContext, usePageKey } from '../hooks/use-page-context.js'
 import { LoadingFollowCount } from './LoadingFollowCount.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { kitHosts } from '../app/kit-hosts.js'
@@ -157,6 +157,12 @@ export interface KitPageProps {
    * 只影响本页默认 loading 角标（runtime.loading.defaultUi 开启时），不动其它 loading 行为。
    */
   loadingBottomOffset?: number
+  /**
+   * 底部位置 Toast 相对默认位置的额外底部上移量，750 设计稿口径（数值 160 = 160rpx，与自定义 tabBar 同单位），
+   * 叠加在安全区 / edgeInset 基线之上，只作用于 position="bottom" 的 Toast。
+   * 不传（undefined）时用全局 runtime.ui.toast.bottomOffset；显式传 0 覆盖全局为 0。top / center Toast 不受影响。
+   */
+  toastBottomOffset?: number
   /**
    * 内置滚动壳：默认取 `runtime.kitPage.scroll`（6.x 库默认 false，宿主配置可全页打开）。
    * `false` 走旧版页面自管布局；`true` 或对象覆盖均启用内置滚动，此时 children 里不能再放 ScrollView。
@@ -364,6 +370,7 @@ export function KitPage({
   navBar,
   // 不给默认值：undefined 是「未传」，要保留给 LoadingFollowCount 回落全局；显式 0 仍须覆盖全局。
   loadingBottomOffset,
+  toastBottomOffset, // 同理不设默认值：undefined 让 ToastHost 回落全局 runtime.ui.toast.bottomOffset，显式 0 覆盖全局
   scroll,
   onReachBottom,
   header,
@@ -618,7 +625,9 @@ export function KitPage({
             <PageLifecycleDriver host={lifecycleHost} token={lifecycleToken} />
           ) : null}
           {bridgeShare ? <PageShareBridge key={shareKey} shareKey={shareKey} fallbackKey={pageScopeRef} /> : null}
-          {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
+          <ToastBottomOffsetContext.Provider value={toastBottomOffset}>
+            {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
+          </ToastBottomOffsetContext.Provider>
           {getKitConfig().runtime.loading.defaultUi
             ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
             : null}

@@ -87,7 +87,8 @@ const { toastState } = await import('../dist/toast/state.js')
 const { hostMountScope, markHostMounted } = await import('../dist/utils/host-mounts.js')
 const { decideGate } = await import('../dist/utils/gate-decide.js')
 const { LayerLockContext } = await import('../dist/hooks/use-layer-lock.js')
-const { PageKeyContext, usePageKey } = await import('../dist/hooks/use-page-context.js')
+const { PageKeyContext, ToastBottomOffsetContext, usePageKey } = await import('../dist/hooks/use-page-context.js')
+const { safeAreaState } = await import('../dist/utils/safe-area.js')
 const { sharedLoadingSlot } = await import('../dist/loading/state.js')
 const { useLoadingState } = await import('../dist/loading/index.js')
 const { setPageKeyProvider, setPageRouteProvider } = await import('../dist/utils/page-route.js')
@@ -1469,6 +1470,93 @@ test('Toast visibleToasts 是每摞上限：三摞各 3 条、平铺不限', () 
   setToastConfig({ enableStacking: false, visibleToasts: 3 })
   const flat = render(h(ToastHost))
   assert.equal((flat.match(/class="mptk-toast mptk-toast--/g) ?? []).length, 12, '平铺态不受 visibleToasts 裁剪')
+  resetKitForTests()
+})
+
+/** 取某位置 Toast 层开标签上的 style 原文（SSR 把 inline style 序列化进 style="..."）。 */
+function layerStyle(html, position) {
+  const marker = `mptk-toast-layer mptk-toast-layer--${position}`
+  const start = html.indexOf(marker)
+  assert.notEqual(start, -1, `缺少 ${position} 层`)
+  const tagEnd = html.indexOf('>', start)
+  const tag = html.slice(start, tagEnd)
+  const matched = /style="([^"]*)"/.exec(tag)
+  return matched ? matched[1] : ''
+}
+
+/** 直接往 toast 状态仓开一条指定位置的兜底 toast，绕过定时器与命令门面。 */
+function openPositionToast(position, now = Date.now()) {
+  toastState().lifecycle.open({
+    description: `offset-${position}`,
+    tone: 'info',
+    closeButton: false,
+    actionSize: 'xs',
+    position,
+    enableStacking: false,
+    visibleToasts: 3,
+    duration: 4000,
+    createdAt: now,
+    expiresAt: now + 4000,
+  }, '')
+}
+
+test('Toast 底部偏移：全局 runtime.toast.bottomOffset 只抬 bottom 层，top / center 不受影响', () => {
+  resetKitForTests()
+  setKitConfig({ runtime: { toast: { bottomOffset: 120 } } })
+  const now = Date.now()
+  for (const position of ['top', 'center', 'bottom']) openPositionToast(position, now)
+  const html = render(h(ToastHost))
+  const bottomInset = safeAreaState().getSnapshot().bottom + 16
+  assert.match(layerStyle(html, 'bottom'), new RegExp(`padding-bottom:\\s*calc\\(${String(bottomInset)}px \\+ 120rpx\\)`))
+  const topStyle = layerStyle(html, 'top')
+  assert.match(topStyle, new RegExp(`padding-top:\\s*${String(safeAreaState().getSnapshot().top + 16)}px`))
+  assert.doesNotMatch(topStyle, /calc|rpx/, '顶部层不能吃底部偏移')
+  assert.equal(layerStyle(html, 'center'), '', 'center 层不写内联 padding')
+  resetKitForTests()
+})
+
+test('Toast 底部偏移：页面 context 覆盖全局，显式 0 与非法值收口，零偏移保持旧 padding 原文', () => {
+  resetKitForTests()
+  setKitConfig({ runtime: { toast: { bottomOffset: 120 } } })
+  openPositionToast('bottom')
+  const withContext = (value) => render(
+    h(ToastBottomOffsetContext.Provider, { value }, h(ToastHost)),
+  )
+  const overridden = layerStyle(withContext(200), 'bottom')
+  assert.match(overridden, /calc\(\d+(?:\.\d+)?px \+ 200rpx\)/, '页面值必须覆盖全局 120')
+  assert.doesNotMatch(overridden, /120rpx/)
+
+  const zero = layerStyle(withContext(0), 'bottom')
+  assert.match(zero, /^padding-bottom:\s*\d+(?:\.\d+)?px;?$/)
+  assert.doesNotMatch(zero, /calc|rpx|0rpx/, '显式 0 压过全局，且不能拼出 calc(... + 0rpx)')
+
+  for (const invalid of [-40, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.doesNotMatch(layerStyle(withContext(invalid), 'bottom'), /calc|rpx/, `${String(invalid)} 必须按 0 收口`)
+  }
+
+  assert.match(layerStyle(render(h(ToastHost)), 'bottom'), /120rpx/, '无 Provider（手动挂载）回落全局')
+  resetKitForTests()
+
+  // 复位后配置槽重建为默认表（bottomOffset = 0）：输出必须与旧版逐字一致，不能有无谓 calc。
+  openPositionToast('bottom')
+  const defaultInset = safeAreaState().getSnapshot().bottom + 16
+  assert.equal(layerStyle(render(h(ToastHost)), 'bottom'), `padding-bottom:${String(defaultInset)}px`)
+  resetKitForTests()
+})
+
+test('Toast 底部偏移：同屏两棵 Provider 子树各取各的偏移，互不串值', () => {
+  resetKitForTests()
+  openPositionToast('bottom')
+  const html = render(h(
+    React.Fragment,
+    null,
+    h(ToastBottomOffsetContext.Provider, { value: 100 }, h(ToastHost)),
+    h(ToastBottomOffsetContext.Provider, { value: 200 }, h(ToastHost)),
+  ))
+  const values = [...html.matchAll(/mptk-toast-layer--bottom"[^>]*?style="([^"]*)"/g)].map((match) => match[1])
+  assert.equal(values.length, 2, '两棵 ToastHost 各画一个 bottom 层')
+  assert.match(values[0], /100rpx/)
+  assert.match(values[1], /200rpx/)
   resetKitForTests()
 })
 

@@ -127,6 +127,14 @@ export default {
 
 全局值对所有开了 `defaultUi` 的页面生效；单个 `KitPage` 可用 `loadingBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移只作用于默认角标的定位，不影响计数、显隐延迟与其它 loading 表现；全局和页面都为 0 时不写 inline 定位，位置与旧版完全一致。
 
+`runtime.ui.toast.bottomOffset`（作者配置路径；经 `toCanonicalIR` 拍平后，规范槽与运行时读取键是 `runtime.toast.bottomOffset`，默认 `0`）给底部 Toast 一个额外上移量，解决自定义 tabBar 遮住底部提示的问题：
+
+| 键 | 含义 | 取值 |
+|---|---|---|
+| `bottomOffset` | 仅 `position: 'bottom'`：底部层 `padding-bottom` 在现有基线（注入的安全区值 + `edgeInset` 的 16px 逻辑值）之上额外叠加的上移量，运行时以 `calc(${inset}px + ${n}rpx)` 输出，与 750 稿 / 自定义 tabBar 同单位，不走 `pxTransform` | `>= 0` 的有限数，默认 `0` = 不偏移；构建期校验，负数 / 非数当场报错 |
+
+全局值对所有页面的底部 Toast 生效；单个 `KitPage` 可用 `toastBottomOffset` 覆盖：不传（`undefined`）回落全局，显式传 `0` 覆盖全局为 0，见 [KitPage](app.md#页面壳kitpage)。偏移不进 Toast 状态与 `getToastConfig()` 快照，top / center 位置不受影响；全局和页面都为 0 时输出的 `padding-bottom` 与旧版逐字一致。运行时 `setKitConfig()` 与其它键一样不做校验，`ToastHost` 对负数 / `NaN` / `Infinity` 统一按 0 收口。
+
 `runtime.kitPage` 是 `KitPage` 内置滚动壳与下拉刷新的全局默认，6.x 为保持旧页面兼容默认不开启内置滚动，宿主在 `kit.config.mjs` 打开后全页生效：
 
 | 键 | 默认 | 含义 |
@@ -256,3 +264,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-27：同步内联尺寸契约：对外 JS 数字尺寸统一 750 稿口径（`rpx` / 多端 `Taro.pxTransform`），仅原生 API / 测量值保持逻辑 `px`
 - 2026-12-27：顶层新增 `icons.packs` 宿主自定义图标库注入；注册表走虚拟模块 `mp-taro-kit/icon/host-packs`、样式由插件注入 `app-origin`
 - 2026-12-27：`icons.packs` 的 `source` 允许协议相对链接，插件按内容指纹去重构建期生成
+- 2026-12-28 11:36:04：runtime.ui.toast 新增 bottomOffset（规范槽 runtime.toast.bottomOffset，默认 0，>=0 有限数，750 稿 rpx，inline calc 叠加安全区/edgeInset）；单页可用 KitPage toastBottomOffset 覆盖

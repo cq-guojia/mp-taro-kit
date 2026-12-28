@@ -711,6 +711,7 @@ export default {
         "exitDuration": 300,      // 退场移除计时：必须与 --mptk-c-toast-enter-dur 同值，生成器会校验
         "stackGap": 8,            // 折叠堆叠相邻两层露出的边，与 stackScaleX 共用
         "edgeInset": 16,          // top / bottom 摞相对安全区再让出的距离
+        "bottomOffset": 0,        // 仅 bottom 位置：在安全区 / edgeInset 基线上再上移的距离（750 稿 rpx，0 = 不偏移），用于躲开自定义 tabBar
         "estimatedHeight": 70,    // 首帧量不到真实高度时的兜底，量到后立刻重排
       },
     },

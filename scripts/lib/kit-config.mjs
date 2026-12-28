@@ -277,6 +277,11 @@ export function validateConfig(config) {
       errors.push(`runtime.toast.${key} 必须是 > 0 的数值`)
     }
   }
+  // 底部 Toast 额外上移量：与 loading.bottomOffset 同口径（750 设计稿 rpx，运行时进 inline calc），
+  // 0 合法（不偏移）；负数 / 字符串会拼出无效 calc，必须在配置门禁拦下。
+  if (!(Number.isFinite(toast?.bottomOffset) && toast.bottomOffset >= 0)) {
+    errors.push('runtime.toast.bottomOffset 必须是 >= 0 的数值（750 设计稿口径，运行时按 rpx 上移）')
+  }
   // JS 的退场移除计时与 CSS 的退场动画时长必须是同一个数：错开就会截断动画或让节点滞留。
   // CSS 允许 s / ms 两种写法，统一换算成 ms 再比对，不能只认字面上的 ms。
   const enterDur = /^(?:(\d+(?:\.\d+)?)|(\.\d+))(ms|s)$/.exec(String(config.component?.['--mptk-c-toast-enter-dur'] ?? '').trim())
@@ -487,7 +492,7 @@ export function renderRuntimeGenerated(config) {
     `  schemaVersion: number\n` +
     `  runtime: {\n` +
     `    controlSizeDefault: ${CLICKABLE_SIZE_TIERS.map((tier) => `'${tier}'`).join(' | ')}\n` +
-    `    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; estimatedHeight: number }\n` +
+    `    toast: { duration: number; enableStacking: boolean; visibleToasts: number; exitDuration: number; stackGap: number; edgeInset: number; bottomOffset: number; estimatedHeight: number }\n` +
     `    buttonColor: {\n` +
     `      strategy: string\n` +
     `      minTextContrast: number\n` +

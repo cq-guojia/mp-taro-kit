@@ -12,6 +12,7 @@ export const HOST_KIT_CONFIG = {
       "exitDuration": 300,
       "stackGap": 8,
       "edgeInset": 16,
+      "bottomOffset": 0,
       "estimatedHeight": 70,
     },
     "buttonColor": {

@@ -355,6 +355,49 @@ test('runtime.loading.bottomOffset：默认 0、非负数值校验、形状白�
   assert.equal(getKitConfig().runtime.loading.defaultUi, true)
 })
 
+test('runtime.toast.bottomOffset：默认 0、非负数值校验、形状白名单（作者树在 runtime.ui.toast）、生成表与运行时合并', async () => {
+  assert.equal(defaults.runtime.toast.bottomOffset, 0, '库默认不偏移，保持现有位置')
+  const mutate = (patch) => {
+    const config = structuredClone(defaults)
+    Object.assign(config.runtime.toast, patch)
+    return config
+  }
+  assert.doesNotThrow(() => validateConfig(mutate({ bottomOffset: 0 })), '0 合法（不偏移）')
+  assert.doesNotThrow(() => validateConfig(mutate({ bottomOffset: 160 })), '160 即 160rpx，对齐自定义 tabBar 与中间圆钮')
+  assert.throws(() => validateConfig(mutate({ bottomOffset: -1 })), /runtime\.toast\.bottomOffset/)
+  assert.throws(() => validateConfig(mutate({ bottomOffset: '160' })), /runtime\.toast\.bottomOffset/)
+  assert.throws(() => validateConfig(mutate({ bottomOffset: Number.NaN })), /runtime\.toast\.bottomOffset/)
+  // 作者树里 toast 位于 runtime.ui.toast（shape 白名单 runtimeToast 校验的是这条作者路径），
+  // 经 toCanonicalIR 拍平成规范槽 runtime.toast；拼错必须在形状阶段报错而不是静默丢键。
+  assert.throws(
+    () => toCanonicalIR({ runtime: { ui: { toast: { bottomOfset: 1 } } } }),
+    /未识别的键：runtime\.ui\.toast\.bottomOfset/,
+    '作者树子块键名拼错必须当场报错',
+  )
+  const ir = toCanonicalIR({ runtime: { ui: { toast: { bottomOffset: 120 } } } })
+  assert.equal(ir.runtime.toast.bottomOffset, 120, '作者树 runtime.ui.toast 必须映射到规范 runtime.toast')
+
+  const generated = read('demo/src/kit-config.generated.ts')
+  assert.match(generated, /"key": "runtime\.toast\.bottomOffset"/)
+  assert.match(generated, /"label": "运行时默认 · toast\.bottomOffset"/)
+  assert.match(generated, /"key": "runtime\.toast\.bottomOffset",[\s\S]*?"value": "0"/)
+
+  const patched = mergeConfig(defaults, { runtime: { toast: { bottomOffset: 160 } } })
+  assert.equal(patched.runtime.toast.bottomOffset, 160)
+  assert.equal(patched.runtime.toast.edgeInset, 16, '改偏移不能丢掉同块其它键')
+  assert.match(renderRuntimePatchGenerated(patched), /"bottomOffset": 160/)
+
+  const declaration = read('src/config/kit-config.generated.ts')
+  assert.match(declaration, /toast: \{[^}]*bottomOffset: number/)
+
+  const { getKitConfig, setKitConfig } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
+  setKitConfig({ runtime: { toast: { bottomOffset: 160 } } })
+  assert.equal(getKitConfig().runtime.toast.bottomOffset, 160)
+  setKitConfig({ runtime: { toast: { edgeInset: 20 } } })
+  assert.equal(getKitConfig().runtime.toast.bottomOffset, 160, '改别的 toast 键不能抹掉已生效的偏移')
+  assert.equal(getKitConfig().runtime.toast.edgeInset, 20)
+})
+
 test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼错当场报错', () => {
   const mutate = (value) => {
     const config = structuredClone(defaults)

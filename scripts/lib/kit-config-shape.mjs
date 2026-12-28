@@ -44,7 +44,7 @@ const AUTHOR_SHAPE = {
   runtimeStorage: ['prefix'],
   runtimeHttp: ['loading', 'dedupe'],
   runtimeLoading: ['defaultUi', 'variant', 'color', 'showDelay', 'hideDelay', 'bottomOffset'],
-  runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'estimatedHeight'],
+  runtimeToast: ['duration', 'enableStacking', 'visibleToasts', 'exitDuration', 'stackGap', 'edgeInset', 'bottomOffset', 'estimatedHeight'],
   platform: ['boxSizing', 'page', 'surface', 'weapp'],
   platformBoxSizing: ['value', 'nodes'],
   platformWeapp: ['window'],

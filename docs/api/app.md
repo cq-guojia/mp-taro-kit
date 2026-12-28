@@ -355,8 +355,11 @@ function MyPage() {
 | `position` | `bottom-right` | 浮动列位置档 |
 | `navBar` | 不传 | 自定义导航栏配置；不传或 `false` 不渲染，几何取注入的安全区真值 |
 | `loadingBottomOffset` | 不传 | 内置等待角标底部额外上移量，750 稿数值即 rpx（如 `120` 对齐 120rpx 自定义 tabBar），calc 叠加在安全区 / 默认间距之上；不传回落全局 `runtime.loading.bottomOffset`，显式 `0` 覆盖全局为 0；只影响本页默认角标 |
+| `toastBottomOffset` | 不传 | 底部 Toast 额外上移量，750 稿数值即 rpx（如 `160` 越过加高的自定义 tabBar），calc 叠加在安全区 / edgeInset 基线之上；不传回落全局 `runtime.ui.toast.bottomOffset`（运行时规范槽 `runtime.toast.bottomOffset`），显式 `0` 覆盖全局为 0；只影响本页 `position="bottom"` 的 Toast |
 
 内置等待角标（`runtime.loading.defaultUi` 开启时）默认贴左下角安全区 / 间距，被自定义 tabBar 遮挡时：全局在 `kit.config.mjs` 配 `runtime.loading.bottomOffset`（所有页面生效），单页用本 prop 覆盖。偏移是在当前 bottom 基线上做 calc 叠加而非替代基线，且只影响默认角标；配置键的校验与生成口径见[统一配置](config.md)。
+
+底部 Toast（`position="bottom"`，默认位置）被自定义 tabBar 遮挡时同理：全局配 `runtime.ui.toast.bottomOffset`，单页用 `toastBottomOffset` 覆盖（`undefined` 回落、显式 `0` 覆盖）。偏移只改底部 Toast 层的 `padding-bottom`，不影响 top / center Toast、Toast 状态与计时；配置口径见[统一配置](config.md)与 [Toast](toast.md)。
 
 ## 导航栏左侧按钮与回首页
 
@@ -599,3 +602,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-26 11:20:18：第二轮审查修复：Taro Slot 编译原生 refresher 插槽、测量 px 兜底短内容、异常收口与在飞闸门、指示器子树隔离 dy、disableScroll 覆盖子包、scroll={false} 与 maxDistance 告警、缺 dy 保护
 - 2026-12-26 11:55:00：第三轮审查修复：安全区改内容容器 padding 计入 min-height、控制器收敛为单一 triggered、刷新 settle 同步复位指示器、补 onWindowResize 重算
 - 2026-12-26 12:30:00：第四轮审查修复：isInFlight 门控 abort/restore 与重复 refresh、页面级数值有限正数校验、resize 监听与 header 高度测量解耦
+- 2026-12-28 11:36:04：KitPage props 新增 toastBottomOffset：页面级底部 Toast 偏移，未传回落全局 runtime.ui.toast.bottomOffset、显式 0 覆盖，仅影响 bottom 位置

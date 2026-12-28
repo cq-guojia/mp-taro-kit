@@ -697,6 +697,32 @@ test('Toast 顶部在安全区外再留 16px，与左右卡片间距一致', () 
   assert.match(host, /safe\.top.*\+ edgeInset/, '顶部间距必须叠加安全区')
 })
 
+test('Toast 底部偏移：页面 context 优先于全局，rpx 进 inline calc，零偏移保持旧 padding', () => {
+  const host = read('../src/toast/ToastHost.tsx')
+  assert.match(host, /useContext\(ToastBottomOffsetContext\)/, 'ToastHost 必须读 KitPage 下发的页面偏移')
+  assert.match(host, /pageBottomOffset === undefined/, '只有 undefined（未传 / 手动挂载）才回落全局')
+  assert.match(host, /getKitConfig\(\)\.runtime\.toast\.bottomOffset/)
+  assert.match(host, /Number\.isFinite\(requestedBottomOffset\) && requestedBottomOffset > 0/, '负数 / NaN / Infinity 收口为 0')
+  assert.match(host, /paddingBottom: bottomOffsetRpx > 0/)
+  assert.match(host, /calc\(\$\{String\(inset\)\}px \+ \$\{String\(bottomOffsetRpx\)\}rpx\)/)
+  assert.doesNotMatch(host, /\.pxTransform\s*\(/, 'rpx 按 Loading 先例直接拼进 calc，不走 pxTransform')
+  // 偏移只能出现在 bottom 分支：top 分支原文保持 paddingTop，center 仍为空样式对象（运行时行为见 render.test）。
+  assert.match(host, /position === 'top'\s*\? \{ paddingTop: `\$\{String\(inset\)\}px` \}/)
+  assert.match(host, /: position === 'bottom'\s*\? \{\s*\/\/[^\n]*\n\s*paddingBottom:/)
+
+  const page = read('../src/kit-page/KitPage.tsx')
+  assert.match(page, /toastBottomOffset\?: number/, 'KitPage 必须公开 toastBottomOffset prop')
+  assert.match(page, /<ToastBottomOffsetContext\.Provider value=\{toastBottomOffset\}>/)
+
+  const context = read('../src/hooks/use-page-context.ts')
+  assert.match(context, /export const ToastBottomOffsetContext/)
+  assert.match(context, /createSingleton\(\s*'toast-bottom-offset-context'/, 'context 必须登记跨副本单例，主包/分包双副本共享')
+
+  assert.match(read('../dist/kit-page/KitPage.d.ts'), /toastBottomOffset\?: number/, '发布类型必须含 prop 声明')
+  assert.match(read('../dist/toast/ToastHost.js'), /runtime\.toast\.bottomOffset/)
+  assert.match(read('../dist/hooks/use-page-context.js'), /toast-bottom-offset-context/, 'context 单例 key 必须进发布产物')
+})
+
 test('confirm() 推栈并由关闭动作 resolve true / false', async () => {
   resetKitForTests()
   mountAll()
