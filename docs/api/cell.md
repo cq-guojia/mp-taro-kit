@@ -30,7 +30,7 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 | `children` | ReactNode | — | 自定义 value，`value` 优先（Vant default slot 语义） |
 | `center` | boolean | `true` | 默认垂直居中；`false` 改为顶部对齐 |
 | `size` | `CellSize` | `'normal'` | 行最小高度 88px（750 稿，视觉 44pt）；`large` 上下各 32px 内边距，实际 104px（视觉 52pt） |
-| `valueSize` | `CellValueSize` | `'xs'` | 右侧内容字号：`xs` 与 label 同档；`sm` 与标题同档；值 / extra / rightIcon 同档 |
+| `valueSize` | `CellValueSize` | `'xs'` | 右侧文字字号：`xs` 与 label 同档；`sm` 与标题同档；值 / extra 同档；rightIcon 与默认箭头走独立固定槽位 |
 | `isLink` | boolean | `false` | 纯视觉：只控制箭头，不产生点击反馈 |
 | `arrowDirection` | `CellArrowDirection` | `'right'` | `right` / `left` / `up` / `down` |
 | `disabled` | boolean | `false` | 短路 `onClick` 与按压反馈，并置灰 |
@@ -59,7 +59,8 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 组自成一块：`CellGroup` 独立使用时铺一级面（`--mptk-c-cell-group-bg`，明暗各一份，默认 `var(--mptk-surface-1)`），页面底色不会透进来；放进 `Card` / 弹窗面板时由环境把该变量覆盖成 `transparent`，透出卡面与面板面，不顶第二层底色。`Cell` 行始终透明。
 - 行高由 `min-height: var(--mptk-c-cell-min-h)` 保底（配置真源 `component.cell.geometry`，默认 88px / 750 稿 88rpx，对齐 demo 现观感），内容真超过才按上下 padding 撑开；全局 `box-sizing: border-box` 由 `platform.boxSizing` 生成，组件不重复声明。
 - 点击态来自根节点的 `hoverClass`，按压底色覆盖整行含左右留白；`disabled` 与浮层锁定时置灰且无按压态，但 `isLink` 箭头仍由该 prop 独立控制。
-- 右侧内容（值 / extra / rightIcon）共用一档：颜色与字号由行根上的 `--mptk-c-cell-trailing-color` / `--mptk-c-cell-trailing-font` / `--mptk-c-cell-trailing-line` 决定，`valueSize="sm"` 整组放大，避免某一位漏设后出现灰小字旁挂黑大字。左侧 `icon` 是图形识别位，保留大字。
+- 右侧文字（值 / extra）共用一档：颜色与字号由行根上的 `--mptk-c-cell-trailing-color` / `--mptk-c-cell-trailing-font` / `--mptk-c-cell-trailing-line` 决定，`valueSize="sm"` 整组放大。左侧 `icon` 是图形识别位，保留大字。
+- 右侧图标（`rightIcon`）与 `isLink` 默认箭头独立：默认箭头改用内置 `<Icon name="common.base:move-{direction}" />`，两者共用固定正方形居中槽位（`--mptk-font-3xs` = 20px 方框）、默认字号 `--mptk-font-4xs`（18px）、默认色 `--mptk-c-cell-right-icon-color`（明 `@gray-5`、暗 `@ink-3`）、左间距 `--mptk-space-1`（8px）；不同宽窄的图标多行之间居中对齐，左侧 `value` 右边缘垂直对齐，消费端传 `size` / `style` 可覆盖。
 - 线由容器画：Cell 没有 `border` prop；Card 与 Cell 无 React context、无 symbol 标记、无 cloneElement。
 
 ## 结构类名
@@ -110,3 +111,4 @@ Cell 用一套 DOM 承载内容位：左侧标题、标题下描述、右值、�
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-11 23:33:58：尺寸契约同步为 Taro 默认 750 设计宽：稿面 px 翻倍，JS 逻辑 px、native pt、0px 零基线保持
 - 2026-12-26：全局 border-box 后默认 `min-height` 从 64px 调到 88px（对齐 demo 现观感），`large` 实际 104px
+- 2026-12-28：`isLink` 默认箭头改用内置 `common.base:move-*` 图标；`rightIcon` 与默认箭头从文字档拆出，改为固定正方形居中槽位（20px 方框 / 18px 字号 / `--mptk-c-cell-right-icon-color` / 8px 左间距）

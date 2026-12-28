@@ -110,7 +110,7 @@ test('产物入口分层：宿主默认恰好 3 份，演示资产只由 demo-as
   ], '演示资产入口只能产出配置页与色板页两份数据')
 })
 
-test('公共名注册表：422 条声明 / 292 个去重名 / 明暗同名 130', () => {
+test('公共名注册表：424 条声明 / 293 个去重名 / 明暗同名 131', () => {
   const { config } = build()
   const registry = buildRegistry(config)
   if (UPDATE) {
@@ -121,11 +121,11 @@ test('公共名注册表：422 条声明 / 292 个去重名 / 明暗同名 130',
 
   const names = Object.keys(registry)
   const count = (mixin) => names.filter((name) => registry[name].mixins.includes(mixin)).length
-  assert.equal(names.length, 292, '去重公共名数量漂了')
+  assert.equal(names.length, 293, '去重公共名数量漂了')
   assert.equal(count('base'), 162, 'base mixin 声明数漂了')
-  assert.equal(count('light'), 130, 'light mixin 声明数漂了')
-  assert.equal(count('dark'), 130, 'dark mixin 声明数漂了')
-  assert.equal(count('base') + count('light') + count('dark'), 422, '声明总数漂了')
+  assert.equal(count('light'), 131, 'light mixin 声明数漂了')
+  assert.equal(count('dark'), 131, 'dark mixin 声明数漂了')
+  assert.equal(count('base') + count('light') + count('dark'), 424, '声明总数漂了')
   assert.equal(count('surface'), 0, 'surface mixin 不该有自定义属性（页面底色是普通 CSS 属性）')
 })
 

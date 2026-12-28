@@ -2,6 +2,7 @@ import { View } from '@tarojs/components'
 import type { ReactNode } from 'react'
 import { PRESS_STAY_TIME } from '../utils/press.js'
 import { useGate } from '../hooks/use-layer-lock.js'
+import { Icon } from '../icon/Icon.js'
 import { resolveCellState, type CellArrowDirection, type CellSize, type CellValueSize } from './state.js'
 
 export interface CellProps {
@@ -22,7 +23,7 @@ export interface CellProps {
   /** 垂直对齐：默认居中；传 false 改为顶部对齐（多行 label 时右侧贴标题顶边）。 */
   center?: boolean
   size?: CellSize
-  /** 右侧内容字号：默认 `xs`，与 label 同档；`sm` 与标题同档。值 / extra / rightIcon 同档。 */
+  /** 右侧内容字号：默认 `xs`，与 label 同档；`sm` 与标题同档。值 / extra 同档；rightIcon 与默认箭头独立固定档位。 */
   valueSize?: CellValueSize
   /** 纯视觉：只控制箭头，不开启点击反馈。 */
   isLink?: boolean
@@ -85,7 +86,9 @@ export function Cell({
       {rightIcon !== undefined ? (
         <View className="mptk-cell__right-icon">{rightIcon}</View>
       ) : showArrow ? (
-        <View className={state.arrowClassName} />
+        <View className={state.arrowClassName}>
+          <Icon name={`common.base:move-${arrowDirection ?? 'right'}`} />
+        </View>
       ) : null}
     </View>
   )

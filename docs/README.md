@@ -153,3 +153,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-27：索引补 api/text.md（内联文本 Text / Span 双端分流与 4xs 字号档）；组件出口直连数量同步 6 处
 - 2026-12-28 11:36:04：索引同步 Toast 底部偏移：runtime.toast.bottomOffset 全局配置与 KitPage toastBottomOffset 页面级槽位（默认 0，仅 bottom 位置生效）
 - 2026-12-28：索引同步配置作者树去掉 runtime.ui 中间层（schemaVersion 4，controlSizeDefault / toast 直接挂 runtime.*）
+- 2026-12-28：`cell.md` 同步 `isLink` 默认箭头改用内置 `common.base:move-*` 图标及 `rightIcon` 固定正方形居中槽位（7.1.3）

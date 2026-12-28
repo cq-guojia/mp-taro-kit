@@ -1061,7 +1061,8 @@ test('cell 组件级出口与样式出口齐全，出口同时导出 Cell 与 Ce
     'mptk-cell--top',
     'mptk-cell--clickable',
     'mptk-cell__divider',
-    'mptk-cell__arrow--down',
+    'mptk-cell__arrow',
+    'mptk-cell__right-icon',
     'mptk-cell--value-sm',
   ]) {
     assert.ok(css.includes(`.${name}`), `样式缺 .${name}`)
@@ -1106,18 +1107,28 @@ test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disab
   assert.match(cellState.resolveCellState({ valueSize: 'sm' }).className, /mptk-cell--value-sm/, '放大档挂在行根，整组右侧内容一起生效')
 })
 
-test('cell 右侧值 / extra / rightIcon 共用一档，valueSize="sm" 整组回到标题档', () => {
+test('cell 右侧值 / extra 共用一档，rightIcon / arrow 独立固定正方形居中槽位', () => {
   const css = read('../dist/cell/style/index.css')
   const root = css.match(/(?:^|\n)\.mptk-cell\s*\{([^}]*)\}/m)
   assert.ok(root, '缺 .mptk-cell 基础规则')
   assert.match(root[1], /--mptk-c-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
   assert.match(root[1], /--mptk-c-cell-trailing-font:\s*var\(--mptk-font-xs\)/, '右侧内容默认与 label 同档')
   assert.match(root[1], /--mptk-c-cell-trailing-line:\s*var\(--mptk-line-xs\)/, '行高同档')
-  const shared = css.match(/\.mptk-cell__value,\s*\.mptk-cell__extra,\s*\.mptk-cell__right-icon\s*\{([^}]*)\}/m)
-  assert.ok(shared, '值 / extra / rightIcon 必须共用一档规则，不许某一位漏设')
+  const shared = css.match(/\.mptk-cell__value,\s*\.mptk-cell__extra\s*\{([^}]*)\}/m)
+  assert.ok(shared, '值 / extra 必须共用一档规则，不许某一位漏设')
   assert.match(shared[1], /color:\s*var\(--mptk-c-cell-trailing-color\)/)
   assert.match(shared[1], /font-size:\s*var\(--mptk-c-cell-trailing-font\)/)
   assert.match(shared[1], /line-height:\s*var\(--mptk-c-cell-trailing-line\)/)
+  const rightSlot = css.match(/\.mptk-cell__right-icon,\s*\.mptk-cell__arrow\s*\{([^}]*)\}/m)
+  assert.ok(rightSlot, 'rightIcon 与默认箭头必须共用独立居中槽位规则')
+  assert.match(rightSlot[1], /color:\s*var\(--mptk-c-cell-right-icon-color\)/)
+  assert.match(rightSlot[1], /font-size:\s*var\(--mptk-font-4xs\)/)
+  assert.match(rightSlot[1], /width:\s*var\(--mptk-font-3xs\)/)
+  assert.match(rightSlot[1], /height:\s*var\(--mptk-font-3xs\)/)
+  assert.match(rightSlot[1], /justify-content:\s*center/)
+  assert.match(rightSlot[1], /margin-left:\s*var\(--mptk-space-1\)/)
+  const cellSource = read('../dist/cell/Cell.js')
+  assert.match(cellSource, /common\.base:move-/, 'isLink 默认箭头改用内置 Icon')
   const value = css.match(/(?:^|\n)\.mptk-cell__value\s*\{([^}]*)\}/m)
   assert.ok(value, '缺 .mptk-cell__value 规则')
   assert.match(value[1], /display:\s*flex/, '右侧值要用 flex 定位，text-align 管不到块级插槽')

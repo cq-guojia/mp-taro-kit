@@ -1,4 +1,4 @@
-// @mptk-inputs:966efe90e97e
+// @mptk-inputs:9c66ff657af1
 // 请勿手改：本文件由 scripts/gen-kit-config.mjs 从项目根 kit.config.mjs 生成。
 // 唯一真源是 kit.config.mjs；改皮肤改配置，不要改这里。
 //
@@ -295,6 +295,7 @@
   --mptk-c-cell-divider: rgba(0, 0, 0, .06);
   --mptk-c-cell-press: rgba(0, 0, 0, .06);
   --mptk-c-cell-group-bg: var(--mptk-surface-1);
+  --mptk-c-cell-right-icon-color: #c8c9cc;
   --mptk-c-content-popup-head-ink: var(--mptk-fg);
   --mptk-c-content-popup-head-ink-2: var(--mptk-fg-3);
   --mptk-c-content-popup-badge-bg-blue: linear-gradient(165deg, #3b82f6, #2563c7);
@@ -430,6 +431,7 @@
   --mptk-c-cell-divider: rgba(255, 255, 255, .06);
   --mptk-c-cell-press: rgba(255, 255, 255, .08);
   --mptk-c-cell-group-bg: var(--mptk-surface-1);
+  --mptk-c-cell-right-icon-color: #858d98;
   --mptk-c-content-popup-head-ink: var(--mptk-fg);
   --mptk-c-content-popup-head-ink-2: var(--mptk-fg-3);
   --mptk-c-content-popup-badge-bg-blue: linear-gradient(165deg, #8aa4fe, #5b7cdb);

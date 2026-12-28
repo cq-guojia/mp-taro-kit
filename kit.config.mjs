@@ -389,18 +389,20 @@ export default {
     "cell": {
       "color": {
         "light": {
-          "--mptk-c-cell-divider": "rgba(0, 0, 0, .06)",     // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
-          "--mptk-c-cell-press": "rgba(0, 0, 0, .06)",       // Cell 按压层：叠在环境透出的底色之上，Cell 自己不画面
-          "--mptk-c-cell-group-bg": "var(--mptk-surface-1)", // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
+          "--mptk-c-cell-divider": "rgba(0, 0, 0, .06)",          // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
+          "--mptk-c-cell-press": "rgba(0, 0, 0, .06)",            // Cell 按压层：叠在环境透出的底色之上，Cell 自己不画面
+          "--mptk-c-cell-group-bg": "var(--mptk-surface-1)",      // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
+          "--mptk-c-cell-right-icon-color": "@gray-5",            // Cell 右侧图标 / 默认箭头色：浅灰不抢标题与值
         },
         "dark": {
-          "--mptk-c-cell-divider": "rgba(255, 255, 255, .06)", // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
-          "--mptk-c-cell-press": "rgba(255, 255, 255, .08)",   // Cell 按压层：暗色下改为提亮，明暗同一支键
-          "--mptk-c-cell-group-bg": "var(--mptk-surface-1)",   // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
+          "--mptk-c-cell-divider": "rgba(255, 255, 255, .06)",    // Cell 分隔线：默认比外框浅，宿主可覆盖成同色
+          "--mptk-c-cell-press": "rgba(255, 255, 255, .08)",      // Cell 按压层：暗色下改为提亮，明暗同一支键
+          "--mptk-c-cell-group-bg": "var(--mptk-surface-1)",      // Cell 组底色：独立列表铺一级面，卡片 / 弹窗内由环境覆盖为透明
+          "--mptk-c-cell-right-icon-color": "@ink-3",             // Cell 右侧图标 / 默认箭头色：暗档用四级文字灰
         },
       },
       "geometry": {
-        "--mptk-c-cell-arrow-size": "12px", // Cell 箭头方块边长
+        "--mptk-c-cell-arrow-size": "12px", // Cell 箭头方块边长（历史兼容保留，默认箭头已改用内置 Icon）
         "--mptk-c-cell-min-h": "88px",      // Cell 默认最小高（750 稿 88rpx，含上下 padding）
       },
     },

@@ -359,6 +359,10 @@
     --mptk-swatch: var(--mptk-c-cell-group-bg);
     background-color: var(--mptk-c-cell-group-bg);
   }
+  .demo-swatch--c-cell-right-icon-color {
+    --mptk-swatch: var(--mptk-c-cell-right-icon-color);
+    background-color: var(--mptk-c-cell-right-icon-color);
+  }
   .demo-swatch--c-content-popup-head-ink {
     --mptk-swatch: var(--mptk-c-content-popup-head-ink);
     background-color: var(--mptk-c-content-popup-head-ink);

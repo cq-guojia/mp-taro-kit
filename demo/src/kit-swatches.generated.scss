@@ -1,4 +1,4 @@
-// @mptk-inputs:4459acedb463
+// @mptk-inputs:62a02ab170a9
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（演示站色板类名与颜色 token 的对应）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -359,6 +359,10 @@
   .demo-swatch--c-cell-group-bg {
     --mptk-swatch: var(--mptk-c-cell-group-bg);
     background-color: var(--mptk-c-cell-group-bg);
+  }
+  .demo-swatch--c-cell-right-icon-color {
+    --mptk-swatch: var(--mptk-c-cell-right-icon-color);
+    background-color: var(--mptk-c-cell-right-icon-color);
   }
   .demo-swatch--c-content-popup-head-ink {
     --mptk-swatch: var(--mptk-c-content-popup-head-ink);

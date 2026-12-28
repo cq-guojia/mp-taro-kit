@@ -1494,6 +1494,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "cell-group-bg",
     },
     {
+      "key": "--mptk-c-cell-right-icon-color",
+      "label": "cell-right-icon-color",
+      "group": "light",
+      "groupLabel": "明色",
+      "value": "#c8c9cc",
+      "alias": "@gray-5",
+      "unit": "color",
+      "note": "cell-right-icon-color",
+    },
+    {
       "key": "--mptk-c-content-popup-head-ink",
       "label": "content-popup-head-ink",
       "group": "light",
@@ -2792,6 +2802,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "cell-group-bg",
+    },
+    {
+      "key": "--mptk-c-cell-right-icon-color",
+      "label": "cell-right-icon-color",
+      "group": "dark",
+      "groupLabel": "暗色",
+      "value": "#858d98",
+      "alias": "@ink-3",
+      "unit": "color",
+      "note": "cell-right-icon-color",
     },
     {
       "key": "--mptk-c-content-popup-head-ink",

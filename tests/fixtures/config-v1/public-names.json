@@ -223,6 +223,16 @@
       "light": "rgba(0, 0, 0, .06)"
     }
   },
+  "--mptk-c-cell-right-icon-color": {
+    "mixins": [
+      "dark",
+      "light"
+    ],
+    "valueByMixin": {
+      "dark": "#858d98",
+      "light": "#c8c9cc"
+    }
+  },
   "--mptk-c-content-popup-action-gap": {
     "mixins": [
       "base"

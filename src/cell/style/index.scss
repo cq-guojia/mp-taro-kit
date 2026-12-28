@@ -129,11 +129,10 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 右侧内容位同档：值 / extra / rightIcon 都吃行根上的 --mptk-c-cell-trailing-*，
-   颜色与字号由一处决定，不再出现灰小字旁挂黑大字。 */
+/* 右侧文字位（值 / extra）共用一档：颜色与字号由行根上的 --mptk-c-cell-trailing-* 决定；
+   右侧图标位 / 默认箭头独立成固定正方形居中槽位，保证多行图标宽窄不一时仍居中对齐且左侧文字右边缘对齐。 */
 .mptk-cell__value,
-.mptk-cell__extra,
-.mptk-cell__right-icon {
+.mptk-cell__extra {
   color: var(--mptk-c-cell-trailing-color);
   font-size: var(--mptk-c-cell-trailing-font);
   line-height: var(--mptk-c-cell-trailing-line);
@@ -151,40 +150,26 @@
 }
 
 /* 自身内部的内容居中；在整行里的位置交给根容器的 align-items，不写 align-self。 */
-.mptk-cell__extra,
-.mptk-cell__right-icon {
+.mptk-cell__extra {
   align-items: center;
   display: flex;
   margin-left: var(--mptk-space-2);
 }
 
-/* 箭头用两条边框画出，不依赖图标包，方向靠 transform 旋转；
-   右边界与左边界都只吃 Cell 自己的 padding，左右留白对称。
-   尺寸是视觉值，不吃 --mptk-space 档位：8px 方框旋转 45° 后外接 11.3px，相对 --mptk-font-md 正文明显偏大。 */
+/* 右侧图标与默认 isLink 箭头共用同一槽位：固定正方形居中 + 浅灰 18px + 8px 左间距，
+   用户显式传 size / style 可覆盖默认字号与颜色。 */
+.mptk-cell__right-icon,
 .mptk-cell__arrow {
-  border-top-width: var(--mptk-c-border-w);
-  border-top-style: solid;
-  border-top-color: var(--mptk-fg-4);
-  border-right-width: var(--mptk-c-border-w);
-  border-right-style: solid;
-  border-right-color: var(--mptk-fg-4);
+  align-items: center;
+  color: var(--mptk-c-cell-right-icon-color);
+  display: flex;
   flex-shrink: var(--mptk-s-flex-none);
-  height: var(--mptk-c-cell-arrow-size);
-  margin-left: var(--mptk-space-3);
-  transform: var(--mptk-s-rotate-45);
-  width: var(--mptk-c-cell-arrow-size);
-}
-
-.mptk-cell__arrow--left {
-  transform: var(--mptk-s-rotate-neg-135);
-}
-
-.mptk-cell__arrow--up {
-  transform: var(--mptk-s-rotate-neg-45);
-}
-
-.mptk-cell__arrow--down {
-  transform: var(--mptk-s-rotate-135);
+  font-size: var(--mptk-font-4xs);
+  height: var(--mptk-font-3xs);
+  justify-content: center;
+  line-height: var(--mptk-s-line-flat);
+  margin-left: var(--mptk-space-1);
+  width: var(--mptk-font-3xs);
 }
 
 /* 行间线是 CellGroup 插在相邻行之间的流内元素：端点跟随 --mptk-block-inset，
