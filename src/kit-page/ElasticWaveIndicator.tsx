@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
 import { View } from '@tarojs/components'
 import { Icon } from '../icon/Icon.js'
 import type { PullDownRefreshIndicatorState } from './pull-down-refresh.js'
@@ -9,20 +9,18 @@ import {
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveState,
 } from './pull-down-policy.js'
-import { resolveTwoLevelStage } from './second-floor.js'
+import { resolveTwoLevelStage, type RefresherNativeStatus } from './second-floor.js'
 
-// 零 Canvas + 单张静态 SVG 贝塞尔 mask-image 波浪方案（兼容 Skyline 与 WebView）：
+// 零 Canvas + 单张静态 SVG 贝塞尔 mask-image 波浪方案（Skyline 与 WebView 完全同构）：
 // - 形状 1:1 还原 DGElasticPullToRefresh 七控制点三段曲线（两侧平肩 + 内凹转折 + 正中波腹），
 //   高度 59px（匹配 threshold=84 时原 84/3*2.1=58.8px），波腹贴底、圆环居中（底距留足 28px）；
-// - 下拉与取消回弹随 ScrollView 原生 UI 线程平滑滑入/滑出，零 Canvas 丢上下文、零 rAF 滞后；
-// - 刷新中用 CSS 关键帧把两侧波肩压平到底边（同时 bleed 同步下移铺满白底）+ 双半圆纯色圆环旋转；
-// - 二楼阶段用纯 CSS 边框实心倒三角，展开后整块波浪向下扫离视口并显式复位 opacity / transform。
-// 波浪几何高度（118rpx ≈ 59px，750 稿口径）与 bleed 下移关键帧统一写在 page-scroll.scss，
-// 走 Taro pxtransform 转 rpx，避免内联 px 与 SCSS rpx 在不同屏宽下错位。
-const SWEEP_EXTRA_CLEARANCE = 80
-const SWEEP_DURATION_MS = 420
+// - 下拉与未达阈值取消回弹随 ScrollView 原生 UI 线程平滑滑入/滑出，零 Canvas 丢上下文、零 rAF 滞后；
+// - 刷新中用 CSS 关键帧把两侧波肩压平到底边（同时 bleed 同步下移铺满底色）+ 双半圆纯色圆环旋转；
+// - 刷新结束回缩期间锁定平底并保留圆环，使圆环随平底色块与页面内容一体上滑收回；
+// - 二楼阶段到达阈值直切为紧凑向下箭头（common.base:jiantou-xia），进入/关闭二楼期间隐藏波浪头。
 const DEFAULT_RING_SIZE = 28
 const DEFAULT_RING_THICKNESS = 2.6
+const ARROW_SIZE_RATIO = 1.28
 
 const NAV_BG_LIGHT = '#ffffff'
 const NAV_BG_DARK = '#1f2329'
@@ -100,7 +98,7 @@ function PureCssRing({
 
   return (
     <View
-      className={['mptk-wave__ring', spinning ? 'mptk-wave__ring--spin' : ''].filter(Boolean).join(' ')}
+      className="mptk-wave__ring-scale"
       style={{
         height: `${String(size)}px`,
         opacity: spinning ? 1 : opacity,
@@ -109,33 +107,41 @@ function PureCssRing({
       }}
     >
       <View
-        className="mptk-wave__ring-half mptk-wave__ring-half--left"
-        style={{ height: `${String(size)}px`, width: `${String(half)}px` }}
+        className={['mptk-wave__ring', spinning ? 'mptk-wave__ring--spin' : ''].filter(Boolean).join(' ')}
+        style={{
+          height: `${String(size)}px`,
+          width: `${String(size)}px`,
+        }}
       >
         <View
-          className="mptk-wave__ring-clip mptk-wave__ring-clip--left"
-          style={{
-            height: `${String(size)}px`,
-            transform: `rotate(${String(leftDeg)}deg)`,
-            width: `${String(half)}px`,
-          }}
+          className="mptk-wave__ring-half mptk-wave__ring-half--left"
+          style={{ height: `${String(size)}px`, width: `${String(half)}px` }}
         >
-          <View className="mptk-wave__ring-circle" style={{ ...circleStyle, left: '0px' }} />
+          <View
+            className="mptk-wave__ring-clip mptk-wave__ring-clip--left"
+            style={{
+              height: `${String(size)}px`,
+              transform: `rotate(${String(leftDeg)}deg)`,
+              width: `${String(half)}px`,
+            }}
+          >
+            <View className="mptk-wave__ring-circle" style={{ ...circleStyle, left: '0px' }} />
+          </View>
         </View>
-      </View>
-      <View
-        className="mptk-wave__ring-half mptk-wave__ring-half--right"
-        style={{ height: `${String(size)}px`, width: `${String(half)}px` }}
-      >
         <View
-          className="mptk-wave__ring-clip mptk-wave__ring-clip--right"
-          style={{
-            height: `${String(size)}px`,
-            transform: `rotate(${String(rightDeg)}deg)`,
-            width: `${String(half)}px`,
-          }}
+          className="mptk-wave__ring-half mptk-wave__ring-half--right"
+          style={{ height: `${String(size)}px`, width: `${String(half)}px` }}
         >
-          <View className="mptk-wave__ring-circle" style={{ ...circleStyle, right: '0px' }} />
+          <View
+            className="mptk-wave__ring-clip mptk-wave__ring-clip--right"
+            style={{
+              height: `${String(size)}px`,
+              transform: `rotate(${String(rightDeg)}deg)`,
+              width: `${String(half)}px`,
+            }}
+          >
+            <View className="mptk-wave__ring-circle" style={{ ...circleStyle, right: '0px' }} />
+          </View>
         </View>
       </View>
     </View>
@@ -155,17 +161,16 @@ export interface ElasticWaveIndicatorProps {
   hasRefresh?: boolean
   twoLevelActive?: boolean
   twoLevelThreshold?: number
-  twoLevelOpen?: boolean
-  twoLevelClosing?: boolean
+  twoLevelHidden?: boolean
   postRefreshRetract?: boolean
-  sweepHeight?: number | null
+  nativeStatus?: RefresherNativeStatus | null
 }
 
 /**
- * 零 Canvas 居中波浪刷新头（1 张静态 SVG 贝塞尔 mask-image + 纯 CSS 圆环/三角/动画）：
- * - 完整保留原 59px 高七控制点波浪曲线与 28px 圆环底距；
- * - 开发者工具与 Skyline/WebView 真机表现一致，不再依赖 Canvas 节点查询或上下文；
- * - 二楼展开后整块波浪向下扫离视口，关闭时显式复位 opacity / transform。
+ * 零 Canvas 居中波浪刷新头（1 张静态 SVG 贝塞尔 mask-image + 纯 CSS 圆环 + 字体箭头）：
+ * - 完整保留 59px 高七控制点波浪曲线与 28px 圆环底距；
+ * - 刷新结束回缩期间保持平底并保留转圈图标随色块一体上滑；
+ * - 二楼进出期间显式隐藏波浪与箭头，关闭后显式复位 opacity / transform。
  */
 export function ElasticWaveIndicator({
   state,
@@ -180,41 +185,13 @@ export function ElasticWaveIndicator({
   hasRefresh = true,
   twoLevelActive = false,
   twoLevelThreshold = 220,
-  twoLevelOpen = false,
-  twoLevelClosing = false,
+  twoLevelHidden = false,
   postRefreshRetract = false,
-  sweepHeight = null,
+  nativeStatus = null,
 }: ElasticWaveIndicatorProps) {
-  const [sweepPhase, setSweepPhase] = useState<'idle' | 'start' | 'run' | 'done'>('idle')
-  useEffect(() => {
-    if (!twoLevelOpen || twoLevelClosing) {
-      setSweepPhase('idle')
-      return undefined
-    }
-    setSweepPhase('start')
-    const startTimer = setTimeout(() => setSweepPhase('run'), 16)
-    const doneTimer = setTimeout(() => setSweepPhase('done'), SWEEP_DURATION_MS + 40)
-    return () => {
-      clearTimeout(startTimer)
-      clearTimeout(doneTimer)
-    }
-  }, [twoLevelOpen, twoLevelClosing])
-
-  const isSpinning = state.status === 'refreshing' && !twoLevelOpen && !twoLevelClosing
-  // 刷新进入转圈压平后，直到回到 idle 且 dy <= 0（且非刷新回缩阶段）或宿主结束回缩锁定前保持平底，
-  // 避免松手结束时两侧波肩弹回曲线再收回；同时新一轮下拉增大 dy 时立刻解锁。
-  const [flattenedAfterRefresh, setFlattenedAfterRefresh] = useState(false)
-  const prevPostRefreshRetractRef = useRef(postRefreshRetract)
-  useEffect(() => {
-    const retractEnded = prevPostRefreshRetractRef.current && !postRefreshRetract
-    prevPostRefreshRetractRef.current = postRefreshRetract
-    if (isSpinning) {
-      setFlattenedAfterRefresh(true)
-    } else if (retractEnded || twoLevelOpen || twoLevelClosing || (!postRefreshRetract && state.status === 'idle' && state.dy <= 0)) {
-      setFlattenedAfterRefresh(false)
-    }
-  }, [isSpinning, twoLevelOpen, twoLevelClosing, postRefreshRetract, state.status, state.dy])
-  const stayFlat = !twoLevelOpen && !twoLevelClosing && !isSpinning && (postRefreshRetract || flattenedAfterRefresh)
+  const isSpinning = state.status === 'refreshing' && !twoLevelHidden
+  // 回缩平底态以宿主 postRefreshRetract 为唯一真源（无本地滞后 state），杜绝二次下拉首帧闪出 60° 缺口。
+  const stayFlat = !twoLevelHidden && !isSpinning && postRefreshRetract
 
   const ringSize = typeof ring?.size === 'number' && Number.isFinite(ring.size) && ring.size > 0
     ? ring.size
@@ -222,45 +199,49 @@ export function ElasticWaveIndicator({
   const ringThickness = typeof ring?.thickness === 'number' && Number.isFinite(ring.thickness) && ring.thickness > 0
     ? ring.thickness
     : DEFAULT_RING_THICKNESS
+  const arrowSize = Math.round(ringSize * ARROW_SIZE_RATIO)
   const strokeColor = resolvePullDownRingColor(ring?.color)
   const useCustomPull = typeof content === 'function' || pulling !== undefined
   const useCustomLoading = typeof content === 'function' || loading !== undefined
 
-  const active = !twoLevelClosing && (state.dy > 0 || state.status === 'refreshing')
-  const sweeping = twoLevelOpen && !twoLevelClosing && (sweepPhase === 'start' || sweepPhase === 'run')
-  const sweepHidden = twoLevelClosing || (twoLevelOpen && sweepPhase === 'done')
+  const active = !twoLevelHidden && (state.dy > 0 || state.status === 'refreshing')
   const restHeight = Math.max(state.threshold, 56)
-  const sweepDistance = (typeof sweepHeight === 'number' && Number.isFinite(sweepHeight) && sweepHeight > 0
-    ? sweepHeight
-    : 800) + SWEEP_EXTRA_CLEARANCE
   const bottomClearance = Math.max(restHeight / 2.0 - ringSize / 2.0, 0)
   const drawRange = Math.max(restHeight - bottomClearance, 1)
-  const progress = state.status === 'refreshing'
+  // Skyline 在 refresherThreshold 附近会渐近停在 81~83.98；原生已确认 canRefresh / canTwoLevel 时立即画满 360°。
+  const reachedRefresh = state.status === 'refreshing'
+    || stayFlat
+    || nativeStatus === 'canRefresh'
+    || nativeStatus === 'canTwoLevel'
+    || state.dy >= restHeight
+  const progress = reachedRefresh
     ? 1
     : Math.max(0, Math.min((state.dy - bottomClearance) / drawRange, 1))
   const waveState: PullDownRefreshWaveState = {
-    status: state.status,
+    status: stayFlat ? 'refreshing' : state.status,
     dy: state.dy,
     threshold: state.threshold,
     progress,
   }
   const bgStyle = resolveWaveBgStyle(background, hasNavBar, dark)
+  const showLoadingVisual = isSpinning || stayFlat
 
   let slotNode: ReactNode = null
-  if (active && !twoLevelOpen && !stayFlat) {
+  if (!twoLevelHidden && (active || stayFlat)) {
     if (typeof content === 'function') {
       slotNode = content(waveState)
-    } else if (isSpinning && loading !== undefined) {
+    } else if (showLoadingVisual && loading !== undefined) {
       slotNode = loading
-    } else if (!isSpinning && pulling !== undefined && progress > 0.01) {
+    } else if (!showLoadingVisual && pulling !== undefined && progress > 0.01) {
       slotNode = (
         <View className="mptk-wave__pulling" style={{ opacity: progress }}>
           {pulling}
         </View>
       )
-    } else if (isSpinning && !useCustomLoading) {
+    } else if (showLoadingVisual && !useCustomLoading) {
       slotNode = (
         <PureCssRing
+          key="spin"
           size={ringSize}
           thickness={ringThickness}
           color={strokeColor}
@@ -270,23 +251,26 @@ export function ElasticWaveIndicator({
           scale={1}
         />
       )
-    } else if (!isSpinning && !useCustomPull) {
+    } else if (!showLoadingVisual && !useCustomPull) {
       if (twoLevelActive) {
         const stage = resolveTwoLevelStage({
           dy: state.dy,
           refreshThreshold: state.threshold,
           twoLevelThreshold,
+          nativeStatus,
         })
         const showRing = hasRefresh && stage.ringOpacity > 0.01 && state.dy > bottomClearance
-        const showTriangle = hasRefresh ? stage.triangleOpacity : Math.min(state.dy / 60, 1)
-        const triScale = hasRefresh ? stage.triangleScale : (0.85 + Math.min(state.dy / twoLevelThreshold, 1) * 0.3)
-        const triColor = stage.twoLevelReady
+        const showArrow = hasRefresh
+          ? stage.triangleOpacity
+          : (state.dy > bottomClearance ? Math.min((state.dy - bottomClearance) / 40, 1) : 0)
+        const arrowColor = stage.twoLevelReady
           ? strokeColor
           : (dark ? TRIANGLE_MUTED_DARK : TRIANGLE_MUTED_LIGHT)
         slotNode = (
           <View className="mptk-wave__indicators">
             {showRing ? (
               <PureCssRing
+                key="draw"
                 size={ringSize}
                 thickness={ringThickness}
                 color={strokeColor}
@@ -296,15 +280,14 @@ export function ElasticWaveIndicator({
                 scale={stage.ringScale}
               />
             ) : null}
-            {showTriangle > 0.01 ? (
+            {showArrow > 0.01 ? (
               <Icon
                 name="common.base:jiantou-xia"
-                size={Math.round(ringSize * 2)}
+                size={arrowSize}
                 className="mptk-wave__arrow"
                 style={{
-                  color: triColor,
-                  opacity: showTriangle,
-                  transform: `scale(${String(triScale)})`,
+                  color: arrowColor,
+                  opacity: showArrow,
                 }}
               />
             ) : null}
@@ -313,6 +296,7 @@ export function ElasticWaveIndicator({
       } else if (state.dy > bottomClearance) {
         slotNode = (
           <PureCssRing
+            key="draw"
             size={ringSize}
             thickness={ringThickness}
             color={strokeColor}
@@ -326,42 +310,18 @@ export function ElasticWaveIndicator({
     }
   }
 
-  // 始终显式写入 opacity / transform / pointerEvents，避免 Skyline 过渡结束后移除内联键导致残留隐藏态。
-  const waveStyle: CSSProperties = twoLevelClosing
-    ? {
-      height: `${String(restHeight)}px`,
-      opacity: 0,
-      pointerEvents: 'none',
-      transform: 'translateY(0px)',
-    }
-    : sweepHidden
-      ? {
-        height: `${String(restHeight)}px`,
-        opacity: 0,
-        pointerEvents: 'none',
-        transform: `translateY(${String(sweepDistance)}px)`,
-      }
-      : sweeping
-        ? {
-          height: `${String(restHeight)}px`,
-          opacity: sweepPhase === 'run' ? 0 : 1,
-          pointerEvents: 'none',
-          transform: `translateY(${sweepPhase === 'run' ? String(sweepDistance) : '0'}px)`,
-        }
-        : {
-          height: `${String(restHeight)}px`,
-          opacity: 1,
-          pointerEvents: 'none',
-          transform: 'translateY(0px)',
-        }
+  // 始终显式写入 opacity / transform / pointerEvents，避免 Skyline 过渡后残留隐藏态。
+  const waveStyle: CSSProperties = {
+    height: `${String(restHeight)}px`,
+    opacity: twoLevelHidden ? 0 : 1,
+    pointerEvents: 'none',
+    transform: 'translateY(0px)',
+  }
 
-  const showShape = !twoLevelClosing && (active || twoLevelOpen || stayFlat)
+  const showShape = !twoLevelHidden && (active || stayFlat)
 
   return (
-    <View
-      className={['mptk-wave', sweeping ? 'mptk-wave--sweeping' : ''].filter(Boolean).join(' ')}
-      style={waveStyle}
-    >
+    <View className="mptk-wave" style={waveStyle}>
       {showShape ? (
         <>
           <View

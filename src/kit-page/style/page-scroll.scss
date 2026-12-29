@@ -6,6 +6,53 @@
   height: var(--mptk-s-full);
 }
 
+/* 滚动与二楼推拉舞台：位于导航栏与固定 header 流式下方，overflow: hidden 天然裁齐顶边，零 fixed / 零坐标测量。 */
+.mptk-kit-page__stage {
+  display: flex;
+  flex-basis: var(--mptk-s-zero);
+  flex-direction: column;
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  height: var(--mptk-s-zero);
+  overflow: hidden;
+  position: relative;
+  width: var(--mptk-s-full);
+}
+
+/* 一楼与二楼刚性连动轨道：常规态无 transform / 无 transition；
+ * 进出二楼时单容器整体平移，二楼顶在轨道上方（translateY(-100%)）与一楼顶边严丝合缝、同速上下。 */
+.mptk-kit-page__floor-track {
+  display: flex;
+  flex-basis: var(--mptk-s-zero);
+  flex-direction: column;
+  flex-grow: var(--mptk-s-flex-grow);
+  flex-shrink: var(--mptk-s-flex-shrink);
+  height: var(--mptk-s-zero);
+  position: relative;
+  width: var(--mptk-s-full);
+}
+
+.mptk-kit-page__floor-track--enter {
+  transition-duration: 520ms;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.mptk-kit-page__floor-track--exit {
+  transition-duration: 420ms;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.mptk-kit-page__floor-shield {
+  bottom: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+  position: absolute;
+  right: var(--mptk-s-zero);
+  top: var(--mptk-s-zero);
+  z-index: 4;
+}
+
 .mptk-kit-page__scroll {
   flex-grow: var(--mptk-s-flex-grow);
   flex-shrink: var(--mptk-s-flex-shrink);
@@ -95,22 +142,30 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 下拉二楼容器：与下拉刷新区共享 --mptk-surface-3 整套底色。 */
+/* 下拉二楼容器：
+ * - --stage：WebView 推拉轨道顶边上方（top: 0 + translateY(-100%)），与一楼同轨上下连动；
+ * - --native：Skyline 官方 slot="refresher" 内，由原生引擎刚性推进一楼与二楼（full 与 panel 均零缝隙）。 */
 .mptk-kit-second-floor {
   background-color: var(--mptk-surface-3);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: var(--mptk-s-full);
   justify-content: space-between;
-  left: 0;
-  opacity: 0;
+  left: var(--mptk-s-zero);
   overflow: hidden;
   position: absolute;
-  top: 0;
-  transition-duration: var(--mptk-dur);
-  transition-property: opacity, transform;
+  right: var(--mptk-s-zero);
+  top: var(--mptk-s-zero);
   width: var(--mptk-s-full);
+  z-index: 5;
+}
+
+.mptk-kit-second-floor--stage {
+  transform: translateY(var(--mptk-s-full-neg));
+}
+
+.mptk-kit-second-floor--native {
+  height: var(--mptk-s-full);
   z-index: 1;
 }
 
@@ -119,92 +174,32 @@
   border-bottom-right-radius: var(--mptk-radius-lg);
 }
 
-.mptk-kit-second-floor--visible {
-  opacity: 1;
-}
-
-.mptk-kit-second-floor--open {
-  opacity: 1;
-  transform: scale(1);
-}
-
-/* WebView 二楼裁剪视口：锚定在导航栏 / header 下沿，overflow: hidden 确保滑落动画绝不盖住导航栏。 */
-.mptk-kit-second-floor-viewport {
-  bottom: 0;
-  left: 0;
-  overflow: hidden;
-  pointer-events: none;
-  position: fixed;
-  right: 0;
-  z-index: 900;
-}
-
-/* WebView 二楼独立视口层：与 Skyline 共用同一卡片与关闭把手，
- * 展开（560ms）与关闭（420ms）用平滑缓出曲线整屏滑落/收回，避免过陡贝塞尔导致一闪而过。 */
-.mptk-kit-second-floor--webview {
-  animation-duration: 560ms;
-  animation-fill-mode: forwards;
-  animation-name: mptk-second-floor-enter;
-  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
-  bottom: auto;
-  left: 0;
-  pointer-events: auto;
-  position: absolute;
-  right: 0;
-  top: 0;
-}
-
-.mptk-kit-second-floor__scroll {
-  height: var(--mptk-s-zero);
-}
-
-.mptk-kit-second-floor--webview-closing {
-  animation-duration: 420ms;
-  animation-fill-mode: forwards;
-  animation-name: mptk-second-floor-exit;
-  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
-  pointer-events: none;
-}
-
-@keyframes mptk-second-floor-enter {
-  0% {
-    opacity: 0.92;
-    transform: translateY(-100%);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes mptk-second-floor-exit {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0.92;
-    transform: translateY(-100%);
-  }
-}
-
 .mptk-kit-second-floor__body {
   box-sizing: border-box;
+  flex-basis: var(--mptk-s-zero);
   flex-grow: var(--mptk-s-flex-grow);
   flex-shrink: var(--mptk-s-flex-shrink);
+  height: var(--mptk-s-zero);
   min-height: var(--mptk-s-zero);
   width: var(--mptk-s-full);
 }
 
-/* 底部关闭把手：小圆钮带 CloseGlyph 叉 + 可选提示文案，点击或上推返回一楼。 */
+/* 底部关闭把手：小圆钮带 CloseGlyph 叉 + 可选提示文案，点击或上推返回一楼；
+ * 关闭回滑期间用透明度隐藏把手，保持容器高度不变、不产生回缩跳帧。 */
 .mptk-kit-second-floor__handle {
   align-items: center;
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   justify-content: center;
   padding-top: var(--mptk-space-3);
   padding-bottom: env(safe-area-inset-bottom);
   width: var(--mptk-s-full);
+}
+
+.mptk-kit-second-floor__handle--closing {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .mptk-kit-second-floor__close-btn {
@@ -244,14 +239,6 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   z-index: 3;
 }
 
-.mptk-wave--sweeping {
-  bottom: auto;
-  top: 0;
-  transition-duration: 420ms;
-  transition-property: transform, opacity;
-  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
 .mptk-wave__bleed {
   bottom: 114px;
   height: 1600px;
@@ -270,7 +257,7 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 }
 
 .mptk-wave__bleed--flat {
-  transform: translateY(118px);
+  transform: translateY(114px);
 }
 
 .mptk-wave__svg {
@@ -299,22 +286,22 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 }
 
 /* 刷新中两侧波肩向下压平到内容顶边：统一走 Taro 小写 px（750 稿自动转 rpx），
- * 与 .mptk-wave__svg 的 height: 118px / .mptk-wave__bleed 的 bottom: 114px 完全同单位。 */
+ * 压平末帧 translateY(114px) 精确抵消 .mptk-wave__bleed 的 bottom: 114px，消除 4rpx(≈2px) 白条溢出。 */
 @keyframes mptk-wave-bleed-spring {
   0% {
     transform: translateY(0);
   }
   35% {
-    transform: translateY(118px);
+    transform: translateY(114px);
   }
   58% {
-    transform: translateY(96px);
+    transform: translateY(93px);
   }
   78% {
-    transform: translateY(118px);
+    transform: translateY(114px);
   }
   100% {
-    transform: translateY(118px);
+    transform: translateY(114px);
   }
 }
 
@@ -359,7 +346,11 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   justify-content: center;
 }
 
-/* 纯 CSS 双半圆裁切进度环（四边 border-color 一致，Skyline 安全）。 */
+/* 纯 CSS 双半圆裁切进度环：外层承担 scale，内层只承担 @keyframes rotate，避免 Skyline 同节点 transform 冲突。 */
+.mptk-wave__ring-scale {
+  position: relative;
+}
+
 .mptk-wave__ring {
   position: relative;
 }

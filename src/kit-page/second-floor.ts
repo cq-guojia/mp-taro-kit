@@ -100,17 +100,18 @@ export interface TwoLevelStageMetrics {
 
 /**
  * 刷新 + 二楼组合下拉的切换状态（临界点直切，无半透明过渡重叠）。
- * - dy < twoLevelThreshold：100% 刷新圆环（松手触发刷新）；
- * - dy >= twoLevelThreshold：直接切为 100% 二楼图标并着色就绪态（松手进二楼）。
+ * - 原生 `canTwoLevel` 或 `dy >= twoLevelThreshold`：直接切为 100% 二楼图标并着色就绪态（松手进二楼）；
+ * - 其余：100% 刷新圆环（松手触发刷新）。
  */
 export function resolveTwoLevelStage(input: {
   dy: number
   refreshThreshold: number
   twoLevelThreshold: number
+  nativeStatus?: RefresherNativeStatus | null
 }): TwoLevelStageMetrics {
-  const { dy, twoLevelThreshold } = input
+  const { dy, twoLevelThreshold, nativeStatus } = input
   const safeDy = Number.isFinite(dy) && dy > 0 ? dy : 0
-  const ready = safeDy >= twoLevelThreshold
+  const ready = nativeStatus === 'canTwoLevel' || safeDy >= twoLevelThreshold
   return {
     bufferEnd: twoLevelThreshold,
     switchEnd: twoLevelThreshold,

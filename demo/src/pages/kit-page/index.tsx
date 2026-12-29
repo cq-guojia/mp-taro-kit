@@ -7,7 +7,6 @@ import { Segmented } from 'mp-taro-kit/segmented'
 import {
   useRendererInfo,
   type KitAction,
-  type KitPagePullDownRefreshStyle,
   type KitPageSecondFloorMode,
 } from 'mp-taro-kit/kit-page'
 
@@ -15,13 +14,6 @@ import { DemoPage } from '../../components/DemoBlock'
 import { pagePathOf } from '../../catalog'
 
 type PullMode = 'locked' | 'bounce' | 'refresh' | 'two-level' | 'combo'
-type DemoRefreshStyle = 'wave' | KitPagePullDownRefreshStyle
-
-const REFRESH_STYLES: { value: DemoRefreshStyle; label: string }[] = [
-  { value: 'wave', label: '弹性波浪' },
-  { value: 'native-white', label: '原生白色' },
-  { value: 'native-black', label: '原生黑色' },
-]
 
 const PULL_MODES: { value: PullMode; label: string }[] = [
   { value: 'locked', label: '禁露底' },
@@ -39,15 +31,10 @@ const FLOOR_MODES: { value: KitPageSecondFloorMode; label: string }[] = [
 /** 与基础能力页同构：标题与说明由 catalog 提供，块内放能力对照、跳转按钮与刷新/二楼五态演示。 */
 export default function KitPageDemo() {
   const rendererInfo = useRendererInfo()
-  const [longContent, setLongContent] = useState(false)
-  const [withNavBar, setWithNavBar] = useState(true)
   const [pullMode, setPullMode] = useState<PullMode>('combo')
-  const [refreshStyle, setRefreshStyle] = useState<DemoRefreshStyle>('wave')
   const [floorMode, setFloorMode] = useState<KitPageSecondFloorMode>('full')
   const [refreshCount, setRefreshCount] = useState(0)
   const [floorCount, setFloorCount] = useState(0)
-  const [bottomCount, setBottomCount] = useState(0)
-  const [overlayOpen, setOverlayOpen] = useState(false)
 
   const enableRefresh = pullMode === 'refresh' || pullMode === 'combo'
   const enableSecondFloor = pullMode === 'two-level' || pullMode === 'combo'
@@ -75,25 +62,11 @@ export default function KitPageDemo() {
           </CellGroup>
           <View className="demo-scroll-demo">
             <View className="demo-scroll-demo__status">
-              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏 · ${rendererInfo.renderer}(${rendererInfo.source})`}</Text>
-            </View>
-            <View className="demo-scroll-demo__row">
-              <Button className="demo-item" size="xs" onClick={() => setLongContent((value) => !value)}>
-                {longContent ? '切短内容' : '切长内容'}
-              </Button>
-              <Button className="demo-item" size="xs" onClick={() => setWithNavBar((value) => !value)}>
-                {withNavBar ? '隐藏导航栏' : '显示导航栏'}
-              </Button>
-              <Button className="demo-item" size="xs" onClick={() => setOverlayOpen(true)}>打开浮层</Button>
+              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · ${rendererInfo.renderer}(${rendererInfo.source})`}</Text>
             </View>
             <View className="demo-scroll-demo__row">
               <Segmented items={PULL_MODES} value={pullMode} onChange={setPullMode} />
             </View>
-            {enableRefresh ? (
-              <View className="demo-scroll-demo__row">
-                <Segmented items={REFRESH_STYLES} value={refreshStyle} onChange={setRefreshStyle} />
-              </View>
-            ) : null}
             {enableSecondFloor ? (
               <View className="demo-scroll-demo__row">
                 <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
@@ -101,9 +74,8 @@ export default function KitPageDemo() {
             ) : null}
             <View className="demo-filler">
               <View className="demo-filler__note">
-                刷新参数直接继承首页全局配置（threshold: 84）；开启二楼时阈值 122（refresh→二楼间距由 76px 缩短一半至 38px，pinned: false），仅在真正展开二楼时显示二楼卡片，下拉过段切实心倒三角，松手波浪下扫露出二楼，点底部小叉收回。
+                默认内置弹性波浪（threshold: 84）；开启二楼时阈值 140（预留 56px 刷新缓冲）。Skyline 全屏二楼走官方原生推拉，局部二楼与 WebView 共用连动舞台（保留一楼在下方），拉过临界点直切向下箭头，松手进二楼，上滑或点底部小叉收回。
               </View>
-              {longContent ? <View className="demo-filler__spacer" /> : null}
             </View>
           </View>
         </>
@@ -123,11 +95,8 @@ export default function KitPageDemo() {
       pageId="kit-page"
       render={render}
       actions={actions}
-      navBar={withNavBar ? undefined : false}
       scrollOptions={{ bounces: allowBounce }}
-      onReachBottom={() => { if (longContent) setBottomCount((value) => value + 1) }}
       pullDownRefresh={enableRefresh ? {
-        style: refreshStyle === 'wave' ? 'base' : refreshStyle,
         onRefresh: () => new Promise<void>((resolve) => {
           setTimeout(resolve, 1200)
         }).then(() => setRefreshCount((value) => value + 1)),
@@ -135,9 +104,8 @@ export default function KitPageDemo() {
       secondFloor={enableSecondFloor ? {
         mode: floorMode,
         height: 520,
-        threshold: 122,
-        pinned: false,
-        closeText: '点击关闭返回',
+        threshold: 140,
+        closeText: '点击或上滑返回',
         onOpen: () => setFloorCount((value) => value + 1),
         content: (state) => (
           <View className="demo-second-floor">
@@ -151,12 +119,6 @@ export default function KitPageDemo() {
           </View>
         ),
       } : undefined}
-      overlayExtra={overlayOpen ? (
-        <View className="demo-scroll-overlay demo-stack demo-stack--fill">
-          <Text>浮层在 KitPage 恒定 overlay 槽内，开合不重建滚动区</Text>
-          <Button size="xs" onClick={() => setOverlayOpen(false)}>关闭浮层</Button>
-        </View>
-      ) : undefined}
     />
   )
 }
