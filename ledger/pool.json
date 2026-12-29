@@ -1,6 +1,5 @@
 {
   "tasks": {
-    "20261229-1203-d858-skyline手势与worklet能力封装": {"category": "架构升级", "created": "2026-12-29 12:03:07", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": null, "status": "open", "tags": ["Skyline", "Worklet", "手势", "底座"], "title": "Skyline手势与Worklet能力封装", "updated": "2026-12-29 12:03:07", "worklog": "worklog/202612/29-1203-d858-skyline手势与worklet能力封装.md"}
   },
   "version": "20261022000000"
 }
