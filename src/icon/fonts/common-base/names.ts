@@ -1,6 +1,6 @@
 // 本文件由 scripts/icons.mjs 生成，请勿手改。
 // 包：common.base
-// 源：https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.css
+// 源：https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.css
 export const iconBaseClass = 'koc-i-common-base'
 export const iconPrefix = 'koc-i-common-base-'
 
@@ -9,6 +9,28 @@ export const iconPrefix = 'koc-i-common-base-'
  * 随平台增删变化，每次 pnpm run icons 重写；不作为对外契约，调用处直接用图标名即可。
  */
 export const iconMap: Readonly<Record<string, string>> = {
+  "shipin": 'koc-i-common-base koc-i-common-base-shipin',
+  "gouwuche": 'koc-i-common-base koc-i-common-base-gouwuche',
+  "erweima": 'koc-i-common-base koc-i-common-base-erweima',
+  "kefu": 'koc-i-common-base koc-i-common-base-kefu',
+  "gongzhonghao": 'koc-i-common-base koc-i-common-base-gongzhonghao',
+  "xiaochengxu": 'koc-i-common-base koc-i-common-base-xiaochengxu',
+  "haibao": 'koc-i-common-base koc-i-common-base-haibao',
+  "weixin-cp": 'koc-i-common-base koc-i-common-base-weixin-cp',
+  "shipinhao": 'koc-i-common-base koc-i-common-base-shipinhao',
+  "cpu": 'koc-i-common-base koc-i-common-base-cpu',
+  "shangchuan": 'koc-i-common-base koc-i-common-base-shangchuan',
+  "xiazai": 'koc-i-common-base koc-i-common-base-xiazai',
+  "lianjie": 'koc-i-common-base koc-i-common-base-lianjie',
+  "fenxiang": 'koc-i-common-base koc-i-common-base-fenxiang',
+  "shifang": 'koc-i-common-base koc-i-common-base-shifang',
+  "share": 'koc-i-common-base koc-i-common-base-share',
+  "jiantou-you": 'koc-i-common-base koc-i-common-base-jiantou-you',
+  "jiantou-zuo": 'koc-i-common-base koc-i-common-base-jiantou-zuo',
+  "jiantou-xia": 'koc-i-common-base koc-i-common-base-jiantou-xia',
+  "jiantou-shang": 'koc-i-common-base koc-i-common-base-jiantou-shang',
+  "jian": 'koc-i-common-base koc-i-common-base-jian',
+  "jia": 'koc-i-common-base koc-i-common-base-jia',
   "riqi": 'koc-i-common-base koc-i-common-base-riqi',
   "qm": 'koc-i-common-base koc-i-common-base-qm',
   "fuzhi": 'koc-i-common-base koc-i-common-base-fuzhi',
@@ -24,8 +46,6 @@ export const iconMap: Readonly<Record<string, string>> = {
   "yonghu-refresh": 'koc-i-common-base koc-i-common-base-yonghu-refresh',
   "youxiangshuangjiantou": 'koc-i-common-base koc-i-common-base-youxiangshuangjiantou',
   "zuoxiangshuangjiantou": 'koc-i-common-base koc-i-common-base-zuoxiangshuangjiantou',
-  "jia": 'koc-i-common-base koc-i-common-base-jia',
-  "jian": 'koc-i-common-base koc-i-common-base-jian',
   "shezhi": 'koc-i-common-base koc-i-common-base-shezhi',
   "xihuan": 'koc-i-common-base koc-i-common-base-xihuan',
   "xihuan-a": 'koc-i-common-base koc-i-common-base-xihuan-a',
@@ -40,7 +60,6 @@ export const iconMap: Readonly<Record<string, string>> = {
   "move-right": 'koc-i-common-base koc-i-common-base-move-right',
   "shaixuan": 'koc-i-common-base koc-i-common-base-shaixuan',
   "xiugai": 'koc-i-common-base koc-i-common-base-xiugai',
-  "iconjia": 'koc-i-common-base koc-i-common-base-iconjia',
   "sort-down": 'koc-i-common-base koc-i-common-base-sort-down',
   "guanbi": 'koc-i-common-base koc-i-common-base-guanbi',
   "shanchu": 'koc-i-common-base koc-i-common-base-shanchu',
@@ -61,7 +80,7 @@ export const iconMap: Readonly<Record<string, string>> = {
 }
 
 /** 当前图标名清单，供展示页遍历与自检，同样不承诺稳定。变体（-dark）不在其中。 */
-export const iconNames: readonly string[] = ['riqi', 'qm', 'fuzhi', 'shuaxin', 'gongzuoqu', 'AIdamoxing', 'chexiao', 'chazhao', 'info', 'warn', 'shensemoshi', 'qiansemoshi', 'yonghu-refresh', 'youxiangshuangjiantou', 'zuoxiangshuangjiantou', 'jia', 'jian', 'shezhi', 'xihuan', 'xihuan-a', 'saoma', 'tuichu', 'shoucanga', 'gou', 'shoucang', 'huidingbu', 'shuju', 'shijian1', 'move-right', 'shaixuan', 'xiugai', 'iconjia', 'sort-down', 'guanbi', 'shanchu', 'sort-up', 'move-left', 'move-down', 'move-up', 'sort-right', 'sort-left', 'home', 'yonghu-close', 'yonghu-warn', 'yonghu-minus', 'shezhi1', 'yonghu-add', 'yonghu', 'yonghu-check']
+export const iconNames: readonly string[] = ['shipin', 'gouwuche', 'erweima', 'kefu', 'gongzhonghao', 'xiaochengxu', 'haibao', 'weixin-cp', 'shipinhao', 'cpu', 'shangchuan', 'xiazai', 'lianjie', 'fenxiang', 'shifang', 'share', 'jiantou-you', 'jiantou-zuo', 'jiantou-xia', 'jiantou-shang', 'jian', 'jia', 'riqi', 'qm', 'fuzhi', 'shuaxin', 'gongzuoqu', 'AIdamoxing', 'chexiao', 'chazhao', 'info', 'warn', 'shensemoshi', 'qiansemoshi', 'yonghu-refresh', 'youxiangshuangjiantou', 'zuoxiangshuangjiantou', 'shezhi', 'xihuan', 'xihuan-a', 'saoma', 'tuichu', 'shoucanga', 'gou', 'shoucang', 'huidingbu', 'shuju', 'shijian1', 'move-right', 'shaixuan', 'xiugai', 'sort-down', 'guanbi', 'shanchu', 'sort-up', 'move-left', 'move-down', 'move-up', 'sort-right', 'sort-left', 'home', 'yonghu-close', 'yonghu-warn', 'yonghu-minus', 'shezhi1', 'yonghu-add', 'yonghu', 'yonghu-check']
 
 /**
  * 本包字形是否带颜色（COLR/CPAL）：true 时 color 与明暗主题都改不动它。

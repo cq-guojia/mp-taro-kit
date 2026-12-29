@@ -108,8 +108,9 @@ test('编译模式：confirm 确认后重启，如实标注引擎切换路径', 
   assert.match(panel, /编译期配置/, '没说清是编译期配置')
   assert.match(panel, /重启只重置运行环境/, '没说清重启不改变引擎')
 
-  // 当前模式取自编译期常量，不是可 setState 假装的运行时状态。
-  assert.match(panel, /__MTPK_RENDERER__/, '没读当前编译模式')
+  // 展示值取运行时统一真源 useRendererInfo()；__MTPK_RENDERER__ 仅作编译目标对照，不假装可 setState 切换引擎。
+  assert.match(panel, /useRendererInfo\(\)/, '没读运行时统一渲染引擎判定')
+  assert.match(panel, /__MTPK_RENDERER__/, '没保留编译目标对照')
   assert.doesNotMatch(panel, /setRenderer|switchRenderer/, '不存在运行时切 renderer 的 API，不能假装调用')
 })
 

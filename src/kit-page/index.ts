@@ -51,3 +51,12 @@ export { usePageRoute } from './use-page-route.js'
 // 本页路由参数快照（页面级行为 / 页面钩子直接修改后的结果）。
 export { usePageParams } from './use-page-params.js'
 export type { PageParams } from './page-scope.js'
+// 统一渲染引擎运行时判定（Skyline / WebView）：页面与组件共享同一口径。
+export {
+  resolveRenderer,
+  resolveRendererInfo,
+  type RendererMode,
+  type RendererSource,
+  type RendererInfo,
+} from '../utils/renderer.js'
+export { useRendererInfo } from './use-renderer.js'

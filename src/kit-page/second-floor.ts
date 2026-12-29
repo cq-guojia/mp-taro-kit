@@ -99,67 +99,26 @@ export interface TwoLevelStageMetrics {
 }
 
 /**
- * 纯函数计算刷新 + 二楼组合下拉的五段衔接（以 84 / 220 为基准 → 84 / 108 / 152 / 220）：
- * - 0..refreshThreshold：交由圆环渐显画弧逻辑处理；
- * - refreshThreshold..bufferEnd：满圆静止缓冲（松手刷新）；
- * - bufferEnd..switchEnd：圆环渐隐微缩 + 二楼三角渐显微放（松手仍刷新）；
- * - switchEnd..twoLevelThreshold：二楼蓄力，三角保持显现并微涨（松手仍刷新）；
- * - >= twoLevelThreshold：就绪态（松手进二楼）。
+ * 刷新 + 二楼组合下拉的切换状态（临界点直切，无半透明过渡重叠）。
+ * - dy < twoLevelThreshold：100% 刷新圆环（松手触发刷新）；
+ * - dy >= twoLevelThreshold：直接切为 100% 二楼图标并着色就绪态（松手进二楼）。
  */
 export function resolveTwoLevelStage(input: {
   dy: number
   refreshThreshold: number
   twoLevelThreshold: number
 }): TwoLevelStageMetrics {
-  const { dy, refreshThreshold, twoLevelThreshold } = input
+  const { dy, twoLevelThreshold } = input
   const safeDy = Number.isFinite(dy) && dy > 0 ? dy : 0
-  const gap = Math.max(twoLevelThreshold - refreshThreshold, 1)
-  const bufferEnd = refreshThreshold + Math.min(24, gap * 0.2)
-  const switchEnd = bufferEnd + Math.min(44, Math.max(twoLevelThreshold - bufferEnd, 1) * 0.4)
-
-  if (safeDy <= bufferEnd) {
-    return {
-      bufferEnd,
-      switchEnd,
-      ringOpacity: 1,
-      ringScale: 1,
-      triangleOpacity: 0,
-      triangleScale: 0.8,
-      twoLevelReady: false,
-    }
-  }
-  if (safeDy < switchEnd) {
-    const morph = Math.max(0, Math.min((safeDy - bufferEnd) / Math.max(switchEnd - bufferEnd, 1), 1))
-    return {
-      bufferEnd,
-      switchEnd,
-      ringOpacity: 1 - morph,
-      ringScale: 1 - 0.2 * morph,
-      triangleOpacity: morph,
-      triangleScale: 0.8 + 0.2 * morph,
-      twoLevelReady: false,
-    }
-  }
-  if (safeDy < twoLevelThreshold) {
-    const charge = Math.max(0, Math.min((safeDy - switchEnd) / Math.max(twoLevelThreshold - switchEnd, 1), 1))
-    return {
-      bufferEnd,
-      switchEnd,
-      ringOpacity: 0,
-      ringScale: 0.8,
-      triangleOpacity: 1,
-      triangleScale: 1 + 0.15 * charge,
-      twoLevelReady: false,
-    }
-  }
+  const ready = safeDy >= twoLevelThreshold
   return {
-    bufferEnd,
-    switchEnd,
-    ringOpacity: 0,
-    ringScale: 0.8,
-    triangleOpacity: 1,
-    triangleScale: 1.18,
-    twoLevelReady: true,
+    bufferEnd: twoLevelThreshold,
+    switchEnd: twoLevelThreshold,
+    ringOpacity: ready ? 0 : 1,
+    ringScale: 1,
+    triangleOpacity: ready ? 1 : 0,
+    triangleScale: 1,
+    twoLevelReady: ready,
   }
 }
 

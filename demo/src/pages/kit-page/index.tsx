@@ -4,10 +4,11 @@ import { Text, View } from '@tarojs/components'
 import { Button } from 'mp-taro-kit/button'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
-import type {
-  KitAction,
-  KitPagePullDownRefreshStyle,
-  KitPageSecondFloorMode,
+import {
+  useRendererInfo,
+  type KitAction,
+  type KitPagePullDownRefreshStyle,
+  type KitPageSecondFloorMode,
 } from 'mp-taro-kit/kit-page'
 
 import { DemoPage } from '../../components/DemoBlock'
@@ -37,6 +38,7 @@ const FLOOR_MODES: { value: KitPageSecondFloorMode; label: string }[] = [
 
 /** 与基础能力页同构：标题与说明由 catalog 提供，块内放能力对照、跳转按钮与刷新/二楼五态演示。 */
 export default function KitPageDemo() {
+  const rendererInfo = useRendererInfo()
   const [longContent, setLongContent] = useState(false)
   const [withNavBar, setWithNavBar] = useState(true)
   const [pullMode, setPullMode] = useState<PullMode>('combo')
@@ -73,7 +75,7 @@ export default function KitPageDemo() {
           </CellGroup>
           <View className="demo-scroll-demo">
             <View className="demo-scroll-demo__status">
-              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏 · ${((Taro.getCurrentInstance?.()?.page as { renderer?: string } | undefined)?.renderer) ?? '未报'}/${typeof Taro.getRenderer === 'function' ? Taro.getRenderer() : '无'}`}</Text>
+              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏 · ${rendererInfo.renderer}(${rendererInfo.source})`}</Text>
             </View>
             <View className="demo-scroll-demo__row">
               <Button className="demo-item" size="xs" onClick={() => setLongContent((value) => !value)}>
@@ -99,7 +101,7 @@ export default function KitPageDemo() {
             ) : null}
             <View className="demo-filler">
               <View className="demo-filler__note">
-                刷新参数直接继承首页全局配置（threshold: 84）；开启二楼时阈值 160（pinned: false），仅在真正展开二楼时显示二楼卡片，下拉过段切实心倒三角，松手波浪下扫露出二楼，点底部小叉收回。
+                刷新参数直接继承首页全局配置（threshold: 84）；开启二楼时阈值 122（refresh→二楼间距由 76px 缩短一半至 38px，pinned: false），仅在真正展开二楼时显示二楼卡片，下拉过段切实心倒三角，松手波浪下扫露出二楼，点底部小叉收回。
               </View>
               {longContent ? <View className="demo-filler__spacer" /> : null}
             </View>
@@ -133,7 +135,7 @@ export default function KitPageDemo() {
       secondFloor={enableSecondFloor ? {
         mode: floorMode,
         height: 520,
-        threshold: 160,
+        threshold: 122,
         pinned: false,
         closeText: '点击关闭返回',
         onOpen: () => setFloorCount((value) => value + 1),

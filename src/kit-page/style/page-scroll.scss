@@ -128,6 +128,66 @@
   transform: scale(1);
 }
 
+/* WebView 二楼裁剪视口：锚定在导航栏 / header 下沿，overflow: hidden 确保滑落动画绝不盖住导航栏。 */
+.mptk-kit-second-floor-viewport {
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: fixed;
+  right: 0;
+  z-index: 900;
+}
+
+/* WebView 二楼独立视口层：与 Skyline 共用同一卡片与关闭把手，
+ * 展开（560ms）与关闭（420ms）用平滑缓出曲线整屏滑落/收回，避免过陡贝塞尔导致一闪而过。 */
+.mptk-kit-second-floor--webview {
+  animation-duration: 560ms;
+  animation-fill-mode: forwards;
+  animation-name: mptk-second-floor-enter;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  bottom: auto;
+  left: 0;
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.mptk-kit-second-floor__scroll {
+  height: var(--mptk-s-zero);
+}
+
+.mptk-kit-second-floor--webview-closing {
+  animation-duration: 420ms;
+  animation-fill-mode: forwards;
+  animation-name: mptk-second-floor-exit;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  pointer-events: none;
+}
+
+@keyframes mptk-second-floor-enter {
+  0% {
+    opacity: 0.92;
+    transform: translateY(-100%);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mptk-second-floor-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0.92;
+    transform: translateY(-100%);
+  }
+}
+
 .mptk-kit-second-floor__body {
   box-sizing: border-box;
   flex-grow: var(--mptk-s-flex-grow);
@@ -169,7 +229,11 @@
   padding-bottom: var(--mptk-space-2);
 }
 
-/* 内置居中弹性波浪刷新头（height / bottom 走内联 px，锚定 slot 底边，上方纯 CSS bleed 零重绘成本遮盖）。 */
+/* 内置居中波浪刷新头（零 Canvas + 单张静态 SVG 贝塞尔 mask-image）：
+ * 形状 1:1 对齐 DGElasticPullToRefresh 七控制点曲线（两侧平肩 + 内凹转折 + 正中波腹），
+ * 随 ScrollView 原生 UI 线程滑入/滑出；颜色/渐变/暗黑模式全由 CSS background 原生驱动。 */
+$mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,0 L0,0 Z'/%3E%3C/svg%3E");
+
 .mptk-wave {
   bottom: 0;
   left: 0;
@@ -189,6 +253,8 @@
 }
 
 .mptk-wave__bleed {
+  bottom: 114px;
+  height: 1600px;
   left: 0;
   pointer-events: none;
   position: absolute;
@@ -196,12 +262,78 @@
   width: var(--mptk-s-full);
 }
 
-.mptk-wave__canvas {
-  display: block;
+.mptk-wave__bleed--spring {
+  animation-duration: 560ms;
+  animation-fill-mode: forwards;
+  animation-name: mptk-wave-bleed-spring;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mptk-wave__bleed--flat {
+  transform: translateY(118px);
+}
+
+.mptk-wave__svg {
+  bottom: 0;
+  height: 118px;
   left: 0;
+  mask-image: $mptk-wave-mask;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  pointer-events: none;
   position: absolute;
-  top: 0;
+  right: 0;
+  transform-origin: center bottom;
   width: var(--mptk-s-full);
+}
+
+.mptk-wave__svg--spring {
+  animation-duration: 560ms;
+  animation-fill-mode: forwards;
+  animation-name: mptk-wave-spring;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mptk-wave__svg--flat {
+  transform: scaleY(0);
+}
+
+/* 刷新中两侧波肩向下压平到内容顶边：统一走 Taro 小写 px（750 稿自动转 rpx），
+ * 与 .mptk-wave__svg 的 height: 118px / .mptk-wave__bleed 的 bottom: 114px 完全同单位。 */
+@keyframes mptk-wave-bleed-spring {
+  0% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(118px);
+  }
+  58% {
+    transform: translateY(96px);
+  }
+  78% {
+    transform: translateY(118px);
+  }
+  100% {
+    transform: translateY(118px);
+  }
+}
+
+@keyframes mptk-wave-spring {
+  0% {
+    transform: scaleY(1);
+  }
+  35% {
+    transform: scaleY(0);
+  }
+  58% {
+    transform: scaleY(0.18);
+  }
+  78% {
+    transform: scaleY(0);
+  }
+  100% {
+    transform: scaleY(0);
+  }
 }
 
 .mptk-wave__slot {
@@ -214,8 +346,76 @@
   width: var(--mptk-s-full);
 }
 
+.mptk-wave__indicators {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
 .mptk-wave__pulling {
   align-items: center;
   display: flex;
   justify-content: center;
+}
+
+/* 纯 CSS 双半圆裁切进度环（四边 border-color 一致，Skyline 安全）。 */
+.mptk-wave__ring {
+  position: relative;
+}
+
+.mptk-wave__ring--spin {
+  animation-duration: 750ms;
+  animation-iteration-count: infinite;
+  animation-name: mptk-wave-spin;
+  animation-timing-function: linear;
+}
+
+@keyframes mptk-wave-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.mptk-wave__ring-half {
+  overflow: hidden;
+  position: absolute;
+  top: 0;
+}
+
+.mptk-wave__ring-half--left {
+  left: 0;
+}
+
+.mptk-wave__ring-half--right {
+  right: 0;
+}
+
+.mptk-wave__ring-clip {
+  overflow: hidden;
+  position: absolute;
+  top: 0;
+}
+
+.mptk-wave__ring-clip--left {
+  left: 0;
+  transform-origin: 100% 50%;
+}
+
+.mptk-wave__ring-clip--right {
+  right: 0;
+  transform-origin: 0% 50%;
+}
+
+.mptk-wave__ring-circle {
+  position: absolute;
+  top: 0;
+}
+
+/* 二楼提示图标（common.base:jiantou-xia 字体箭头）：居中叠加在槽位内，直接随色值与透明度切换。 */
+.mptk-wave__arrow {
+  position: absolute;
 }

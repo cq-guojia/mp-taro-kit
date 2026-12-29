@@ -7,7 +7,7 @@
 export const SOURCES = [
   {
     id: 'common.base',
-    source: 'https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.css',
+    source: 'https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.css',
     visibility: 'public',
   },
   {

@@ -1,6 +1,6 @@
 /* 本文件由 scripts/icons.mjs 生成，请勿手改。
    包：common.base
-   源：https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.css
+   源：https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.css
    归属：对外图标包
    颜色：单色字形，吃 color，明暗跟随主题
    尺寸：基础类不设 font-size，图标继承所在文字字号，放大由宿主的 --mptk-font-* 档位决定。
@@ -8,14 +8,102 @@
 
 @font-face {
   font-family: "koc-i-common-base"; /* Project id 5252971 */
-  src: url('https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.woff2?t=1794625096922') format('woff2'),
-       url('https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.woff?t=1794625096922') format('woff'),
-       url('https://at.alicdn.com/t/c/font_5252971_dn4wfq92dar.ttf?t=1794625096922') format('truetype');
+  src: url('https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.woff2?t=1798526403986') format('woff2'),
+       url('https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.woff?t=1798526403986') format('woff'),
+       url('https://at.alicdn.com/t/c/font_5252971_1tpr1u2re1i.ttf?t=1798526403986') format('truetype');
 }
 
 .koc-i-common-base {
   font-family: "koc-i-common-base" !important;
   font-style: normal;
+}
+
+.koc-i-common-base-shipin::before {
+  content: "\e693";
+}
+
+.koc-i-common-base-gouwuche::before {
+  content: "\e70b";
+}
+
+.koc-i-common-base-erweima::before {
+  content: "\e636";
+}
+
+.koc-i-common-base-kefu::before {
+  content: "\ec2e";
+}
+
+.koc-i-common-base-gongzhonghao::before {
+  content: "\e630";
+}
+
+.koc-i-common-base-xiaochengxu::before {
+  content: "\e61e";
+}
+
+.koc-i-common-base-haibao::before {
+  content: "\e61f";
+}
+
+.koc-i-common-base-weixin-cp::before {
+  content: "\e62d";
+}
+
+.koc-i-common-base-shipinhao::before {
+  content: "\e62f";
+}
+
+.koc-i-common-base-cpu::before {
+  content: "\e624";
+}
+
+.koc-i-common-base-shangchuan::before {
+  content: "\e660";
+}
+
+.koc-i-common-base-xiazai::before {
+  content: "\e614";
+}
+
+.koc-i-common-base-lianjie::before {
+  content: "\e62b";
+}
+
+.koc-i-common-base-fenxiang::before {
+  content: "\e7d6";
+}
+
+.koc-i-common-base-shifang::before {
+  content: "\e655";
+}
+
+.koc-i-common-base-share::before {
+  content: "\e7d0";
+}
+
+.koc-i-common-base-jiantou-you::before {
+  content: "\e65c";
+}
+
+.koc-i-common-base-jiantou-zuo::before {
+  content: "\e8f5";
+}
+
+.koc-i-common-base-jiantou-xia::before {
+  content: "\e8f6";
+}
+
+.koc-i-common-base-jiantou-shang::before {
+  content: "\e8f7";
+}
+
+.koc-i-common-base-jian::before {
+  content: "\e634";
+}
+
+.koc-i-common-base-jia::before {
+  content: "\e63a";
 }
 
 .koc-i-common-base-riqi::before {
@@ -78,14 +166,6 @@
   content: "\e6b8";
 }
 
-.koc-i-common-base-jia::before {
-  content: "\e603";
-}
-
-.koc-i-common-base-jian::before {
-  content: "\e605";
-}
-
 .koc-i-common-base-shezhi::before {
   content: "\e604";
 }
@@ -140,10 +220,6 @@
 
 .koc-i-common-base-xiugai::before {
   content: "\e719";
-}
-
-.koc-i-common-base-iconjia::before {
-  content: "\e601";
 }
 
 .koc-i-common-base-sort-down::before {

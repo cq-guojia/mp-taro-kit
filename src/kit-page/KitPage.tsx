@@ -51,7 +51,7 @@ import {
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
-import { readAppConfig } from '../utils/app-config.js'
+import { resolveRenderer } from '../utils/renderer.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
@@ -73,6 +73,7 @@ import {
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
   closeTwoLevel?: (option?: { duration?: number }) => void
+  closeRefresh?: () => void
 }
 
 type ScrollReceiver = (top: number) => void
@@ -382,6 +383,101 @@ interface PullSinkPayload {
   nativeStatus?: RefresherNativeStatus | null
 }
 
+/** 二楼内容与关闭把手：Skyline（refresher 插槽内）与 WebView（视口裁剪覆盖层）共用同一份结构与样式。
+ * 两端统一支持上滑 ≥ closeThreshold 关闭回一楼；WebView 额外包内层禁弹性 ScrollView 实现「先滚内容、到底再上滑关闭」。 */
+function SecondFloorPanel({
+  mode,
+  node,
+  closeText,
+  onClose,
+  extraClass,
+  style,
+  swipeToClose = false,
+  innerScroll = false,
+  scrollEnabled = true,
+  closeThreshold = 80,
+  closing = false,
+}: {
+  mode: SecondFloorMode
+  node: ReactNode
+  closeText: string
+  onClose: () => void
+  extraClass?: string
+  style?: { opacity?: number; transform?: string; top?: string; height?: string }
+  swipeToClose?: boolean
+  innerScroll?: boolean
+  scrollEnabled?: boolean
+  closeThreshold?: number
+  closing?: boolean
+}): ReactNode {
+  const gestureRef = useRef<{ startY: number | null; startTop: number; scrolled: boolean }>({
+    startY: null,
+    startTop: 0,
+    scrolled: false,
+  })
+  const innerScrollTopRef = useRef(0)
+
+  const handleTouchStart = (event: unknown): void => {
+    const touch = (event as { touches?: readonly { clientY?: unknown }[] } | undefined)?.touches?.[0]
+    const y = typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
+    gestureRef.current = { startY: y, startTop: innerScrollTopRef.current, scrolled: false }
+  }
+  const handleInnerScroll = (event: unknown): void => {
+    const top = (event as { detail?: { scrollTop?: unknown } } | undefined)?.detail?.scrollTop
+    if (typeof top !== 'number' || !Number.isFinite(top)) return
+    innerScrollTopRef.current = top
+    if (Math.abs(top - gestureRef.current.startTop) > 2) gestureRef.current.scrolled = true
+  }
+  const handleTouchEnd = (event: unknown): void => {
+    const { startY, scrolled } = gestureRef.current
+    gestureRef.current.startY = null
+    if (startY === null || scrolled) return
+    const touch = (event as { changedTouches?: readonly { clientY?: unknown }[] } | undefined)?.changedTouches?.[0]
+    const endY = typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
+    if (endY === null) return
+    if (startY - endY >= closeThreshold) onClose()
+  }
+
+  const classes = [
+    'mptk-kit-second-floor',
+    mode === 'panel' ? 'mptk-kit-second-floor--panel' : 'mptk-kit-second-floor--full',
+    'mptk-kit-second-floor--visible',
+    'mptk-kit-second-floor--open',
+    extraClass ?? '',
+  ].filter(Boolean).join(' ')
+
+  return (
+    <View
+      className={classes}
+      style={style}
+      onTouchStart={swipeToClose ? handleTouchStart : undefined}
+      onTouchEnd={swipeToClose ? handleTouchEnd : undefined}
+    >
+      {innerScroll ? (
+        <ScrollView
+          className="mptk-kit-second-floor__body mptk-kit-second-floor__scroll"
+          scrollY={scrollEnabled}
+          enhanced
+          bounces={false}
+          onScroll={handleInnerScroll}
+        >
+          {node}
+        </ScrollView>
+      ) : (
+        <View className="mptk-kit-second-floor__body">{node}</View>
+      )}
+      {closing ? null : (
+        <View className="mptk-kit-second-floor__handle" onClick={onClose}>
+          <View className="mptk-kit-second-floor__close-btn">
+            <CloseGlyph size={28} />
+          </View>
+          <Text className="mptk-kit-second-floor__close-text">{closeText}</Text>
+        </View>
+      )}
+    </View>
+  )
+}
+
 /**
  * 自定义下拉指示器与二楼预览槽：dy 与原生状态只留在指示器子树，下拉逐帧不重渲染 KitPage 和页面 children。
  * Taro 的 <Slot name="refresher"> 编译成原生 <view slot="refresher">，进入 scroll-view 的 refresher 插槽。
@@ -402,7 +498,10 @@ function PullRefreshSlot({
   waveLoading,
   waveContent,
   twoLevelActive,
+  nativeTwoLevel,
   twoLevelOpen,
+  twoLevelClosing,
+  postRefreshRetract,
   twoLevelMode,
   twoLevelHeight,
   twoLevelThreshold,
@@ -427,7 +526,10 @@ function PullRefreshSlot({
   waveLoading?: ReactNode
   waveContent?: (state: PullDownRefreshWaveState) => ReactNode
   twoLevelActive: boolean
+  nativeTwoLevel: boolean
   twoLevelOpen: boolean
+  twoLevelClosing: boolean
+  postRefreshRetract: boolean
   twoLevelMode: SecondFloorMode
   twoLevelHeight?: number | string
   twoLevelThreshold: number
@@ -481,7 +583,12 @@ function PullRefreshSlot({
     || secondFloorStatus === 'open'
     || (!hasRefresh && secondFloorStatus === 'pulling')
   )
-  const isTwoLevelExpanded = twoLevelActive && (secondFloorStatus === 'opening' || secondFloorStatus === 'open')
+  const isTwoLevelExpanded = nativeTwoLevel && (
+    secondFloorStatus === 'opening'
+    || secondFloorStatus === 'open'
+    || secondFloorStatus === 'closing'
+    || twoLevelClosing
+  )
   const dy = triggered ? Math.max(pull.dy, threshold) : pull.dy
   // 下拉阶段 slot 固定在 threshold 高度（与首页完全一致）；展开二楼时再切换为完整二楼高度。
   const slotHeight = isTwoLevelExpanded
@@ -505,11 +612,6 @@ function PullRefreshSlot({
     twoLevelActive ? 'mptk-kit-pull-refresh--two-level' : '',
     isTwoLevelExpanded ? 'mptk-kit-pull-refresh--expanded' : '',
   ].filter(Boolean).join(' ')
-  const cardClasses = [
-    'mptk-kit-second-floor',
-    twoLevelMode === 'panel' ? 'mptk-kit-second-floor--panel' : 'mptk-kit-second-floor--full',
-    isTwoLevelExpanded ? 'mptk-kit-second-floor--visible mptk-kit-second-floor--open' : '',
-  ].filter(Boolean).join(' ')
   const showWaveBlock = hasRefresh || twoLevelActive
   return (
     <Slot
@@ -517,22 +619,20 @@ function PullRefreshSlot({
       className={slotClasses}
       style={slotHeight === undefined ? undefined : { height: slotHeight }}
     >
-      {/* 仅在二楼真正展开（slot 已切到 full/panel 高度）时才渲染二楼内容，避免下拉阶段把大卡片压扁塞进 84px 条里。 */}
-      {twoLevelActive && isTwoLevelExpanded ? (
-        <View className={cardClasses} style={{ opacity: 1, transform: 'scale(1)' }}>
-          <View className="mptk-kit-second-floor__body">{secondFloorNode}</View>
-          {secondFloorStatus === 'open' || secondFloorStatus === 'opening' ? (
-            <View className="mptk-kit-second-floor__handle" onClick={onCloseSecondFloor}>
-              <View className="mptk-kit-second-floor__close-btn">
-                <CloseGlyph size={28} />
-              </View>
-              <Text className="mptk-kit-second-floor__close-text">{twoLevelCloseText}</Text>
-            </View>
-          ) : null}
-        </View>
+      {/* 仅在 Skyline 原生二楼真正展开（slot 已切到 full/panel 高度）时才渲染插槽内二楼卡片；WebView 由视口覆盖层承接。 */}
+      {nativeTwoLevel && isTwoLevelExpanded ? (
+        <SecondFloorPanel
+          mode={twoLevelMode}
+          swipeToClose
+          closing={twoLevelClosing}
+          node={secondFloorNode}
+          closeText={twoLevelCloseText}
+          onClose={onCloseSecondFloor}
+          style={{ opacity: 1, transform: 'scale(1)' }}
+        />
       ) : null}
       {showWaveBlock ? (
-        (isTwoLevelExpanded ? null : custom) ?? (
+        (isTwoLevelExpanded || twoLevelClosing ? null : custom) ?? (
           <ElasticWaveIndicator
             state={state}
             dark={waveDark}
@@ -547,6 +647,8 @@ function PullRefreshSlot({
             twoLevelActive={twoLevelActive}
             twoLevelThreshold={twoLevelThreshold}
             twoLevelOpen={isTwoLevelExpanded}
+            twoLevelClosing={twoLevelClosing}
+            postRefreshRetract={postRefreshRetract}
             sweepHeight={scrollHeight}
           />
         )
@@ -612,40 +714,12 @@ export function KitPage({
   const pullSinkRef = useRef<((payload: PullSinkPayload) => void) | null>(null)
   const hasRefresh = builtInScroll && pullEnabled
   const hasSecondFloor = builtInScroll && secondFloor !== undefined
-  // Taro.getRenderer() 在 page.renderer 缺失时会直接回落 'webview'，误关 Skyline 真机二楼。
-  // 依次取：页面实例显式 renderer -> 栈顶页面显式 renderer -> app.json 全局 renderer -> Taro.getRenderer()。
-  const rawPageRenderer = (
-    (typeof Taro.getCurrentInstance === 'function' ? Taro.getCurrentInstance()?.page : undefined) as
-      | { renderer?: string }
-      | undefined
-  )?.renderer
-  const topPageRenderer = (() => {
-    try {
-      const stack = typeof Taro.getCurrentPages === 'function' ? Taro.getCurrentPages() : undefined
-      const top = stack && stack.length > 0 ? stack[stack.length - 1] : undefined
-      return (top as { renderer?: string } | undefined)?.renderer
-    } catch {
-      return undefined
-    }
-  })()
-  const appRenderer = readAppConfig()?.renderer
-  const renderer = rawPageRenderer === 'skyline' || rawPageRenderer === 'webview'
-    ? rawPageRenderer
-    : topPageRenderer === 'skyline' || topPageRenderer === 'webview'
-      ? topPageRenderer
-      : appRenderer === 'skyline' || appRenderer === 'webview'
-        ? appRenderer
-        : (typeof Taro.getRenderer === 'function' ? Taro.getRenderer() : undefined)
-  const webviewFallbackWarnedRef = useRef(false)
-  const twoLevelActive = hasSecondFloor && renderer !== 'webview'
-  useEffect(() => {
-    if (hasSecondFloor && renderer === 'webview' && !webviewFallbackWarnedRef.current) {
-      webviewFallbackWarnedRef.current = true
-      console.warn('[mp-taro-kit/kit-page] secondFloor 原生下拉二楼仅在 Skyline（基础库 3.0+）下生效，当前为 WebView，已降级为仅下拉刷新')
-    }
-  }, [hasSecondFloor, renderer])
-  // 微信原生要求开启二楼时同时开启 refresherEnabled；仅二楼时底座吞掉刷新触发。
-  const hasRefresher = hasRefresh || twoLevelActive
+  // 统一走运行时渲染引擎真源（page.renderer -> 栈顶页面 -> Taro 显式 skyline -> wx.getSkylineInfoSync -> app 配置 -> webview）。
+  // Skyline 走原生 refresherTwoLevelEnabled；WebView 复用原生 refresher 拉过二楼阈值后切入独立视口二楼层，保留完整业务功能。
+  const renderer = resolveRenderer()
+  const nativeTwoLevel = hasSecondFloor && renderer !== 'webview'
+  const webviewTwoLevel = hasSecondFloor && renderer === 'webview'
+  const hasRefresher = hasRefresh || hasSecondFloor
   const refreshStyle = pagePullOptions?.style ?? globalPullPolicy?.style ?? kitPageDefaults.pullDownRefresh.style
   const refreshThreshold = resolvePositiveNumber(
     pagePullOptions?.threshold ?? globalPullPolicy?.threshold,
@@ -679,7 +753,7 @@ export function KitPage({
   const secondFloorMode: SecondFloorMode = secondFloor?.mode ?? 'full'
   const secondFloorReadyText = secondFloor?.readyText ?? '松手进入二楼'
   const secondFloorCloseText = secondFloor?.closeText ?? '点击或上滑返回'
-  const effectiveMaxDistance = resolveEffectiveMaxDistance(refreshMaxDistance, twoLevelActive, secondFloorThreshold)
+  const effectiveMaxDistance = resolveEffectiveMaxDistance(refreshMaxDistance, hasSecondFloor, secondFloorThreshold)
   const customIndicator = pagePullOptions?.indicator ?? globalPullPolicy?.indicator
   const waveBackground = pagePullOptions?.background ?? globalPullPolicy?.background
   const waveOffsetY = pagePullOptions?.offsetY ?? globalPullPolicy?.offsetY ?? 0
@@ -690,13 +764,34 @@ export function KitPage({
   const waveLoading = pagePullOptions?.loading ?? globalPullPolicy?.loading
   const waveContent = pagePullOptions?.content ?? globalPullPolicy?.content
   const refresherDefaultStyle = hasRefresher
-    ? (twoLevelActive ? 'none' : resolveRefresherDefaultStyle(refreshStyle, customIndicator !== undefined))
+    ? (hasSecondFloor ? 'none' : resolveRefresherDefaultStyle(refreshStyle, customIndicator !== undefined))
     : undefined
   const trackDy = hasRefresher && refresherDefaultStyle === 'none'
+  const lastPullDyRef = useRef(0)
+  // WebView 无 closeRefresh API，需用 refresherTriggered: true -> false 短脉冲通知原生 scroll-view 收起顶部留空。
+  const [refresherDismissing, setRefresherDismissing] = useState(false)
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [webviewClosing, setWebviewClosing] = useState(false)
+  const webviewCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Skyline 原生 closeTwoLevel({ duration: 300 }) 收起期间保持二楼卡片挂载，防止提前卸载露白块。
+  const [nativeClosing, setNativeClosing] = useState(false)
+  const nativeClosingRef = useRef(false)
+  const nativeCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 刷新完成后原生回缩期间保持波浪平底，直到 onRefresherRestore / idle / dy 归零或反向增大（新一次下拉）/ 450ms 兜底结束。
+  const [refreshRetracting, setRefreshRetracting] = useState(false)
+  const refreshRetractingRef = useRef(false)
+  const retractLastDyRef = useRef(0)
+  const refreshRetractTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [twoLevelOpen, setTwoLevelOpen] = useState(false)
   const twoLevelOpenRef = useRef(false)
   const secondFloorRef = useRef(secondFloor)
   secondFloorRef.current = secondFloor
+  useEffect(() => () => {
+    if (dismissTimerRef.current !== null) clearTimeout(dismissTimerRef.current)
+    if (webviewCloseTimerRef.current !== null) clearTimeout(webviewCloseTimerRef.current)
+    if (nativeCloseTimerRef.current !== null) clearTimeout(nativeCloseTimerRef.current)
+    if (refreshRetractTimerRef.current !== null) clearTimeout(refreshRetractTimerRef.current)
+  }, [])
 
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
@@ -706,9 +801,10 @@ export function KitPage({
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
   const dark = useThemeDark()
   const navBarProps = resolveNavBarProps(navBar)
-  // Skyline 不支持 scroll-view 子节点的百分比高度，量滚动区实高给内容确定 px 兜底，
-  // 保证短内容也能触发顶部下拉、长内容自然溢出可滚。
+  // Skyline 不支持 scroll-view 子节点的百分比高度，量滚动区实高给内容确定 px 兜底；
+  // 同时记录 scroll-view 顶边坐标供 WebView 二楼覆盖层精准贴合导航栏/header 下沿。
   const [contentMinHeight, setContentMinHeight] = useState<number | null>(null)
+  const [scrollTopOffset, setScrollTopOffset] = useState<number | null>(null)
   const [headerHeight, setHeaderHeight] = useState<number | null>(null)
   const measureLayout = useCallback((): void => {
     if (!builtInScroll) return
@@ -719,11 +815,16 @@ export function KitPage({
       .boundingClientRect()
       .exec((res) => {
         const header = (res?.[0] as { height?: unknown } | null | undefined)?.height
-        const height = (res?.[1] as { height?: unknown } | null | undefined)?.height
+        const scrollRect = res?.[1] as { height?: unknown; top?: unknown } | null | undefined
+        const height = scrollRect?.height
+        const top = scrollRect?.top
         const nextHeader = typeof header === 'number' && Number.isFinite(header) ? header : null
         setHeaderHeight((prev) => (prev === nextHeader ? prev : nextHeader))
         if (typeof height === 'number' && Number.isFinite(height) && height > 0) {
           setContentMinHeight((prev) => (prev === height ? prev : height))
+        }
+        if (typeof top === 'number' && Number.isFinite(top) && top >= 0) {
+          setScrollTopOffset((prev) => (prev === top ? prev : top))
         }
       })
   }, [builtInScroll])
@@ -862,20 +963,80 @@ export function KitPage({
   // 与 NavBar 的 invokeCallback 同口径：同步抛与异步 reject 都告警，不留未处理拒绝；
   // settle 时与 triggered 同批复位指示器 dy，避免旧 ready 帧闪动。
   const resetPullSink = (): void => {
+    lastPullDyRef.current = 0
     pullSinkRef.current?.({ dy: 0, nativeStatus: null })
   }
-  const closeSecondFloor = useCallback((): void => {
-    resolveNode((node) => {
-      try {
-        // 微信 Skyline closeTwoLevel 必须传对象参数，否则内部读取 undefined.duration 会抛 TypeError。
-        node.closeTwoLevel?.({ duration: 300 })
-      } catch (error) {
-        console.warn('[mp-taro-kit/kit-page] closeTwoLevel 抛错：', error)
-      }
-    })
+  const dismissNativeRefresher = useCallback((): void => {
+    if (dismissTimerRef.current !== null) clearTimeout(dismissTimerRef.current)
+    setRefresherDismissing(true)
+    dismissTimerRef.current = setTimeout(() => {
+      dismissTimerRef.current = null
+      setRefresherDismissing(false)
+    }, 40)
+  }, [])
+  const clearRefreshRetracting = useCallback((): void => {
+    if (refreshRetractTimerRef.current !== null) {
+      clearTimeout(refreshRetractTimerRef.current)
+      refreshRetractTimerRef.current = null
+    }
+    retractLastDyRef.current = 0
+    if (refreshRetractingRef.current) {
+      refreshRetractingRef.current = false
+      setRefreshRetracting(false)
+    }
+  }, [])
+  const beginRefreshRetracting = useCallback((startDy: number): void => {
+    if (refreshRetractTimerRef.current !== null) clearTimeout(refreshRetractTimerRef.current)
+    retractLastDyRef.current = startDy
+    refreshRetractingRef.current = true
+    setRefreshRetracting(true)
+    refreshRetractTimerRef.current = setTimeout(() => {
+      refreshRetractTimerRef.current = null
+      retractLastDyRef.current = 0
+      refreshRetractingRef.current = false
+      setRefreshRetracting(false)
+    }, 450)
+  }, [])
+  const closeSecondFloor = useCallback((fromNative = false): void => {
+    if (nativeTwoLevel && !nativeClosingRef.current) {
+      resolveNode((node) => {
+        try {
+          // 微信 Skyline closeTwoLevel 必须传对象参数，否则内部读取 undefined.duration 会抛 TypeError。
+          if (!fromNative) node.closeTwoLevel?.({ duration: 300 })
+          // 防止原生 refresher 仍停留在刷新占位导致关闭二楼后顶部留空、无法再次下拉。
+          if (!refreshState.isInFlight()) node.closeRefresh?.()
+        } catch (error) {
+          console.warn('[mp-taro-kit/kit-page] closeTwoLevel 抛错：', error)
+        }
+      })
+    } else if (webviewTwoLevel) {
+      dismissNativeRefresher()
+    }
     if (twoLevelOpenRef.current) {
       twoLevelOpenRef.current = false
-      setTwoLevelOpen(false)
+      clearRefreshRetracting()
+      if (webviewTwoLevel) {
+        if (webviewCloseTimerRef.current !== null) clearTimeout(webviewCloseTimerRef.current)
+        setWebviewClosing(true)
+        setTwoLevelOpen(false)
+        webviewCloseTimerRef.current = setTimeout(() => {
+          webviewCloseTimerRef.current = null
+          setWebviewClosing(false)
+        }, 420)
+      } else if (nativeTwoLevel) {
+        if (nativeCloseTimerRef.current !== null) clearTimeout(nativeCloseTimerRef.current)
+        nativeClosingRef.current = true
+        setNativeClosing(true)
+        setTwoLevelOpen(false)
+        nativeCloseTimerRef.current = setTimeout(() => {
+          nativeCloseTimerRef.current = null
+          nativeClosingRef.current = false
+          setNativeClosing(false)
+          resetPullSink()
+        }, 320)
+      } else {
+        setTwoLevelOpen(false)
+      }
       resetPullSink()
       try {
         secondFloorRef.current?.onClose?.()
@@ -883,30 +1044,53 @@ export function KitPage({
         console.warn('[mp-taro-kit/kit-page] secondFloor.onClose 抛错：', error)
       }
     }
-  }, [resolveNode])
+  }, [clearRefreshRetracting, dismissNativeRefresher, nativeTwoLevel, refreshState, resolveNode, webviewTwoLevel])
+  const handleCloseSecondFloor = useCallback((): void => closeSecondFloor(false), [closeSecondFloor])
   const openSecondFloor = useCallback((): void => {
     if (twoLevelOpenRef.current) return
+    clearRefreshRetracting()
+    if (webviewCloseTimerRef.current !== null) {
+      clearTimeout(webviewCloseTimerRef.current)
+      webviewCloseTimerRef.current = null
+    }
+    if (nativeCloseTimerRef.current !== null) {
+      clearTimeout(nativeCloseTimerRef.current)
+      nativeCloseTimerRef.current = null
+    }
+    nativeClosingRef.current = false
+    setNativeClosing(false)
+    setWebviewClosing(false)
     twoLevelOpenRef.current = true
     setTwoLevelOpen(true)
     try {
-      secondFloorRef.current?.onOpen?.({ close: closeSecondFloor })
+      secondFloorRef.current?.onOpen?.({ close: handleCloseSecondFloor })
     } catch (error) {
       console.warn('[mp-taro-kit/kit-page] secondFloor.onOpen 抛错：', error)
     }
-  }, [closeSecondFloor])
+  }, [clearRefreshRetracting, handleCloseSecondFloor])
   // 只在 detail.dy 是有效数字时喂给指示器；缺 dy 的 status 事件不得把当前位移打回 0。
   const handleRefresherPull = (event: unknown): void => {
     const detail = (event as { detail?: { dy?: unknown; status?: unknown } } | undefined)?.detail
     const payload: PullSinkPayload = {}
-    if (typeof detail?.dy === 'number' && Number.isFinite(detail.dy)) payload.dy = detail.dy
+    if (typeof detail?.dy === 'number' && Number.isFinite(detail.dy)) {
+      const nextDy = Math.max(0, Math.round(detail.dy))
+      lastPullDyRef.current = nextDy
+      payload.dy = nextDy
+      if (refreshRetractingRef.current && !refreshState.isInFlight()) {
+        // 回缩阶段 dy 只会单调减小直到 0；一旦再次增大说明用户已开始新一轮下拉。
+        if (nextDy === 0 || nextDy > retractLastDyRef.current) clearRefreshRetracting()
+        else retractLastDyRef.current = nextDy
+      }
+    }
     if (detail?.status !== undefined) {
       const normalized = normalizeRefresherStatus(detail.status)
       if (normalized !== null) {
         payload.nativeStatus = normalized
-        if (twoLevelActive) {
+        if (normalized === 'idle' && !refreshState.isInFlight()) clearRefreshRetracting()
+        if (nativeTwoLevel) {
           if (normalized === 'twoLevelOpening' || normalized === 'twoLeveling') openSecondFloor()
           else if (normalized === 'twoLevelClosing' || normalized === 'idle') {
-            if (twoLevelOpenRef.current) closeSecondFloor()
+            if (twoLevelOpenRef.current) closeSecondFloor(normalized === 'twoLevelClosing')
           }
         }
       }
@@ -914,25 +1098,40 @@ export function KitPage({
     if (payload.dy !== undefined || payload.nativeStatus !== undefined) pullSinkRef.current?.(payload)
   }
   const handleRefresherRefresh = (): void => {
-    // 仅二楼模式内部开启 refresherEnabled，但不触发刷新、不点亮 Spinner。
+    // WebView 复用原生 refresher：松手触发刷新时若下拉位移已达二楼阈值，
+    // 先发短脉冲收起原生 refresher（避免顶部留空卡死），再切入二楼覆盖层、不执行刷新回调。
+    if (webviewTwoLevel && lastPullDyRef.current >= secondFloorThreshold) {
+      lastPullDyRef.current = 0
+      dismissNativeRefresher()
+      openSecondFloor()
+      return
+    }
+    // 仅二楼模式内部开启 refresherEnabled，但不触发刷新、不点亮 Spinner；WebView 同样需脉冲收起。
     if (!hasRefresh) {
+      if (webviewTwoLevel) dismissNativeRefresher()
       resetPullSink()
       return
     }
     if (refreshState.isInFlight()) return
+    clearRefreshRetracting()
     const report = (error: unknown): void => {
       console.warn('[mp-taro-kit/kit-page] 下拉刷新回调抛错：', error)
     }
+    const finish = (): void => {
+      beginRefreshRetracting(Math.max(lastPullDyRef.current, refreshThreshold))
+      resetPullSink()
+    }
     try {
-      void Promise.resolve(refreshState.refresh()).catch(report).finally(resetPullSink)
+      void Promise.resolve(refreshState.refresh()).catch(report).finally(finish)
     } catch (error) {
       report(error)
-      resetPullSink()
+      finish()
     }
   }
   // 在飞或二楼打开时不打断指示器；其余（含未过阈值松手）一律复位，避免 pulling / ready 卡住。
   const handleRefresherEnd = (): void => {
-    if (!refreshState.isInFlight() && !twoLevelOpenRef.current) resetPullSink()
+    if (!refreshState.isInFlight()) clearRefreshRetracting()
+    if (!refreshState.isInFlight() && !twoLevelOpenRef.current && !nativeClosingRef.current) resetPullSink()
   }
 
   return (
@@ -968,20 +1167,20 @@ export function KitPage({
               enhanced
               lowerThreshold={lowerThreshold}
               showScrollbar={showScrollbar}
-              bounces={scrollBounces}
+              bounces={twoLevelOpen || nativeClosing ? false : scrollBounces}
               onScroll={(event) => onScroll(event.detail.scrollTop)}
               onScrollToLower={onReachBottom}
               refresherEnabled={hasRefresher}
               refresherBackground={hasRefresher ? (dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT) : undefined}
-              refresherTriggered={hasRefresh ? refreshState.state.triggered : false}
+              refresherTriggered={(hasRefresh && refreshState.state.triggered) || refresherDismissing}
               refresherDefaultStyle={refresherDefaultStyle}
               refresherThreshold={hasRefresher ? refreshThreshold : undefined}
-              refresherTwoLevelEnabled={twoLevelActive}
-              refresherTwoLevelTriggered={twoLevelActive ? twoLevelOpen : false}
-              refresherTwoLevelThreshold={twoLevelActive ? secondFloorThreshold : undefined}
-              refresherTwoLevelCloseThreshold={twoLevelActive ? secondFloorCloseThreshold : undefined}
-              refresherTwoLevelScrollEnabled={twoLevelActive ? secondFloorScrollEnabled : undefined}
-              refresherTwoLevelPinned={twoLevelActive ? secondFloorPinned : undefined}
+              refresherTwoLevelEnabled={nativeTwoLevel}
+              refresherTwoLevelTriggered={nativeTwoLevel ? twoLevelOpen : false}
+              refresherTwoLevelThreshold={nativeTwoLevel ? secondFloorThreshold : undefined}
+              refresherTwoLevelCloseThreshold={nativeTwoLevel ? secondFloorCloseThreshold : undefined}
+              refresherTwoLevelScrollEnabled={nativeTwoLevel ? false : undefined}
+              refresherTwoLevelPinned={nativeTwoLevel ? secondFloorPinned : undefined}
               onRefresherPulling={trackDy ? handleRefresherPull : undefined}
               onRefresherStatusChange={trackDy ? handleRefresherPull : undefined}
               onRefresherRefresh={hasRefresher ? handleRefresherRefresh : undefined}
@@ -1004,8 +1203,11 @@ export function KitPage({
                   wavePulling={wavePulling}
                   waveLoading={waveLoading}
                   waveContent={waveContent}
-                  twoLevelActive={twoLevelActive}
+                  twoLevelActive={hasSecondFloor}
+                  nativeTwoLevel={nativeTwoLevel}
                   twoLevelOpen={twoLevelOpen}
+                  twoLevelClosing={nativeClosing || webviewClosing}
+                  postRefreshRetract={refreshRetracting}
                   twoLevelMode={secondFloorMode}
                   twoLevelHeight={secondFloor?.height}
                   twoLevelThreshold={secondFloorThreshold}
@@ -1013,7 +1215,7 @@ export function KitPage({
                   twoLevelReadyText={secondFloorReadyText}
                   twoLevelCloseText={secondFloorCloseText}
                   scrollHeight={contentMinHeight}
-                  onCloseSecondFloor={closeSecondFloor}
+                  onCloseSecondFloor={handleCloseSecondFloor}
                 />
               ) : null}
               <View
@@ -1024,8 +1226,37 @@ export function KitPage({
               </View>
             </ScrollView>
           ) : renderedChildren}
-          {builtInScroll || overlay !== undefined ? (
-            <View className="mptk-kit-page__overlay">{overlay}</View>
+          {builtInScroll || overlay !== undefined || (webviewTwoLevel && (twoLevelOpen || webviewClosing)) ? (
+            <View className="mptk-kit-page__overlay">
+              {webviewTwoLevel && (twoLevelOpen || webviewClosing) ? (
+                <View
+                  className="mptk-kit-second-floor-viewport"
+                  style={{ top: `${String(scrollTopOffset ?? 0)}px` }}
+                >
+                  <SecondFloorPanel
+                    mode={secondFloorMode}
+                    swipeToClose
+                    innerScroll
+                    closing={webviewClosing}
+                    scrollEnabled={secondFloorScrollEnabled}
+                    closeThreshold={secondFloorCloseThreshold}
+                    extraClass={webviewClosing
+                      ? 'mptk-kit-second-floor--webview mptk-kit-second-floor--webview-closing'
+                      : 'mptk-kit-second-floor--webview'}
+                    style={{
+                      top: '0px',
+                      height: resolveSecondFloorHeight(secondFloorMode, secondFloor?.height, contentMinHeight) ?? '100%',
+                    }}
+                    node={typeof secondFloor?.content === 'function'
+                      ? secondFloor.content({ status: 'open', dy: 0, threshold: secondFloorThreshold, progress: 1 })
+                      : secondFloor?.content}
+                    closeText={secondFloorCloseText}
+                    onClose={handleCloseSecondFloor}
+                  />
+                </View>
+              ) : null}
+              {overlay}
+            </View>
           ) : null}
           {items.length === 0 ? null : (
             <FloatingActionGroup position={position}>{items}</FloatingActionGroup>

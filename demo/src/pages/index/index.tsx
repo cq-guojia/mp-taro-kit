@@ -9,14 +9,13 @@ import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
 
 import { menu, pagePathOf } from '../../catalog'
-import { usePageLifecycle } from 'mp-taro-kit/kit-page'
+import { usePageLifecycle, useRendererInfo } from 'mp-taro-kit/kit-page'
 import { DemoPage } from '../../components/DemoBlock'
 import { DEMO_LOGO_CLASS } from '../../icons/mp-taro-kit/demo/color/class'
 
 // 由 demo/config/index.js 的 defineConstants 在编译期替换。
 declare const __MTPK_VERSION__: string
 declare const __MTPK_BUILD_ID__: string
-declare const __MTPK_RENDERER__: string
 
 const THEME_ITEMS: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: '明' },
@@ -27,6 +26,8 @@ const THEME_ITEMS: { value: ThemeMode; label: string }[] = [
 /** 目录页：品牌信息、主题热切换开关，下面按 menu 的固定分组铺单元格。 */
 export default function IndexPage() {
   const { mode, dark } = useThemeSnapshot()
+  const rendererInfo = useRendererInfo()
+  const rendererLabel = rendererInfo.renderer === 'skyline' ? 'Skyline' : 'WebView'
   const themeLabel = THEME_ITEMS.find((item) => item.value === mode)?.label ?? mode
   const menuScope = useMenuScope()
   const go = (pageId: string | undefined) => {
@@ -47,7 +48,7 @@ export default function IndexPage() {
         <Text className={`${DEMO_LOGO_CLASS} demo-hero__logo`} />
         <Text className="demo-hero__desc">基于 Taro + React 的小程序基础库</Text>
         <View className="demo-hero__meta">
-          <Tag className="demo-item" size="3xs" radius="pill" type="primary">{__MTPK_RENDERER__}</Tag>
+          <Tag className="demo-item" size="3xs" radius="pill" type="primary">{rendererLabel}</Tag>
           <Tag className="demo-item" size="3xs" radius="pill">{`v${__MTPK_VERSION__}`}</Tag>
           <Tag className="demo-item" size="3xs" radius="pill">{__MTPK_BUILD_ID__}</Tag>
         </View>
