@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/segmented`：`Segmented`、`SegmentedProps`、`SegmentedItem`、`SegmentedSize`、`SegmentedWidth`、`SegmentedIndicator`、`SegmentedRadius`、`ControlColor`、`BuiltinControlColor`
+`mp-taro-kit/segmented`：`Segmented`、`SegmentedProps`、`SegmentedItem`、`SegmentedSize`、`SegmentedFontSize`、`SegmentedWidth`、`SegmentedAlign`、`SegmentedIndicator`、`SegmentedIndicatorConfig`、`SegmentedIndicatorProp`、`SegmentedThumbIndicator`、`SegmentedLineIndicator`、`SegmentedLineWidth`、`SegmentedLineAnchor`、`SegmentedLineRadius`、`SegmentedRadius`、`ControlColor`、`BuiltinControlColor`
 `mp-taro-kit/segmented`：组件出口，自动带入自己的样式
 
 从 N 个候选里选 1 个：`value` 是宿主给的真值，组件完全受控；点第 k 段选第 k 段，点已选中段不重复触发。段数不固定为 2，与二元翻转的 [Switch 开关](switch.md) 是两个不同组件。
@@ -16,14 +16,33 @@
 | `onChange` | `(next: T) => unknown` | 否 | 返回 thenable 时进入等待态 | 点某段调用，`next` 是该段的 `value` |
 | `onFailed` | `() => void` | 否 | 无 | 等待失败时通知宿主；组件不做回弹，位置从未变过 |
 | `size` | `'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'` | 否 | 默认 `sm` | 取 `--mptk-control-h-*`；刻度七档中的可点五档 24 / 32 / 40 / 48 / 56（`3xs` / `xxs` 只对 Tag 开放） |
-| `width` | `'fit' \| 'ratio' \| 'equal'` | 否 | 默认 `fit` | 段宽策略：按内容撑开 / 内容 + 剩余均摊 / 严格等分，见下 |
-| `indicator` | `'thumb' \| 'line'` | 否 | 默认 `thumb` | 滑动块或频道切换式下划线 |
+| `fontSize` | `TextSize \| number` | 否 | 跟随 `size` | 独立于 `size` 的文字字号；传底座 `TextSize` 档位（如 `'3xs'`）成对带出 `--mptk-font-*` / `--mptk-line-*`，传数字按 750 稿转长度并按 `1.4` 配套行高 |
+| `width` | `'fit' \| 'ratio' \| 'equal' \| 'scroll'` | 否 | 默认 `fit` | 段宽策略：按内容铺开（普通 View）/ 内容 + 剩余均摊 / 严格等分 / 确定宽紧凑可横滚，见下 |
+| `align` | `'start' \| 'center' \| 'end'` | 否 | 默认 `'start'` | 仅 `width="scroll"` 生效：未溢出时整体靠左 / 居中 / 靠右紧凑排布，溢出时自动收起留白确保首尾都可滑到 |
+| `indicator` | `SegmentedIndicatorProp` | 否 | 默认 `'thumb'` | 简写 `'thumb' \| 'line'`，或按 `type` 判别的对象配置（`{ type: 'thumb' }` / `{ type: 'line', ... }`），专属参数只属于对应 `type`，见下 |
 | `radius` | `'pill'` | 否 | 无 | 半圆形态：容器与滑动块一起切到 `--mptk-radius-pill` |
+| `itemPadding` | `number` | 否 | 跟随 `size`（`xs` 16 / 其余 24） | 每段左右内边距，750 稿数字（`>= 0`）；两段文字间的视觉间距 = `2 × itemPadding`，保留完整触控热区 |
+| `itemMinWidth` | `number` | 否 | 跟随 `size`（`xs` 48 / 其余 64） | 每段最小宽度，750 稿数字（`>= 0`）；传 `0` 取消兜底最小宽，短字更紧凑 |
 | `color` | `ControlColor` | 否 | 默认蓝 | 内置色名 `blue` / `green` / `orange` / `red`、库内已知色变量或具体色值；变量名单与映射见 `docs/api/button.md` 的品牌色 `color` 节，带 alpha 的 `rgba()` 按当前明暗档的页面底合成再定字色（不是局部轨道底；要严格按轨道底请传不透明色值），明 / 暗两组字色由容器选择器切换，同屏常见交替嵌套各自正确 |
 | `disabled` | boolean | 否 | 默认 `false` | 整组禁用，所有段点击短路 |
 | `loading` | boolean | 否 | 默认 `false` | 外部驱动的等待态，与内部等待取或；等待时指示器底色呼吸 |
 | `lockKey` | string | 否 | 无 | 浮层整框锁里的身份；登记在 `Popup` / `ContentPopup` 的 `lockExceptions` 里即可在锁期间仍可点 |
 | `className` | string | 否 | 无 | 挂到根 `View` |
+| `style` | `CSSProperties` | 否 | 无 | 常规布局样式透传到根 `View`；内部明暗配色变量与显式 props 派生的 `--mptk-seg-*` 不可被覆盖 |
+
+`indicator` 为 `{ type: 'line', ... }` 对象形态时支持的专属字段（仅 `type: 'line'` 可用，不会污染根级或其它指示器形态）：
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `type` | `'line'` | 必填 | 判别字段；后续新增指示器形态只需扩联合分支 |
+| `width` | `'inset' \| 'text' \| 'item' \| number` | `'inset'` | `'inset'` = 段宽减两侧 `inset`；`'item'` = 整段宽；`'text'` = 贴合文字盒（`.mptk-seg__text`）宽（`equal` 也会触发测量）；`number` = 750 稿固定线宽，在选中段水平居中 |
+| `inset` | `number` | `24` | `width: 'inset'` 时两侧内缩，750 稿数字（`--mptk-space-3`） |
+| `height` | `number` | `4` | 下划线厚度/高度，750 稿数字（`--mptk-c-segmented-line-h`） |
+| `anchor` | `'track' \| 'text'` | `'track'` | 垂直锚点：`'track'` 贴轨道底部；`'text'` 锚在文字盒下沿（换字号或高度档间距不漂移） |
+| `gap` | `number` | `0` | 线距所选锚点的间距（`track` = 距轨道底，`text` = 距文字下沿），750 稿数字 |
+| `radius` | `'pill' \| number` | `0` | 圆角：`'pill'` 为半圆胶囊头，或 750 稿数字 |
+
+> 内部实现通过根级 `--mptk-seg-*` 局部 CSS 变量承载默认值与主题覆写（`--mptk-seg-line-inset` / `--mptk-seg-line-h` / `--mptk-seg-line-gap` / `--mptk-seg-line-radius` / `--mptk-seg-font-size` / `--mptk-seg-line-height` / `--mptk-seg-item-pad` / `--mptk-seg-item-min`），**消费端推荐直接传上方强类型 props**，无需在页面里手写变量对象或覆盖 `.mptk-seg__*` 内部类；如需全局默认覆盖，改项目根 `kit.config.mjs`。所有进入 `calc()` 的零值内部统一输出 `0px`、无 fallback `var()`，满足 Skyline 规则。
 
 `SegmentedItem` 的内容位均为 `ReactNode`，由宿主注入，库内不写死业务字段：
 
@@ -46,17 +65,18 @@
 |---|---|---|
 | 渲染结果 | `JSX.Element` | 根 `View` 的类名含 `mptk-seg--<size>`、`--<width>`、`--<indicator>`、`--radius-<radius>`、色板；滑动块与下划线的位置、宽度写在这两个指示器节点的内联样式里 |
 
-段宽有三种策略，由 `width` 选：
+段宽有四种策略，由 `width` 选：
 
 | `width` | 段宽 | 定位方式 |
 |---|---|---|
-| `fit`（默认） | 内容 + 左右内边距，底片宽 = 各段之和 | 量真实矩形 |
-| `ratio` | 撑满容器，段先按内容占宽、剩余空间均摊 | 量真实矩形 |
-| `equal` | 撑满容器，严格 `100 / N` 等分 | 纯百分比，零测量 |
+| `fit`（默认） | 内容 + 左右内边距，底片宽 = 各段之和 | 量真实矩形（普通 `View`，无横滚，安全用于不定宽父级） |
+| `ratio` | 撑满容器，段先按内容占宽、剩余空间均摊 | 量真实矩形（`ScrollView`） |
+| `equal` | 撑满容器，严格 `100 / N` 等分 | 纯百分比，默认零测量；启用下划线 `text` 宽 / `text` 锚点时按需测量（`ScrollView`） |
+| `scroll` | 撑满确定宽容器，段不伸展（紧凑），未溢出时按 `align` 对齐 | 量真实矩形（`ScrollView`）；用首/尾段 `margin: auto` 避免 `flex-end` 溢出裁掉左侧段 |
 
-根 `View` 背景透明（`display: flex`），可见的那条底片是内部的 track，根节点只负责占位与裁剪。`fit` 时根节点 `width:auto`、整块按内容宽，里面是**普通 `View` 而不是 `ScrollView`**：底片宽 = 各段之和，没有可滚的溢出量；Skyline 下 `scroll-view` 必须显式宽高，放进 Cell 值位那种按内容取宽的父级会被算成 0、整块消失（真机宽松才看得到），普通 View 无此约束。`ratio` / `equal` 时根节点 `width:100%`、撑满**确定宽**的父级，轨道也撑满。两种口径各自成立：`ratio` / `equal` 不能改成内容宽（轨道 100% 需要确定宽），`fit` 不能吃父级百分比。另见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md) 里「收缩取宽塌成 0」那条。
+根 `View` 背景透明（`display: flex`），可见的那条底片是内部的 track，根节点只负责占位与裁剪（`indicator="line"` 形态放开 `overflow: visible`，防止 `anchor: 'text'` 配合 `gap` 时底线被裁掉）。`fit` 时根节点 `width:auto`、整块按内容宽，里面是**普通 `View` 而不是 `ScrollView`**：底片宽 = 各段之和，没有可滚的溢出量；Skyline 下 `scroll-view` 必须显式宽高，放进 Cell 值位那种按内容取宽的父级会被算成 0、整块消失（真机宽松才看得到），普通 View 无此约束。`ratio` / `equal` / `scroll` 时根节点 `width:100%`、撑满**确定宽**的父级，轨道也撑满。几种口径各自成立：`ratio` / `equal` / `scroll` 不能改成内容宽（`ScrollView` 需要确定宽），`fit` 不能吃父级百分比。另见 [Skyline 渲染引擎](../dependencies/skyline-rendering.md) 里「收缩取宽塌成 0」那条。
 
-`fit` / `ratio` 的段宽由内容决定，百分比算不出位置，组件因此在挂载后的下一拍用 `Taro.createSelectorQuery()` 量一次 track 与各段的矩形，窗口尺寸变化、段数 / 档位 / 圆角变化时重量。`equal` 不测量。
+`fit` / `ratio` / `scroll` 的段宽由内容决定，百分比算不出位置，组件因此在挂载后的下一拍用 `Taro.createSelectorQuery()` 量一次 track 与各段（以及当 `line.width === 'text'` 或 `line.anchor === 'text'` 时的文字盒 `#<uid>-t<index>`）的矩形，窗口尺寸变化、段数 / 档位 / 字号 / 圆角 / 留白 / 下划线宽度或锚点模式变化时重量。默认 `equal` 不测量。
 
 track 与每段都挂独立 id（`<uid>-track`、`<uid>-i<index>`），测量时逐个按 `#id` 查。段位的几何按 index 一一对应，批量选择只能按渲染树顺序拿、缺项时无从知道缺的是第几段；按 id 查能把「哪一段没量到」暴露出来，track 或任一段返回 `null` 就整体不采用实测几何，不把指示器画到错位置。`equal` 因为零测量，不受这条约束。
 
@@ -69,9 +89,11 @@ track 与每段都挂独立 id（`<uid>-track`、`<uid>-i<index>`），测量时
 
 `static` 是平台限制下的确定性降级：SelectorQuery 在弹窗等浮层容器内取不到 item 节点（Skyline / WebView 两种渲染引擎都复现），此时靠测量定位的滑动无法成立。降级只牺牲滑动动画，不牺牲选中态可见性与按内容宽，也不要求调用方做任何适配——同一个组件、同一套 props，内部自动分流。每个段都常驻一个自绘指示器，选中态在 `--mptk-dur` 内做 `opacity` 交叉过渡：旧段渐隐、新段渐显，但位置与宽高始终跟随所在段，不做 `left` / `width` 位移动画。等待态呼吸只作用在选中段的那一个，未选中段的透明指示器不跟着闪。注意 `static` 轨的兜底底色压在段内容下层（文字 / 图标抬到上层），暗色主题下不会盖住文字。
 
+`static` 降级轨下，下划线为 `width: 'text'` 或「固定宽 + `anchor: 'text'`」时会自动把自绘指示器挂入 `.mptk-seg__text` 内，仍保持贴合文字宽与锚定文字下沿；`'item'` / `'inset'` 配合 `anchor: 'text'` 在 `static` 降级时回落到 `bottom: gap`（不把整段宽的线挂出轨道），`sliding` 轨始终使用实测文字下沿精确定位。
+
 这个分流对调用方透明：`indicator="thumb"` 与 `indicator="line"` 各有自己的 `sliding` / `static` 两轨，类名分别由 `mptk-seg__<形态>` 与 `mptk-seg__self-<形态>` 派生；对外契约、等待态呼吸、色值处理在两种模式下完全一致。
 
-`ratio` / `equal` 超出根节点宽度时由内置 `ScrollView` 横向滚动，当前选中段靠 `scrollIntoView` 自动滚进可视区；根节点宽度是确定的 100%，滚动容器才有一把可算的尺子。`fit` 没有可滚的溢出量，用普通 View 按内容铺开，不渲染 ScrollView，也不设 `scrollIntoView`。
+`ratio` / `equal` / `scroll` 超出根节点宽度时由内置 `ScrollView` 横向滚动，当前选中段靠 `scrollIntoView` 自动滚进可视区；根节点宽度是确定的 100%，滚动容器才有一把可算的尺子。`fit` 没有可滚的溢出量，用普通 View 按内容铺开，不渲染 ScrollView，也不设 `scrollIntoView`。
 
 滑动块宽度减两份内缩、起点加一份，选中首段或末段时左右各留一份，不贴边；组件内联与样式里的 `--mptk-seg-inset` 读同一个 token（宽度写成两次相减，不在 calc 里用乘法），不再各存一份 3px / 6px。下划线的左右缩进取间距档 `--mptk-seg-line-inset`。
 
@@ -104,7 +126,31 @@ function FilterBar() {
 ```
 
 频道切换只换指示器形态，其余契约不变：`<Segmented items={channels} value={channel} indicator="line" color="#8b5cf6" onChange={setChannel} />`。
-段宽策略同理：`<Segmented items={channels} value={channel} width="equal" />` 严格等分、不测量；`width="ratio"` 让两字窄四字宽；不传即 `fit`，按内容撑开、超出就横滑。
+需要精细定制下划线、独立字号、段内间距及紧凑对齐可横滚时，直接传强类型 props（下划线专属参数收在 `indicator` 对象形态内）：
+
+```tsx
+<Segmented
+  items={channels}
+  value={channel}
+  size="xs"
+  fontSize="3xs"
+  width="scroll"
+  align="end"
+  itemPadding={12}
+  itemMinWidth={0}
+  indicator={{
+    type: 'line',
+    width: 'text',
+    height: 6,
+    anchor: 'text',
+    gap: 6,
+    radius: 'pill',
+  }}
+  onChange={setChannel}
+/>
+```
+
+段宽策略同理：`<Segmented items={channels} value={channel} width="equal" />` 严格等分、默认不测量；`width="ratio"` 让两字窄四字宽；`width="scroll"` 段不伸展、未溢出按 `align` 对齐且超长可完整横滚；不传即 `fit`，按内容铺开（普通 View，安全用于不定宽父级）。
 
 ### 错误 / 抛出
 
@@ -162,3 +208,4 @@ function FilterBar() {
 - 2026-12-08 11:36:10：补内置色名清单与 rgba 字色合成口径
 - 2026-12-08 11:54:15：写清 rgba 页面底合成及嵌套主题切换
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2026-12-29：`indicator` 扩展为简写字符串或判别联合对象（`type: 'line'` 专属 `width` / `inset` / `height` / `anchor` / `gap` / `radius`）；新增 `fontSize`、`itemPadding`、`itemMinWidth`、`width="scroll"` + `align`、`style` 透传；局部 `--mptk-seg-*` 统一收口并保持不传新参零差异

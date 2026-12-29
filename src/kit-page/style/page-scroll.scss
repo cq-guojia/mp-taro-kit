@@ -136,7 +136,7 @@
   width: var(--mptk-s-full);
 }
 
-/* 底部小圆点/把手提示：点击或上推返回一楼。 */
+/* 底部关闭把手：小圆钮带 CloseGlyph 叉 + 可选提示文案，点击或上推返回一楼。 */
 .mptk-kit-second-floor__handle {
   align-items: center;
   display: flex;
@@ -147,12 +147,19 @@
   width: var(--mptk-s-full);
 }
 
-.mptk-kit-second-floor__dot {
-  background-color: var(--mptk-fg-4);
+.mptk-kit-second-floor__close-btn {
+  align-items: center;
+  background-color: var(--mptk-surface-1);
+  border-color: var(--mptk-border);
   border-radius: var(--mptk-radius-pill);
-  height: 8px;
+  border-style: solid;
+  border-width: var(--mptk-c-border-w);
+  color: var(--mptk-fg-2);
+  display: flex;
+  height: 64px;
+  justify-content: center;
   margin-bottom: var(--mptk-space-1);
-  width: 48px;
+  width: 64px;
 }
 
 .mptk-kit-second-floor__close-text {
@@ -170,6 +177,15 @@
   position: absolute;
   right: 0;
   width: var(--mptk-s-full);
+  z-index: 3;
+}
+
+.mptk-wave--sweeping {
+  bottom: auto;
+  top: 0;
+  transition-duration: 420ms;
+  transition-property: transform, opacity;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .mptk-wave__bleed {

@@ -48,9 +48,10 @@ import {
   type SecondFloorMode,
   type SecondFloorStatus,
 } from './second-floor.js'
-import { Spinner } from '../loading/Spinner.js'
+import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { readAppConfig } from '../utils/app-config.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
@@ -71,7 +72,7 @@ import {
 
 interface ScrollNode {
   scrollTo?: (option: { top: number; duration?: number; animated?: boolean }) => void
-  closeTwoLevel?: () => void
+  closeTwoLevel?: (option?: { duration?: number }) => void
 }
 
 type ScrollReceiver = (top: number) => void
@@ -482,12 +483,10 @@ function PullRefreshSlot({
   )
   const isTwoLevelExpanded = twoLevelActive && (secondFloorStatus === 'opening' || secondFloorStatus === 'open')
   const dy = triggered ? Math.max(pull.dy, threshold) : pull.dy
-  // 纯下拉刷新时 slot 固定在 threshold 高度（底边始终贴齐内容顶边），
-  // 避免下拉每帧改 slot height 触发跨线程 setData + 布局抖动，以及深拉松手首帧从 rawDy 瞬跳回 threshold。
-  // 二楼开启时保留原有按位移/展开高度切换逻辑。
+  // 下拉阶段 slot 固定在 threshold 高度（与首页完全一致）；展开二楼时再切换为完整二楼高度。
   const slotHeight = isTwoLevelExpanded
     ? resolveSecondFloorHeight(twoLevelMode, twoLevelHeight, scrollHeight)
-    : `${String(twoLevelActive && !triggered ? pull.rawDy : threshold)}px`
+    : `${String(threshold)}px`
   const state: KitPagePullDownRefreshState = { status: refreshStatus, dy, threshold }
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
   const secondFloorState: KitPageSecondFloorState = {
@@ -499,11 +498,6 @@ function PullRefreshSlot({
   const secondFloorNode = typeof twoLevelContent === 'function'
     ? twoLevelContent(secondFloorState)
     : twoLevelContent
-  const refreshText = refreshStatus === 'refreshing'
-    ? '正在刷新…'
-    : refreshStatus === 'ready'
-      ? '松开立即刷新'
-      : '下拉可以刷新'
   const isPullActive = dy > 0 || refreshStatus === 'refreshing' || isTwoLevelExpanded
   const slotClasses = [
     'mptk-kit-pull-refresh',
@@ -514,51 +508,31 @@ function PullRefreshSlot({
   const cardClasses = [
     'mptk-kit-second-floor',
     twoLevelMode === 'panel' ? 'mptk-kit-second-floor--panel' : 'mptk-kit-second-floor--full',
-    showSecondFloorStage ? 'mptk-kit-second-floor--visible' : '',
-    isTwoLevelExpanded ? 'mptk-kit-second-floor--open' : '',
+    isTwoLevelExpanded ? 'mptk-kit-second-floor--visible mptk-kit-second-floor--open' : '',
   ].filter(Boolean).join(' ')
-  const previewScale = isTwoLevelExpanded ? 1 : Number((0.9 + secondFloorState.progress * 0.1).toFixed(3))
-  const tipText = showSecondFloorStage ? twoLevelReadyText : refreshText
-  const showRefreshBlock = !isTwoLevelExpanded && (hasRefresh || showSecondFloorStage)
+  const showWaveBlock = hasRefresh || twoLevelActive
   return (
     <Slot
       name="refresher"
       className={slotClasses}
       style={slotHeight === undefined ? undefined : { height: slotHeight }}
     >
-      {twoLevelActive ? (
-        <View
-          className={cardClasses}
-          style={{
-            opacity: isTwoLevelExpanded ? 1 : (showSecondFloorStage ? Math.max(0.35, secondFloorState.progress) : 0),
-            transform: `scale(${String(previewScale)})`,
-          }}
-        >
+      {/* 仅在二楼真正展开（slot 已切到 full/panel 高度）时才渲染二楼内容，避免下拉阶段把大卡片压扁塞进 84px 条里。 */}
+      {twoLevelActive && isTwoLevelExpanded ? (
+        <View className={cardClasses} style={{ opacity: 1, transform: 'scale(1)' }}>
           <View className="mptk-kit-second-floor__body">{secondFloorNode}</View>
-          {secondFloorStatus === 'open' ? (
+          {secondFloorStatus === 'open' || secondFloorStatus === 'opening' ? (
             <View className="mptk-kit-second-floor__handle" onClick={onCloseSecondFloor}>
-              <View className="mptk-kit-second-floor__dot" />
+              <View className="mptk-kit-second-floor__close-btn">
+                <CloseGlyph size={28} />
+              </View>
               <Text className="mptk-kit-second-floor__close-text">{twoLevelCloseText}</Text>
             </View>
           ) : null}
         </View>
       ) : null}
-      {showRefreshBlock ? (
-        custom ?? (twoLevelActive ? (
-          <View className="mptk-kit-pull-refresh__inner">
-            {refreshStatus === 'refreshing' && hasRefresh
-              ? <Spinner size={28} className="mptk-kit-pull-refresh__spinner" />
-              : (
-                <View
-                  className={[
-                    'mptk-kit-pull-refresh__indicator',
-                    refreshStatus === 'ready' || showSecondFloorStage ? 'mptk-kit-pull-refresh__indicator--ready' : '',
-                  ].filter(Boolean).join(' ')}
-                />
-              )}
-            <Text className="mptk-kit-pull-refresh__text">{tipText}</Text>
-          </View>
-        ) : (
+      {showWaveBlock ? (
+        (isTwoLevelExpanded ? null : custom) ?? (
           <ElasticWaveIndicator
             state={state}
             dark={waveDark}
@@ -569,8 +543,13 @@ function PullRefreshSlot({
             pulling={wavePulling}
             loading={waveLoading}
             content={waveContent}
+            hasRefresh={hasRefresh}
+            twoLevelActive={twoLevelActive}
+            twoLevelThreshold={twoLevelThreshold}
+            twoLevelOpen={isTwoLevelExpanded}
+            sweepHeight={scrollHeight}
           />
-        ))
+        )
       ) : null}
     </Slot>
   )
@@ -633,7 +612,30 @@ export function KitPage({
   const pullSinkRef = useRef<((payload: PullSinkPayload) => void) | null>(null)
   const hasRefresh = builtInScroll && pullEnabled
   const hasSecondFloor = builtInScroll && secondFloor !== undefined
-  const renderer = typeof Taro.getRenderer === 'function' ? Taro.getRenderer() : undefined
+  // Taro.getRenderer() 在 page.renderer 缺失时会直接回落 'webview'，误关 Skyline 真机二楼。
+  // 依次取：页面实例显式 renderer -> 栈顶页面显式 renderer -> app.json 全局 renderer -> Taro.getRenderer()。
+  const rawPageRenderer = (
+    (typeof Taro.getCurrentInstance === 'function' ? Taro.getCurrentInstance()?.page : undefined) as
+      | { renderer?: string }
+      | undefined
+  )?.renderer
+  const topPageRenderer = (() => {
+    try {
+      const stack = typeof Taro.getCurrentPages === 'function' ? Taro.getCurrentPages() : undefined
+      const top = stack && stack.length > 0 ? stack[stack.length - 1] : undefined
+      return (top as { renderer?: string } | undefined)?.renderer
+    } catch {
+      return undefined
+    }
+  })()
+  const appRenderer = readAppConfig()?.renderer
+  const renderer = rawPageRenderer === 'skyline' || rawPageRenderer === 'webview'
+    ? rawPageRenderer
+    : topPageRenderer === 'skyline' || topPageRenderer === 'webview'
+      ? topPageRenderer
+      : appRenderer === 'skyline' || appRenderer === 'webview'
+        ? appRenderer
+        : (typeof Taro.getRenderer === 'function' ? Taro.getRenderer() : undefined)
   const webviewFallbackWarnedRef = useRef(false)
   const twoLevelActive = hasSecondFloor && renderer !== 'webview'
   useEffect(() => {
@@ -864,7 +866,12 @@ export function KitPage({
   }
   const closeSecondFloor = useCallback((): void => {
     resolveNode((node) => {
-      node.closeTwoLevel?.()
+      try {
+        // 微信 Skyline closeTwoLevel 必须传对象参数，否则内部读取 undefined.duration 会抛 TypeError。
+        node.closeTwoLevel?.({ duration: 300 })
+      } catch (error) {
+        console.warn('[mp-taro-kit/kit-page] closeTwoLevel 抛错：', error)
+      }
     })
     if (twoLevelOpenRef.current) {
       twoLevelOpenRef.current = false
@@ -897,7 +904,7 @@ export function KitPage({
       if (normalized !== null) {
         payload.nativeStatus = normalized
         if (twoLevelActive) {
-          if (normalized === 'twoLeveling') openSecondFloor()
+          if (normalized === 'twoLevelOpening' || normalized === 'twoLeveling') openSecondFloor()
           else if (normalized === 'twoLevelClosing' || normalized === 'idle') {
             if (twoLevelOpenRef.current) closeSecondFloor()
           }

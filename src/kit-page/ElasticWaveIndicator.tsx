@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Taro from '@tarojs/taro'
 import { Canvas, View } from '@tarojs/components'
 import type { PullDownRefreshIndicatorState } from './pull-down-refresh.js'
@@ -9,6 +9,7 @@ import {
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveState,
 } from './pull-down-policy.js'
+import { resolveTwoLevelStage } from './second-floor.js'
 
 interface CanvasNode2D {
   width: number
@@ -40,6 +41,7 @@ const WAVE_CANVAS_HEIGHT = 120
 const TOP_BLEED_HEIGHT = 800
 const TOP_BLEED_OVERLAP = 2
 const SPRING_DURATION = 0.65
+const SWEEP_DURATION_MS = 420
 const DEFAULT_RING_SIZE = 28
 const DEFAULT_RING_THICKNESS = 2.6
 
@@ -47,6 +49,8 @@ const NAV_BG_LIGHT = '#ffffff'
 const NAV_BG_DARK = '#1f2329'
 const NO_NAV_BG_LIGHT = '#e9ecf1'
 const NO_NAV_BG_DARK = '#2d333b'
+const TRIANGLE_MUTED_LIGHT = '#8c96a6'
+const TRIANGLE_MUTED_DARK = '#9ba3af'
 
 // 与 src/design/_tokens.scss 语义 token 同源，供 Canvas 2D strokeStyle 解析品牌色/内置色名。
 const TOKEN_HEX_LIGHT: Readonly<Record<string, string>> = {
@@ -113,6 +117,87 @@ function traceWavePath(ctx: CanvasRenderingContext2D, width: number, pts: WavePo
   ctx.closePath()
 }
 
+// 还原原本纯色圆端帽圆环（无渐变），默认线宽 2.6px（可通过 ring.thickness 调整）：
+// - pulling/ready：底边固定安全距，未露出不画；露出后从底端边渐显(0->1)边画完整整圆(0->360°)，画满后静止不转；
+// - refreshing：保持 100% 不透明并按真实时间匀速旋转；
+// - 二楼交接区：支持外部传入 opacity / scale 平滑褪出并缩小。
+function drawLoadingCircle(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  currentHeight: number,
+  spinning: boolean,
+  spinAngle: number,
+  color: string,
+  restHeight: number,
+  ringSize: number,
+  ringThickness: number,
+  offsetY: number,
+  opacityMultiplier = 1,
+  scale = 1,
+): void {
+  const baseRadius = Math.max((ringSize - ringThickness) / 2.0, 2)
+  const r = baseRadius * scale
+  const halfRest = restHeight / 2.0
+  const bottomClearance = Math.max(halfRest - ringSize / 2.0, 0)
+  if (!spinning && currentHeight <= bottomClearance) return
+
+  const cy = WAVE_CANVAS_HEIGHT - halfRest + offsetY
+  const cx = width / 2.0
+  let alpha = 1
+  let startAngle = -Math.PI / 2
+  let span = Math.PI * 1.7
+
+  if (spinning) {
+    startAngle = -Math.PI / 2 + spinAngle
+  } else {
+    const drawRange = Math.max(restHeight - bottomClearance, 1)
+    const p = Math.max(0, Math.min((currentHeight - bottomClearance) / drawRange, 1))
+    alpha = p * opacityMultiplier
+    startAngle = Math.PI / 2
+    span = p * Math.PI * 2
+  }
+  if (alpha <= 0.01 || span <= 0.01) return
+
+  ctx.globalAlpha = alpha
+  ctx.strokeStyle = color
+  ctx.lineWidth = ringThickness
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, startAngle, startAngle + span, false)
+  ctx.stroke()
+}
+
+// 实心微圆角向下三角（二楼图标原型）：随交接/蓄力进度渐显并微涨，达到二楼阈值切换品牌色。
+function drawDownTriangle(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  restHeight: number,
+  offsetY: number,
+  opacity: number,
+  scale: number,
+  color: string,
+): void {
+  if (opacity <= 0.01) return
+  const cx = width / 2.0
+  const cy = WAVE_CANVAS_HEIGHT - restHeight / 2.0 + offsetY
+  const halfW = 8 * scale
+  const halfH = 5.5 * scale
+  ctx.save()
+  ctx.globalAlpha = opacity
+  ctx.fillStyle = color
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(cx - halfW, cy - halfH)
+  ctx.lineTo(cx + halfW, cy - halfH)
+  ctx.lineTo(cx, cy + halfH)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.restore()
+}
+
 function isGradientBackground(bg: PullDownRefreshBackground | undefined): bg is PullDownRefreshWaveGradient {
   return typeof bg === 'object' && bg !== null && bg.type === 'linear' && Array.isArray(bg.stops) && bg.stops.length > 0
 }
@@ -135,7 +220,6 @@ function resolveBleedStyle(
         .join(', ')
       return { backgroundImage: `linear-gradient(90deg, ${stops})` }
     }
-    // 纵向渐变取底边色标无缝承接头部底沿。
     const last = background.stops[background.stops.length - 1]
     return { backgroundColor: last?.color ?? defaultSolidColor(hasNavBar, dark) }
   }
@@ -163,52 +247,6 @@ function resolveCanvasFill(
   return background ?? defaultSolidColor(hasNavBar, dark)
 }
 
-// 还原原本纯色圆端帽圆环（无渐变），仅采用加粗后的默认线宽（2.6px，可通过 ring.thickness 调整）：
-// - pulling/ready：底边固定安全距，未露出不画；露出后从底端边渐显(0->1)边画完整整圆(0->360°)，画满后静止不转；
-// - refreshing：保持 100% 不透明并按真实时间匀速旋转。
-function drawLoadingCircle(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  currentHeight: number,
-  spinning: boolean,
-  spinAngle: number,
-  color: string,
-  restHeight: number,
-  ringSize: number,
-  ringThickness: number,
-  offsetY: number,
-): void {
-  const r = Math.max((ringSize - ringThickness) / 2.0, 2)
-  const halfRest = restHeight / 2.0
-  const bottomClearance = Math.max(halfRest - ringSize / 2.0, 0)
-  if (!spinning && currentHeight <= bottomClearance) return
-
-  const cy = WAVE_CANVAS_HEIGHT - halfRest + offsetY
-  const cx = width / 2.0
-  let alpha = 1
-  let startAngle = -Math.PI / 2
-  let span = Math.PI * 1.7
-
-  if (spinning) {
-    startAngle = -Math.PI / 2 + spinAngle
-  } else {
-    const drawRange = Math.max(restHeight - bottomClearance, 1)
-    const p = Math.max(0, Math.min((currentHeight - bottomClearance) / drawRange, 1))
-    alpha = p
-    startAngle = Math.PI / 2
-    span = p * Math.PI * 2
-  }
-  if (alpha <= 0.01 || span <= 0.01) return
-
-  ctx.globalAlpha = alpha
-  ctx.strokeStyle = color
-  ctx.lineWidth = ringThickness
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, startAngle, startAngle + span, false)
-  ctx.stroke()
-}
-
 export interface ElasticWaveIndicatorProps {
   state: PullDownRefreshIndicatorState
   dark: boolean
@@ -219,14 +257,20 @@ export interface ElasticWaveIndicatorProps {
   pulling?: ReactNode
   loading?: ReactNode
   content?: (state: PullDownRefreshWaveState) => ReactNode
+  hasRefresh?: boolean
+  twoLevelActive?: boolean
+  twoLevelThreshold?: number
+  twoLevelOpen?: boolean
+  sweepHeight?: number | null
 }
 
 let seq = 0
 
 /**
- * 内置居中弹性波浪刷新头：
- * - 底层 120px 小 Canvas 绘制波腹曲线，上方纯 CSS bleed 层零重绘成本遮盖任意深度下拉与回弹；
- * - 上层普通 View 槽位居中承载默认可配圆环（跟随品牌色 `--mptk-business`）或自定义 `pulling` / `loading` / `content` 槽位。
+ * 内置居中弹性波浪刷新头（支持刷新 + 二楼五段衔接与扫幕展开）：
+ * - 底层 120px 小 Canvas 绘制波腹曲线、纯色圆端帽圆环（默认 2.6px 品牌色）与实心倒三角二楼图标；
+ * - 上方纯 CSS bleed 层零重绘成本遮盖任意深度下拉与回弹；
+ * - 拉到二楼松手后波浪向下扫过整个视口并消失，露出下方二楼内容。
  */
 export function ElasticWaveIndicator({
   state,
@@ -238,6 +282,11 @@ export function ElasticWaveIndicator({
   pulling,
   loading,
   content,
+  hasRefresh = true,
+  twoLevelActive = false,
+  twoLevelThreshold = 220,
+  twoLevelOpen = false,
+  sweepHeight = null,
 }: ElasticWaveIndicatorProps) {
   const idRef = useRef<string>()
   if (idRef.current === undefined) {
@@ -253,6 +302,22 @@ export function ElasticWaveIndicator({
   const rafRef = useRef<number | null>(null)
   const dragRafRef = useRef<number | null>(null)
   const lastWaveHeightRef = useRef(0)
+  const prevDragHeightRef = useRef(0)
+
+  const [sweepPhase, setSweepPhase] = useState<'idle' | 'start' | 'run' | 'done'>('idle')
+  useEffect(() => {
+    if (!twoLevelOpen) {
+      setSweepPhase('idle')
+      return undefined
+    }
+    setSweepPhase('start')
+    const startTimer = setTimeout(() => setSweepPhase('run'), 16)
+    const doneTimer = setTimeout(() => setSweepPhase('done'), SWEEP_DURATION_MS + 40)
+    return () => {
+      clearTimeout(startTimer)
+      clearTimeout(doneTimer)
+    }
+  }, [twoLevelOpen])
 
   const ringSize = typeof ring?.size === 'number' && Number.isFinite(ring.size) && ring.size > 0
     ? ring.size
@@ -274,6 +339,10 @@ export function ElasticWaveIndicator({
     offsetY,
     useCustomPull,
     useCustomLoading,
+    hasRefresh,
+    twoLevelActive,
+    twoLevelThreshold,
+    twoLevelOpen,
   })
   themeRef.current = {
     background,
@@ -285,6 +354,10 @@ export function ElasticWaveIndicator({
     offsetY,
     useCustomPull,
     useCustomLoading,
+    hasRefresh,
+    twoLevelActive,
+    twoLevelThreshold,
+    twoLevelOpen,
   }
 
   const drawFrame = (waveHeight: number, height: number, spinning: boolean, spinAngle = 0): void => {
@@ -292,42 +365,95 @@ export function ElasticWaveIndicator({
     const size = sizeRef.current
     if (ctx === null || size === null) return
     ctx.clearRect(0, 0, size.width, size.height)
-    if (height <= 0 && !spinning) return
+    const cfg = themeRef.current
+    if (height <= 0 && !spinning && !cfg.twoLevelOpen) return
     const pts = computeWavePoints(size.width, waveHeight)
     traceWavePath(ctx, size.width, pts)
-    const cfg = themeRef.current
     ctx.fillStyle = resolveCanvasFill(ctx, size.width, cfg.background, cfg.hasNavBar, cfg.dark)
     ctx.fill()
+    if (cfg.twoLevelOpen) return
     if (spinning ? cfg.useCustomLoading : cfg.useCustomPull) return
     const restHeight = Math.max(stateRef.current.threshold, 56)
-    const bottomClearance = Math.max(restHeight / 2.0 - cfg.ringSize / 2.0, 0)
-    if (!spinning && height <= bottomClearance) return
     ctx.save()
     traceWavePath(ctx, size.width, pts)
     ctx.clip()
-    drawLoadingCircle(
-      ctx,
-      size.width,
-      height,
-      spinning,
-      spinAngle,
-      cfg.strokeColor,
-      restHeight,
-      cfg.ringSize,
-      cfg.ringThickness,
-      cfg.offsetY,
-    )
+    if (spinning) {
+      drawLoadingCircle(
+        ctx,
+        size.width,
+        height,
+        true,
+        spinAngle,
+        cfg.strokeColor,
+        restHeight,
+        cfg.ringSize,
+        cfg.ringThickness,
+        cfg.offsetY,
+      )
+    } else if (cfg.twoLevelActive) {
+      const stage = resolveTwoLevelStage({
+        dy: height,
+        refreshThreshold: stateRef.current.threshold,
+        twoLevelThreshold: cfg.twoLevelThreshold,
+      })
+      if (cfg.hasRefresh && stage.ringOpacity > 0.01) {
+        drawLoadingCircle(
+          ctx,
+          size.width,
+          height,
+          false,
+          0,
+          cfg.strokeColor,
+          restHeight,
+          cfg.ringSize,
+          cfg.ringThickness,
+          cfg.offsetY,
+          stage.ringOpacity,
+          stage.ringScale,
+        )
+      }
+      const showTriangle = cfg.hasRefresh ? stage.triangleOpacity : Math.min(height / 60, 1)
+      const triScale = cfg.hasRefresh ? stage.triangleScale : (0.85 + Math.min(height / cfg.twoLevelThreshold, 1) * 0.3)
+      if (showTriangle > 0.01) {
+        const triColor = stage.twoLevelReady
+          ? cfg.strokeColor
+          : (cfg.dark ? TRIANGLE_MUTED_DARK : TRIANGLE_MUTED_LIGHT)
+        drawDownTriangle(ctx, size.width, restHeight, cfg.offsetY, showTriangle, triScale, triColor)
+      }
+    } else {
+      const bottomClearance = Math.max(restHeight / 2.0 - cfg.ringSize / 2.0, 0)
+      if (height > bottomClearance) {
+        drawLoadingCircle(
+          ctx,
+          size.width,
+          height,
+          false,
+          0,
+          cfg.strokeColor,
+          restHeight,
+          cfg.ringSize,
+          cfg.ringThickness,
+          cfg.offsetY,
+        )
+      }
+    }
     ctx.restore()
   }
 
   const paintDrag = (): void => {
     const height = Math.max(0, stateRef.current.dy)
-    if (height <= 0) {
+    prevDragHeightRef.current = height
+    if (height <= 0 && !themeRef.current.twoLevelOpen) {
       lastWaveHeightRef.current = 0
       drawFrame(0, 0, false)
       return
     }
-    const waveHeight = Math.min((height / 3.0) * 2.1, WAVE_MAX_HEIGHT)
+    const restH = Math.max(stateRef.current.threshold, 56)
+    // 小位移段渐进收浅波幅，保证回弹加速时两侧波肩留在导航栏下方不被平切；到达阈值仍与原 0.7（58.8px）完全一致。
+    const ratio = 0.35 + 0.35 * Math.min(height / restH, 1)
+    const waveHeight = themeRef.current.twoLevelOpen
+      ? WAVE_MAX_HEIGHT
+      : Math.min(height * ratio, WAVE_MAX_HEIGHT)
     lastWaveHeightRef.current = waveHeight
     drawFrame(waveHeight, height, false)
   }
@@ -341,8 +467,11 @@ export function ElasticWaveIndicator({
   }
 
   const scheduleDragPaint = (): void => {
+    const height = Math.max(0, stateRef.current.dy)
     const canvas = canvasRef.current
-    if (!canvas?.requestAnimationFrame) {
+    // 回拉/松手回弹期间不再多等一帧 rAF，避免波浪滞后于渲染线程被导航栏底边平切。
+    if (!canvas?.requestAnimationFrame || height <= prevDragHeightRef.current) {
+      cancelDragRaf()
       paintDrag()
       return
     }
@@ -386,7 +515,9 @@ export function ElasticWaveIndicator({
         canvasRef.current = canvas
         ctxRef.current = ctx
         sizeRef.current = { width, height }
-        if (stateRef.current.status === 'refreshing') {
+        if (themeRef.current.twoLevelOpen) {
+          drawFrame(WAVE_MAX_HEIGHT, 0, false)
+        } else if (stateRef.current.status === 'refreshing') {
           const restH = Math.max(stateRef.current.threshold, 56)
           drawFrame(0, restH, true, 0)
         } else {
@@ -395,17 +526,29 @@ export function ElasticWaveIndicator({
       })
   }
 
+  // 不在挂载时提前查询屏外 refresher 节点，避免 Skyline 报 NodesRef.fields 不能立即回调。
+  useEffect(() => () => {
+    cancelDragRaf()
+    cancelRaf()
+    canvasRef.current = null
+    ctxRef.current = null
+    sizeRef.current = null
+    queryingRef.current = false
+  }, [])
+
+  // 二楼展开时画一次饱满波浪供扫幕向下飞离视口。
   useEffect(() => {
-    const timer = setTimeout(ensureCanvas, 50)
-    return () => {
-      clearTimeout(timer)
+    if (twoLevelOpen) {
       cancelDragRaf()
       cancelRaf()
+      ensureCanvas()
+      drawFrame(WAVE_MAX_HEIGHT, 0, false)
     }
-  }, [])
+  }, [twoLevelOpen])
 
   // refreshing：完整跑完阻尼弹簧（含过冲回弹，不可按 t < 1 提前截断）并驱动纯色圆环匀速旋转。
   useEffect(() => {
+    if (twoLevelOpen) return undefined
     if (state.status !== 'idle') ensureCanvas()
     const canvas = canvasRef.current
     const size = sizeRef.current
@@ -442,16 +585,23 @@ export function ElasticWaveIndicator({
       paintDrag()
     }
     return undefined
-  }, [state.status, background, hasNavBar, dark, strokeColor, ringSize, ringThickness, offsetY])
+  }, [state.status, twoLevelOpen, background, hasNavBar, dark, strokeColor, ringSize, ringThickness, offsetY])
 
   useEffect(() => {
+    if (twoLevelOpen) return
     if (state.dy > 0) ensureCanvas()
     if (state.status === 'pulling' || state.status === 'ready') {
       scheduleDragPaint()
     }
-  }, [state.status, state.dy, state.threshold, background, hasNavBar, dark, strokeColor, ringSize, ringThickness, offsetY])
+  }, [state.status, state.dy, state.threshold, twoLevelOpen, twoLevelActive, twoLevelThreshold, hasRefresh, background, hasNavBar, dark, strokeColor, ringSize, ringThickness, offsetY])
 
+  // 扫幕完成后仍保留 Canvas 挂载（仅透明度置 0），防止关闭二楼后重挂新 Canvas 节点却沿用旧 ctxRef 导致第二次下拉不绘波浪。
   const active = state.dy > 0 || state.status === 'refreshing'
+  const sweeping = twoLevelOpen && (sweepPhase === 'start' || sweepPhase === 'run')
+  const sweepHidden = twoLevelOpen && sweepPhase === 'done'
+  const sweepDistance = (typeof sweepHeight === 'number' && Number.isFinite(sweepHeight) && sweepHeight > 0
+    ? sweepHeight
+    : 800) + WAVE_CANVAS_HEIGHT
   const restHeight = Math.max(state.threshold, 56)
   const bottomClearance = Math.max(restHeight / 2.0 - ringSize / 2.0, 0)
   const drawRange = Math.max(restHeight - bottomClearance, 1)
@@ -466,7 +616,7 @@ export function ElasticWaveIndicator({
   }
 
   let slotNode: ReactNode = null
-  if (active) {
+  if (active && !twoLevelOpen) {
     if (typeof content === 'function') {
       slotNode = content(waveState)
     } else if (state.status === 'refreshing' && loading !== undefined) {
@@ -480,9 +630,27 @@ export function ElasticWaveIndicator({
     }
   }
 
+  const waveStyle: CSSProperties = sweepHidden
+    ? {
+      height: `${String(WAVE_CANVAS_HEIGHT)}px`,
+      opacity: 0,
+      pointerEvents: 'none',
+      transform: `translateY(${String(sweepDistance)}px)`,
+    }
+    : sweeping
+      ? {
+        height: `${String(WAVE_CANVAS_HEIGHT)}px`,
+        opacity: sweepPhase === 'run' ? 0 : 1,
+        transform: `translateY(${sweepPhase === 'run' ? String(sweepDistance) : '0'}px)`,
+      }
+      : { height: `${String(WAVE_CANVAS_HEIGHT)}px` }
+
   return (
-    <View className="mptk-wave" style={{ height: `${String(WAVE_CANVAS_HEIGHT)}px` }}>
-      {active ? (
+    <View
+      className={['mptk-wave', sweeping ? 'mptk-wave--sweeping' : ''].filter(Boolean).join(' ')}
+      style={waveStyle}
+    >
+      {active && !twoLevelOpen ? (
         <View
           className="mptk-wave__bleed"
           style={{

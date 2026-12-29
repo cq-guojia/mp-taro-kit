@@ -4,10 +4,11 @@
  */
 import { createSingleton } from './singleton.js'
 
-/** 只声明导航栏用到的 app 配置字段，不引入平台类型包。 */
+/** 只声明底座用到的 app 配置字段，不引入平台类型包。 */
 export interface TaroAppConfig {
   pages?: readonly string[]
   entryPagePath?: string
+  renderer?: 'skyline' | 'webview'
   tabBar?: { list?: readonly { pagePath?: string }[] }
 }
 

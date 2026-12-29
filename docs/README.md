@@ -34,7 +34,7 @@ docs/                                               # 项目文档库入口
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片/多图与命令式弹窗
 │   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费与 switchTab 带参信道、页面栈治理、守卫钩子与业务方法扩展
-│   ├── segmented.md                                # Segmented 的 items 契约、两种指示器与异步切换
+│   ├── segmented.md                                # Segmented 的 items 契约、指示器对象配置、文字间距与滚动对齐、异步切换
 │   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、params 跨层合并与 paramsReplace、meta 透传与 transform 后置钩子、组件归属与微信桥接、插件 sharePages 白名单
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
 │   ├── tag.md                                      # 标签的高度刻度、底色形态、圆角档与图标规则，以及与 Badge 的边界
@@ -156,3 +156,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-28：`cell.md` 同步 `isLink` 默认箭头改用内置 `common.base:move-*` 图标及 `rightIcon` 固定正方形居中槽位（7.1.3）
 - 2026-12-28：`toast.md` 与 `content-popup.md` 同步 `bottomOffset` 与 `safe.bottom` 取 max 不重复叠加、`joined` 主操作/语义按钮默认 `font-weight: 600`（7.1.4）
 - 2026-12-28 22:14:55：索引同步 badge.md 红点尺寸档
+- 2026-12-29：索引同步 segmented.md 判别联合指示器配置、独立字号、间距与 `scroll` + `align`

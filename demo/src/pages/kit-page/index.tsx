@@ -7,12 +7,13 @@ import { Segmented } from 'mp-taro-kit/segmented'
 import type {
   KitAction,
   KitPagePullDownRefreshStyle,
+  KitPageSecondFloorMode,
 } from 'mp-taro-kit/kit-page'
 
 import { DemoPage } from '../../components/DemoBlock'
 import { pagePathOf } from '../../catalog'
 
-type PullMode = 'locked' | 'bounce' | 'refresh'
+type PullMode = 'locked' | 'bounce' | 'refresh' | 'two-level' | 'combo'
 type DemoRefreshStyle = 'wave' | KitPagePullDownRefreshStyle
 
 const REFRESH_STYLES: { value: DemoRefreshStyle; label: string }[] = [
@@ -21,24 +22,33 @@ const REFRESH_STYLES: { value: DemoRefreshStyle; label: string }[] = [
   { value: 'native-black', label: '原生黑色' },
 ]
 
-// 暂先隐藏二楼入口，集中把下拉刷新与波浪动效调顺后再重新放开。
 const PULL_MODES: { value: PullMode; label: string }[] = [
   { value: 'locked', label: '禁露底' },
   { value: 'bounce', label: '可露底' },
-  { value: 'refresh', label: '下拉刷新' },
+  { value: 'refresh', label: '刷新' },
+  { value: 'two-level', label: '二楼' },
+  { value: 'combo', label: '刷新+二楼' },
 ]
 
-/** 与基础能力页同构：标题与说明由 catalog 提供，块内只放能力对照、跳转按钮与滚动壳下拉刷新演示。 */
+const FLOOR_MODES: { value: KitPageSecondFloorMode; label: string }[] = [
+  { value: 'full', label: '全屏二楼' },
+  { value: 'panel', label: '局部二楼' },
+]
+
+/** 与基础能力页同构：标题与说明由 catalog 提供，块内放能力对照、跳转按钮与刷新/二楼五态演示。 */
 export default function KitPageDemo() {
   const [longContent, setLongContent] = useState(false)
   const [withNavBar, setWithNavBar] = useState(true)
-  const [pullMode, setPullMode] = useState<PullMode>('refresh')
+  const [pullMode, setPullMode] = useState<PullMode>('combo')
   const [refreshStyle, setRefreshStyle] = useState<DemoRefreshStyle>('wave')
+  const [floorMode, setFloorMode] = useState<KitPageSecondFloorMode>('full')
   const [refreshCount, setRefreshCount] = useState(0)
+  const [floorCount, setFloorCount] = useState(0)
   const [bottomCount, setBottomCount] = useState(0)
   const [overlayOpen, setOverlayOpen] = useState(false)
 
-  const enableRefresh = pullMode === 'refresh'
+  const enableRefresh = pullMode === 'refresh' || pullMode === 'combo'
+  const enableSecondFloor = pullMode === 'two-level' || pullMode === 'combo'
   const allowBounce = pullMode === 'bounce'
 
   const open = (pageId: string) => {
@@ -63,7 +73,7 @@ export default function KitPageDemo() {
           </CellGroup>
           <View className="demo-scroll-demo">
             <View className="demo-scroll-demo__status">
-              <Text>{`刷新 ${refreshCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏`}</Text>
+              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · 触底 ${bottomCount} 次 · ${longContent ? '长' : '短'}内容 · ${withNavBar ? '有' : '无'}导航栏 · ${((Taro.getCurrentInstance?.()?.page as { renderer?: string } | undefined)?.renderer) ?? '未报'}/${typeof Taro.getRenderer === 'function' ? Taro.getRenderer() : '无'}`}</Text>
             </View>
             <View className="demo-scroll-demo__row">
               <Button className="demo-item" size="xs" onClick={() => setLongContent((value) => !value)}>
@@ -82,9 +92,14 @@ export default function KitPageDemo() {
                 <Segmented items={REFRESH_STYLES} value={refreshStyle} onChange={setRefreshStyle} />
               </View>
             ) : null}
+            {enableSecondFloor ? (
+              <View className="demo-scroll-demo__row">
+                <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
+              </View>
+            ) : null}
             <View className="demo-filler">
               <View className="demo-filler__note">
-                当前默认「弹性波浪」（DGElasticPullToRefresh 风格，正中小波浪 + 内置正圆 Spinner）：有导航栏时波浪与导航栏同色无缝衔接，无导航栏时用固定对比色；二楼已暂时隐藏。
+                刷新参数直接继承首页全局配置（threshold: 84）；开启二楼时阈值 160（pinned: false），仅在真正展开二楼时显示二楼卡片，下拉过段切实心倒三角，松手波浪下扫露出二楼，点底部小叉收回。
               </View>
               {longContent ? <View className="demo-filler__spacer" /> : null}
             </View>
@@ -111,11 +126,28 @@ export default function KitPageDemo() {
       onReachBottom={() => { if (longContent) setBottomCount((value) => value + 1) }}
       pullDownRefresh={enableRefresh ? {
         style: refreshStyle === 'wave' ? 'base' : refreshStyle,
-        threshold: refreshStyle === 'wave' ? 64 : 45,
-        maxDistance: refreshStyle === 'wave' ? 420 : 90,
         onRefresh: () => new Promise<void>((resolve) => {
           setTimeout(resolve, 1200)
         }).then(() => setRefreshCount((value) => value + 1)),
+      } : undefined}
+      secondFloor={enableSecondFloor ? {
+        mode: floorMode,
+        height: 520,
+        threshold: 160,
+        pinned: false,
+        closeText: '点击关闭返回',
+        onOpen: () => setFloorCount((value) => value + 1),
+        content: (state) => (
+          <View className="demo-second-floor">
+            <Text className="demo-second-floor__tag">{state.status === 'open' ? '已进入二楼' : '继续下拉进入二楼'}</Text>
+            <Text className="demo-second-floor__title">模拟二楼空间</Text>
+            <Text className="demo-second-floor__desc">{`模式：${floorMode === 'full' ? '全屏' : '局部面板'} · 进度 ${Math.round(state.progress * 100)}%`}</Text>
+            <View className="demo-second-floor__card">
+              <Text className="demo-second-floor__card-title">二楼内容卡片</Text>
+              <Text className="demo-second-floor__card-desc">波浪下扫消失后展示二楼，点击底部小叉返回一楼。</Text>
+            </View>
+          </View>
+        ),
       } : undefined}
       overlayExtra={overlayOpen ? (
         <View className="demo-scroll-overlay demo-stack demo-stack--fill">

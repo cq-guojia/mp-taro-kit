@@ -249,7 +249,11 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
     /\{sliding \? <View className=\{slideClassName\} style=\{indicatorStyle\} \/> : null\}/,
     'sliding 轨只渲染一个 track 级指示器，thumb / line 通用',
   )
-  assert.match(src, /\{!sliding \? \(/, 'static 轨每段都常驻一个指示器，不再只挂选中段')
+  assert.match(
+    src,
+    /const selfIndicatorNode = !sliding \? \(/,
+    'static 轨每段都常驻一个指示器，不再只挂选中段',
+  )
   assert.match(
     src,
     /<View className=\{`mptk-seg__self \$\{selfClassName\}`\} style=\{selfColorStyle\} \/>/,
@@ -640,9 +644,87 @@ test('组件契约类型在宿主真类型环境下可作为 JSX 使用', () => 
     assert.ok(switchDecl.includes(name), `Switch.d.ts 缺 ${name}`)
   }
   const segmentedDecl = read('../dist/segmented/Segmented.d.ts')
-  for (const name of ['SegmentedProps', 'SegmentedItem', 'SegmentedIndicator', 'count', 'description', 'color', 'ControlColor']) {
+  for (const name of [
+    'SegmentedProps',
+    'SegmentedItem',
+    'SegmentedIndicator',
+    'SegmentedIndicatorConfig',
+    'SegmentedIndicatorProp',
+    'SegmentedThumbIndicator',
+    'SegmentedLineIndicator',
+    'SegmentedLineWidth',
+    'SegmentedLineAnchor',
+    'SegmentedLineRadius',
+    'SegmentedFontSize',
+    'SegmentedAlign',
+    'count',
+    'description',
+    'color',
+    'ControlColor',
+    'itemPadding',
+    'itemMinWidth',
+    'style',
+  ]) {
     assert.ok(segmentedDecl.includes(name), `Segmented.d.ts 缺 ${name}`)
   }
+})
+
+test('Segmented 判别联合 indicator 与通用文字/间距/滚动对齐能力：样式契约与 Skyline 安全边界', () => {
+  const css = read('../dist/segmented/style/index.css')
+  const segRoot = /\.mptk-seg\s*\{([^}]*)\}/.exec(css)
+  assert.ok(segRoot, '缺 .mptk-seg 根规则')
+  for (const token of [
+    '--mptk-seg-line-inset:',
+    '--mptk-seg-line-h:',
+    '--mptk-seg-line-gap: 0px',
+    '--mptk-seg-line-radius:',
+    '--mptk-seg-font-size:',
+    '--mptk-seg-line-height:',
+    '--mptk-seg-item-pad:',
+    '--mptk-seg-item-min:',
+  ]) {
+    assert.ok(segRoot[1].includes(token), `Segmented 根规则缺槽位 ${token}`)
+  }
+  assert.doesNotMatch(css, /var\(--mptk-[^,)]+,/, 'Segmented 样式禁止带 fallback 的 var()（Skyline 会整条丢弃）')
+  assert.match(
+    /\.mptk-seg--xs\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /--mptk-seg-font-size:\s*var\(--mptk-font-xs\)/,
+    'xs 档应通过局部槽位收紧字号，避免后代选择器死锁消费端配置',
+  )
+  assert.doesNotMatch(css, /\.mptk-seg--xs \.mptk-seg__item\s*\{/, 'xs 档不应再用高优先级后代规则写死字号')
+  assert.match(
+    /\.mptk-seg--line\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /overflow:\s*visible/,
+    'line 形态根容器应允许纵向不裁切，避免 text 锚点 + gap 裁线',
+  )
+  assert.match(
+    /\.mptk-seg--scroll \.mptk-seg__track\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /min-width:\s*var\(--mptk-s-full\)/,
+    'scroll 档轨道至少撑满可视区，未溢出时才能按 align 对齐',
+  )
+  assert.match(
+    css,
+    /\.mptk-seg--scroll\.mptk-seg--align-end \.mptk-seg__item--first[\s\S]{0,120}margin-left:\s*var\(--mptk-s-margin-auto\)/,
+    'align-end 须用首段 margin-left: auto，溢出时不裁掉左侧段',
+  )
+  assert.match(
+    css,
+    /\.mptk-seg--scroll\.mptk-seg--align-center \.mptk-seg__item--last[\s\S]{0,120}margin-right:\s*var\(--mptk-s-margin-auto\)/,
+    'align-center 须用首尾段 auto 外边距，溢出时两端都可滑到',
+  )
+  assert.match(
+    /\.mptk-seg__line\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /height:\s*var\(--mptk-seg-line-h\)/,
+    'sliding 下划线高度须读 --mptk-seg-line-h',
+  )
+  assert.match(
+    /\.mptk-seg__self-line\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
+    /border-radius:\s*var\(--mptk-seg-line-radius\)/,
+    'static 兜底下划线圆角须读 --mptk-seg-line-radius',
+  )
+  const src = read('../src/segmented/Segmented.tsx')
+  assert.match(src, /query\.select\(`#\$\{uid\}-t\$\{String\(index\)\}`\)/, '贴合/锚定文字时须按独立 id 测量文字盒')
+  assert.match(src, /INTERNAL_COLOR_VARS/, '透传 style 须保护内部明暗配色变量')
 })
 
 test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token', () => {

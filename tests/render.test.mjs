@@ -70,6 +70,7 @@ const { Button } = await import('../dist/button/index.js')
 const { Card, CardContent, CardHead } = await import('../dist/card/index.js')
 const { CellGroup, Cell } = await import('../dist/cell/index.js')
 const { Badge } = await import('../dist/badge/index.js')
+const { Segmented } = await import('../dist/segmented/index.js')
 const { Popup } = await import('../dist/popup/index.js')
 const imagePopupEntry = await import('../dist/image-popup/index.js')
 const { ImagePopup, ImagePopupHost } = imagePopupEntry
@@ -2007,4 +2008,91 @@ test('usePageLifecycle：页面 hooks 接到三相位，卸载时撤销页面作
   globalThis.__mptkUnloadHooks.at(-1)()
   assert.equal(getPageScope(), OPEN_PAGE_SCOPE, '卸载后撤销页面作用域')
   resetKitForTests()
+})
+
+test('Segmented：对象形态 indicator、fontSize、itemPadding/MinWidth、scroll+align 与 style 合并均落到真实节点', () => {
+  const items = [
+    { value: 'a', label: '推荐' },
+    { value: 'b', label: '关注' },
+  ]
+  const plain = render(h(Segmented, { items, value: 'a', indicator: 'line' }))
+  assert.ok(plain.includes('mptk-seg--line'), '简写 indicator="line" 保持兼容')
+  assert.ok(plain.includes('mptk-seg--fit'), '默认 width 为 fit')
+  assert.ok(plain.includes('mptk-seg__item--first'), '首段标记 --first')
+  assert.ok(plain.includes('mptk-seg__item--last'), '尾段标记 --last')
+
+  const customLine = render(
+    h(Segmented, {
+      items,
+      value: 'a',
+      size: 'xs',
+      fontSize: '3xs',
+      width: 'scroll',
+      align: 'end',
+      itemPadding: 12,
+      itemMinWidth: 0,
+      indicator: {
+        type: 'line',
+        width: 'text',
+        height: 6,
+        anchor: 'text',
+        gap: 6,
+        radius: 'pill',
+      },
+      style: { marginTop: '8rpx', '--mptk-control-on-light': '#000' },
+    }),
+  )
+  assert.ok(customLine.includes('mptk-seg--scroll'), 'width="scroll" 落到类名')
+  assert.ok(customLine.includes('mptk-seg--align-end'), 'align="end" 落到类名')
+  assert.ok(customLine.includes('mptk-seg--line-text'), 'line.width="text" 落到类名')
+  assert.ok(customLine.includes('mptk-seg--line-anchor-text'), 'line.anchor="text" 落到类名')
+  assert.ok(customLine.includes('--mptk-seg-font-size:var(--mptk-font-3xs)'), 'fontSize 档位映射字号变量')
+  assert.ok(customLine.includes('--mptk-seg-line-height:var(--mptk-line-3xs)'), 'fontSize 档位成对映射行高变量')
+  assert.ok(customLine.includes('--mptk-seg-item-pad:12rpx'), 'itemPadding 转 rpx')
+  assert.ok(customLine.includes('--mptk-seg-item-min:0px'), 'itemMinWidth=0 转 0px（Skyline 安全）')
+  assert.ok(customLine.includes('--mptk-seg-line-h:6rpx'), 'line.height 转 rpx')
+  assert.ok(customLine.includes('--mptk-seg-line-gap:6rpx'), 'line.gap 转 rpx')
+  assert.ok(customLine.includes('--mptk-seg-line-radius:var(--mptk-radius-pill)'), 'line.radius="pill" 映射变量')
+  assert.ok(customLine.includes('margin-top:8rpx'), 'style 常规布局属性保留')
+  assert.ok(!customLine.includes('--mptk-control-on-light:#000'), 'style 不得覆写内部明暗配色变量')
+
+  const fixedWidthLine = render(
+    h(Segmented, {
+      items,
+      value: 'b',
+      width: 'equal',
+      indicator: { type: 'line', width: 32, inset: 8, anchor: 'track' },
+    }),
+  )
+  assert.ok(fixedWidthLine.includes('mptk-seg--line-fixed'), '固定线宽落到类名')
+  assert.ok(fixedWidthLine.includes('--mptk-seg-line-inset:8rpx'), 'line.inset 转 rpx')
+  assert.ok(fixedWidthLine.includes('width:32rpx'), 'equal + 固定线宽首帧即走 sliding 并输出定宽')
+  assert.ok(fixedWidthLine.includes('calc(75% - 16rpx)'), 'equal + 固定线宽首帧按段中心居中')
+
+  const numericFont = render(
+    h(Segmented, { items, value: 'a', fontSize: 20, indicator: { type: 'line', radius: 4 } }),
+  )
+  assert.ok(numericFont.includes('--mptk-seg-font-size:20rpx'), '数字 fontSize 转 rpx')
+  assert.ok(numericFont.includes('--mptk-seg-line-height:28rpx'), '数字 fontSize 自动按 1.4 配套行高')
+  assert.ok(numericFont.includes('--mptk-seg-line-radius:4rpx'), '数字 line.radius 转 rpx')
+
+  const itemWidthLine = render(
+    h(Segmented, { items, value: 'a', width: 'equal', indicator: { type: 'line', width: 'item' } }),
+  )
+  assert.ok(itemWidthLine.includes('mptk-seg--line-item'), 'line.width="item" 落到类名')
+  assert.ok(itemWidthLine.includes('width:50%'), 'equal + item 线宽等于整段宽')
+
+  const staticTextLine = render(
+    h(Segmented, {
+      items,
+      value: 'a',
+      width: 'scroll',
+      indicator: { type: 'line', width: 'text', anchor: 'text' },
+    }),
+  )
+  assert.match(
+    staticTextLine,
+    /mptk-seg__text[^>]*><view class="mptk-seg__self mptk-seg__self-line"/,
+    'static 轨下 text 线应挂进 .mptk-seg__text 内',
+  )
 })

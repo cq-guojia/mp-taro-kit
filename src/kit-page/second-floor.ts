@@ -80,6 +80,89 @@ export function resolvePullProgress(dy: number, threshold: number): number {
   return Math.min(dy / threshold, 1)
 }
 
+/** 刷新 + 二楼组合下拉的五段几何/动效状态。 */
+export interface TwoLevelStageMetrics {
+  /** 刷新满圆后停顿缓冲结束点（默认 refreshThreshold + 24）。 */
+  bufferEnd: number
+  /** 刷新圆环褪完、二楼三角完全显现的切换结束点（默认 bufferEnd + 44）。 */
+  switchEnd: number
+  /** 刷新圆环当前透明度 0..1。 */
+  ringOpacity: number
+  /** 刷新圆环当前缩放 0.8..1。 */
+  ringScale: number
+  /** 二楼三角当前透明度 0..1。 */
+  triangleOpacity: number
+  /** 二楼三角当前缩放 0.8..1.18。 */
+  triangleScale: number
+  /** 是否已达到二楼阈值（松手进二楼）。 */
+  twoLevelReady: boolean
+}
+
+/**
+ * 纯函数计算刷新 + 二楼组合下拉的五段衔接（以 84 / 220 为基准 → 84 / 108 / 152 / 220）：
+ * - 0..refreshThreshold：交由圆环渐显画弧逻辑处理；
+ * - refreshThreshold..bufferEnd：满圆静止缓冲（松手刷新）；
+ * - bufferEnd..switchEnd：圆环渐隐微缩 + 二楼三角渐显微放（松手仍刷新）；
+ * - switchEnd..twoLevelThreshold：二楼蓄力，三角保持显现并微涨（松手仍刷新）；
+ * - >= twoLevelThreshold：就绪态（松手进二楼）。
+ */
+export function resolveTwoLevelStage(input: {
+  dy: number
+  refreshThreshold: number
+  twoLevelThreshold: number
+}): TwoLevelStageMetrics {
+  const { dy, refreshThreshold, twoLevelThreshold } = input
+  const safeDy = Number.isFinite(dy) && dy > 0 ? dy : 0
+  const gap = Math.max(twoLevelThreshold - refreshThreshold, 1)
+  const bufferEnd = refreshThreshold + Math.min(24, gap * 0.2)
+  const switchEnd = bufferEnd + Math.min(44, Math.max(twoLevelThreshold - bufferEnd, 1) * 0.4)
+
+  if (safeDy <= bufferEnd) {
+    return {
+      bufferEnd,
+      switchEnd,
+      ringOpacity: 1,
+      ringScale: 1,
+      triangleOpacity: 0,
+      triangleScale: 0.8,
+      twoLevelReady: false,
+    }
+  }
+  if (safeDy < switchEnd) {
+    const morph = Math.max(0, Math.min((safeDy - bufferEnd) / Math.max(switchEnd - bufferEnd, 1), 1))
+    return {
+      bufferEnd,
+      switchEnd,
+      ringOpacity: 1 - morph,
+      ringScale: 1 - 0.2 * morph,
+      triangleOpacity: morph,
+      triangleScale: 0.8 + 0.2 * morph,
+      twoLevelReady: false,
+    }
+  }
+  if (safeDy < twoLevelThreshold) {
+    const charge = Math.max(0, Math.min((safeDy - switchEnd) / Math.max(twoLevelThreshold - switchEnd, 1), 1))
+    return {
+      bufferEnd,
+      switchEnd,
+      ringOpacity: 0,
+      ringScale: 0.8,
+      triangleOpacity: 1,
+      triangleScale: 1 + 0.15 * charge,
+      twoLevelReady: false,
+    }
+  }
+  return {
+    bufferEnd,
+    switchEnd,
+    ringOpacity: 0,
+    ringScale: 0.8,
+    triangleOpacity: 1,
+    triangleScale: 1.18,
+    twoLevelReady: true,
+  }
+}
+
 /**
  * 开启二楼时放大指示器位移上限，避免自定义区域停在 refresh maxDistance 而跟不上二楼阈值。
  */

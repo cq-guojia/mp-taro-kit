@@ -1,5 +1,6 @@
 @use './loading-follow-count';
 @use './page-scroll';
+@use '../../close-glyph/style/index.scss' as closeGlyph;
 @use '../../loading/style/index.scss';
 @use '../../nav-bar/style/index.scss' as navBar;
 

@@ -818,41 +818,66 @@ test('KitPage 四态矩阵：默认禁露底 / 显式 bounces / 仅二楼吞刷�
   assert.equal(scrollViewProps().at(-1).refresherTwoLevelTriggered, false)
   entry.unmount()
 
-  // 4) 刷新 + 二楼组合：两段提示文字与 onOpen({ close }) 混合跳转口
+  // 4) 刷新 + 二楼组合：五段阈值（84/108/152/220）+ 波浪下扫 + CloseGlyph 关闭把手
+  const { resolveTwoLevelStage } = await import('../dist/kit-page/second-floor.js')
+  const buf = resolveTwoLevelStage({ dy: 96, refreshThreshold: 84, twoLevelThreshold: 220 })
+  assert.equal(buf.bufferEnd, 108)
+  assert.equal(buf.switchEnd, 152)
+  assert.equal(buf.ringOpacity, 1, '84..108 缓冲段圆环保持不透明')
+  assert.equal(buf.triangleOpacity, 0, '缓冲段二楼三角不出现')
+  const mid = resolveTwoLevelStage({ dy: 130, refreshThreshold: 84, twoLevelThreshold: 220 })
+  assert.equal(Number(mid.ringOpacity.toFixed(2)), 0.5, '108..152 中点圆环半隐')
+  assert.equal(Number(mid.triangleOpacity.toFixed(2)), 0.5, '108..152 中点三角半显')
+  assert.equal(mid.twoLevelReady, false)
+  const charge = resolveTwoLevelStage({ dy: 180, refreshThreshold: 84, twoLevelThreshold: 220 })
+  assert.equal(charge.ringOpacity, 0, '蓄力段刷新圆环已消失')
+  assert.equal(charge.triangleOpacity, 1)
+  assert.equal(charge.twoLevelReady, false, '未到 220 仍未就绪二楼')
+  const ready = resolveTwoLevelStage({ dy: 220, refreshThreshold: 84, twoLevelThreshold: 220 })
+  assert.equal(ready.twoLevelReady, true)
+
   let refreshCalls = 0
   let closeHandle
   globalThis.__mptkScrollHeight = 640
   entry = mount(h(KitPage, {
     scroll: true,
     pullDownRefresh: {
-      threshold: 45,
+      threshold: 84,
       onRefresh: () => { refreshCalls += 1 },
     },
     secondFloor: {
-      threshold: 150,
-      readyText: '再拉松手进二楼',
+      threshold: 220,
       content: h('span', { id: 'sf-body' }, '二楼'),
       onOpen: (ctx) => { closeHandle = ctx.close },
     },
   }, '内容'))
   props = scrollViewProps().at(-1)
-  React.act(() => { props.onRefresherPulling({ detail: { dy: 20 } }) })
-  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh__text')?.textContent, '下拉可以刷新')
-  assert.ok(entry.container.querySelector('.mptk-kit-pull-refresh__indicator'), '下拉阶段应渲染简洁指示点')
-  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh__indicator--ready'), null, '未过阈值不应切就绪态')
+  React.act(() => { props.onRefresherPulling({ detail: { dy: 60 } }) })
+  const firstCanvas = entry.container.querySelector('.mptk-wave__canvas')
+  assert.ok(firstCanvas, '组合态默认渲染内置弹性波浪')
   assert.equal(scrollViewProps().at(-1).refresherBackground, '#f2f3f5', '浅色模式 refresherBackground 与页面底色一致，让波浪无缝融入页面')
   assert.equal(scrollViewProps().at(-1).style?.backgroundColor, '#f2f3f5', 'ScrollView 底色与页面底色统一，消除双色横条')
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 60 } }) })
-  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh__text')?.textContent, '松开立即刷新')
-  assert.ok(entry.container.querySelector('.mptk-kit-pull-refresh__indicator--ready'), '过阈值后应切就绪态')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '下拉阶段不把二楼大卡片压扁塞进 84px 刷新条')
   React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 160 } }) })
-  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh__text')?.textContent, '再拉松手进二楼')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '未展开二楼前保持刷新区整洁')
   React.act(() => { scrollViewProps().at(-1).onRefresherStatusChange({ detail: { status: 7 } }) })
   assert.equal(refreshCalls, 0, '直接进入二楼不应误触发刷新')
   assert.equal(typeof closeHandle, 'function')
   assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh')?.style.height, '640px', 'full 模式用实测像素高度')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor'), '展开后渲染完整二楼内容')
+  assert.ok(entry.container.querySelector('.mptk-wave--sweeping'), '进入二楼后波浪启动向下扫幕')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__close-btn .mptk-close-glyph'), '二楼底部应渲染 CloseGlyph 关闭小叉')
+  // 等待扫幕结束（420ms + 40ms），确认 Canvas 未被卸载，避免第二次下拉沿用失效 ctxRef 不绘波浪。
+  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 500)) })
+  assert.equal(entry.container.querySelector('.mptk-wave__canvas'), firstCanvas, '二楼扫幕结束后必须保留同一 Canvas 节点')
+  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '0', '扫幕完成后以透明度隐藏而非卸载')
   React.act(() => { closeHandle() })
   assert.equal(scrollViewProps().at(-1).refresherTwoLevelTriggered, false)
+  assert.equal(entry.container.querySelector('.mptk-wave--sweeping'), null, '关闭二楼后移除扫幕类避免反向过渡')
+  assert.equal(entry.container.querySelector('.mptk-wave__canvas'), firstCanvas, '关闭二楼并准备二次下拉时仍为同一活 Canvas 节点')
+  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 60 } }) })
+  assert.ok(entry.container.querySelector('.mptk-wave__bleed'), '二次下拉时波浪背景层正常激活')
+  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '', '二次下拉时波浪恢复可见')
   entry.unmount()
   globalThis.__mptkScrollHeight = undefined
 })

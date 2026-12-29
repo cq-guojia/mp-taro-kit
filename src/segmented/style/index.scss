@@ -1,11 +1,12 @@
-/* Segmented：容器高度吃控件高度轴，段宽由 width 轴三选一。
-   fit   = 段宽 = 内容 + 左右内边距，底片宽 = 各段之和，整块按内容宽（普通 View，不需要滚动）；
-   ratio = 撑满确定宽的父级，段先按内容占宽、剩余均摊（两字窄、四字宽），超出横滚；
-   equal = 撑满确定宽的父级，严格 100 / N 等分（唯一不需要测量的模式），超出横滚。
-   根节点背景透明、不带圆角底色，视觉上的那条底片是 track：fit 时按内容宽，ratio / equal 时撑满。
+/* Segmented：容器高度吃控件高度轴，段宽由 width 轴四选一。
+   fit    = 段宽 = 内容 + 左右内边距，底片宽 = 各段之和，整块按内容宽（普通 View，不需要滚动）；
+   ratio  = 撑满确定宽的父级，段先按内容占宽、剩余均摊（两字窄、四字宽），超出横滚；
+   equal  = 撑满确定宽的父级，严格 100 / N 等分（默认零测量），超出横滚；
+   scroll = 撑满确定宽的父级，段不伸展（紧凑），未溢出时按 align 对齐，超出可完整横滚。
+   根节点背景透明、不带圆角底色，视觉上的那条底片是 track：fit 时按内容宽，其余撑满。
    fit 刻意不用 scroll-view：底片宽 = 各段之和，没有可滚的溢出量；而 Skyline 下 scroll-view
    必须显式宽高，放进 Cell 值位那种按内容取宽的父级会被算成 0、整块消失（真机宽松才看得到）。
-   ratio / equal 轨道是 100%、确有横滚需求，仍用 ScrollView，并要求父级确定宽。
+   ratio / equal / scroll 轨道有确定宽且确有横滚需求，用 ScrollView，并要求父级确定宽。
    滑块 / 下划线都是 track 内的绝对定位元素，滚动时自然跟随。
    圆角引用 --mptk-control-radius，半圆由组件加 --radius-pill 类切到 pill token。
    等待态不盖转圈：段里全是文字 / 图标，转圈会把段挤宽或压住字，
@@ -13,11 +14,15 @@
 @use '../../design/_busy.scss' as busy;
 
 .mptk-seg {
-  /* 指示器内缩：滑块四边各让一个内缩 token（细分视觉值，不是间距档）。上下两条读这里的
-     变量，左右两条在组件内联里读同一个 --mptk-seg-inset，不再各写一份数值。
-     下划线左右各缩 one step。 */
+  /* 指示器与文字/间距局部槽位：组件强类型 props 统一写入这里，全局默认值来自 kit.config.mjs。
+     进入 calc() 的零基线一律写 0px，规避 Skyline 丢弃无单位零加减表达式。 */
   --mptk-seg-inset: var(--mptk-c-segmented-inset);
   --mptk-seg-line-inset: var(--mptk-space-3);
+  --mptk-seg-line-h: var(--mptk-c-segmented-line-h);
+  --mptk-seg-line-gap: 0px;
+  --mptk-seg-line-radius: var(--mptk-radius-none);
+  --mptk-seg-font-size: var(--mptk-font-sm);
+  --mptk-seg-line-height: var(--mptk-line-sm);
   --mptk-seg-item-pad: var(--mptk-space-3);
   --mptk-seg-item-min: var(--mptk-control-h-sm);
   position: relative;
@@ -32,12 +37,9 @@
 .mptk-seg--xs {
   --mptk-seg-item-pad: var(--mptk-space-2);
   --mptk-seg-item-min: var(--mptk-control-h-xs);
+  --mptk-seg-font-size: var(--mptk-font-xs);
+  --mptk-seg-line-height: var(--mptk-line-xs);
   height: var(--mptk-control-h-xs);
-}
-
-.mptk-seg--xs .mptk-seg__item {
-  font-size: var(--mptk-font-xs);
-  line-height: var(--mptk-line-xs);
 }
 
 .mptk-seg--sm {
@@ -86,11 +88,13 @@
 
 .mptk-seg--line {
   border-radius: var(--mptk-radius-none);
+  overflow: visible;
 }
 
 .mptk-seg--line .mptk-seg__track {
   border-radius: var(--mptk-radius-none);
   background-color: var(--mptk-s-transparent);
+  overflow: visible;
 }
 
 .mptk-seg--locked {
@@ -148,6 +152,23 @@
   min-width: var(--mptk-s-full);
 }
 
+/* scroll 档：段不伸展，轨道至少撑满可视区以便未溢出时按 align 对齐，
+   溢出时自动扩宽交由 ScrollView 横滑；用首/尾段 auto 外边距避免 flex-end 裁掉左侧内容。 */
+.mptk-seg--scroll .mptk-seg__track {
+  display: flex;
+  width: auto;
+  min-width: var(--mptk-s-full);
+}
+
+.mptk-seg--scroll.mptk-seg--align-end .mptk-seg__item--first,
+.mptk-seg--scroll.mptk-seg--align-center .mptk-seg__item--first {
+  margin-left: var(--mptk-s-margin-auto);
+}
+
+.mptk-seg--scroll.mptk-seg--align-center .mptk-seg__item--last {
+  margin-right: var(--mptk-s-margin-auto);
+}
+
 .mptk-seg__thumb {
   position: absolute;
   top: var(--mptk-seg-inset);
@@ -202,8 +223,8 @@
   padding-right: var(--mptk-seg-item-pad);
   padding-left: var(--mptk-seg-item-pad);
   color: var(--mptk-fg-2);
-  font-size: var(--mptk-font-sm);
-  line-height: var(--mptk-line-sm);
+  font-size: var(--mptk-seg-font-size);
+  line-height: var(--mptk-seg-line-height);
 }
 
 .mptk-seg--ratio .mptk-seg__item {
@@ -274,23 +295,46 @@
 /* 下划线是容器级元素（不是选中段的子元素），切换时在段之间滑过去，而不是瞬移。 */
 .mptk-seg__line {
   position: absolute;
-  bottom: var(--mptk-s-zero);
-  height: var(--mptk-c-segmented-line-h);
+  bottom: var(--mptk-seg-line-gap);
+  height: var(--mptk-seg-line-h);
+  border-radius: var(--mptk-seg-line-radius);
   background-color: var(--mptk-control-active);
   transition-property: left, width;
   transition-duration: var(--mptk-dur);
   transition-timing-function: var(--mptk-ease);
 }
 
-/* 下划线形态量不到时的兜底：画在选中段自己底部，左右各缩一个间距档。 */
+/* 下划线形态量不到时的兜底：默认画在选中段自己底部，左右各缩一个间距档。 */
 .mptk-seg__self-line {
   position: absolute;
   z-index: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
+  bottom: var(--mptk-seg-line-gap);
   right: var(--mptk-seg-line-inset);
   left: var(--mptk-seg-line-inset);
-  height: var(--mptk-c-segmented-line-h);
+  height: var(--mptk-seg-line-h);
+  border-radius: var(--mptk-seg-line-radius);
   background-color: var(--mptk-control-active);
+}
+
+.mptk-seg--line-item .mptk-seg__self-line,
+.mptk-seg--line-text .mptk-seg__self-line {
+  right: var(--mptk-s-zero);
+  left: var(--mptk-s-zero);
+}
+
+/* static 轨下 width='text' 且 anchor='track'：让文字盒竖向撑满段高并居中，
+   从而同时贴合文字宽度与轨道底部。 */
+.mptk-seg--line-text.mptk-seg--line-anchor-track .mptk-seg__text {
+  height: var(--mptk-s-full);
+  justify-content: center;
+}
+
+/* static 轨下锚在文字下沿：兜底线挂在 .mptk-seg__text 内，紧贴其下沿并让出 line-gap。 */
+.mptk-seg--line-text.mptk-seg--line-anchor-text .mptk-seg__self-line,
+.mptk-seg--line-fixed.mptk-seg--line-anchor-text .mptk-seg__self-line {
+  top: var(--mptk-s-full);
+  bottom: auto;
+  margin-top: var(--mptk-seg-line-gap);
 }
 
 /* 等待态：滑块自己的底色呼吸，文字、段宽、指示器位置一律不动。
