@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 
-/** base = 底座统一指示器；native-black / native-white = 微信原生黑 / 白指示器。 */
+/** base = 底座统一指示器；native-black / native-white 保留类型兼容，统一走底座指示器。 */
 export type PullDownRefreshStyle = 'base' | 'native-black' | 'native-white'
 export type PullDownRefreshStatus = 'idle' | 'pulling' | 'ready' | 'refreshing'
 
@@ -31,15 +31,6 @@ export interface PullDownRefreshController {
 }
 
 const IDLE_STATE: PullDownRefreshState = { triggered: false }
-
-/** base 与自定义指示器都把微信原生指示器关掉（none），由底座在 slot="refresher" 里绘制。 */
-export function resolveRefresherDefaultStyle(
-  style: PullDownRefreshStyle,
-  hasCustomIndicator: boolean,
-): 'black' | 'white' | 'none' {
-  if (hasCustomIndicator || style === 'base') return 'none'
-  return style === 'native-white' ? 'white' : 'black'
-}
 
 export function clampPullDistance(dy: number, maxDistance: number): number {
   if (!Number.isFinite(dy) || dy <= 0) return 0

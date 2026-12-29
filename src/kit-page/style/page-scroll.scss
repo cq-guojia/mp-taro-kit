@@ -19,34 +19,10 @@
   width: var(--mptk-s-full);
 }
 
-/* 一楼与二楼刚性连动轨道：常规态无 transform / 无 transition；
- * 进出二楼时单容器整体平移，二楼顶在轨道上方（translateY(-100%)）与一楼顶边严丝合缝、同速上下。 */
-.mptk-kit-page__floor-track {
-  display: flex;
-  flex-basis: var(--mptk-s-zero);
-  flex-direction: column;
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  height: var(--mptk-s-zero);
-  position: relative;
-  width: var(--mptk-s-full);
-}
-
-.mptk-kit-page__floor-track--enter {
-  transition-duration: 520ms;
-  transition-property: transform;
-  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.mptk-kit-page__floor-track--exit {
-  transition-duration: 420ms;
-  transition-property: transform;
-  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
 .mptk-kit-page__floor-shield {
   bottom: var(--mptk-s-zero);
   left: var(--mptk-s-zero);
+  pointer-events: auto;
   position: absolute;
   right: var(--mptk-s-zero);
   top: var(--mptk-s-zero);
@@ -58,6 +34,7 @@
   flex-shrink: var(--mptk-s-flex-shrink);
   flex-basis: var(--mptk-s-zero);
   height: var(--mptk-s-zero);
+  position: relative;
   width: var(--mptk-s-full);
 }
 
@@ -80,27 +57,22 @@
   width: var(--mptk-s-full);
 }
 
-/* 下拉刷新的底座统一指示器（refresher-default-style="none" 时走 slot="refresher"）。
- * 自身背景透明，由 ScrollView + refresherBackground 统一铺 --mptk-surface-3，彻底消除双色横条拼接。
- * 不写 overflow: hidden，避免高指示器（如 Canvas 水滴）在阈值附近被硬裁上半截。 */
+/* 下拉指示器随位移层顶部联动：bottom: 0 贴在内容顶边之上，由 scroll-view 视口自然裁切；
+ * 不设 overflow: hidden，避免波浪向上出血区被裁；dy 状态隔离在子树内。 */
 .mptk-kit-pull-refresh {
   align-items: center;
   background-color: transparent;
+  bottom: var(--mptk-s-zero);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  overflow: hidden;
-  position: relative;
+  left: var(--mptk-s-zero);
+  pointer-events: none;
+  position: absolute;
+  right: var(--mptk-s-zero);
   width: var(--mptk-s-full);
-}
-
-.mptk-kit-pull-refresh--active {
-  overflow: visible;
-}
-
-.mptk-kit-pull-refresh--expanded {
-  justify-content: flex-start;
+  z-index: 1;
 }
 
 .mptk-kit-pull-refresh__inner {
@@ -142,9 +114,7 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 下拉二楼容器：
- * - --stage：WebView 推拉轨道顶边上方（top: 0 + translateY(-100%)），与一楼同轨上下连动；
- * - --native：Skyline 官方 slot="refresher" 内，由原生引擎刚性推进一楼与二楼（full 与 panel 均零缝隙）。 */
+/* 二楼浮层：固定在视口顶部，脱离一楼滚动内容流；预览态跟手渐显微缩，展开/收起走 240ms 过渡。 */
 .mptk-kit-second-floor {
   background-color: var(--mptk-surface-3);
   box-sizing: border-box;
@@ -160,13 +130,16 @@
   z-index: 5;
 }
 
-.mptk-kit-second-floor--stage {
-  transform: translateY(var(--mptk-s-full-neg));
+.mptk-kit-second-floor--preview {
+  transition: none;
 }
 
-.mptk-kit-second-floor--native {
-  height: var(--mptk-s-full);
-  z-index: 1;
+.mptk-kit-second-floor--open,
+.mptk-kit-second-floor--closing,
+.mptk-kit-second-floor--settling {
+  transition-duration: 240ms;
+  transition-property: opacity, transform;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .mptk-kit-second-floor--panel {

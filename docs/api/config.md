@@ -139,18 +139,18 @@ export default {
 
 | 键 | 默认 | 含义 |
 |---|---|---|
-| `scroll` | `false` | 是否默认启用内置滚动壳；单页用 `scroll={false}` 关闭，或传对象覆盖下面三项 |
+| `scroll` | `false` | 是否默认启用内置滚动壳；单页用 `scroll={false}` 关闭，或传对象覆盖对应项 |
 | `lowerThreshold` | `50` | 触底阈值（px，沿用 `scroll-view` 的 `lower-threshold`） |
 | `showScrollbar` | `true` | 滚动条显隐；Skyline 不显示滚动条，WebView 按该值生效 |
 | `safeAreaBottom` | `true` | 底部安全区是否作为滚动内容尾距（页面自己已加尾距时可关） |
 | `bounces` | `false` | 到顶/到底弹性回弹；默认 `false`（未配置刷新/二楼时不拉出底色），显式 `true` 恢复弹性 |
-| `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式：`base` 底座统一指示器 / `native-black` / `native-white` 微信原生黑 / 白 |
+| `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
 | `secondFloor.threshold` | `150` | 触发二楼的下拉距离（px，对齐微信默认 `150`） |
 | `secondFloor.closeThreshold` | `80` | 二楼内上推关闭的阈值（px，对齐微信默认 `80`） |
 | `secondFloor.scrollEnabled` | `true` | 处于二楼状态时是否允许继续滚动 |
-| `secondFloor.pinned` | `true` | 即将打开二楼时是否定住吸附（`refresher-two-level-pinned`） |
+| `secondFloor.pinned` | `true` | 保留兼容键（`<MotionScroll>` 统一停驻展开，不再映射原生 refresher 属性） |
 
 页面级 `KitPage` 的 `scroll` / `pullDownRefresh` / `secondFloor` 同名键覆盖全局；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
@@ -274,3 +274,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-28：`runtime.kitPage` 新增 `bounces`（默认 `false`）与 `secondFloor` 默认组（`threshold: 150` / `closeThreshold: 80` / `scrollEnabled: true` / `pinned: true`）
 - 2026-12-28 22:14:55：同步新增红点直径令牌后的生成规模
 - 2026-12-28 23:19:16：同步新增 2xs 字号行高令牌后的生成规模
+- 2026-12-29：`runtime.kitPage` 说明同步 `<MotionScroll>` 单轨实现：下拉刷新样式三档统一走底座指示器，`secondFloor.pinned` 改为保留兼容键

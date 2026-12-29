@@ -55,6 +55,7 @@ Component({
       this._jsEmitThresholdHits = this._emitThresholdHits.bind(this)
       this._jsEmitSettle = this._emitSettle.bind(this)
       this._cfg = this._readConfig()
+      this._activeSnapApplied = this._cfg.activeSnap
       if (this._worklet) {
         this._sharedOffset = wx.worklet.shared(0)
         this._sharedScrollTop = wx.worklet.shared(0)
@@ -67,6 +68,7 @@ Component({
         })
       }
       this._applyConfig()
+      if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
       this.setData({ _worklet: this._worklet })
     },
     ready() {
@@ -98,6 +100,27 @@ Component({
         this._sharedScrollLast.value = core.UNREPORTED_VALUE
       }
       this._applyConfig()
+      // activeSnap 动态更新：仅目标值变化时驱动轨道停驻/归零（展开、刷新停驻、收起共用一条通路）。
+      if (
+        this._mounted
+        && this._cfg.activeSnap !== null
+        && this._cfg.activeSnap !== this._activeSnapApplied
+      ) {
+        this._snapTo(this._cfg.activeSnap, true)
+      }
+      this._activeSnapApplied = this._cfg.activeSnap
+    },
+    _snapTo(value, animate) {
+      const target = core.finiteNumber(value, 0)
+      this._offset = target
+      if (this._worklet && this._sharedOffset) {
+        this._sharedOffset.value = animate
+          ? wx.worklet.timing(target, { duration: 240 })
+          : target
+        this._sharedDragLast.value = core.UNREPORTED_VALUE
+      } else {
+        this._applyFallback(target, Boolean(animate))
+      }
     },
     _emit(name, detail) {
       this.triggerEvent(SCROLL_EVENTS[name] || name, detail)
@@ -200,8 +223,9 @@ Component({
       if (!this._touchPrev) return
       this._touchPrev = null
       const cfg = this._cfg
+      // activeSnap 是显式停驻目标（可超出拖动区间，如展开大面板）；未指定时按 snapPoints 就近吸附。
       const target = cfg.activeSnap !== null
-        ? core.clamp(cfg.activeSnap, cfg.min, cfg.max)
+        ? cfg.activeSnap
         : core.settleValue(this._offset, cfg).value
       this._offset = target
       this._applyFallback(target, true)
@@ -291,8 +315,8 @@ Component({
               target = points[i]
             }
           }
+          target = target < cfg.min ? cfg.min : target > cfg.max ? cfg.max : target
         }
-        target = target < cfg.min ? cfg.min : target > cfg.max ? cfg.max : target
         this._sharedOffset.value = wx.worklet.timing(target, { duration: 240 })
         const progress = cfg.max === cfg.min ? 0 : (target - cfg.min) / (cfg.max - cfg.min)
         wx.worklet.runOnJS(this._jsEmitSettle)(target, progress, cancelled)

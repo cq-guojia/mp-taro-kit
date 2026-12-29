@@ -1,4 +1,4 @@
-import { cssLength } from '../utils/css-length.js'
+import { cssLength, resolveLengthPx } from '../utils/css-length.js'
 
 /** full = 铺满滚动视口（覆盖全屏感）；panel = 局部面板（配合 height）。 */
 export type SecondFloorMode = 'full' | 'panel'
@@ -136,7 +136,7 @@ export function resolveEffectiveMaxDistance(
 }
 
 /**
- * 解析二楼展开容器高度：
+ * 解析二楼展开容器高度（CSS 字符串）：
  * - full 模式用 KitPage 测得的滚动区实高 px（Skyline 不支持 scroll-view 子节点百分比高度）；
  * - panel 模式走 cssLength（number 按 750 稿 rpx，string 原样透传），默认 520rpx。
  */
@@ -152,4 +152,47 @@ export function resolveSecondFloorHeight(
   }
   const normalized = cssLength(configuredHeight)
   return normalized !== undefined && normalized.trim() !== '' ? normalized : '520rpx'
+}
+
+/** 二楼上推让位高度（运行时逻辑 px）：<MotionScroll activeSnap> 需要的数值停驻目标。 */
+export function resolveSecondFloorHeightPx(
+  mode: SecondFloorMode,
+  configuredHeight: number | string | undefined,
+  scrollHeight: number | null,
+): number {
+  const px = resolveLengthPx(resolveSecondFloorHeight(mode, configuredHeight, scrollHeight))
+  if (px !== null && Number.isFinite(px) && px > 0) return px
+  if (mode === 'full' && typeof scrollHeight === 'number' && Number.isFinite(scrollHeight) && scrollHeight > 0) {
+    return scrollHeight
+  }
+  return 0
+}
+
+/** 淘宝式二楼预览态插值结果：dy 在 refreshThreshold..threshold 之间线性渐显/微缩。 */
+export interface SecondFloorPreviewMetrics {
+  progress: number
+  opacity: number
+  scale: number
+}
+
+export const SECOND_FLOOR_PREVIEW_MAX_OPACITY = 0.85
+export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 0.92
+export const SECOND_FLOOR_PREVIEW_MAX_SCALE = 0.98
+
+export function resolveSecondFloorPreview(
+  dy: number,
+  previewStart: number,
+  threshold: number,
+): SecondFloorPreviewMetrics {
+  const safeDy = Number.isFinite(dy) ? dy : 0
+  const range = threshold - previewStart
+  const progress = range > 0
+    ? Math.max(0, Math.min((safeDy - previewStart) / range, 1))
+    : (safeDy >= threshold ? 1 : 0)
+  return {
+    progress,
+    opacity: Number((SECOND_FLOOR_PREVIEW_MAX_OPACITY * progress).toFixed(4)),
+    scale: Number((SECOND_FLOOR_PREVIEW_MIN_SCALE
+      + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * progress).toFixed(4)),
+  }
 }

@@ -1,20 +1,43 @@
 .mptk-motion-scroll {
-  position: relative;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+  width: 100%;
 }
 
 .mptk-motion-scroll__viewport {
   box-sizing: border-box;
+  flex-basis: 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  width: 100%;
 }
 
 .mptk-motion-scroll__surface {
-  position: relative;
   box-sizing: border-box;
+  position: relative;
+  width: 100%;
   will-change: transform;
 }
 
-.mptk-motion-scroll__leading,
-.mptk-motion-scroll__overlay {
+/* leading 挂在位移层顶部随轨道联动；零高容器，内容绝对定位向上展开，由 scroll-view 视口自然裁切。 */
+.mptk-motion-scroll__leading {
+  height: 0;
   position: relative;
+  width: 100%;
   z-index: 1;
+}
+
+/* overlay 脱离滚动流：默认不拦截手势，交互内容自行开启 pointer-events。 */
+.mptk-motion-scroll__overlay {
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 2;
 }

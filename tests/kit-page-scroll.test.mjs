@@ -1,6 +1,6 @@
 /**
- * KitPage 内置滚动壳、下拉刷新状态机与配置契约自检。
- * 用 jsdom + React 真挂载 dist 产物，组件桩保留全部事件和 refresher 属性供断言与触发。
+ * KitPage 内置滚动壳（<MotionScroll> 单轨）、下拉刷新状态机、二楼状态机与配置契约自检。
+ * 用 jsdom + React 真挂载 dist 产物；自定义元素 mptk-motion-scroll 的事件从 DOM 节点 __reactProps$ 上取。
  */
 import test, { beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
@@ -125,7 +125,6 @@ const { KitPage, useKitPageScroll } = await import('../dist/kit-page/index.js')
 const { hasDirectScrollView } = await import('../dist/kit-page/scroll-inject.js')
 const {
   createPullDownRefreshController,
-  resolveRefresherDefaultStyle,
   clampPullDistance,
   resolvePullStatus,
 } = await import('../dist/kit-page/pull-down-refresh.js')
@@ -134,6 +133,8 @@ const {
   resolveEffectiveMaxDistance,
   resolvePullProgress,
   resolveSecondFloorHeight,
+  resolveSecondFloorHeightPx,
+  resolveSecondFloorPreview,
   resolveSecondFloorStatus,
 } = await import('../dist/kit-page/second-floor.js')
 const { validateConfig, renderRuntimeGenerated, resolveConfig } = await import('../scripts/lib/kit-config.mjs')
@@ -146,6 +147,72 @@ function scrollViewProps() {
   return (globalThis.__mptkScrollProps ?? []).filter((entry) => entry.tag === 'mptk-scroll-view').map((entry) => entry.props)
 }
 
+function hasToken(className, token) {
+  return String(className ?? '').split(/\s+/).includes(token)
+}
+
+function lastProps(match) {
+  return (globalThis.__mptkScrollProps ?? []).filter(match).at(-1)?.props ?? {}
+}
+
+function viewPropsByClass(token) {
+  return lastProps((entry) => entry.tag === 'mptk-view' && hasToken(entry.props.className, token))
+}
+
+function textPropsByClass(token) {
+  return lastProps((entry) => entry.tag === 'mptk-text' && String(entry.props.className ?? '').includes(token))
+}
+
+function innerScrollProps() {
+  return lastProps((entry) => entry.tag === 'mptk-scroll-view' && hasToken(entry.props.className, 'mptk-kit-second-floor__scroll'))
+}
+
+function reactPropsOf(node) {
+  if (!node) return {}
+  const key = Object.keys(node).find((name) => name.startsWith('__reactProps$'))
+  return key ? node[key] : {}
+}
+
+function motionOf(container) {
+  return reactPropsOf(container.querySelector('mptk-motion-scroll'))
+}
+
+function fireMotion(entry, name, detail) {
+  React.act(() => {
+    const handler = motionOf(entry.container)[name]
+    assert.equal(typeof handler, 'function', `MotionScroll 缺事件 ${name}`)
+    handler({ detail })
+  })
+}
+
+function moveTo(entry, value) {
+  fireMotion(entry, 'onMove', { value, progress: value > 0 ? 1 : 0, delta: 0 })
+}
+
+function settle(entry, cancelled = false) {
+  fireMotion(entry, 'onSettle', { value: 0, progress: 0, cancelled })
+}
+
+function fireThreshold(entry, threshold, direction) {
+  fireMotion(entry, 'onThreshold', { threshold, direction, value: threshold })
+}
+
+function viewport(entry, height) {
+  fireMotion(entry, 'onViewport', { width: 375, height })
+}
+
+function wait(ms) {
+  return React.act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms))
+  })
+}
+
+function previewPanelStyle(entry) {
+  const panel = entry.container.querySelector('.mptk-kit-second-floor')
+  if (!panel) return null
+  return { opacity: panel.style.opacity, transform: panel.style.transform }
+}
+
 beforeEach(() => {
   installDom()
   resetKitForTests()
@@ -153,7 +220,10 @@ beforeEach(() => {
   globalThis.__mptkScrollHooks = []
   globalThis.__mptkResizeListeners = []
   globalThis.__mptkMeasureQueries = []
+  globalThis.__mptkVibrateCalls = []
   globalThis.__mptkTestRenderer = undefined
+  globalThis.__mptkHeaderHeight = undefined
+  globalThis.__mptkScrollHeight = undefined
 })
 
 afterEach(async () => {
@@ -206,12 +276,10 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   assert.equal(defaults.runtime.kitPage.scroll, false)
 })
 
-test('下拉刷新纯状态机：单一 triggered 闸门、防重入、restore/abort 返回值与成功/失败复位', async () => {
-  assert.equal(resolveRefresherDefaultStyle('base', false), 'none')
-  assert.equal(resolveRefresherDefaultStyle('native-black', false), 'black')
-  assert.equal(resolveRefresherDefaultStyle('native-white', false), 'white')
-  assert.equal(resolveRefresherDefaultStyle('native-black', true), 'none', '自定义指示器必须关掉原生样式')
+test('下拉刷新纯状态机：单一 triggered 闸门、防重入与成功/失败复位', async () => {
   assert.equal(clampPullDistance(120, 90), 90)
+  assert.equal(clampPullDistance(-10, 90), 0)
+  assert.equal(clampPullDistance(Number.NaN, 90), 0)
   assert.equal(resolvePullStatus(45, 45), 'ready')
   assert.equal(resolvePullStatus(44, 45), 'pulling')
 
@@ -254,100 +322,123 @@ test('下拉刷新纯状态机：单一 triggered 闸门、防重入、restore/a
   assert.deepEqual(changes, [{ triggered: true }, { triggered: false }, { triggered: true }, { triggered: false }])
 })
 
-test('内置滚动壳：结构、有/无导航栏、触底转发、下拉刷新与稳定 overlay 容器', async () => {
+test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、触底/滚动/视口转发与稳定 overlay 容器', () => {
   let reached = 0
-  let resolveRefresh
-  const tree = h(
+  const entry = mount(h(
     KitPage,
     {
       scroll: true,
       navBar: { title: '订单' },
       header: h('div', { id: 'fixed-header' }),
       onReachBottom: () => { reached += 1 },
-      pullDownRefresh: { onRefresh: () => new Promise((resolve) => { resolveRefresh = resolve }) },
+      pullDownRefresh: {
+        threshold: 45,
+        maxDistance: 90,
+        indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
+        onRefresh: () => {},
+      },
       overlay: h('div', { id: 'page-overlay' }),
     },
     h('div', { id: 'page-body' }, '内容'),
-  )
-  const entry = mount(tree)
-  const sv = scrollViewProps()
-  assert.equal(sv.length, 1, '内置滚动壳只有一个 ScrollView')
-  const props = sv[0]
-  assert.equal(props.scrollY, true)
-  assert.equal(props.type, 'custom')
-  assert.equal(props.enhanced, true)
-  assert.equal(props.className, 'mptk-kit-page__scroll')
-  assert.equal(props.lowerThreshold, 50)
-  assert.equal(props.showScrollbar, true)
-  assert.equal(props.id?.startsWith('mptk-kit-scroll-'), true)
-  assert.equal(props.refresherEnabled, true)
-  assert.equal(props.refresherDefaultStyle, 'none')
-  assert.equal(props.refresherThreshold, 45)
-  assert.equal(props.refresherTriggered, false)
+  ))
+
+  assert.equal(entry.container.querySelectorAll('mptk-motion-scroll').length, 1, '内置滚动壳只有一个 MotionScroll')
+  const motion = motionOf(entry.container)
+  assert.equal(motion.scrollY, true)
+  assert.equal(motion.bounces, false, '默认禁止露底')
+  assert.equal(motion.showScrollbar, true)
+  assert.equal(motion.lowerThreshold, 50)
+  assert.equal(motion.overscrollTopMax, 90, '仅刷新时上限取 maxDistance')
+  assert.equal(motion.overscrollBottomMax, 0)
+  assert.equal(motion.damping, 1)
+  assert.deepEqual(motion.snapPoints, [0])
+  assert.equal(motion.activeSnap, null, '常规态不强制停驻')
+  assert.deepEqual(motion.thresholds, [45], '阈值按能力组装')
+  assert.equal(motion.scrollToTopToken, null)
+  assert.equal(motion.scrollDuration, 450)
+  assert.equal(motion.disabled, false)
+  for (const key of Object.keys(motion)) {
+    assert.equal(/^refresher/i.test(key), false, `旧原生 refresher 属性未清干净：${key}`)
+  }
+
+  const wrapper = entry.container.querySelector('.mptk-kit-page__scroll')
+  assert.equal(viewPropsByClass('mptk-kit-page__scroll').id?.startsWith('mptk-kit-scroll-'), true)
+  assert.notEqual(wrapper?.style.backgroundColor, '', '有刷新/二楼时滚动壳铺页面底色')
+  const shell = entry.container.querySelector('.mptk-page-shell--scroll')
+  assert.ok(shell, '根容器带内置滚动标记类')
+  const nav = entry.container.querySelector('mptk-view.mptk-navbar')
+  assert.ok(nav && shell.firstElementChild === nav, '导航栏在流内、位于滚动区前')
   assert.equal(entry.container.querySelector('#fixed-header') !== null, true, '自绘固定头在滚动区上方')
   assert.equal(entry.container.querySelector('#page-body') !== null, true)
   assert.equal(entry.container.querySelector('#page-overlay') !== null, true)
+  assert.ok(entry.container.querySelector('.mptk-kit-page__overlay'), 'overlay 恒定分支存在')
 
-  const shell = entry.container.querySelector('.mptk-page-shell--scroll')
-  assert.ok(shell, '根容器带内置滚动标记类')
-  const overlayHost = entry.container.querySelector('.mptk-kit-page__overlay')
-  assert.ok(overlayHost, 'overlay 恒定分支存在')
   const content = entry.container.querySelector('.mptk-kit-page__content')
   assert.ok(content?.classList.contains('mptk-kit-page__content--safe-bottom'), '安全区走内容容器 padding，不另起 spacer')
-  const nav = entry.container.querySelector('mptk-view.mptk-navbar')
-  assert.ok(nav && shell.firstElementChild === nav, '导航栏在流内、位于滚动区前')
-  const refreshSlot = entry.container.querySelector('[slot="refresher"]')
-  assert.ok(refreshSlot?.classList.contains('mptk-kit-pull-refresh'))
-  assert.ok(refreshSlot.querySelector('.mptk-wave'), '默认 refresh 样式内置弹性波浪')
+  assert.equal(content?.closest('mptk-motion-scroll') !== null, true, '默认 children 包在 MotionScroll 内容槽内')
 
-  React.act(() => { props.onScrollToLower() })
+  const leadingSlot = entry.container.querySelector('[slot="leading"]')
+  assert.ok(leadingSlot, '重启/二楼时挂 leading 槽')
+  const refreshSlot = leadingSlot.querySelector('.mptk-kit-pull-refresh')
+  assert.ok(refreshSlot)
+  assert.equal(refreshSlot.style.height, '56px', '指示器槽高 = max(threshold, 56)')
+  assert.equal(refreshSlot.querySelector('#ind')?.textContent, 'idle:0', '自定义指示器接管默认波浪')
+  assert.equal(entry.container.querySelector('[slot="overlay"]'), null, '未配置二楼时不挂 overlay 槽')
+
+  fireMotion(entry, 'onReachbottom', { direction: 'bottom' })
   assert.equal(reached, 1, '触底回调没转发')
 
-  React.act(() => { props.onRefresherStatusChange({ detail: { dy: 60 } }) })
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '过阈值后保持内置 SVG 贝塞尔波浪')
+  fireMotion(entry, 'onScroll', { scrollTop: 400, scrollLeft: 0, scrollHeight: 1000, scrollWidth: 375 })
+  assert.ok(entry.container.querySelector('.mptk-fab'), '滚动越过阈值显示回顶按钮')
+  const backToTopProps = lastProps((item) => item.tag === 'mptk-view'
+    && hasToken(item.props.className, 'mptk-btn')
+    && typeof item.props.onClick === 'function')
+  React.act(() => { backToTopProps.onClick() })
+  assert.equal(motionOf(entry.container).scrollToTopToken, 1, '内置滚动回顶走 scrollToTopToken 而非查节点')
+
+  viewport(entry, 640)
+  assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '640px', 'onViewport 喂内容最小高度')
+
+  moveTo(entry, 60)
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60')
   assert.equal(entry.container.querySelector('.mptk-wave__canvas'), null, '不再渲染 Canvas')
-  let refreshPromise
+  moveTo(entry, 30)
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'pulling:30')
+  moveTo(entry, 0)
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0')
+
   entry.rerender(h(KitPage, {
     scroll: true,
     navBar: false,
-    pullDownRefresh: {
-      style: 'native-white',
-      onRefresh: () => new Promise((resolve) => { resolveRefresh = resolve; refreshPromise = resolve }),
-    },
+    pullDownRefresh: { threshold: 45, onRefresh: () => {} },
   }, '内容'))
-  const nextProps = scrollViewProps().at(-1)
-  assert.equal(nextProps.refresherDefaultStyle, 'white', '原生白色样式映射到 refresher-default-style')
   assert.equal(entry.container.querySelector('mptk-view.mptk-navbar'), null, 'navBar={false} 不渲染导航栏')
-  assert.equal(entry.container.querySelector('.mptk-kit-page__scroll') !== null, true, '无导航栏时滚动区仍在')
-
-  React.act(() => { nextProps.onRefresherRefresh() })
-  assert.equal(scrollViewProps().at(-1).refresherTriggered, true)
-  resolveRefresh()
-  await React.act(async () => { await Promise.resolve() })
-  await flush()
-  assert.equal(scrollViewProps().at(-1).refresherTriggered, false, 'refresh 结束后必须复位')
-  assert.equal(typeof refreshPromise, 'function')
+  assert.equal(entry.container.querySelectorAll('mptk-motion-scroll').length, 1, '无导航栏时滚动壳仍在')
+  assert.ok(entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh .mptk-wave'), '默认刷新样式内置弹性波浪')
 })
 
-test('下拉刷新页面覆盖：自定义指示器、阈值与位置上限都落到 ScrollView', async () => {
+test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截断', () => {
   const entry = mount(h(KitPage, {
     scroll: { lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false },
     pullDownRefresh: {
-      style: 'base',
       threshold: 60,
       maxDistance: 100,
       indicator: (state) => h('span', { id: 'custom-indicator' }, `${state.status}:${state.dy}`),
       onRefresh: () => {},
     },
   }, '内容'))
-  const props = scrollViewProps().at(-1)
-  assert.equal(props.lowerThreshold, 80)
-  assert.equal(props.showScrollbar, false)
-  assert.equal(props.refresherThreshold, 60)
-  assert.equal(props.refresherDefaultStyle, 'none')
+  const motion = motionOf(entry.container)
+  assert.equal(motion.lowerThreshold, 80)
+  assert.equal(motion.showScrollbar, false)
+  assert.equal(motion.overscrollTopMax, 100)
+  assert.deepEqual(motion.thresholds, [60])
   assert.equal(entry.container.querySelector('.mptk-kit-page__content--safe-bottom'), null, 'safeAreaBottom: false 不加底部 padding')
-  React.act(() => { props.onRefresherPulling({ detail: { dy: 180 } }) })
+  moveTo(entry, 180)
   assert.equal(entry.container.querySelector('#custom-indicator')?.textContent, 'ready:100', '自定义指示器按 maxDistance 截断')
+  moveTo(entry, Number.NaN)
+  assert.equal(entry.container.querySelector('#custom-indicator')?.textContent, 'idle:0', '非法数值回落 0')
+  moveTo(entry, -20)
+  assert.equal(entry.container.querySelector('#custom-indicator')?.textContent, 'idle:0', '负值回落 0')
 })
 
 test('嵌套 ScrollView 拦截、scroll={false} 兼容与回顶只读回执', () => {
@@ -393,21 +484,77 @@ test('插件在全局 Skyline 下补 disableScroll，允许页面显式关闭与
   assert.equal('disableScroll' in JSON.parse(webview['pages/a/index.json'].source), false)
 })
 
-test('内置滚动样式与插件产物契约', () => {
+test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   const css = read('dist/kit-page/style/index.css')
-  for (const cls of ['.mptk-page-shell--scroll', '.mptk-kit-page__scroll', '.mptk-kit-page__content', '.mptk-kit-page__content--safe-bottom', '.mptk-kit-page__overlay', '.mptk-kit-pull-refresh']) {
+  for (const cls of [
+    '.mptk-page-shell--scroll',
+    '.mptk-kit-page__scroll',
+    '.mptk-kit-page__content',
+    '.mptk-kit-page__content--safe-bottom',
+    '.mptk-kit-page__overlay',
+    '.mptk-kit-pull-refresh',
+    '.mptk-kit-second-floor',
+    '.mptk-kit-second-floor--preview',
+    '.mptk-kit-second-floor--open',
+    '.mptk-kit-second-floor--closing',
+    '.mptk-kit-second-floor--settling',
+    '.mptk-kit-page__floor-shield',
+    '.mptk-kit-second-floor__handle',
+    '.mptk-kit-second-floor__handle--panel',
+    '.mptk-kit-second-floor__close-btn',
+    '.mptk-kit-second-floor__close-text',
+  ]) {
     assert.ok(css.includes(cls), `内置滚动样式缺 ${cls}`)
   }
   assert.equal(css.includes('.mptk-kit-page__safe-bottom'), false, '独立安全区 spacer 已删除')
+  assert.equal(css.includes('mptk-kit-page__floor-track'), false, '旧轨道舞台样式已删除')
+  assert.equal(css.includes('mptk-kit-pull-refresh--expanded'), false, '旧展开态样式已删除')
   assert.match(css, /flex-basis:\s*var\(--mptk-s-zero\)/)
   assert.match(css, /height:\s*var\(--mptk-s-zero\)/)
   assert.match(css, /\.mptk-kit-page__content--safe-bottom\s*\{[^}]*padding-bottom:\s*env\(safe-area-inset-bottom\)/)
+  assert.match(css, /\.mptk-kit-pull-refresh\s*\{[^}]*position:\s*absolute/)
+  assert.match(css, /\.mptk-kit-page__floor-shield\s*\{[^}]*pointer-events:\s*auto/)
+  assert.match(css, /\.mptk-kit-second-floor--preview\s*\{[^}]*transition:\s*none/)
+  assert.match(css, /\.mptk-kit-second-floor--open,\s*\.mptk-kit-second-floor--closing,\s*\.mptk-kit-second-floor--settling\s*\{[^}]*transition-duration:\s*240ms/)
+  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*left:\s*var\(--mptk-s-half\)/)
+  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*transform:\s*translateX\(var\(--mptk-s-half-neg\)\)/)
+  assert.match(css, /\.mptk-kit-second-floor__handle--panel\s*\{[^}]*bottom:\s*var\(--mptk-space-3\)/)
   assert.equal(existsSync(fileURLToPath(new URL('../demo/src/components/DemoShell.tsx', import.meta.url))), false, '私有 DemoShell 已删除')
+
   const demoCss = read('demo/dist/common.wxss')
   assert.match(demoCss, /mptk-page-shell--scroll/, '演示站产物缺内置滚动壳样式')
+  assert.match(demoCss, /mptk-kit-second-floor--preview/, '演示站产物缺二楼预览过渡样式')
   const demoConfig = read('demo/dist/app.js')
   assert.match(demoConfig, /kitPage:\{scroll:!0/, '演示站产物没启用内置滚动')
   assert.match(read('scripts/plugin/index.cjs'), /applyDisableScroll/, '插件缺 disableScroll 自动注入')
+
+  const appJson = JSON.parse(read('demo/dist/app.json'))
+  assert.deepEqual(appJson.usingComponents, { 'mptk-motion-scroll': '/mptk-native/motion-scroll/index' }, '只注册被引用的 MotionScroll 原语')
+  for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+    assert.equal(existsSync(`${root}/demo/dist/mptk-native/motion-scroll/${file}`), true, `演示站缺 motion-scroll/${file}`)
+  }
+  assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-core.js`), true, '演示站缺 shared/motion-core.js')
+  for (const name of ['motion-track', 'motion-scale', 'motion-press']) {
+    assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}`), false, `未引用原语 ${name} 不得 emit`)
+  }
+  const demoJs = read('demo/dist/common.js')
+  assert.match(demoJs, /name:"leading"/, '产物缺 leading slot 名')
+  assert.match(demoJs, /name:"overlay"/, '产物缺 overlay slot 名')
+  assert.doesNotMatch(demoJs, /name:"refresher"/, '产物不得再有 refresher slot')
+
+  const nativeWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
+  assert.match(nativeWxml, /<slot name="leading" \/>/)
+  assert.match(nativeWxml, /<slot name="overlay" \/>/)
+  const nativeWxss = read('scripts/plugin/native/components/motion-scroll/index.wxss')
+  assert.match(nativeWxss, /\.mptk-motion-scroll__leading\s*\{[^}]*height:\s*0/)
+  assert.match(nativeWxss, /\.mptk-motion-scroll__overlay\s*\{[^}]*position:\s*absolute/)
+  const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
+  assert.match(nativeJs, /_snapTo/, 'MotionScroll 原语缺显式停驻通路')
+  for (const file of ['index.js', 'index.wxml', 'index.wxss', 'index.json']) {
+    const text = read(`scripts/plugin/native/components/motion-scroll/${file}`)
+    assert.doesNotMatch(text, /pullDown|secondFloor|twoLevel/i, `motion-scroll/${file} 不得混入业务词`)
+  }
+  assert.doesNotMatch(read('scripts/plugin/native/shared/motion-core.js'), /pullDown|secondFloor|twoLevel/i)
 })
 
 async function captureWarn(fn) {
@@ -423,18 +570,19 @@ async function captureWarn(fn) {
   return warnings
 }
 
-test('问题 1/2：Taro Slot 编译出原生 slot 属性，短内容用测量 px 兜底而非百分比高度', () => {
+test('问题 1/2：Slot 产物、MotionScroll 接线与短内容测量 px 兜底', () => {
   assert.match(read('demo/dist/base.wxml'), /<view slot="\{\{i\.p\d+\}\}"/, 'WXML 模板缺 slot 属性')
-  assert.match(read('demo/dist/common.js'), /name:"refresher"/, '产物缺 refresher slot 名')
-  const kitSource = read('dist/kit-page/KitPage.js')
-  assert.match(kitSource, /Slot/, 'KitPage 必须用 Taro Slot')
-  assert.match(kitSource, /boundingClientRect\(\)/, '必须量滚动区实高')
+  const kitSource = read('src/kit-page/KitPage.tsx')
+  assert.match(kitSource, /<MotionScroll/)
+  assert.match(kitSource, /onViewport=/)
+  assert.doesNotMatch(kitSource, /refresherEnabled|refresherTwoLevel|refresherTriggered|refresherDefaultStyle|nativeTwoLevel|stageTwoLevel|skylineTwoLevelAttr|dismissNativeRefresher|refresherDismissing|dismissTimerRef|canRefreshAnchorDy|canTwoLevelAnchorDy/, '旧原生 refresher 双分支必须删净')
+  assert.doesNotMatch(read('dist/kit-page/KitPage.js'), /refresherEnabled|refresherTwoLevelEnabled|refresherDefaultStyle|refresherTriggered|nativeTwoLevel|skylineTwoLevelAttr/)
+  assert.doesNotMatch(read('dist/kit-page/pull-down-refresh.js'), /resolveRefresherDefaultStyle/, '旧原生样式映射已删除')
   assert.doesNotMatch(read('dist/kit-page/style/index.css'), /min-height:\s*100%/, 'Skyline 不用子节点百分比高度')
 
-  globalThis.__mptkScrollHeight = 640
   const entry = mount(h(KitPage, { scroll: true }, '短内容'))
+  viewport(entry, 640)
   assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '640px')
-  globalThis.__mptkScrollHeight = undefined
 })
 
 test('问题 3：onRefresh reject / 同步抛错被 KitPage 收口且状态复位', async () => {
@@ -442,20 +590,26 @@ test('问题 3：onRefresh reject / 同步抛错被 KitPage 收口且状态复�
     () => Promise.reject(new Error('异步失败')),
     () => { throw new Error('同步失败') },
   ]) {
+    let entry
     const warnings = await captureWarn(async () => {
-      const entry = mount(h(KitPage, { scroll: true, pullDownRefresh: { onRefresh } }, '内容'))
+      entry = mount(h(KitPage, {
+        scroll: true,
+        pullDownRefresh: { threshold: 45, onRefresh },
+      }, '内容'))
+      moveTo(entry, 60)
       await React.act(async () => {
-        scrollViewProps().at(-1).onRefresherRefresh()
-        await Promise.resolve()
+        motionOf(entry.container).onSettle({ detail: { value: 60, progress: 1, cancelled: false } })
+        await new Promise((resolve) => setTimeout(resolve, 0))
       })
-      return entry
     })
-    assert.ok(warnings.some((w) => w.includes('下拉刷新回调抛错')), '异常必须告警')
-    assert.equal(scrollViewProps().at(-1).refresherTriggered, false, '失败也必须复位')
+    assert.ok(warnings.some((item) => item.includes('下拉刷新回调抛错')), '异常必须告警')
+    assert.equal(motionOf(entry.container).activeSnap, 0, '失败后进入回缩，不再停驻在 threshold')
+    assert.ok(entry.container.querySelector('.mptk-wave__svg--flat'), '失败后进入平底回缩')
+    entry.unmount()
   }
 })
 
-test('问题 4：restore / abort 与在飞刷新并发不互踩状态', async () => {
+test('问题 4：控制器在飞并发不互踩状态', async () => {
   let calls = 0
   let resolveFirst
   const changes = []
@@ -468,7 +622,7 @@ test('问题 4：restore / abort 与在飞刷新并发不互踩状态', async ()
   )
   const first = machine.refresh()
   assert.equal(machine.getState().triggered, true)
-  assert.equal(machine.isInFlight(), true, '在飞时 restore / abort 不得清闸门')
+  assert.equal(machine.isInFlight(), true, '在飞时不得提前清闸门')
   const second = machine.refresh()
   assert.equal(calls, 1, '在飞期间不能启动第二轮')
   resolveFirst()
@@ -479,7 +633,7 @@ test('问题 4：restore / abort 与在飞刷新并发不互踩状态', async ()
   assert.equal(changes.filter((state) => state.triggered).length, 1, '只应有一次在飞切换')
 })
 
-test('问题 5/9：原生样式不逐帧更新，指示器子树隔离 dy 且缺 dy 不回退', () => {
+test('问题 5/9：dy 帧只喂局部子树，不重渲染页面 children；非法帧回落 0', () => {
   let childRenders = 0
   function Child() {
     childRenders += 1
@@ -487,32 +641,25 @@ test('问题 5/9：原生样式不逐帧更新，指示器子树隔离 dy 且缺
   }
   const entry = mount(h(KitPage, {
     scroll: true,
-    pullDownRefresh: { style: 'native-black', onRefresh: () => {} },
-  }, h(Child)))
-  const nativeProps = scrollViewProps().at(-1)
-  assert.equal(nativeProps.onRefresherPulling, undefined, '原生样式不订阅 dy 逐帧回调')
-  assert.equal(nativeProps.onRefresherStatusChange, undefined)
-  assert.equal(childRenders, 1)
-
-  entry.rerender(h(KitPage, {
-    scroll: true,
     pullDownRefresh: {
-      style: 'base',
+      threshold: 45,
       indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
       onRefresh: () => {},
     },
+    secondFloor: {
+      threshold: 150,
+      content: (state) => h('span', { id: 'sf-state' }, `${state.status}:${state.dy}`),
+    },
   }, h(Child)))
-  const before = childRenders
-  const baseProps = scrollViewProps().at(-1)
-  assert.equal(typeof baseProps.onRefresherPulling, 'function')
-  for (let dy = 10; dy <= 60; dy += 10) {
-    React.act(() => { baseProps.onRefresherStatusChange({ detail: { dy } }) })
-  }
-  assert.equal(childRenders, before, '逐帧下拉不得重渲染页面 children')
+  assert.equal(childRenders, 1)
+  for (let dy = 10; dy <= 60; dy += 10) moveTo(entry, dy)
+  assert.equal(childRenders, 1, '逐帧下拉不得重渲染页面 children')
   assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60')
-  React.act(() => { baseProps.onRefresherStatusChange({ detail: {} }) })
-  React.act(() => { baseProps.onRefresherPulling({ detail: { dy: Number.NaN } }) })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60', '缺 dy 不得把状态打回 idle')
+  assert.equal(entry.container.querySelector('#sf-state')?.textContent, 'pulling:60')
+  const before = childRenders
+  moveTo(entry, Number.NaN)
+  assert.equal(childRenders, before, '非法帧同样不得触发整页重渲染')
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', '缺 / 非法 dy 回落 0')
 })
 
 test('问题 6：applyDisableScroll 覆盖子包与深层页面路径', () => {
@@ -540,15 +687,18 @@ test('问题 6：applyDisableScroll 覆盖子包与深层页面路径', () => {
   assert.equal(JSON.parse(bundle['app-origin.wxss'].source), '', '非页面资产不得改动')
 })
 
-test('问题 7：scroll={false} 页面传 pullDownRefresh / onReachBottom 时开发期告警', async () => {
+test('问题 7：scroll={false} 页面传 pullDownRefresh / secondFloor / onReachBottom 时开发期告警', async () => {
   const warnings = await captureWarn(() => {
     mount(h(
       KitPage,
-      { scroll: false, onReachBottom: () => {}, pullDownRefresh: { onRefresh: () => {} } },
+      { scroll: false, onReachBottom: () => {}, pullDownRefresh: { onRefresh: () => {} }, secondFloor: { threshold: 150 } },
       h(ScrollView, null, '内容'),
     ))
   })
-  assert.ok(warnings.some((w) => w.includes('scroll={false}') && w.includes('pullDownRefresh') && w.includes('onReachBottom')))
+  assert.ok(warnings.some((item) => item.includes('scroll={false}')
+    && item.includes('pullDownRefresh')
+    && item.includes('secondFloor')
+    && item.includes('onReachBottom')))
 })
 
 test('问题 8：maxDistance < threshold 时仍能进入 ready 并告警纠正上限', () => {
@@ -570,14 +720,16 @@ test('问题 8：maxDistance < threshold 时仍能进入 ready 并告警纠正�
   } finally {
     console.warn = original
   }
-  assert.ok(warnings.some((w) => w.includes('maxDistance') && w.includes('threshold')), '非法上限必须告警')
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 80 } }) })
+  assert.ok(warnings.some((item) => item.includes('maxDistance') && item.includes('threshold')), '非法上限必须告警')
+  assert.equal(motionOf(entry.container).overscrollTopMax, 60, '上限纠正为 threshold')
+  moveTo(entry, 80)
   assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60', '上限纠正为 threshold')
 })
 
 test('第三轮问题 1/4：安全区计入内容盒，窗口 resize 重算并清理监听', () => {
   globalThis.__mptkScrollHeight = 640
   const entry = mount(h(KitPage, { scroll: true }, '短内容'))
+  viewport(entry, 640)
   const content = entry.container.querySelector('.mptk-kit-page__content')
   assert.equal(content?.style.minHeight, '640px')
   assert.ok(content?.classList.contains('mptk-kit-page__content--safe-bottom'), '默认启用安全区 padding')
@@ -589,91 +741,123 @@ test('第三轮问题 1/4：安全区计入内容盒，窗口 resize 重算并�
   assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '520px')
   entry.unmount()
   assert.equal(globalThis.__mptkResizeListeners.length, 0, '卸载清理 onWindowResize')
-  globalThis.__mptkScrollHeight = undefined
 })
 
-test('第三轮问题 3：刷新 settle 同批复位指示器，在飞 restore / abort 不跳变 dy', async () => {
-  let settle
-  let fail
+test('刷新停驻与回缩：activeSnap 停在 threshold、锁手势、回缩期平底、新下拉解除回缩', async () => {
+  let finishRefresh
+  let refreshCalls = 0
   const entry = mount(h(KitPage, {
     scroll: true,
     pullDownRefresh: {
       threshold: 45,
       maxDistance: 90,
-      indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
-      onRefresh: () => new Promise((resolve, reject) => { settle = resolve; fail = reject }),
-    },
-  }, '内容'))
-  const props = scrollViewProps().at(-1)
-  React.act(() => { props.onRefresherPulling({ detail: { dy: 80 } }) })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:80')
-  React.act(() => { props.onRefresherRefresh() })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'refreshing:80')
-  assert.equal(scrollViewProps().at(-1).refresherTriggered, true)
-  React.act(() => { props.onRefresherRestore() })
-  React.act(() => { props.onRefresherAbort() })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'refreshing:80', '在飞期间保持 dy 不跳变')
-
-  await React.act(async () => { settle(); await Promise.resolve() })
-  assert.equal(scrollViewProps().at(-1).refresherTriggered, false)
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', 'resolve 后同批复位，无旧 ready 帧')
-
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 70 } }) })
-  React.act(() => { scrollViewProps().at(-1).onRefresherRefresh() })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'refreshing:70')
-  await captureWarn(async () => {
-    await React.act(async () => { fail(new Error('刷新失败')); await Promise.resolve() })
-  })
-  assert.equal(scrollViewProps().at(-1).refresherTriggered, false)
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', 'reject 后同批复位')
-})
-
-test('第四轮问题 1：低于阈值松手 abort / restore 复位指示器，不卡在 pulling', () => {
-  for (const eventName of ['onRefresherAbort', 'onRefresherRestore']) {
-    const entry = mount(h(KitPage, {
-      scroll: true,
-      pullDownRefresh: {
-        threshold: 45,
-        indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
-        onRefresh: () => {},
-      },
-    }, '内容'))
-    const props = scrollViewProps().at(-1)
-    React.act(() => { props.onRefresherPulling({ detail: { dy: 30 } }) })
-    assert.equal(entry.container.querySelector('#ind')?.textContent, 'pulling:30')
-    React.act(() => { props[eventName]() })
-    assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', `${eventName} 后指示器归零`)
-    entry.unmount()
-  }
-})
-
-test('第四轮问题 2：在飞重复 onRefresherRefresh 忽略，不把 dy 打回 threshold', async () => {
-  let calls = 0
-  let settle
-  const entry = mount(h(KitPage, {
-    scroll: true,
-    pullDownRefresh: {
-      threshold: 45,
-      maxDistance: 90,
-      indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
       onRefresh: () => {
-        calls += 1
-        return new Promise((resolve) => { settle = resolve })
+        refreshCalls += 1
+        return new Promise((resolve) => { finishRefresh = resolve })
       },
     },
   }, '内容'))
-  const props = scrollViewProps().at(-1)
-  React.act(() => { props.onRefresherPulling({ detail: { dy: 80 } }) })
-  React.act(() => { props.onRefresherRefresh() })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'refreshing:80')
-  React.act(() => { props.onRefresherRefresh() })
-  assert.equal(calls, 1, '重复触发不得重调 onRefresh')
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'refreshing:80', '重复触发不跳到 threshold')
-  await React.act(async () => { settle(); await Promise.resolve() })
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0')
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  moveTo(entry, 80)
+  assert.ok(entry.container.querySelector('.mptk-wave__svg'))
+  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '未刷新手势不转圈')
+  settle(entry)
+  assert.equal(refreshCalls, 1)
+  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '刷新中转圈')
+  assert.ok(entry.container.querySelector('.mptk-wave__svg--spring'), '刷新中波浪压平')
+  let motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, 45, '刷新停驻在 refreshThreshold')
+  assert.equal(motion.disabled, true, '刷新期锁手势')
+  assert.equal(motion.bounces, false)
+  settle(entry)
+  assert.equal(refreshCalls, 1, '在飞重复 settle 不得重调 onRefresh')
+
+  await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
+  motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, 0, '刷新结束回缩到 0')
+  assert.equal(motion.disabled, true, '回缩窗口保持锁定')
+  assert.ok(entry.container.querySelector('.mptk-kit-pull-refresh--active'), '回缩期指示器槽保持激活')
+  assert.ok(entry.container.querySelector('.mptk-wave__svg--flat'), '回缩期波浪保持平底')
+  assert.ok(entry.container.querySelector('.mptk-wave__bleed--flat'), '回缩期背景保持平底')
+  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '回缩期保留转圈圆环随轨道收回')
+
+  moveTo(entry, 20)
+  motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, null, '新下拉解除回缩停驻')
+  assert.equal(motion.disabled, false)
+  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '新下拉恢复波浪')
+  assert.equal(entry.container.querySelector('.mptk-wave__svg--flat'), null)
+  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '新下拉不再是刷新转圈态')
 })
 
-test('第四轮问题 3：页面级 NaN / 0 / 负数告警并回落合法默认值', () => {
+test('刷新回缩窗口自然结束：解除停驻与平底，不影响后续下拉', async () => {
+  let finishRefresh
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: {
+      threshold: 45,
+      onRefresh: () => new Promise((resolve) => { finishRefresh = resolve }),
+    },
+  }, '内容'))
+  moveTo(entry, 60)
+  settle(entry)
+  await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
+  assert.equal(motionOf(entry.container).activeSnap, 0)
+  await wait(420)
+  const motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, null, '回缩窗口结束后解除停驻')
+  assert.equal(motion.disabled, false)
+  assert.equal(entry.container.querySelector('.mptk-wave__svg--flat'), null, '回缩窗口结束后解除平底锁定')
+  moveTo(entry, 40)
+  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '下次下拉正常渲染波浪')
+})
+
+test('低于阈值松手与取消态：不触发刷新 / 二楼，240ms 后归零', async () => {
+  let refreshCalls = 0
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: {
+      threshold: 45,
+      indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
+      onRefresh: () => { refreshCalls += 1 },
+    },
+  }, '内容'))
+  moveTo(entry, 30)
+  settle(entry)
+  assert.equal(refreshCalls, 0, '未达阈值不得触发刷新')
+  assert.equal(motionOf(entry.container).activeSnap, null, '未达阈值不锁定')
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'pulling:30')
+  await wait(270)
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', '结算动画结束后归零')
+
+  moveTo(entry, 80)
+  settle(entry, true)
+  assert.equal(refreshCalls, 0, '取消态视作 0，不触发刷新')
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  await wait(270)
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'idle:0', '取消态同样归零')
+
+  let opened = 0
+  const sf = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: h('span', { id: 'sf' }, '二楼'),
+      onOpen: () => { opened += 1 },
+    },
+  }, '内容'))
+  moveTo(sf, 120)
+  assert.equal(opened, 0)
+  assert.equal(sf.container.querySelector('.mptk-wave__ring--spin'), null, '仅二楼未达阈值不点亮 Spinner')
+  settle(sf)
+  assert.equal(opened, 0, '二楼模式未达阈值松手不进入二楼')
+  const panel = sf.container.querySelector('.mptk-kit-second-floor')
+  assert.ok(panel?.classList.contains('mptk-kit-second-floor--settling'), '未达阈值进入 settling 过渡')
+  await wait(270)
+  assert.equal(sf.container.querySelector('.mptk-kit-second-floor'), null, 'settling 结束后卸载预览层')
+})
+
+test('问题 10：阈值 / 上限 NaN、0、负数告警并回落合法默认值', () => {
   for (const bad of [Number.NaN, 0, -1]) {
     const warnings = []
     const original = console.warn
@@ -688,17 +872,19 @@ test('第四轮问题 3：页面级 NaN / 0 / 负数告警并回落合法默认�
           indicator: (state) => h('span', { id: 'ind' }, `${state.status}:${state.dy}`),
           onRefresh: () => {},
         },
+        secondFloor: { threshold: bad },
       }, '内容'))
     } finally {
       console.warn = original
     }
-    for (const label of ['scroll.lowerThreshold', 'pullDownRefresh.threshold', 'pullDownRefresh.maxDistance']) {
-      assert.ok(warnings.some((w) => w.includes(label) && w.includes('有限正数')), `${label} 非法值必须告警`)
+    for (const label of ['scroll.lowerThreshold', 'pullDownRefresh.threshold', 'pullDownRefresh.maxDistance', 'secondFloor.threshold']) {
+      assert.ok(warnings.some((item) => item.includes(label) && item.includes('有限正数')), `${label} 非法值必须告警`)
     }
-    const props = scrollViewProps().at(-1)
-    assert.equal(props.lowerThreshold, 50)
-    assert.equal(props.refresherThreshold, 45)
-    React.act(() => { props.onRefresherPulling({ detail: { dy: 80 } }) })
+    const motion = motionOf(entry.container)
+    assert.equal(motion.lowerThreshold, 50)
+    assert.deepEqual(motion.thresholds, [45, 150])
+    assert.equal(motion.overscrollTopMax, 190, '二楼使上限升到 threshold + 40')
+    moveTo(entry, 80)
     assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:80')
     assert.doesNotMatch(entry.container.innerHTML, /NaN/, 'DOM 不得出现 NaN')
     entry.unmount()
@@ -720,11 +906,9 @@ test('第四轮问题 4：内联 header 重渲染不重绑 resize 监听、不�
   React.act(() => { for (const cb of globalThis.__mptkResizeListeners) cb() })
   assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '600px')
   entry.unmount()
-  globalThis.__mptkHeaderHeight = undefined
-  globalThis.__mptkScrollHeight = undefined
 })
 
-test('secondFloor 纯函数：枚举/字符串归一、状态机、进度、位移上限与高度解析', () => {
+test('secondFloor 纯函数：状态机、进度、位移上限、高度解析与预览插值', () => {
   assert.equal(normalizeRefresherStatus(0), 'idle')
   assert.equal(normalizeRefresherStatus(1), 'canRefresh')
   assert.equal(normalizeRefresherStatus(5), 'canTwoLevel')
@@ -752,232 +936,351 @@ test('secondFloor 纯函数：枚举/字符串归一、状态机、进度、位�
   assert.equal(resolveSecondFloorHeight('panel', 480, 680), '480rpx')
   assert.equal(resolveSecondFloorHeight('panel', '55vh', 680), '55vh')
   assert.equal(resolveSecondFloorHeight('panel', undefined, 680), '520rpx')
+  assert.equal(resolveSecondFloorHeightPx('full', undefined, 680), 680)
+  assert.equal(resolveSecondFloorHeightPx('panel', 460, 680), 230, '460rpx 按 750 稿折算 230px')
+  assert.equal(resolveSecondFloorHeightPx('panel', '55vh', 680), 0, '无法静态折算时回 0')
+
+  assert.deepEqual(resolveSecondFloorPreview(0, 45, 150), { progress: 0, opacity: 0, scale: 0.92 })
+  assert.deepEqual(resolveSecondFloorPreview(45, 45, 150), { progress: 0, opacity: 0, scale: 0.92 })
+  const mid = resolveSecondFloorPreview(97.5, 45, 150)
+  assert.equal(mid.progress, 0.5)
+  assert.equal(mid.opacity, 0.425)
+  assert.equal(mid.scale, 0.95)
+  assert.deepEqual(resolveSecondFloorPreview(150, 45, 150), { progress: 1, opacity: 0.85, scale: 0.98 })
+  assert.deepEqual(resolveSecondFloorPreview(300, 45, 150), { progress: 1, opacity: 0.85, scale: 0.98 })
+  assert.equal(resolveSecondFloorPreview(100, 150, 150).progress, 0, '零区间未达阈值不预览')
+  assert.equal(resolveSecondFloorPreview(150, 150, 150).progress, 1, '零区间到达阈值即满进度')
 })
 
-test('KitPage 四态矩阵：默认禁露底 / 显式 bounces / 仅二楼吞刷新 / 刷新+二楼双端适配与关闭把手', async () => {
-  const outerScrollProps = () => (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => e.tag === 'mptk-scroll-view' && e.props.className === 'mptk-kit-page__scroll')
-    .at(-1)?.props
-
-  // 0) WebView 下传 secondFloor：关闭 Skyline 原生属性，走基础 refresher + 连动推拉轨道
-  let wvOpened = 0
-  let wvClosed = 0
-  let wvRefreshed = 0
-  globalThis.__mptkTestRenderer = 'webview'
-  globalThis.__mptkScrollHeight = 640
-  const wvEntry = mount(h(KitPage, {
-    scroll: true,
-    pullDownRefresh: {
-      threshold: 84,
-      onRefresh: () => { wvRefreshed += 1 },
-    },
-    secondFloor: {
-      threshold: 168,
-      content: h('span', { id: 'wv-sf' }, '统一二楼'),
-      onOpen: () => { wvOpened += 1 },
-      onClose: () => { wvClosed += 1 },
-    },
-  }, '内容'))
-  const wvProps = outerScrollProps()
-  assert.equal(wvProps.refresherTwoLevelEnabled, false, 'WebView 关闭 Skyline 专属原生二楼属性')
-  assert.equal(wvProps.refresherEnabled, true, 'WebView 复用基础原生 refresher 采集下拉手势')
-  // 拉过刷新阈值但未达二楼阈值（95 < 168）松手：走刷新，不开二楼
-  React.act(() => { wvProps.onRefresherPulling({ detail: { dy: 95 } }) })
-  await React.act(async () => {
-    outerScrollProps().onRefresherRefresh()
-    await flush()
-  })
-  assert.equal(wvRefreshed, 1, '未达二楼阈值应正常刷新')
-  assert.equal(wvOpened, 0, '未达二楼阈值不得误开二楼')
-  // 拉过二楼阈值（180 >= 168）：展示紧凑版 jiantou-xia 箭头（36rpx），松手切入连动轨道二楼、不触发刷新
-  React.act(() => { outerScrollProps().onRefresherPulling({ detail: { dy: 180 } }) })
-  const arrowNode = wvEntry.container.querySelector('.koc-i-common-base-jiantou-xia.mptk-wave__arrow')
-  assert.ok(arrowNode, '下拉过段展示 jiantou-xia 箭头图标')
-  const arrowProps = (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => e.tag === 'mptk-text' && String(e.props.className ?? '').includes('mptk-wave__arrow'))
-    .at(-1)?.props
-  assert.equal(arrowProps?.style?.fontSize, '36rpx', '向下箭头缩小为 36rpx，Loading 圆环保持 28px 不变')
-  // 验证松手回弹帧保护：手指在屏达标后松手，即使原生回弹推了 dy: 84 仍准确进入二楼
-  const trackProps = () => (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => String(e.props.className ?? '').includes('mptk-kit-page__floor-track'))
-    .at(-1)?.props
-  React.act(() => {
-    trackProps().onTouchStart()
-    outerScrollProps().onRefresherPulling({ detail: { dy: 175 } })
-    trackProps().onTouchEnd()
-    outerScrollProps().onRefresherPulling({ detail: { dy: 84 } })
-    outerScrollProps().onRefresherRefresh()
-  })
-  assert.equal(wvRefreshed, 1, '进入二楼不得误触发刷新')
-  assert.equal(wvOpened, 1, '拉过阈值松手应触发 onOpen')
-  assert.equal(outerScrollProps()?.refresherTriggered, true, '触发短脉冲通知原生 refresher 收起顶部留空')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
-  assert.equal(outerScrollProps()?.refresherTriggered, false, '短脉冲结束后自动复位为 false')
-  assert.ok(wvEntry.container.querySelector('.mptk-kit-page__stage .mptk-kit-page__floor-track--enter'), '轨道切换为连动推下过渡态')
-  assert.equal(wvEntry.container.querySelector('.mptk-kit-page__floor-track')?.style.transform, 'translateY(640px)', '一楼与二楼沿同一轨道同步下推 640px')
-  assert.equal(wvEntry.container.querySelector('.mptk-kit-second-floor--stage #wv-sf')?.textContent, '统一二楼')
-  // 内层 ScrollView 禁弹性 + type="custom"，并校验「先滚内容、到底再上滑关闭」手势
-  const innerScrollProps = (globalThis.__mptkScrollProps ?? []).filter((e) => e.tag === 'mptk-scroll-view' && String(e.props.className ?? '').includes('mptk-kit-second-floor__scroll')).at(-1)?.props
-  assert.equal(innerScrollProps?.bounces, false, '二楼内层禁弹性防止下拉露背景')
-  assert.equal(innerScrollProps?.type, 'custom', '二楼内层 ScrollView 兼容 Skyline custom 模式')
-  const sfPanelProps = (globalThis.__mptkScrollProps ?? []).filter((e) => String(e.props.className ?? '').includes('mptk-kit-second-floor--stage')).at(-1)?.props
-  // 1) 上滑距离未达 closeThreshold（40 < 80）不关二楼
-  React.act(() => {
-    sfPanelProps.onTouchStart({ touches: [{ clientY: 300 }] })
-    sfPanelProps.onTouchEnd({ changedTouches: [{ clientY: 260 }] })
-  })
-  assert.equal(wvClosed, 0, '上滑不足阈值不关闭二楼')
-  // 2) 内容发生了滚动（长内容尚未到底）时不关二楼
-  React.act(() => {
-    sfPanelProps.onTouchStart({ touches: [{ clientY: 300 }] })
-    innerScrollProps.onScroll({ detail: { scrollTop: 60 } })
-    sfPanelProps.onTouchEnd({ changedTouches: [{ clientY: 180 }] })
-  })
-  assert.equal(wvClosed, 0, '二楼内层仍在滚动时优先滚动内容、不关闭二楼')
-  // 3) 短内容或已到底（本次手势未发生滚动）且上滑 >= 80px 时一楼紧接二楼一体收回
-  React.act(() => {
-    sfPanelProps.onTouchStart({ touches: [{ clientY: 300 }] })
-    sfPanelProps.onTouchEnd({ changedTouches: [{ clientY: 200 }] })
-  })
-  assert.equal(wvClosed, 1, '到底或短内容上滑超过阈值应关闭二楼并触发 onClose')
-  assert.ok(wvEntry.container.querySelector('.mptk-kit-page__floor-track--exit'), '关闭时轨道播放一体上滑收回过渡')
-  assert.equal(wvEntry.container.querySelector('.mptk-kit-page__floor-track')?.style.transform, 'translateY(0px)', '关闭时一楼与二楼连动回到 0px')
-  assert.ok(wvEntry.container.querySelector('.mptk-kit-second-floor__handle--closing'), '关闭动画期间透明隐藏底部把手且保持布局高度不跳动')
-  assert.equal(wvEntry.container.querySelector('.mptk-wave__svg'), null, '关闭动画期间不显示波浪')
-  assert.equal(wvEntry.container.querySelector('.mptk-wave')?.style.opacity, '0', '关闭动画期间隐藏波浪容器')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 460)) })
-  assert.equal(wvEntry.container.querySelector('.mptk-kit-second-floor'), null, '收回动画结束后卸载二楼面板')
-  assert.equal(wvEntry.container.querySelector('.mptk-kit-page__floor-track')?.style.transform, '', '空闲态清除轨道内联 transform')
-  wvEntry.unmount()
-  globalThis.__mptkScrollHeight = undefined
-
-  // 以下四态运行在 Skyline 渲染器（官方 refresherTwoLevelEnabled 原生刚体推拉 + 共享 UI/指示器）
-  globalThis.__mptkTestRenderer = 'skyline'
-
+test('能力组装矩阵：默认禁露底 / 显式 bounces / 仅刷新 / 仅二楼 / 刷新+二楼', () => {
   // 1) 默认禁露底
   let entry = mount(h(KitPage, { scroll: true }, '内容'))
-  let props = outerScrollProps()
-  assert.equal(props.bounces, false)
-  assert.equal(props.refresherEnabled, false)
-  assert.equal(props.refresherTwoLevelEnabled, false)
+  let motion = motionOf(entry.container)
+  assert.equal(motion.bounces, false)
+  assert.equal(motion.overscrollTopMax, 0)
+  assert.deepEqual(motion.thresholds, [])
+  assert.equal(entry.container.querySelector('[slot="leading"]'), null)
+  assert.equal(entry.container.querySelector('[slot="overlay"]'), null)
+  assert.equal(entry.container.querySelector('.mptk-kit-page__scroll')?.style.backgroundColor, '', '无刷新/二楼不铺底色')
   entry.unmount()
 
   // 2) 显式允许露底
   entry = mount(h(KitPage, { scroll: { bounces: true } }, '内容'))
-  props = outerScrollProps()
-  assert.equal(props.bounces, true)
-  assert.equal(props.refresherEnabled, false)
+  motion = motionOf(entry.container)
+  assert.equal(motion.bounces, true)
+  assert.equal(motion.overscrollTopMax, 0)
   entry.unmount()
 
-  // 3) 仅二楼（局部 panel 模式）：Skyline 保留原生双阈值识别，但展开走连动轨道局部推拉（一楼保留在下方）
+  // 3) 仅二楼：上限放大到 threshold + 40，overlay 槽挂二楼
+  entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { mode: 'panel', height: 460, threshold: 140, content: h('span', null, '二楼') },
+  }, '内容'))
+  motion = motionOf(entry.container)
+  assert.equal(motion.bounces, false)
+  assert.equal(motion.overscrollTopMax, 180)
+  assert.deepEqual(motion.thresholds, [140])
+  assert.ok(entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh'))
+  assert.ok(entry.container.querySelector('[slot="overlay"]'), '二楼层挂在 overlay 槽')
+  moveTo(entry, 100)
+  assert.ok(entry.container.querySelector('[slot="overlay"] .mptk-kit-second-floor'), '二楼预览层挂在 overlay 槽')
+  entry.unmount()
+
+  // 4) 刷新 + 二楼：两段阈值按能力依次组装，上限取两者更大值
+  entry = mount(h(KitPage, {
+    scroll: { bounces: true },
+    pullDownRefresh: { threshold: 84, maxDistance: 100, onRefresh: () => {} },
+    secondFloor: { threshold: 140, content: h('span', null, '二楼') },
+  }, '内容'))
+  motion = motionOf(entry.container)
+  assert.equal(motion.bounces, true, '空闲态尊重显式 bounces')
+  assert.deepEqual(motion.thresholds, [84, 140], '刷新阈值在前、二楼阈值在后')
+  assert.equal(motion.overscrollTopMax, 180)
+  entry.unmount()
+})
+
+test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后复位与关闭', async () => {
   let opened = 0
   let closed = 0
-  entry = mount(h(KitPage, {
+  let closeFromOpen = null
+  let captured = null
+  const entry = mount(h(KitPage, {
+    scroll: { bounces: true },
+    secondFloor: {
+      mode: 'full',
+      threshold: 140,
+      content: (state) => {
+        captured = state
+        return h('span', { id: 'sf-content' }, state.status)
+      },
+      onOpen: (ctx) => {
+        opened += 1
+        closeFromOpen = ctx.close
+      },
+      onClose: () => { closed += 1 },
+    },
+  }, '一楼内容'))
+  viewport(entry, 640)
+  let motion = motionOf(entry.container)
+  assert.equal(motion.overscrollTopMax, 180)
+  assert.deepEqual(motion.thresholds, [140])
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null)
+
+  moveTo(entry, 60)
+  let panel = entry.container.querySelector('.mptk-kit-second-floor')
+  assert.ok(panel?.classList.contains('mptk-kit-second-floor--preview'), '过 refreshThreshold 进入预览态')
+  assert.ok(panel?.classList.contains('mptk-kit-second-floor--full'))
+  assert.equal(panel.style.pointerEvents, 'none', '预览态不拦截点击')
+  assert.equal(panel.style.opacity, '0.1342', '预览透明度随 dy 线性渐显')
+  assert.equal(panel.style.transform, 'scale(0.9295)', '预览同步微缩')
+  assert.equal(captured?.status, 'pulling')
+  assert.equal(captured?.dy, 60)
+  assert.equal(Math.abs(captured.progress - 60 / 140) < 1e-9, true)
+  assert.equal(typeof captured.close, 'function')
+
+  moveTo(entry, 140)
+  panel = entry.container.querySelector('.mptk-kit-second-floor')
+  assert.equal(panel.style.opacity, '0.85', '达二楼阈值预览封顶透明度 0.85')
+  assert.equal(panel.style.transform, 'scale(0.98)', '达二楼阈值预览封顶缩放 0.98')
+  assert.equal(captured?.status, 'ready')
+  assert.equal(entry.container.querySelector('.mptk-kit-page__floor-shield'), null, 'full 模式无遮罩')
+
+  settle(entry)
+  await flush()
+  assert.equal(opened, 1, '松手达阈值进入二楼')
+  assert.equal(typeof closeFromOpen, 'function')
+  motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, 640, '展开停驻在实测视口高度')
+  assert.equal(motion.disabled, true)
+  assert.equal(motion.bounces, false, '二楼展开锁定外层弹性')
+  panel = entry.container.querySelector('.mptk-kit-second-floor')
+  assert.ok(panel?.classList.contains('mptk-kit-second-floor--open'))
+  assert.equal(panel.style.opacity, '1')
+  assert.equal(panel.style.transform, 'scale(1)')
+  assert.equal(panel.style.pointerEvents, 'auto')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor').style?.height ?? viewPropsByClass('mptk-kit-second-floor').style?.height, '640px')
+  assert.equal(captured?.status, 'open')
+  assert.equal(captured?.dy, 140)
+  assert.equal(captured?.progress, 1)
+  assert.equal(entry.container.querySelector('#sf-content')?.textContent, 'open')
+
+  const inner = innerScrollProps()
+  assert.equal(inner.bounces, false, '二楼内层禁弹性防止下拉露背景')
+  assert.equal(inner.type, 'custom', '二楼内层 ScrollView 兼容 Skyline custom 模式')
+  assert.equal(inner.scrollY, true)
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__close-btn .mptk-close-glyph'), '底部渲染 CloseGlyph 关闭小叉')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__close-text')?.textContent, '点击或上滑返回')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__handle')?.classList.contains('mptk-kit-second-floor__handle--panel'), false)
+
+  // 波浪层不在 open 第 0ms 硬卸载：随轨道滑出视口后再复位隐藏
+  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '展开瞬间波浪层仍保留随轨道滑出')
+  assert.ok(entry.container.querySelector('.mptk-wave__arrow'), '二楼展开瞬间保留向下箭头')
+  await wait(290)
+  assert.equal(entry.container.querySelector('.mptk-wave__svg'), null, '滑出视口后再复位隐藏波浪')
+  assert.equal(entry.container.querySelector('.mptk-wave__arrow'), null)
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--open'), '复位波浪不影响二楼展开态')
+
+  const handle = viewPropsByClass('mptk-kit-second-floor__handle')
+  assert.equal(typeof handle.onClick, 'function')
+  React.act(() => { handle.onClick() })
+  assert.equal(closed, 1)
+  motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, 0, '关闭停驻回 0')
+  assert.equal(motion.disabled, true)
+  assert.equal(motion.bounces, false)
+  panel = entry.container.querySelector('.mptk-kit-second-floor')
+  assert.ok(panel?.classList.contains('mptk-kit-second-floor--closing'))
+  assert.equal(panel.style.opacity, '0')
+  assert.equal(panel.style.transform, 'scale(0.92)')
+  const closingHandle = viewPropsByClass('mptk-kit-second-floor__handle')
+  assert.ok(hasToken(closingHandle.className, 'mptk-kit-second-floor__handle--closing'))
+  assert.equal(closingHandle.onClick, undefined, '关闭动画期把手不可再点')
+  assert.equal(entry.container.querySelector('.mptk-wave__svg'), null)
+
+  await wait(270)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '收起动画结束后卸载二楼面板')
+  motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, null)
+  assert.equal(motion.disabled, false)
+  assert.equal(motion.bounces, true, '关闭后恢复显式 bounces')
+})
+
+test('二楼 panel：showCloseButton=false + content.close、遮罩关闭、自定义 closeText / 上滑关闭', async () => {
+  let captured = null
+  let closeFromContent = null
+  let closed = 0
+  const entry = mount(h(KitPage, {
     scroll: true,
     secondFloor: {
       mode: 'panel',
       height: 460,
       threshold: 140,
-      content: (s) => h('span', { id: 'sf-state' }, `${s.status}`),
-      onOpen: () => { opened += 1 },
+      showCloseButton: false,
+      content: (state) => {
+        captured = state
+        closeFromContent = state.close
+        return h('span', { id: 'sf' }, state.status)
+      },
       onClose: () => { closed += 1 },
     },
-  }, '内容'))
-  props = outerScrollProps()
-  assert.equal(props.refresherEnabled, true)
-  assert.equal(props.refresherTwoLevelEnabled, true, 'Skyline panel 仍开启原生二楼属性以获取未钳位 dy 与 canTwoLevel')
-  assert.equal(props.refresherTwoLevelThreshold, 140)
-  assert.equal(props.refresherDefaultStyle, 'none')
-  React.act(() => { props.onRefresherRefresh() })
-  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '仅二楼不得点亮刷新圆环')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
-  assert.equal(outerScrollProps().refresherTriggered, false, '仅二楼脉冲收口后自动复位为 false')
-  React.act(() => { outerScrollProps().onRefresherStatusChange({ detail: { status: 7, dy: 160 } }) })
-  assert.equal(opened, 1)
-  assert.equal(outerScrollProps().refresherTwoLevelTriggered, false, 'panel 模式不走原生全屏二楼展开，避免把一楼顶出屏外')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--stage.mptk-kit-second-floor--panel'), 'Skyline 局部二楼走连动轨道 panel 形态')
-  const panelTrackProps = (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => String(e.props.className ?? '').includes('mptk-kit-page__floor-track'))
-    .at(-1)?.props
-  assert.equal(panelTrackProps?.style?.transform, 'translateY(460rpx)', '局部二楼只下推 460rpx，一楼保留在下方')
-  assert.equal(entry.container.querySelector('#sf-state')?.textContent, 'open')
-  const handle = entry.container.querySelector('.mptk-kit-second-floor__handle')
-  assert.ok(handle, '二楼展开后应显示底部关闭把手')
-  const handleProps = (globalThis.__mptkScrollProps ?? []).filter((e) => String(e.props.className ?? '').includes('mptk-kit-second-floor__handle')).at(-1)?.props
-  assert.equal(typeof handleProps?.onClick, 'function', '关闭把手应绑定 onClick')
-  React.act(() => { handleProps.onClick() })
+  }, '一楼'))
+  moveTo(entry, 140)
+  settle(entry)
+  await flush()
+  const motion = motionOf(entry.container)
+  assert.equal(motion.activeSnap, 230, 'panel 高度 460rpx 折算 230px 停驻')
+  assert.equal(motion.disabled, true)
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--panel'))
+  assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '460rpx')
+  assert.ok(entry.container.querySelector('.mptk-kit-page__floor-shield'), 'panel 展开渲染遮罩')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__handle'), null, 'showCloseButton: false 不渲染底座把手')
+  assert.equal(captured?.status, 'open')
+  assert.equal(typeof closeFromContent, 'function')
+
+  React.act(() => { closeFromContent() })
   assert.equal(closed, 1)
-  assert.equal(outerScrollProps().refresherTriggered, false, 'Skyline 局部二楼关闭时不得触发 refresherTriggered=true 闪出 loading')
-  entry.unmount()
+  assert.equal(entry.container.querySelector('.mptk-kit-page__floor-shield'), null, '关闭期不留遮罩')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--closing'))
+  await wait(270)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null)
 
-  // 4) 刷新 + 二楼组合（Skyline）：canRefresh 满圆 + canTwoLevel 直切箭头 + 原生展开/关闭不露波浪把手 + 二次下拉正常
-  const { resolveTwoLevelStage } = await import('../dist/kit-page/second-floor.js')
-  const before = resolveTwoLevelStage({ dy: 167, refreshThreshold: 84, twoLevelThreshold: 168 })
-  assert.equal(before.ringOpacity, 1, '未过临界点保持 100% 刷新圆环')
-  assert.equal(before.triangleOpacity, 0, '未过临界点不出现二楼图标')
-  assert.equal(before.twoLevelReady, false)
-  const atThreshold = resolveTwoLevelStage({ dy: 168, refreshThreshold: 84, twoLevelThreshold: 168 })
-  assert.equal(atThreshold.ringOpacity, 0, '到达临界点立即切走刷新圆环')
-  assert.equal(atThreshold.triangleOpacity, 1, '到达临界点立即显示 100% 二楼图标')
-  assert.equal(atThreshold.twoLevelReady, true)
-  const byNativeStatus = resolveTwoLevelStage({ dy: 82, refreshThreshold: 84, twoLevelThreshold: 168, nativeStatus: 'canTwoLevel' })
-  assert.equal(byNativeStatus.triangleOpacity, 1, 'Skyline dy 钳位时凭原生 canTwoLevel 状态立即切箭头')
-  assert.equal(byNativeStatus.twoLevelReady, true)
-
-  let refreshCalls = 0
-  let closeHandle
-  globalThis.__mptkScrollHeight = 640
-  entry = mount(h(KitPage, {
+  // 第二次挂载：默认把手 + 自定义 closeText / closeThreshold / 禁滚 + 上滑关闭优先让位内层滚动
+  let closed2 = 0
+  const entry2 = mount(h(KitPage, {
     scroll: true,
-    pullDownRefresh: {
-      threshold: 84,
-      onRefresh: () => { refreshCalls += 1 },
-    },
     secondFloor: {
-      threshold: 168,
-      content: h('span', { id: 'sf-body' }, '二楼'),
-      onOpen: (ctx) => { closeHandle = ctx.close },
+      mode: 'panel',
+      threshold: 140,
+      closeThreshold: 120,
+      scrollEnabled: false,
+      closeText: '上滑返回一楼',
+      content: h('span', { id: 'sf2' }, '二楼'),
+      onClose: () => { closed2 += 1 },
     },
+  }, '一楼'))
+  moveTo(entry2, 140)
+  settle(entry2)
+  await flush()
+  const panelProps = viewPropsByClass('mptk-kit-second-floor')
+  assert.equal(entry2.container.querySelector('.mptk-kit-second-floor__close-text')?.textContent, '上滑返回一楼')
+  assert.ok(entry2.container.querySelector('.mptk-kit-second-floor__handle--panel'), 'panel 把手带紧凑底距类')
+  const inner = innerScrollProps()
+  assert.equal(inner.scrollY, false, 'scrollEnabled: false 关闭二楼内滚')
+  assert.equal(inner.bounces, false)
+
+  // 1) 手势期间内层发生滚动：优先滚动内容，不关闭二楼
+  React.act(() => {
+    panelProps.onTouchStart({ touches: [{ clientY: 300 }] })
+    inner.onScroll({ detail: { scrollTop: 60 } })
+    panelProps.onTouchEnd({ changedTouches: [{ clientY: 100 }] })
+  })
+  assert.equal(closed2, 0, '内容滚动时上滑不关闭二楼')
+  // 2) 未达自定义 closeThreshold（100 < 120）
+  React.act(() => {
+    panelProps.onTouchStart({ touches: [{ clientY: 300 }] })
+    panelProps.onTouchEnd({ changedTouches: [{ clientY: 200 }] })
+  })
+  assert.equal(closed2, 0, '上滑不足阈值不关闭二楼')
+  // 3) 达阈值（130 >= 120）且本次手势未滚动 → 关闭
+  React.act(() => {
+    panelProps.onTouchStart({ touches: [{ clientY: 300 }] })
+    panelProps.onTouchEnd({ changedTouches: [{ clientY: 170 }] })
+  })
+  assert.equal(closed2, 1, '达阈值上滑关闭并触发 onClose')
+  await wait(270)
+  assert.equal(entry2.container.querySelector('.mptk-kit-second-floor'), null)
+})
+
+test('跨二楼阈值震动：仅二楼阈值生效、上行一次、下行复位，默认关闭', () => {
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { threshold: 140, haptic: true, content: h('span', null, '二楼') },
   }, '内容'))
-  props = outerScrollProps()
-  // Skyline dy 渐近停在 78 但原生报 status=1(canRefresh)：圆环必须画满 360°（rightDeg=0）
-  React.act(() => { props.onRefresherStatusChange({ detail: { dy: 78, status: 1 } }) })
-  const rightClipProps = (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => String(e.props.className ?? '').includes('mptk-wave__ring-clip--right'))
-    .at(-1)?.props
-  assert.equal(rightClipProps?.style?.transform, 'rotate(0deg)', 'canRefresh 时圆环必须画满 360° 不缺口')
-  // 确认外层 scale 容器与内层 spin 旋转容器已解耦（不混写 transform）
-  const ringScale = entry.container.querySelector('.mptk-wave__ring-scale')
-  assert.ok(ringScale, '外层独立承担 scale 变换')
-  // Skyline dy 停在 82 但原生报 status=5(canTwoLevel)：立即切出 36rpx 向下箭头
-  React.act(() => { outerScrollProps().onRefresherStatusChange({ detail: { dy: 82, status: 5 } }) })
-  assert.ok(entry.container.querySelector('.koc-i-common-base-jiantou-xia.mptk-wave__arrow'), 'Skyline canTwoLevel 立即切换 jiantou-xia 箭头')
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '下拉阶段不挂载二楼面板')
-  React.act(() => { outerScrollProps().onRefresherStatusChange({ detail: { status: 7 } }) })
-  assert.equal(refreshCalls, 0, '直接进入二楼不应误触发刷新')
-  assert.equal(typeof closeHandle, 'function')
-  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh')?.style.height, '640px', 'full 模式用实测像素高度')
-  assert.equal(outerScrollProps().bounces, false, '二楼展开时锁定外层弹性')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--native'), '展开后渲染完整二楼内容')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__close-btn .mptk-close-glyph'), '二楼底部渲染 CloseGlyph 关闭小叉')
-  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '0', '二楼展开期间隐藏波浪与箭头')
-  React.act(() => { closeHandle() })
-  assert.equal(outerScrollProps().refresherTwoLevelTriggered, false)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--native'), 'Skyline 关闭动画期间保持二楼卡片挂载不露白块')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__handle--closing'), 'Skyline 关闭动画期间透明隐藏底部关闭把手')
-  assert.equal(entry.container.querySelector('.mptk-wave__svg'), null, 'Skyline 关闭动画期间不显示波浪')
-  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '0', 'Skyline 关闭动画期间隐藏波浪容器')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 360)) })
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor--native'), null, 'Skyline 收起动画结束后卸载二楼卡片')
-  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '1', '关闭二楼结束后显式复位 opacity: 1')
-  assert.equal(entry.container.querySelector('.mptk-wave')?.style.transform, 'translateY(0px)', '关闭二楼结束后显式复位 transform')
-  React.act(() => { outerScrollProps().onRefresherPulling({ detail: { dy: 60 } }) })
-  assert.ok(entry.container.querySelector('.mptk-wave__bleed'), '二次下拉时波浪背景层正常激活')
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '二次下拉时波浪曲线正常显示')
-  assert.equal(entry.container.querySelector('.mptk-wave')?.style.opacity, '1', '二次下拉时波浪保持可见')
+  fireThreshold(entry, 45, 'up')
+  assert.equal(globalThis.__mptkVibrateCalls.length, 0, '非二楼阈值不震动')
+  fireThreshold(entry, 140, 'up')
+  assert.deepEqual(globalThis.__mptkVibrateCalls, [{ type: 'light' }], '跨二楼阈值轻震一次')
+  fireThreshold(entry, 140, 'up')
+  assert.equal(globalThis.__mptkVibrateCalls.length, 1, '同边上行不重复震动')
+  fireThreshold(entry, 140, 'down')
+  fireThreshold(entry, 140, 'up')
+  assert.equal(globalThis.__mptkVibrateCalls.length, 2, '下行复位后再次上行重新震动')
   entry.unmount()
-  globalThis.__mptkScrollHeight = undefined
+
+  globalThis.__mptkVibrateCalls = []
+  const plain = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { threshold: 140, content: h('span', null, '二楼') },
+  }, '内容'))
+  fireThreshold(plain, 140, 'up')
+  assert.equal(globalThis.__mptkVibrateCalls.length, 0, '默认 haptic=false 不震动')
+})
+
+test('正反对称：下拉与回拉的圆环 / 箭头 / 二楼预览快照逐帧一致', () => {
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: { threshold: 84, onRefresh: () => {} },
+    secondFloor: { threshold: 140, content: h('span', null, '二楼') },
+  }, '内容'))
+
+  const snapshot = () => {
+    const ring = entry.container.querySelector('.mptk-wave__ring')
+    const arrow = entry.container.querySelector('.mptk-wave__arrow')
+    const right = entry.container.querySelector('.mptk-wave__ring-clip--right')
+    const left = entry.container.querySelector('.mptk-wave__ring-clip--left')
+    return {
+      ring: ring !== null,
+      arrow: arrow !== null,
+      right: right?.style.transform ?? null,
+      left: left?.style.transform ?? null,
+      panel: previewPanelStyle(entry),
+    }
+  }
+
+  const points = [0, 20, 56, 84, 112, 139, 140]
+  const forward = new Map()
+  forward.set(0, snapshot())
+  for (const dy of points.slice(1)) {
+    moveTo(entry, dy)
+    forward.set(dy, snapshot())
+  }
+  assert.deepEqual(forward.get(0), { ring: false, arrow: false, right: null, left: null, panel: null })
+  assert.deepEqual(forward.get(20), { ring: false, arrow: false, right: null, left: null, panel: null }, '低于底距不画圆环与箭头')
+  assert.equal(forward.get(56).ring, true)
+  assert.equal(forward.get(56).right, 'rotate(180deg)', 'dy=56 圆环按几何比例画半圆')
+  assert.equal(forward.get(56).left, 'rotate(0deg)')
+  assert.equal(forward.get(56).arrow, false)
+  assert.equal(forward.get(56).panel, null, '未过刷新阈值不进二楼预览')
+  assert.equal(forward.get(84).right, 'rotate(0deg)', '满圆 360°')
+  assert.equal(forward.get(84).arrow, false)
+  assert.equal(forward.get(84).panel, null, '恰好等于刷新阈值仍不预览')
+  assert.equal(forward.get(112).panel.opacity, '0.425', '刷新与二楼阈值之间线性渐显')
+  assert.equal(forward.get(112).panel.transform, 'scale(0.95)')
+  assert.equal(forward.get(139).ring, true)
+  assert.equal(forward.get(139).right, 'rotate(0deg)')
+  assert.equal(forward.get(139).arrow, false, '未达二楼阈值保持满圆')
+  assert.equal(forward.get(139).panel.opacity, '0.8348')
+  assert.equal(forward.get(139).panel.transform, 'scale(0.9789)')
+  assert.equal(forward.get(140).ring, false, '达二楼阈值直切箭头、圆环立即退场')
+  assert.equal(forward.get(140).arrow, true)
+  assert.equal(forward.get(140).right, null)
+  assert.equal(forward.get(140).panel.opacity, '0.85')
+  assert.equal(forward.get(140).panel.transform, 'scale(0.98)')
+  const arrowProps = textPropsByClass('mptk-wave__arrow')
+  assert.equal(arrowProps.style?.fontSize, '36rpx', '向下箭头缩小为 36rpx')
+
+  const reverse = []
+  moveTo(entry, 139)
+  assert.equal(snapshot().ring, true, '回拉 1px 立即从箭头切回满圆')
+  assert.equal(snapshot().arrow, false)
+  reverse.push([139, snapshot()])
+  for (const dy of [112, 84, 56, 20, 0]) {
+    moveTo(entry, dy)
+    reverse.push([dy, snapshot()])
+  }
+  for (const [dy, state] of reverse) {
+    assert.deepEqual(state, forward.get(dy), `dy=${dy} 回拉快照必须与下拉完全对称`)
+  }
 })
 
 test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh', async () => {
@@ -1006,31 +1309,29 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
   }
 
   const entry = mount(h(DemoPage))
-  const props = scrollViewProps().at(-1)
-  assert.equal(props.refresherEnabled, true)
-  assert.equal(props.refresherThreshold, 64)
-  assert.equal(props.refresherDefaultStyle, 'none')
+  assert.deepEqual(motionOf(entry.container).thresholds, [64])
+  assert.equal(entry.container.querySelector('.mptk-kit-pull-refresh')?.style.height, '64px')
 
   // 安全底边距内（restHeight=64, size=30 => bottomClearance=17）不挂圆环
-  React.act(() => { props.onRefresherPulling({ detail: { dy: 12 } }) })
+  moveTo(entry, 12)
   assert.ok(entry.container.querySelector('.mptk-wave__bleed'))
   assert.ok(entry.container.querySelector('.mptk-wave__svg'))
   assert.equal(entry.container.querySelector('.mptk-wave__ring'), null)
 
   // 到阈值挂纯 CSS 双半圆圆环（无 Canvas）
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 64 } }) })
+  moveTo(entry, 64)
   assert.ok(entry.container.querySelector('.mptk-wave__ring'))
   assert.equal(entry.container.querySelector('.mptk-wave__canvas'), null)
 
   // 刷新走生命周期 onRefresh，无需在 KitPage 上显式传 onRefresh
   await React.act(async () => {
-    scrollViewProps().at(-1).onRefresherRefresh()
+    motionOf(entry.container).onSettle({ detail: { value: 64, progress: 1, cancelled: false } })
     await flush()
   })
   assert.equal(lifecycleRefreshCalls, 1)
   entry.unmount()
 
-  // 单页只覆盖 background 横向渐变，其余继续吃全局 pulling / loading / offsetY
+  // 单页只覆盖 background 横向渐变，其余继续吃全局 pulling / offsetY
   setPullDownRefreshPolicy({
     threshold: 64,
     offsetY: 6,
@@ -1046,7 +1347,7 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
       },
     },
   }, '内容'))
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 64 } }) })
+  moveTo(entry2, 64)
   const bleed = entry2.container.querySelector('.mptk-wave__bleed')
   assert.match(bleed?.style.backgroundImage ?? '', /linear-gradient\(90deg/)
   assert.ok(entry2.container.querySelector('#global-pulling'), '单页覆写 background 后仍继承全局 pulling 槽位')
@@ -1060,12 +1361,11 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
       content: (s) => h('span', { id: 'custom-slot' }, `${s.status}:${Math.round(s.progress * 100)}`),
     },
   }, '内容'))
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 64 } }) })
+  moveTo(entry3, 64)
   assert.equal(entry3.container.querySelector('#custom-slot')?.textContent, 'ready:100')
   entry3.unmount()
 
-  // 刷新结束后回缩窗口（380ms）保持平底 + 保留转圈一体上滑，不被第 0ms 的 onRefresherRestore / idle 打回波浪；
-  // 同时验证刷新在飞期间屏蔽 Skyline 假循环（status=3 -> 0 -> pulling 152.6 -> status=2 dy=166）。
+  // 刷新结束回缩窗口（380ms）保持平底 + 保留转圈一体上滑收回，不被第 0ms 复位打回波浪
   let finishRefresh
   const entry4 = mount(h(KitPage, {
     scroll: true,
@@ -1074,36 +1374,18 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
       onRefresh: () => new Promise((resolve) => { finishRefresh = resolve }),
     },
   }, '内容'))
-  React.act(() => { scrollViewProps().at(-1).onRefresherStatusChange({ detail: { dy: 82, status: 1 } }) })
-  React.act(() => { scrollViewProps().at(-1).onRefresherStatusChange({ detail: { dy: 166, status: 2 } }) })
-  React.act(() => { scrollViewProps().at(-1).onRefresherRefresh() })
+  moveTo(entry4, 84)
+  settle(entry4)
   assert.ok(entry4.container.querySelector('.mptk-wave__svg--spring'), '刷新中播放压平关键帧')
   assert.ok(entry4.container.querySelector('.mptk-wave__bleed--spring'), '刷新中背景同步压平')
-  // 模拟 Skyline 在飞假序列：不得打断 refreshing 或污染 lastPullDyRef
-  React.act(() => {
-    scrollViewProps().at(-1).onRefresherStatusChange({ detail: { dy: 76, status: 3 } })
-    scrollViewProps().at(-1).onRefresherRestore()
-    scrollViewProps().at(-1).onRefresherStatusChange({ detail: { dy: 76, status: 0 } })
-    scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 152.6 } })
-  })
-  assert.ok(entry4.container.querySelector('.mptk-wave__svg--spring'), '在飞假序列不得打断压平态')
-  await React.act(async () => { finishRefresh(); await Promise.resolve() })
+  await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
   assert.ok(entry4.container.querySelector('.mptk-wave__svg--flat'), '刷新结束回缩期间保持平底')
   assert.ok(entry4.container.querySelector('.mptk-wave__bleed--flat'), '刷新结束回缩期间背景保持平底')
-  assert.equal(entry4.container.querySelector('.mptk-kit-pull-refresh--active'), null, '平底回缩期恢复 overflow: hidden 防白条溢出')
-  assert.ok(entry4.container.querySelector('.mptk-wave__ring--spin'), '回缩期间保留圆环随白底与页面一起上滑收回')
-  // 模拟 Skyline 真机真实时序：先在第 0ms 推 restore + status:0(idle)，随后继续推递减 dy
-  React.act(() => {
-    scrollViewProps().at(-1).onRefresherRestore()
-    scrollViewProps().at(-1).onRefresherStatusChange({ detail: { status: 0 } })
-    scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 64 } })
-    scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 32 } })
-  })
-  assert.ok(entry4.container.querySelector('.mptk-wave__svg--flat'), 'Skyline 早到 restore/idle 后的递减 dy 仍须锁死平底，不得弹回波浪')
-  assert.ok(entry4.container.querySelector('.mptk-wave__ring--spin'), '回缩全程圆环跟随平底一起收回')
-  await React.act(async () => { await new Promise((resolve) => setTimeout(resolve, 420)) })
+  assert.ok(entry4.container.querySelector('.mptk-kit-pull-refresh--active'), '回缩期指示器槽保持激活')
+  assert.ok(entry4.container.querySelector('.mptk-wave__ring--spin'), '回缩期间保留圆环随色块与页面一起上滑收回')
+  await wait(420)
   assert.equal(entry4.container.querySelector('.mptk-wave__svg--flat'), null, '回缩窗口结束后解除平底锁定')
-  React.act(() => { scrollViewProps().at(-1).onRefresherPulling({ detail: { dy: 60 } }) })
+  moveTo(entry4, 60)
   assert.ok(entry4.container.querySelector('.mptk-wave__svg'), '下次下拉正常渲染波浪')
   assert.equal(entry4.container.querySelector('.mptk-wave__svg--flat'), null, '下次下拉不再锁定平底')
   entry4.unmount()
@@ -1168,183 +1450,4 @@ test('resolveRendererInfo：统一运行时真源优先级（page > stack > taro
     globalThis.__mptkTestRenderer = prevRenderer
     globalThis.wx = prevWx
   }
-})
-
-test('KitPage 二楼支持右下角悬浮关闭按钮显隐、panel 紧凑底距、content.close() 与跨阈值轻震动', async () => {
-  globalThis.__mptkScrollProps = []
-  globalThis.__mptkVibrateCalls = []
-  globalThis.__mptkTestRenderer = 'webview'
-  let closeFromContent = null
-  let closedCount = 0
-
-  const root = await mount(h(KitPage, {
-    scroll: true,
-    secondFloor: {
-      mode: 'panel',
-      threshold: 140,
-      showCloseButton: false,
-      haptic: true,
-      content: (state) => {
-        closeFromContent = state.close
-        return h('mptk-view', { className: 'custom-2f' }, '二楼')
-      },
-      onClose: () => { closedCount += 1 },
-    },
-  }, h('mptk-view', null, '一楼')))
-
-  const stage = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
-  const scroll = scrollViewProps().at(-1)
-  await React.act(async () => {
-    stage?.props.onTouchStart?.({})
-    scroll.onRefresherPulling?.({ detail: { dy: 120, status: 1 } })
-    scroll.onRefresherPulling?.({ detail: { dy: 145, status: 5 } })
-    scroll.onRefresherPulling?.({ detail: { dy: 160, status: 5 } })
-    await flush()
-  })
-  // 跨过阈值只触发一次轻震动
-  assert.deepEqual(globalThis.__mptkVibrateCalls, [{ type: 'light' }])
-
-  // 触发打开后，showCloseButton: false 不渲染底座按钮，但 content(state).close() 可主动关闭
-  await React.act(async () => {
-    scroll.onRefresherRefresh?.()
-    await flush()
-  })
-  assert.equal(document.querySelector('.mptk-kit-second-floor__handle'), null)
-  assert.equal(typeof closeFromContent, 'function')
-  await React.act(async () => {
-    closeFromContent()
-    await flush()
-  })
-  assert.equal(closedCount, 1)
-  await React.act(async () => { root.unmount() })
-
-  // 默认 showCloseButton: true 且 panel 模式带 --panel 紧凑底距类；默认 haptic 为 false 不震动
-  globalThis.__mptkScrollProps = []
-  globalThis.__mptkVibrateCalls = []
-  const root2 = await mount(h(KitPage, {
-    scroll: true,
-    secondFloor: {
-      mode: 'panel',
-      threshold: 140,
-      content: h('mptk-view', null, '二楼'),
-    },
-  }, h('mptk-view', null, '一楼')))
-  const stage2 = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
-  const scroll2 = scrollViewProps().at(-1)
-  await React.act(async () => {
-    stage2?.props.onTouchStart?.({})
-    scroll2.onRefresherPulling?.({ detail: { dy: 150, status: 5 } })
-    scroll2.onRefresherRefresh?.()
-    await flush()
-  })
-  assert.equal(globalThis.__mptkVibrateCalls.length, 0)
-  assert.ok(document.querySelector('.mptk-kit-second-floor__handle--panel'))
-  await React.act(async () => { root2.unmount() })
-})
-
-test('KitPage Skyline full 二楼也包内层禁弹性 ScrollView，支持内容超长自滚', async () => {
-  globalThis.__mptkScrollProps = []
-  globalThis.__mptkTestRenderer = 'skyline'
-  globalThis.__mptkScrollHeight = 700
-  const root = await mount(h(KitPage, {
-    scroll: true,
-    secondFloor: {
-      mode: 'full',
-      threshold: 140,
-      content: h('mptk-view', { className: 'full-2f' }, '二楼长内容'),
-    },
-  }, h('mptk-view', null, '一楼')))
-  const scroll = scrollViewProps().at(-1)
-  await React.act(async () => {
-    scroll.onRefresherStatusChange?.({ detail: { status: 6, dy: 150 } })
-    await flush()
-  })
-  const innerScroll = scrollViewProps().find((p) => String(p.className ?? '').includes('mptk-kit-second-floor__scroll'))
-  assert.ok(innerScroll)
-  assert.equal(innerScroll.bounces, false)
-  assert.ok(document.querySelector('.mptk-kit-second-floor__handle'))
-  assert.equal(document.querySelector('.mptk-kit-second-floor__handle--panel'), null)
-  await React.act(async () => { root.unmount() })
-})
-
-test('KitPage Skyline/WebView 手指未松手时正放反放对称还原（箭头回圆、圆弧逆向回缩、震动复位）', async () => {
-  // 1) Skyline 钳位 dy 场景：canRefresh(dy=78) → canTwoLevel(dy=82) → 回拉 80(回圆) → 回拉 56(半圆弧) → 回拉 20(收隐)
-  globalThis.__mptkScrollProps = []
-  globalThis.__mptkVibrateCalls = []
-  globalThis.__mptkTestRenderer = 'skyline'
-  const root = await mount(h(KitPage, {
-    scroll: true,
-    pullDownRefresh: { threshold: 84, onRefresh: () => {} },
-    secondFloor: { threshold: 140, haptic: true, content: h('mptk-view', null, '二楼') },
-  }, h('mptk-view', null, '一楼')))
-  const stage = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
-  const scroll = scrollViewProps().at(-1)
-  const rightClipDeg = () => (globalThis.__mptkScrollProps ?? [])
-    .filter((e) => String(e.props.className ?? '').includes('mptk-wave__ring-clip--right'))
-    .at(-1)?.props?.style?.transform
-
-  await React.act(async () => {
-    stage?.props.onTouchStart?.({})
-    scroll.onRefresherStatusChange?.({ detail: { dy: 78, status: 1 } })
-    await flush()
-  })
-  assert.equal(rightClipDeg(), 'rotate(0deg)', 'Skyline canRefresh 满圆')
-
-  await React.act(async () => {
-    scroll.onRefresherStatusChange?.({ detail: { dy: 82, status: 5 } })
-    await flush()
-  })
-  assert.ok(document.querySelector('.mptk-wave__arrow'), 'canTwoLevel 切出箭头')
-  assert.equal(globalThis.__mptkVibrateCalls.length, 1, '首次过二楼阈值轻震 1 次')
-
-  await React.act(async () => {
-    scroll.onRefresherPulling?.({ detail: { dy: 80 } })
-    await flush()
-  })
-  assert.equal(document.querySelector('.mptk-wave__arrow'), null, '回拉过锚点立即从箭头退回圆环')
-  assert.ok(document.querySelector('.mptk-wave__ring'), '箭头退回后显示圆环')
-
-  await React.act(async () => {
-    scroll.onRefresherPulling?.({ detail: { dy: 56 } })
-    await flush()
-  })
-  assert.equal(rightClipDeg(), 'rotate(180deg)', '回拉到 dy=56 时圆环按几何比例回缩到半圆（不再锁死满圆）')
-
-  await React.act(async () => {
-    scroll.onRefresherPulling?.({ detail: { dy: 20 } })
-    await flush()
-  })
-  assert.equal(document.querySelector('.mptk-wave__ring'), null, '低于 bottomClearance 后平滑收隐')
-  await React.act(async () => { root.unmount() })
-
-  // 2) WebView 线性 dy 场景：140 出箭头震 1 次 → 139 立即退回满圆 → 再拉到 140 再震 1 次
-  globalThis.__mptkScrollProps = []
-  globalThis.__mptkVibrateCalls = []
-  globalThis.__mptkTestRenderer = 'webview'
-  const root2 = await mount(h(KitPage, {
-    scroll: true,
-    pullDownRefresh: { threshold: 84, onRefresh: () => {} },
-    secondFloor: { threshold: 140, haptic: true, content: h('mptk-view', null, '二楼') },
-  }, h('mptk-view', null, '一楼')))
-  const stage2 = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
-  const scroll2 = scrollViewProps().at(-1)
-  await React.act(async () => {
-    stage2?.props.onTouchStart?.({})
-    scroll2.onRefresherStatusChange?.({ detail: { dy: 140, status: 5 } })
-    await flush()
-  })
-  assert.ok(document.querySelector('.mptk-wave__arrow'))
-  assert.equal(globalThis.__mptkVibrateCalls.length, 1)
-  await React.act(async () => {
-    scroll2.onRefresherPulling?.({ detail: { dy: 139 } })
-    await flush()
-  })
-  assert.equal(document.querySelector('.mptk-wave__arrow'), null, 'WebView 回拉 1px 到 139 立即退回圆环')
-  await React.act(async () => {
-    scroll2.onRefresherPulling?.({ detail: { dy: 140 } })
-    await flush()
-  })
-  assert.ok(document.querySelector('.mptk-wave__arrow'))
-  assert.equal(globalThis.__mptkVibrateCalls.length, 2, '退回后再次跨过阈值应再次轻震')
-  await React.act(async () => { root2.unmount() })
 })
