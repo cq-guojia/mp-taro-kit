@@ -1,7 +1,7 @@
 # 20261229-1203-d858-skyline手势与worklet能力封装: Skyline手势与Worklet能力封装
 
 - **Tags**: Skyline, Worklet, 手势, 底座
-- **Status**: doing · 2026-12-29 12:39:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-29 12:50:34 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-29 12:03:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -32,7 +32,7 @@
 
 ## Next
 
-- **先按下方「5. 审查返修清单」一次性修完 7 个 Bug + 2 个规范/验证缺口**，不得跳过或打补丁绕过；修完并补测后重新跑通全量门禁，再回到本会话复审。
+- 「5. 审查返修清单」7 项 Bug + 2 项缺口已逐条治本修复并补测，全量门禁已重跑全绿；待用户复审通过后，再交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
 
 ## Process
 
@@ -140,9 +140,21 @@
    - 当前 `demo/` 尚未引入任何 `motion-*`，因此 4 个原生组件尚未经过真实引用链路编译；请在单测/临时宿主构建中核实至少一次真实引用 emit 出来的 `mptk-native/` 四件套语法、`usingComponents` 路径（`/mptk-native/<name>/index`）、以及 `Slot` 具名插槽（`leading` / `overlay`）编译结果正确无误；
    - 补充单测覆盖以上 7 个修复点（`observers` 全 camelCase、Worklet 无 `.bind()` 且读 `SharedValue`、`onTapWorklet` 取消态不发 `onPress`、`motion-scale` 读 `evt.touches`、`MotionScroll` 编译使用 `<Slot>`、`_scrollToTop` 不在同一同步 tick 覆盖合并、`motion-scroll` 细粒度对称上报）。
 
+### 6. 返修完成记录（2026-12-29）
+
+- **Observers**：四原语 `observers` 全部改为 camelCase，单测校验每个 observer 键都在自身 `properties` 且 properties 与清单 kebab 属性一一对应。
+- **Worklet 双线程**：配置统一存 `this._sharedCfg`（`_syncConfig()` 同步 `.value`），`'worklet'` 内只读 `SharedValue`；`attached()` 预绑定 `this._jsEmit*` 回调，Worklet 内零 `.bind()`；`motion-scale` 起始缩放改用 `_sharedScaleAtStart`。静态单测扫描所有 Worklet 函数体防回退。
+- **回顶**：`_scrollToTop()` 拆分 `0.001` → `wx.nextTick`/`setTimeout` 兜底写 `0` 两次更新，避免同 tick 合并；Worklet 模式只重置 `_sharedOffset` 等 SharedValue，降级模式才刷 `_surfaceStyle`。
+- **取消态**：`onTapWorklet` 仅 `state === 3` 发 `onPress`，`state === 4` 只复位缩放；`motion-track` / `motion-scroll` 取消态结算带 `cancelled: true`，正常松手为 `false`，降级 `touchcancel` 走独立 `onTouchCancel`；`motion-scale` 取消恢复起始缩放。
+- **`motion-scale` 触点**：WebView 分支全部改读 `evt.touches`，双指先后落屏 / 单指移动不再误读 `changedTouches`。
+- **具名槽**：`src/motion-scroll/index.tsx` 改用 `createElement(Slot, { name: 'leading' | 'overlay' }, ...)`，`dist/motion-scroll/index.js` 产出 `c.Slot`；临时宿主真实引用编译确认 `base.wxml` 的 `tmpl_0_69` 含 `<view slot="{{i.p0}}">`，`usingComponents` 四条 `/mptk-native/<name>/index` 正确。
+- **细粒度上报**：`motion-scroll` / `motion-track` 连续进度由 1% 改为 1px（`Math.round` 正反对称）量化；`state === 1` 复位上报哨兵避免二次手势首帧被吞；阈值边沿在 Worklet 内判定不漏亚像素穿越；`shouldAcceptWorklet` / `shouldResponseWorklet` 在 offset 归零且继续上滑时交还 `scroll-view`。
+- **生成物哈希**：6 个 `@mptk-inputs` 哈希变化源自 `scripts/gen-kit-config.mjs` 的 `inputsFingerprint()` 明确纳入 `scripts/plugin/index.cjs`，本任务合法改动插件导致指纹变化；仅哈希行不同，`pnpm run guard` 干净通过。红线文件（`demo/src/pages/`、`demo/src/catalog.ts`、`src/kit-page/`）零改动。
+- **验证**：`pnpm run build`（892 产物）、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`（1044/1044）、`pnpm run guard`、`koc-codelint`（43 文件全过）0 错误；临时宿主真实引用四原语后 emit 17 个 `mptk-native/` 文件，全部 `node --check` 通过且 `'worklet'` 指令保留。
+
 ## Conclusion
 
-2026-12-29 初版四阶段已落码，但**复审发现 7 个实质性 Bug + 2 个规范/验证缺口，当前退回返修**；暂不解锁下游 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md)。请执行 Agent 按「5. 审查返修清单」逐条治本修复，重跑全量门禁（`build` / `guard` / `demo build:weapp` / `test` / `koc-codelint`）后再提交复审。
+复审退回的 7 个 Bug + 2 个规范/验证缺口已全部治本修复并补齐回归测试，全量门禁全绿；当前处于待复审状态，复审通过后解锁下游 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md)。
 
 ## Execution Log
 
@@ -152,3 +164,4 @@
 - 2026-12-29 12:07:20 · claim · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed → doing
 - 2026-12-29 12:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 四阶段全部完成：motion 四原语与插件零负担通道落地，8 项验收全绿（1039 测试、guard、demo build:weapp、codelint），可交回下游 KitPage 迁移
 - 2026-12-29 12:39:16 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复审退回返修：发现7个Bug(observers错用kebab-case、Worklet内调bind且直读JS对象_cfg、_scrollToTop同tick覆盖、onTapWorklet取消态误触、motion-scale误读changedTouches、MotionScroll具名槽错用lowercase view、motion-scroll进度量化过粗且state=1未复位)与2个规范/验证缺口(6个无关生成文件哈希漂移、未实测真实引用emit与单测覆盖)；已写入worklog第5节返修清单与禁污染红线
+- 2026-12-29 12:50:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复审返修完成：7 Bug+2 缺口逐条治本修复并补测（13 项 motion 测试），build/demo/test/guard/codelint 全绿，待复审
