@@ -1,8 +1,9 @@
 # 20261229-1203-d858-skyline手势与worklet能力封装: Skyline手势与Worklet能力封装
 
 - **Tags**: Skyline, Worklet, 手势, 底座
-- **Status**: doing · 2026-12-29 12:50:34 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-29 12:52:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-29 12:03:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-29 12:52:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -28,11 +29,11 @@
 - [x] **阶段 1：打通插件全自动零负担通道**：落地 `scripts/plugin/native/manifest.cjs`、`shared/motion-core.js`、`src/utils/motion.ts`；改造 `scripts/plugin/index.cjs`（`onBuildStart` 自动补齐 `project.config.json` 的 `setting.compileWorklet = true`、`ctx.modifyComponentConfig` 注册 `thirdPartyComponents`、`generateBundle` 按需 emit 原生组件与 `app.json#usingComponents`）、`scripts/build.mjs`、`scripts/check.mjs`、`scripts/lib/dist-freshness.mjs`。
 - [x] **阶段 2：落地四大通用 `motion-*` 原语与细粒度出口**：完成 `motion-track`、`motion-scroll`、`motion-scale`、`motion-press`（原生四件套 + `src/motion-*/` React 薄包装 + `package.json#exports`），每个原语内闭环 Skyline Worklet 120fps 与 WebView 自动降级；新增 `tests/motion.test.mjs` 与 `tests/tree-shaking.test.mjs` 按需体积校验。
 - [x] **阶段 3：文档同步与全量门禁**：同步 `docs/README.md`、`docs/architecture/overview.md`、`docs/api/exports.md`、`docs/dependencies/skyline-rendering.md`（写清 A 类 Worklet 原生桥与 B 类纯 React 双端分流规范）；跑通 `pnpm run build`、`pnpm run guard`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`koc-codelint`。
-- [ ] **阶段 4：回归审查 & 交付下游**：按下方验收核对清单与「5. 审查返修清单」逐条修复并复审通过后，再交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
+- [x] **阶段 4：回归审查 & 交付下游**：按下方验收核对清单与「5. 审查返修清单」逐条修复并复审通过后，再交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
 
 ## Next
 
-- 「5. 审查返修清单」7 项 Bug + 2 项缺口已逐条治本修复并补测，全量门禁已重跑全绿；待用户复审通过后，再交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
+- 本任务已验收结案；下游 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 可接入 `<MotionScroll>` 迁移 `KitPage`。
 
 ## Process
 
@@ -154,7 +155,7 @@
 
 ## Conclusion
 
-复审退回的 7 个 Bug + 2 个规范/验证缺口已全部治本修复并补齐回归测试，全量门禁全绿；当前处于待复审状态，复审通过后解锁下游 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md)。
+任务完成并结案：四大 `motion-*` 原语与插件零负担通道落地，复审退回的 7 个 Bug + 2 个规范/验证缺口全部治本修复并补齐回归测试；全量门禁（build / demo build:weapp / test 1044 / guard / koc-codelint）全绿。下游 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 可接入 `<MotionScroll>` 迁移 `KitPage`。
 
 ## Execution Log
 
@@ -165,3 +166,4 @@
 - 2026-12-29 12:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 四阶段全部完成：motion 四原语与插件零负担通道落地，8 项验收全绿（1039 测试、guard、demo build:weapp、codelint），可交回下游 KitPage 迁移
 - 2026-12-29 12:39:16 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复审退回返修：发现7个Bug(observers错用kebab-case、Worklet内调bind且直读JS对象_cfg、_scrollToTop同tick覆盖、onTapWorklet取消态误触、motion-scale误读changedTouches、MotionScroll具名槽错用lowercase view、motion-scroll进度量化过粗且state=1未复位)与2个规范/验证缺口(6个无关生成文件哈希漂移、未实测真实引用emit与单测覆盖)；已写入worklog第5节返修清单与禁污染红线
 - 2026-12-29 12:50:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复审返修完成：7 Bug+2 缺口逐条治本修复并补测（13 项 motion 测试），build/demo/test/guard/codelint 全绿，待复审
+- 2026-12-29 12:52:57 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: 四大 motion-* 原语与插件零负担通道落地，7 Bug+2 缺口返修并补测，全量门禁全绿（test 1044/1044、guard、demo build:weapp、codelint），可交回下游 KitPage 迁移
