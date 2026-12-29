@@ -1,8 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261226-0206-1233-kitpage-下拉上二楼能力": {"category": "新增能力", "created": "2026-12-26 02:06:37", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:27:39", "status": "doing", "tags": ["KitPage", "下拉二楼", "手势", "底座"], "title": "KitPage 下拉上二楼能力", "updated": "2026-12-28 15:44:20", "worklog": "worklog/202612/26-0206-1233-kitpage-下拉上二楼能力.md"},
-    "20261229-0148-baf2-segmented开放指示器对象配置与文字间距能力": {"category": "功能扩展", "created": "2026-12-29 01:48:22", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-29 01:48:22", "status": "doing", "tags": ["Segmented", "组件配置", "下划线", "文档", "测试"], "title": "Segmented开放指示器对象配置与文字间距能力", "updated": "2026-12-29 02:44:59", "worklog": "worklog/202612/29-0148-baf2-segmented开放指示器对象配置与文字间距能力.md"}
+    "20261226-0206-1233-kitpage-下拉上二楼能力": {"category": "新增能力", "created": "2026-12-26 02:06:37", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-26 02:27:39", "status": "doing", "tags": ["KitPage", "下拉二楼", "手势", "底座"], "title": "KitPage 下拉上二楼能力", "updated": "2026-12-28 15:44:20", "worklog": "worklog/202612/26-0206-1233-kitpage-下拉上二楼能力.md"}
   },
   "version": "20261022000000"
 }

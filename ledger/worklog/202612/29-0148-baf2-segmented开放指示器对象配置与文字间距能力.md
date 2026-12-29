@@ -1,8 +1,9 @@
 # 20261229-0148-baf2-segmented开放指示器对象配置与文字间距能力: Segmented开放指示器对象配置与文字间距能力
 
 - **Tags**: Segmented, 组件配置, 下划线, 文档, 测试
-- **Status**: doing · 2026-12-29 02:44:59 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2026-12-29 02:45:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-29 01:48:22 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2026-12-29 02:45:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -57,3 +58,4 @@
 - 2026-12-29 01:48:22 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created and claimed
 - 2026-12-29 02:31:14 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收：src/segmented/Segmented.tsx 落地判别联合 indicator 与 fontSize/itemPadding/itemMinWidth/width=scroll+align/style；docs/api/segmented.md 与 docs/README.md 已同步；build(855产物)、demo build:weapp、test(1026/1026)、guard、codelint 全通过；待双端实机核对及确认是否补 demo 示例
 - 2026-12-29 02:44:59 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户确认结案并发版 v7.1.6；已清理工作文档待办与下一步
+- 2026-12-29 02:45:27 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: Segmented 落地判别联合 indicator（type:line 专属 width/inset/height/anchor/gap/radius）、fontSize/itemPadding/itemMinWidth/width=scroll+align/style；build(855产物)、demo build:weapp、test(1026/1026)、guard 与 codelint 全通过，随 v7.1.6 发布
