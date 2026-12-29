@@ -1,7 +1,7 @@
 # 20261229-1203-d858-skyline手势与worklet能力封装: Skyline手势与Worklet能力封装
 
 - **Tags**: Skyline, Worklet, 手势, 底座
-- **Status**: doing · 2026-12-29 12:07:20 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2026-12-29 12:28:56 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2026-12-29 12:03:07 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -25,15 +25,14 @@
 
 ## To Do
 
-- [ ] **阶段 1：打通插件全自动零负担通道**：落地 `scripts/plugin/native/manifest.cjs`、`shared/motion-core.js`、`src/utils/motion.ts`；改造 `scripts/plugin/index.cjs`（`onBuildStart` 自动补齐 `project.config.json` 的 `setting.compileWorklet = true`、`ctx.modifyComponentConfig` 注册 `thirdPartyComponents`、`generateBundle` 按需 emit 原生组件与 `app.json#usingComponents`）、`scripts/build.mjs`、`scripts/check.mjs`、`scripts/lib/dist-freshness.mjs`。
-- [ ] **阶段 2：落地四大通用 `motion-*` 原语与细粒度出口**：完成 `motion-track`、`motion-scroll`、`motion-scale`、`motion-press`（原生四件套 + `src/motion-*/` React 薄包装 + `package.json#exports`），每个原语内闭环 Skyline Worklet 120fps 与 WebView 自动降级；新增 `tests/motion.test.mjs` 与 `tests/tree-shaking.test.mjs` 按需体积校验。
-- [ ] **阶段 3：文档同步与全量门禁**：同步 `docs/README.md`、`docs/architecture/overview.md`、`docs/api/exports.md`、`docs/dependencies/skyline-rendering.md`（写清 A 类 Worklet 原生桥与 B 类纯 React 双端分流规范）；跑通 `pnpm run build`、`pnpm run guard`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`koc-codelint`。
-- [ ] **阶段 4：回归审查 & 交付下游**：按下方验收核对清单逐条验收通过后，交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
+- [x] **阶段 1：打通插件全自动零负担通道**：落地 `scripts/plugin/native/manifest.cjs`、`shared/motion-core.js`、`src/utils/motion.ts`；改造 `scripts/plugin/index.cjs`（`onBuildStart` 自动补齐 `project.config.json` 的 `setting.compileWorklet = true`、`ctx.modifyComponentConfig` 注册 `thirdPartyComponents`、`generateBundle` 按需 emit 原生组件与 `app.json#usingComponents`）、`scripts/build.mjs`、`scripts/check.mjs`、`scripts/lib/dist-freshness.mjs`。
+- [x] **阶段 2：落地四大通用 `motion-*` 原语与细粒度出口**：完成 `motion-track`、`motion-scroll`、`motion-scale`、`motion-press`（原生四件套 + `src/motion-*/` React 薄包装 + `package.json#exports`），每个原语内闭环 Skyline Worklet 120fps 与 WebView 自动降级；新增 `tests/motion.test.mjs` 与 `tests/tree-shaking.test.mjs` 按需体积校验。
+- [x] **阶段 3：文档同步与全量门禁**：同步 `docs/README.md`、`docs/architecture/overview.md`、`docs/api/exports.md`、`docs/dependencies/skyline-rendering.md`（写清 A 类 Worklet 原生桥与 B 类纯 React 双端分流规范）；跑通 `pnpm run build`、`pnpm run guard`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`、`koc-codelint`。
+- [x] **阶段 4：回归审查 & 交付下游**：按下方验收核对清单逐条验收通过后，交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 迁移 `KitPage` 至 `<MotionScroll>`。
 
 ## Next
 
-- 从**阶段 1**开始：先建 `scripts/plugin/native/manifest.cjs`、`scripts/plugin/native/shared/motion-core.js` 与 `src/utils/motion.ts`；再改 `scripts/plugin/index.cjs`、`scripts/lib/dist-freshness.mjs`、`scripts/build.mjs`、`scripts/check.mjs`。
-- 阶段 2 按下方四大原语契约逐个落地并补齐 `tests/motion.test.mjs`。
+- 本任务 8 项验收已全绿，待用户验收/结案后，交回 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 把 `KitPage` 迁移到 `<MotionScroll>`。
 
 ## Process
 
@@ -79,7 +78,13 @@
 
 ## Conclusion
 
-待认领执行（当前状态 `open`）；完成后验收通过即可解锁 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 的 `<MotionScroll>` 迁移。
+四阶段全部落码并通过 8 项验收：
+
+- `scripts/plugin/native/`（manifest + `shared/motion-core.js` + 四原语四件套）与 `src/motion-*/` 共 4 条细粒度出口（`/motion-track`、`/motion-scroll`、`/motion-scale`、`/motion-press`），`package.json#exports` 55 键；零业务命名污染。
+- 消费端零负担：`demo/project.config.json:13` 由插件自动写入 `compileWorklet: true`；`demo/dist/base.wxml` 生成 4 个 `tmpl_0_mptk-motion-*` 模板及完整属性/事件绑定；未引用原语时 `demo/dist/app.json#usingComponents` 为空且 `demo/dist/mptk-native/` 不 emit。临时宿主副本验证引用后仅按需 emit 命中的两件套 + `shared/motion-core.js`，`'worklet'` 指令完整保留。
+- 门禁实测：`pnpm run build`、`pnpm --filter mp-taro-kit-demo build:weapp`、`pnpm test`（1039/1039）、`pnpm run guard`（892 产物）、`koc-codelint`（43 文件全过）0 错误。
+
+可解锁 [`20261226-0206-1233-kitpage-下拉上二楼能力`](26-0206-1233-kitpage-下拉上二楼能力.md) 的 `<MotionScroll>` 迁移。
 
 ## Execution Log
 
@@ -87,3 +92,4 @@
      Backfill with: progress log --id 20261229-1203-d858-skyline手势与worklet能力封装 --note "...". -->
 - 2026-12-29 12:03:07 · new · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · created
 - 2026-12-29 12:07:20 · claim · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · claimed → doing
+- 2026-12-29 12:28:56 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 四阶段全部完成：motion 四原语与插件零负担通道落地，8 项验收全绿（1039 测试、guard、demo build:weapp、codelint），可交回下游 KitPage 迁移
