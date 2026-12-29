@@ -88,6 +88,7 @@ export default {
   getApp: () => globalThis.__mptkTestApp,
 ${TARO_COMMON_API}
   getRenderer: () => globalThis.__mptkTestRenderer ?? 'webview',
+  vibrateShort: (opt) => { (globalThis.__mptkVibrateCalls ??= []).push(opt); return Promise.resolve() },
   onWindowResize: (cb) => { (globalThis.__mptkResizeListeners ??= []).push(cb) },
   offWindowResize: (cb) => {
     const list = globalThis.__mptkResizeListeners ?? []
@@ -903,7 +904,7 @@ test('KitPage 四态矩阵：默认禁露底 / 显式 bounces / 仅二楼吞刷�
   assert.equal(entry.container.querySelector('#sf-state')?.textContent, 'open')
   const handle = entry.container.querySelector('.mptk-kit-second-floor__handle')
   assert.ok(handle, '二楼展开后应显示底部关闭把手')
-  const handleProps = (globalThis.__mptkScrollProps ?? []).filter((e) => e.props.className === 'mptk-kit-second-floor__handle').at(-1)?.props
+  const handleProps = (globalThis.__mptkScrollProps ?? []).filter((e) => String(e.props.className ?? '').includes('mptk-kit-second-floor__handle')).at(-1)?.props
   assert.equal(typeof handleProps?.onClick, 'function', '关闭把手应绑定 onClick')
   React.act(() => { handleProps.onClick() })
   assert.equal(closed, 1)
@@ -1167,4 +1168,183 @@ test('resolveRendererInfo：统一运行时真源优先级（page > stack > taro
     globalThis.__mptkTestRenderer = prevRenderer
     globalThis.wx = prevWx
   }
+})
+
+test('KitPage 二楼支持右下角悬浮关闭按钮显隐、panel 紧凑底距、content.close() 与跨阈值轻震动', async () => {
+  globalThis.__mptkScrollProps = []
+  globalThis.__mptkVibrateCalls = []
+  globalThis.__mptkTestRenderer = 'webview'
+  let closeFromContent = null
+  let closedCount = 0
+
+  const root = await mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      mode: 'panel',
+      threshold: 140,
+      showCloseButton: false,
+      haptic: true,
+      content: (state) => {
+        closeFromContent = state.close
+        return h('mptk-view', { className: 'custom-2f' }, '二楼')
+      },
+      onClose: () => { closedCount += 1 },
+    },
+  }, h('mptk-view', null, '一楼')))
+
+  const stage = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
+  const scroll = scrollViewProps().at(-1)
+  await React.act(async () => {
+    stage?.props.onTouchStart?.({})
+    scroll.onRefresherPulling?.({ detail: { dy: 120, status: 1 } })
+    scroll.onRefresherPulling?.({ detail: { dy: 145, status: 5 } })
+    scroll.onRefresherPulling?.({ detail: { dy: 160, status: 5 } })
+    await flush()
+  })
+  // 跨过阈值只触发一次轻震动
+  assert.deepEqual(globalThis.__mptkVibrateCalls, [{ type: 'light' }])
+
+  // 触发打开后，showCloseButton: false 不渲染底座按钮，但 content(state).close() 可主动关闭
+  await React.act(async () => {
+    scroll.onRefresherRefresh?.()
+    await flush()
+  })
+  assert.equal(document.querySelector('.mptk-kit-second-floor__handle'), null)
+  assert.equal(typeof closeFromContent, 'function')
+  await React.act(async () => {
+    closeFromContent()
+    await flush()
+  })
+  assert.equal(closedCount, 1)
+  await React.act(async () => { root.unmount() })
+
+  // 默认 showCloseButton: true 且 panel 模式带 --panel 紧凑底距类；默认 haptic 为 false 不震动
+  globalThis.__mptkScrollProps = []
+  globalThis.__mptkVibrateCalls = []
+  const root2 = await mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      mode: 'panel',
+      threshold: 140,
+      content: h('mptk-view', null, '二楼'),
+    },
+  }, h('mptk-view', null, '一楼')))
+  const stage2 = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
+  const scroll2 = scrollViewProps().at(-1)
+  await React.act(async () => {
+    stage2?.props.onTouchStart?.({})
+    scroll2.onRefresherPulling?.({ detail: { dy: 150, status: 5 } })
+    scroll2.onRefresherRefresh?.()
+    await flush()
+  })
+  assert.equal(globalThis.__mptkVibrateCalls.length, 0)
+  assert.ok(document.querySelector('.mptk-kit-second-floor__handle--panel'))
+  await React.act(async () => { root2.unmount() })
+})
+
+test('KitPage Skyline full 二楼也包内层禁弹性 ScrollView，支持内容超长自滚', async () => {
+  globalThis.__mptkScrollProps = []
+  globalThis.__mptkTestRenderer = 'skyline'
+  globalThis.__mptkScrollHeight = 700
+  const root = await mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      mode: 'full',
+      threshold: 140,
+      content: h('mptk-view', { className: 'full-2f' }, '二楼长内容'),
+    },
+  }, h('mptk-view', null, '一楼')))
+  const scroll = scrollViewProps().at(-1)
+  await React.act(async () => {
+    scroll.onRefresherStatusChange?.({ detail: { status: 6, dy: 150 } })
+    await flush()
+  })
+  const innerScroll = scrollViewProps().find((p) => String(p.className ?? '').includes('mptk-kit-second-floor__scroll'))
+  assert.ok(innerScroll)
+  assert.equal(innerScroll.bounces, false)
+  assert.ok(document.querySelector('.mptk-kit-second-floor__handle'))
+  assert.equal(document.querySelector('.mptk-kit-second-floor__handle--panel'), null)
+  await React.act(async () => { root.unmount() })
+})
+
+test('KitPage Skyline/WebView 手指未松手时正放反放对称还原（箭头回圆、圆弧逆向回缩、震动复位）', async () => {
+  // 1) Skyline 钳位 dy 场景：canRefresh(dy=78) → canTwoLevel(dy=82) → 回拉 80(回圆) → 回拉 56(半圆弧) → 回拉 20(收隐)
+  globalThis.__mptkScrollProps = []
+  globalThis.__mptkVibrateCalls = []
+  globalThis.__mptkTestRenderer = 'skyline'
+  const root = await mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: { threshold: 84, onRefresh: () => {} },
+    secondFloor: { threshold: 140, haptic: true, content: h('mptk-view', null, '二楼') },
+  }, h('mptk-view', null, '一楼')))
+  const stage = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
+  const scroll = scrollViewProps().at(-1)
+  const rightClipDeg = () => (globalThis.__mptkScrollProps ?? [])
+    .filter((e) => String(e.props.className ?? '').includes('mptk-wave__ring-clip--right'))
+    .at(-1)?.props?.style?.transform
+
+  await React.act(async () => {
+    stage?.props.onTouchStart?.({})
+    scroll.onRefresherStatusChange?.({ detail: { dy: 78, status: 1 } })
+    await flush()
+  })
+  assert.equal(rightClipDeg(), 'rotate(0deg)', 'Skyline canRefresh 满圆')
+
+  await React.act(async () => {
+    scroll.onRefresherStatusChange?.({ detail: { dy: 82, status: 5 } })
+    await flush()
+  })
+  assert.ok(document.querySelector('.mptk-wave__arrow'), 'canTwoLevel 切出箭头')
+  assert.equal(globalThis.__mptkVibrateCalls.length, 1, '首次过二楼阈值轻震 1 次')
+
+  await React.act(async () => {
+    scroll.onRefresherPulling?.({ detail: { dy: 80 } })
+    await flush()
+  })
+  assert.equal(document.querySelector('.mptk-wave__arrow'), null, '回拉过锚点立即从箭头退回圆环')
+  assert.ok(document.querySelector('.mptk-wave__ring'), '箭头退回后显示圆环')
+
+  await React.act(async () => {
+    scroll.onRefresherPulling?.({ detail: { dy: 56 } })
+    await flush()
+  })
+  assert.equal(rightClipDeg(), 'rotate(180deg)', '回拉到 dy=56 时圆环按几何比例回缩到半圆（不再锁死满圆）')
+
+  await React.act(async () => {
+    scroll.onRefresherPulling?.({ detail: { dy: 20 } })
+    await flush()
+  })
+  assert.equal(document.querySelector('.mptk-wave__ring'), null, '低于 bottomClearance 后平滑收隐')
+  await React.act(async () => { root.unmount() })
+
+  // 2) WebView 线性 dy 场景：140 出箭头震 1 次 → 139 立即退回满圆 → 再拉到 140 再震 1 次
+  globalThis.__mptkScrollProps = []
+  globalThis.__mptkVibrateCalls = []
+  globalThis.__mptkTestRenderer = 'webview'
+  const root2 = await mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: { threshold: 84, onRefresh: () => {} },
+    secondFloor: { threshold: 140, haptic: true, content: h('mptk-view', null, '二楼') },
+  }, h('mptk-view', null, '一楼')))
+  const stage2 = (globalThis.__mptkScrollProps ?? []).find((e) => e.tag === 'mptk-view' && e.props.className?.includes('mptk-kit-page__floor-track'))
+  const scroll2 = scrollViewProps().at(-1)
+  await React.act(async () => {
+    stage2?.props.onTouchStart?.({})
+    scroll2.onRefresherStatusChange?.({ detail: { dy: 140, status: 5 } })
+    await flush()
+  })
+  assert.ok(document.querySelector('.mptk-wave__arrow'))
+  assert.equal(globalThis.__mptkVibrateCalls.length, 1)
+  await React.act(async () => {
+    scroll2.onRefresherPulling?.({ detail: { dy: 139 } })
+    await flush()
+  })
+  assert.equal(document.querySelector('.mptk-wave__arrow'), null, 'WebView 回拉 1px 到 139 立即退回圆环')
+  await React.act(async () => {
+    scroll2.onRefresherPulling?.({ detail: { dy: 140 } })
+    await flush()
+  })
+  assert.ok(document.querySelector('.mptk-wave__arrow'))
+  assert.equal(globalThis.__mptkVibrateCalls.length, 2, '退回后再次跨过阈值应再次轻震')
+  await React.act(async () => { root2.unmount() })
 })

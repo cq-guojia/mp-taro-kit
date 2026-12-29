@@ -152,6 +152,8 @@ export interface KitPageSecondFloorState {
   threshold: number
   /** 0..1 归一化下拉进度，供二楼内容做渐显/缩放。 */
   progress: number
+  /** 主动关闭二楼并返回一楼（供自定义关闭按钮调用）。 */
+  close: () => void
 }
 
 /**
@@ -179,6 +181,10 @@ export interface KitPageSecondFloorOptions {
   readyText?: string
   /** 底部小圆点/把手关闭提示，默认 `'点击或上滑返回'`。 */
   closeText?: string
+  /** 是否显示底座右下角悬浮关闭按钮，默认 `true`；设为 `false` 时由消费方通过 `content(state).close()` 自管关闭。 */
+  showCloseButton?: boolean
+  /** 跨过二楼阈值时是否触发轻量震动反馈（`Taro.vibrateShort({ type: 'light' })`），默认 `false`。 */
+  haptic?: boolean
   /** 二楼展开后回调。 */
   onOpen?: (ctx: KitPageSecondFloorOpenContext) => void
   /** 二楼关闭返回一楼后回调。 */
@@ -399,6 +405,7 @@ function SecondFloorPanel({
   node,
   closeText,
   onClose,
+  showCloseButton = true,
   innerScroll = false,
   scrollEnabled = true,
   closeThreshold = 80,
@@ -410,6 +417,7 @@ function SecondFloorPanel({
   node: ReactNode
   closeText: string
   onClose: () => void
+  showCloseButton?: boolean
   innerScroll?: boolean
   scrollEnabled?: boolean
   closeThreshold?: number
@@ -471,15 +479,21 @@ function SecondFloorPanel({
       ) : (
         <View className="mptk-kit-second-floor__body">{node}</View>
       )}
-      <View
-        className={['mptk-kit-second-floor__handle', closing ? 'mptk-kit-second-floor__handle--closing' : ''].filter(Boolean).join(' ')}
-        onClick={closing ? undefined : onClose}
-      >
-        <View className="mptk-kit-second-floor__close-btn">
-          <CloseGlyph size={28} />
+      {showCloseButton ? (
+        <View
+          className={[
+            'mptk-kit-second-floor__handle',
+            mode === 'panel' ? 'mptk-kit-second-floor__handle--panel' : '',
+            closing ? 'mptk-kit-second-floor__handle--closing' : '',
+          ].filter(Boolean).join(' ')}
+          onClick={closing ? undefined : onClose}
+        >
+          <View className="mptk-kit-second-floor__close-btn">
+            <CloseGlyph size={28} />
+          </View>
+          {closeText ? <Text className="mptk-kit-second-floor__close-text">{closeText}</Text> : null}
         </View>
-        <Text className="mptk-kit-second-floor__close-text">{closeText}</Text>
-      </View>
+      ) : null}
     </View>
   )
 }
@@ -513,6 +527,9 @@ function PullRefreshSlot({
   twoLevelThreshold,
   twoLevelContent,
   twoLevelCloseText,
+  twoLevelShowCloseButton,
+  twoLevelScrollEnabled,
+  twoLevelCloseThreshold,
   scrollHeight,
   onCloseSecondFloor,
 }: {
@@ -540,6 +557,9 @@ function PullRefreshSlot({
   twoLevelThreshold: number
   twoLevelContent?: KitPageSecondFloorOptions['content']
   twoLevelCloseText: string
+  twoLevelShowCloseButton: boolean
+  twoLevelScrollEnabled: boolean
+  twoLevelCloseThreshold: number
   scrollHeight: number | null
   onCloseSecondFloor: () => void
 }): ReactNode {
@@ -548,7 +568,16 @@ function PullRefreshSlot({
     rawDy: number
     status: PullDownRefreshStatus
     nativeStatus: RefresherNativeStatus | null
-  }>({ dy: 0, rawDy: 0, status: 'idle', nativeStatus: null })
+    canRefreshAnchorDy: number | null
+    canTwoLevelAnchorDy: number | null
+  }>({
+    dy: 0,
+    rawDy: 0,
+    status: 'idle',
+    nativeStatus: null,
+    canRefreshAnchorDy: null,
+    canTwoLevelAnchorDy: null,
+  })
   useEffect(() => {
     sinkRef.current = (payload: PullSinkPayload) => {
       setPull((prev) => {
@@ -556,20 +585,82 @@ function PullRefreshSlot({
         const nextRawDy = hasDy ? Math.max(0, Math.round(payload.dy as number)) : prev.rawDy
         const dy = hasDy ? clampPullDistance(nextRawDy, maxDistance) : prev.dy
         const status: PullDownRefreshStatus = dy === 0 ? 'idle' : resolvePullStatus(nextRawDy, threshold)
-        const nativeStatus = payload.nativeStatus === undefined ? prev.nativeStatus : payload.nativeStatus
-        if (prev.dy === dy && prev.rawDy === nextRawDy && prev.status === status && prev.nativeStatus === nativeStatus) return prev
-        return { dy, rawDy: nextRawDy, status, nativeStatus }
+        let nativeStatus = prev.nativeStatus
+        let canRefreshAnchorDy = prev.canRefreshAnchorDy
+        let canTwoLevelAnchorDy = prev.canTwoLevelAnchorDy
+        if (payload.nativeStatus !== undefined) {
+          nativeStatus = payload.nativeStatus
+          if (payload.nativeStatus === 'canTwoLevel') {
+            canTwoLevelAnchorDy = hasDy ? nextRawDy : prev.rawDy
+            canRefreshAnchorDy = prev.canRefreshAnchorDy ?? (hasDy ? Math.min(nextRawDy, threshold) : null)
+          } else if (payload.nativeStatus === 'canRefresh') {
+            canRefreshAnchorDy = hasDy ? nextRawDy : prev.rawDy
+            canTwoLevelAnchorDy = null
+          } else if (
+            payload.nativeStatus === null
+            || payload.nativeStatus === 'idle'
+            || payload.nativeStatus === 'completed'
+            || payload.nativeStatus === 'failed'
+          ) {
+            canRefreshAnchorDy = null
+            canTwoLevelAnchorDy = null
+          }
+        } else if (dy === 0) {
+          nativeStatus = null
+          canRefreshAnchorDy = null
+          canTwoLevelAnchorDy = null
+        } else if (hasDy && nativeStatus === 'canTwoLevel') {
+          const anchor = canTwoLevelAnchorDy ?? twoLevelThreshold
+          const belowTwoLevel = nextRawDy < twoLevelThreshold && (anchor >= twoLevelThreshold || nextRawDy < anchor - 1)
+          if (belowTwoLevel) {
+            canTwoLevelAnchorDy = null
+            const refreshAnchor = canRefreshAnchorDy ?? threshold
+            const stillRefresh = nextRawDy >= threshold || (canRefreshAnchorDy !== null && nextRawDy >= refreshAnchor - 1)
+            nativeStatus = stillRefresh ? 'canRefresh' : null
+            if (!stillRefresh) canRefreshAnchorDy = null
+          }
+        } else if (hasDy && nativeStatus === 'canRefresh') {
+          const anchor = canRefreshAnchorDy ?? threshold
+          const belowRefresh = nextRawDy < threshold && (anchor >= threshold || nextRawDy < anchor - 1)
+          if (belowRefresh) {
+            nativeStatus = null
+            canRefreshAnchorDy = null
+          }
+        }
+        if (
+          prev.dy === dy
+          && prev.rawDy === nextRawDy
+          && prev.status === status
+          && prev.nativeStatus === nativeStatus
+          && prev.canRefreshAnchorDy === canRefreshAnchorDy
+          && prev.canTwoLevelAnchorDy === canTwoLevelAnchorDy
+        ) return prev
+        return { dy, rawDy: nextRawDy, status, nativeStatus, canRefreshAnchorDy, canTwoLevelAnchorDy }
       })
     }
     return () => {
       sinkRef.current = null
     }
-  }, [sinkRef, threshold, maxDistance])
+  }, [sinkRef, threshold, maxDistance, twoLevelThreshold])
   useEffect(() => {
     if (!triggered && !twoLevelOpen) {
-      setPull((prev) => (prev.dy === 0 && prev.rawDy === 0 && prev.status === 'idle' && prev.nativeStatus === null
-        ? prev
-        : { dy: 0, rawDy: 0, status: 'idle', nativeStatus: null }))
+      setPull((prev) => (
+        prev.dy === 0
+        && prev.rawDy === 0
+        && prev.status === 'idle'
+        && prev.nativeStatus === null
+        && prev.canRefreshAnchorDy === null
+        && prev.canTwoLevelAnchorDy === null
+          ? prev
+          : {
+            dy: 0,
+            rawDy: 0,
+            status: 'idle',
+            nativeStatus: null,
+            canRefreshAnchorDy: null,
+            canTwoLevelAnchorDy: null,
+          }
+      ))
     }
   }, [triggered, twoLevelOpen])
   const refreshStatus: PullDownRefreshStatus = triggered ? 'refreshing' : pull.status
@@ -600,6 +691,7 @@ function PullRefreshSlot({
     dy: pull.dy,
     threshold: twoLevelThreshold,
     progress: twoLevelOpen ? 1 : resolvePullProgress(pull.dy, twoLevelThreshold),
+    close: onCloseSecondFloor,
   }
   const secondFloorNode = typeof twoLevelContent === 'function'
     ? twoLevelContent(secondFloorState)
@@ -623,6 +715,10 @@ function PullRefreshSlot({
         <SecondFloorPanel
           mode={twoLevelMode}
           variant="native"
+          innerScroll
+          scrollEnabled={twoLevelScrollEnabled}
+          closeThreshold={twoLevelCloseThreshold}
+          showCloseButton={twoLevelShowCloseButton}
           closing={twoLevelClosing}
           node={secondFloorNode}
           closeText={twoLevelCloseText}
@@ -752,6 +848,8 @@ export function KitPage({
   const secondFloorScrollEnabled = secondFloor?.scrollEnabled ?? kitPageDefaults.secondFloor.scrollEnabled
   const secondFloorPinned = secondFloor?.pinned ?? kitPageDefaults.secondFloor.pinned
   const secondFloorCloseText = secondFloor?.closeText ?? '点击或上滑返回'
+  const secondFloorShowCloseButton = secondFloor?.showCloseButton ?? true
+  const secondFloorHaptic = secondFloor?.haptic ?? false
   const effectiveMaxDistance = resolveEffectiveMaxDistance(refreshMaxDistance, hasSecondFloor, secondFloorThreshold)
   const customIndicator = pagePullOptions?.indicator ?? globalPullPolicy?.indicator
   const waveBackground = pagePullOptions?.background ?? globalPullPolicy?.background
@@ -771,6 +869,8 @@ export function KitPage({
   // 松手瞬间锁定二楼就绪判定，防止松手回弹帧把 dy 打回 refreshThreshold 抢走二楼触发。
   const touchSessionRef = useRef<'none' | 'active' | 'released'>('none')
   const armedSecondFloorRef = useRef(false)
+  const twoLevelAnchorDyRef = useRef<number | null>(null)
+  const hapticFiredRef = useRef(false)
   // 原生 refresher 脉冲收口：不进入刷新时用 refresherTriggered: true -> false 短脉冲通知原生 scroll-view 收起顶部留空。
   const [refresherDismissing, setRefresherDismissing] = useState(false)
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -958,8 +1058,21 @@ export function KitPage({
   const resetPullSink = (): void => {
     lastPullDyRef.current = 0
     armedSecondFloorRef.current = false
+    twoLevelAnchorDyRef.current = null
+    hapticFiredRef.current = false
     touchSessionRef.current = 'none'
     pullSinkRef.current?.({ dy: 0, nativeStatus: null })
+  }
+  const triggerSecondFloorHaptic = (): void => {
+    if (!secondFloorHaptic || hapticFiredRef.current) return
+    hapticFiredRef.current = true
+    try {
+      void Promise.resolve(Taro.vibrateShort?.({ type: 'light' })).catch(() => {
+        // 低版本或不支持震动的环境静默忽略
+      })
+    } catch {
+      // ignore
+    }
   }
   const dismissNativeRefresher = useCallback((): void => {
     if (isSkyline) {
@@ -1098,17 +1211,37 @@ export function KitPage({
     const payload: PullSinkPayload = {}
     if (normalized !== null) payload.nativeStatus = normalized
     // Skyline 在 rawStatus=2(refreshing) 瞬间会把 dy 从 <=84 突跳成真实拖拽距离（166/281），不得污染回缩/二楼状态。
-    if (normalized !== 'refreshing' && typeof detail?.dy === 'number' && Number.isFinite(detail.dy)) {
-      const nextDy = Math.max(0, Math.round(detail.dy))
+    const hasDy = normalized !== 'refreshing' && typeof detail?.dy === 'number' && Number.isFinite(detail.dy)
+    const nextDy = hasDy ? Math.max(0, Math.round(detail.dy as number)) : undefined
+    if (nextDy !== undefined) {
       lastPullDyRef.current = nextDy
-      if (stageTwoLevel && touchSessionRef.current !== 'released') {
-        armedSecondFloorRef.current = normalized === 'canTwoLevel' || nextDy >= secondFloorThreshold
-      }
       payload.dy = nextDy
       if (refreshRetractingRef.current) {
         // 原生回缩过程中 dy 单调递减；一旦增大超过上一帧说明用户已开始新一轮下拉，立即解除平底锁定。
         if (nextDy > retractLastDyRef.current + 2) clearRefreshRetracting()
         else if (nextDy > 0) retractLastDyRef.current = nextDy
+      }
+    }
+    if (hasSecondFloor && touchSessionRef.current !== 'released') {
+      if (normalized === 'canTwoLevel') {
+        twoLevelAnchorDyRef.current = nextDy ?? lastPullDyRef.current
+        triggerSecondFloorHaptic()
+        if (stageTwoLevel) armedSecondFloorRef.current = true
+      } else if (normalized === 'idle' || normalized === 'canRefresh') {
+        twoLevelAnchorDyRef.current = null
+        hapticFiredRef.current = false
+        if (stageTwoLevel) armedSecondFloorRef.current = false
+      } else if (nextDy !== undefined) {
+        const anchor = twoLevelAnchorDyRef.current ?? secondFloorThreshold
+        const belowTwoLevel = nextDy < secondFloorThreshold && (anchor >= secondFloorThreshold || nextDy < anchor - 1)
+        if (!belowTwoLevel && (nextDy >= secondFloorThreshold || twoLevelAnchorDyRef.current !== null)) {
+          triggerSecondFloorHaptic()
+          if (stageTwoLevel) armedSecondFloorRef.current = true
+        } else {
+          twoLevelAnchorDyRef.current = null
+          hapticFiredRef.current = false
+          if (stageTwoLevel) armedSecondFloorRef.current = false
+        }
       }
     }
     if (payload.dy !== undefined || payload.nativeStatus !== undefined) pullSinkRef.current?.(payload)
@@ -1205,6 +1338,7 @@ export function KitPage({
                     variant="stage"
                     height={secondFloorBoxHeight}
                     innerScroll
+                    showCloseButton={secondFloorShowCloseButton}
                     closing={twoLevelPhase === 'closing'}
                     scrollEnabled={secondFloorScrollEnabled}
                     closeThreshold={secondFloorCloseThreshold}
@@ -1214,6 +1348,7 @@ export function KitPage({
                         dy: secondFloorRenderStatus === 'open' ? secondFloorThreshold : 0,
                         threshold: secondFloorThreshold,
                         progress: secondFloorRenderStatus === 'open' ? 1 : 0,
+                        close: handleCloseSecondFloor,
                       })
                       : secondFloor?.content}
                     closeText={secondFloorCloseText}
@@ -1275,6 +1410,9 @@ export function KitPage({
                       twoLevelThreshold={secondFloorThreshold}
                       twoLevelContent={secondFloor?.content}
                       twoLevelCloseText={secondFloorCloseText}
+                      twoLevelShowCloseButton={secondFloorShowCloseButton}
+                      twoLevelScrollEnabled={secondFloorScrollEnabled}
+                      twoLevelCloseThreshold={secondFloorCloseThreshold}
                       scrollHeight={contentMinHeight}
                       onCloseSecondFloor={handleCloseSecondFloor}
                     />
