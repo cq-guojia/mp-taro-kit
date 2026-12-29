@@ -1,0 +1,20 @@
+.mptk-motion-scroll {
+  position: relative;
+  box-sizing: border-box;
+}
+
+.mptk-motion-scroll__viewport {
+  box-sizing: border-box;
+}
+
+.mptk-motion-scroll__surface {
+  position: relative;
+  box-sizing: border-box;
+  will-change: transform;
+}
+
+.mptk-motion-scroll__leading,
+.mptk-motion-scroll__overlay {
+  position: relative;
+  z-index: 1;
+}

@@ -177,6 +177,8 @@ await mkdir(pluginOut, { recursive: true })
 await cp(path.join(root, 'scripts/plugin/index.cjs'), path.join(pluginOut, 'index.cjs'))
 await cp(path.join(root, 'scripts/plugin/index.d.ts'), path.join(pluginOut, 'index.d.ts'))
 write(path.join(pluginOut, 'index.mjs'), "import plugin from './index.cjs'\nexport default plugin\n")
+// 原生运动原语模板与清单随插件发布：generateBundle 按宿主引用情况按需 emit 到 mptk-native/。
+await cp(path.join(root, 'scripts/plugin/native'), path.join(pluginOut, 'native'), { recursive: true })
 
 await writeDistManifest(root)
 const artifacts = (await walk(distDir)).filter((file) => !isManifestArtifact(path.relative(distDir, file))).length

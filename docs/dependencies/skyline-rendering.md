@@ -26,6 +26,22 @@
 - **`calc()` 里不能混入无单位零**：`--mptk-s-zero` 的值是 `0`（无单位），`calc(var(--mptk-s-zero) + 10px)` 属于「number 加 length」的无效表达式，整条声明被丢弃且无报错。凡是进入 `calc()` 的零基线必须写 `0px` 字面量；`top: 0` 这种直接赋值不受影响。`tests/layout.test.mjs` 逐档断言零基线带单位、定位用 calc、没有带 fallback 的 `var()`。
 - Skyline 页面不显示滚动条属正常表现，不能用「没有滚动条」判断页面是否可滚。
 
+## 双端能力分流规范：A 类 Worklet 原生桥 / B 类纯 React
+
+Skyline 独占或双端行为有差异的能力分两条正交路线，不得混用：
+
+| 类别 | 判定条件 | 实现通道 | 现有出口 |
+|---|---|---|---|
+| **A 类** | 带 `worklet:*` UI 线程回调的手势、滚动联动与 120fps 动画 | `scripts/plugin/native/` 原生四件套 + `src/motion-*` React 薄包装 + `mp-taro-kit/plugin` 按需 emit；四原语内闭环 Skyline Worklet 与 WebView touch 降级 | `motion-track` / `motion-scroll` / `motion-scale` / `motion-press` |
+| **B 类** | 不带 `worklet:*` 的 Skyline 独占布局 / 转场容器（`ListView`、`GridView`、`StickyHeader`、`StickySection`、`ShareElement`、`OpenContainer`） | 不走原生桥，沿用 `src/text/Span.tsx` 纯 React 双端分流模式（`resolveRenderer()` 判定后渲染不同 Taro 组件） | 按用途开细粒度出口 |
+
+A 类通道由底座消化全部微信原生/Worklet 差异，消费端业务页面零 `compileMode` / `behaviors` / `usingComponents` 手工配置：
+
+- `mp-taro-kit/plugin` 在 `onBuildStart` 幂等写入宿主 `project.config.json` 的 `setting.compileWorklet = true`（文件缺失或只读只 warn，不中断构建）；在 `ctx.modifyComponentConfig` 把清单中的标签与 `Set(['class', 'style', ...kebabProps, ...onEvents])` 注册进 `componentConfig.thirdPartyComponents`，让 Taro `base.wxml` 产出 `tmpl_0_mptk-motion-*` 与完整属性 / `bind*` 事件绑定；在 `generateBundle` 仅按 JS chunk 实际引用的标签 emit `mptk-native/<name>/` 四件套与 `mptk-native/shared/motion-core.js`（`asset` 不经 Terser，`'worklet'` 指令 100% 保留），并全局注册 `app.json#usingComponents`。
+- 四原语覆盖微信官方全部 8 种手势（`tap` / `double-tap` / `long-press` / `force-press` / `pan` / `vertical-drag` / `horizontal-drag` / `scale` gesture handler）与 `scroll-view` 的 `worklet:onscrollupdate` + `vertical-drag-gesture-handler native-view="scroll-view"` 协商。`detectWorklet()` 在 `wx.worklet` 缺失或 WebView 下切回同组件的 `touch` + CSS `transition`，复用同一份 `motion-core.js`，同名同载荷事件不变（`onMove` / `onThreshold` / `onSettle` / `onScroll` / `onReachbottom` / `onViewport` / `onScale` / `onPress` / `onDoublepress` / `onLongpress` / `onForcepress`）。
+- Shadow 边界：`createSelectorQuery()` 跨不出组件 Shadow Tree，因此 `mptk-motion-scroll` 内部闭环 `<scroll-view>`，通过 `scroll-to-top-token` 触发回顶、通过 `bindviewport` 上报视口高度；非滚动位移走独立的 `mptk-motion-track`。UI 线程用 `this.applyAnimatedStyle` 直驱 `transform` / `opacity`，`threshold` 仅边沿触发 `runOnJS`，连续进度按 1px 量化上报。
+- 双线程铁律：`observers` 键名一律用 `properties` 的 camelCase；Worklet 函数只读 `SharedValue`（配置统一放 `this._sharedCfg.value`，`_syncConfig()` 同步更新），禁止 `.bind()`，`runOnJS` 只传 `attached()` 预绑定的 `this._jsEmit*`；取消态 `state === 4` 结算带 `cancelled: true`，`MotionScroll` 的 `leading` / `overlay` 具名槽走 Taro `<Slot>`。
+
 ## 更新日志
 
 - 2026-11-08 22:40:51：新建，记录页面滚动约束与字体图标在 skyline 下的两个实测坑
@@ -52,3 +68,4 @@
 - 2026-12-26 11:55:00：底部安全区明确为内容容器 padding（计入 min-height），不另起 spacer
 - 2026-12-27：补「多段文本内联」——Skyline 仅支持 text / span 内联，底座 mp-taro-kit/text 按 Taro.getRenderer() 双端分流，禁止 View 包多段文本与逐页 flex-row 补丁
 - 2026-12-27 23:22:27：复审返修：补根 Text 块级语义与 Span Nightly 工具门槛
+- 2026-12-29：复审返修——四原语 `observers` 全 camelCase、Worklet 全走 `SharedValue` 与预绑定回调、取消态 `cancelled` 语义、`motion-scale` 读 `evt.touches`、`MotionScroll` 具名槽改 Taro `Slot`、回顶分 tick 重触发、连续进度 1px 量化对称上报

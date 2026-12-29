@@ -257,6 +257,26 @@
       "import": "./dist/countdown/index.js",
       "require": "./dist/countdown/index.cjs"
     },
+    "./motion-track": {
+      "types": "./dist/motion-track/index.d.ts",
+      "import": "./dist/motion-track/index.js",
+      "require": "./dist/motion-track/index.cjs"
+    },
+    "./motion-scroll": {
+      "types": "./dist/motion-scroll/index.d.ts",
+      "import": "./dist/motion-scroll/index.js",
+      "require": "./dist/motion-scroll/index.cjs"
+    },
+    "./motion-scale": {
+      "types": "./dist/motion-scale/index.d.ts",
+      "import": "./dist/motion-scale/index.js",
+      "require": "./dist/motion-scale/index.cjs"
+    },
+    "./motion-press": {
+      "types": "./dist/motion-press/index.d.ts",
+      "import": "./dist/motion-press/index.js",
+      "require": "./dist/motion-press/index.cjs"
+    },
     "./config/generated": {
       "types": "./dist/config/generated.d.ts",
       "import": "./dist/config/generated.js",

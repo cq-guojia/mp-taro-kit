@@ -1,0 +1,302 @@
+// 滚动联动原语：内部闭环 scroll-view + VerticalDrag 手势协商 + worklet:onscrollupdate。
+const core = require('../../shared/motion-core.js')
+
+const SCROLL_EVENTS = {
+  onMove: 'move',
+  onThreshold: 'threshold',
+  onSettle: 'settle',
+  onScroll: 'scroll',
+  onReachbottom: 'reachbottom',
+  onViewport: 'viewport',
+}
+
+Component({
+  options: { multipleSlots: true, styleIsolation: 'apply-shared' },
+  properties: {
+    scrollY: { type: Boolean, value: true },
+    bounces: { type: Boolean, value: true },
+    showScrollbar: { type: Boolean, value: false },
+    lowerThreshold: { type: null, value: 50 },
+    overscrollTopMax: { type: null, value: 0 },
+    overscrollBottomMax: { type: null, value: 0 },
+    damping: { type: null, value: 1 },
+    snapPoints: { type: null, value: [] },
+    activeSnap: { type: null, value: null },
+    thresholds: { type: null, value: [] },
+    progressMax: { type: null, value: 0 },
+    scrollToTopToken: { type: null, value: null },
+    scrollDuration: { type: null, value: 300 },
+    disabled: { type: Boolean, value: false },
+  },
+  data: {
+    _worklet: false,
+    _surfaceStyle: '',
+    _scrollTop: 0,
+    _scrollAnimating: false,
+  },
+  // 微信 observers 只匹配 properties 里的 camelCase 属性名，写 kebab 会静默失效。
+  observers: {
+    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, thresholds, progressMax, disabled': function () {
+      this._syncConfig()
+    },
+    scrollToTopToken: function (token) {
+      if (token !== null && token !== undefined && token !== '') this._scrollToTop()
+    },
+  },
+  lifetimes: {
+    attached() {
+      this._worklet = core.detectWorklet()
+      this._mounted = true
+      this._offset = 0
+      this._scrollTopValue = 0
+      this._touchPrev = null
+      // Worklet 内不能调 Function.prototype.bind，JS 线程先绑定好回调引用。
+      this._jsEmitMove = this._emitMove.bind(this)
+      this._jsEmitThresholdHits = this._emitThresholdHits.bind(this)
+      this._jsEmitSettle = this._emitSettle.bind(this)
+      this._cfg = this._readConfig()
+      if (this._worklet) {
+        this._sharedOffset = wx.worklet.shared(0)
+        this._sharedScrollTop = wx.worklet.shared(0)
+        this._sharedDragLast = wx.worklet.shared(core.UNREPORTED_VALUE)
+        this._sharedScrollLast = wx.worklet.shared(core.UNREPORTED_VALUE)
+        this._sharedCfg = wx.worklet.shared(this._cfg)
+        this.applyAnimatedStyle('#mptk-surface', () => {
+          'worklet'
+          return { transform: `translate3d(0px, ${this._sharedOffset.value}px, 0px)` }
+        })
+      }
+      this._applyConfig()
+      this.setData({ _worklet: this._worklet })
+    },
+    ready() {
+      this._reportViewport()
+    },
+  },
+  methods: {
+    _readConfig() {
+      const data = this.data
+      return {
+        min: -core.finiteNumber(data.overscrollBottomMax, 0),
+        max: core.finiteNumber(data.overscrollTopMax, 0),
+        damping: core.normalizeDamping(data.damping),
+        snapPoints: core.parseNumberList(data.snapPoints),
+        thresholds: core.parseNumberList(data.thresholds),
+        activeSnap: data.activeSnap === null || data.activeSnap === undefined ? null : core.finiteNumber(data.activeSnap, 0),
+        progressMax: core.finiteNumber(data.progressMax, 0),
+        disabled: Boolean(data.disabled),
+      }
+    },
+    _applyConfig() {
+      // UI 线程只认 SharedValue，普通 this._cfg 的后续修改不会跨线程（_syncConfig 同步过来）。
+      if (this._sharedCfg) this._sharedCfg.value = this._cfg
+    },
+    _syncConfig() {
+      const previousProgressMax = this._cfg ? this._cfg.progressMax : null
+      this._cfg = this._readConfig()
+      if (previousProgressMax !== this._cfg.progressMax && this._sharedScrollLast) {
+        this._sharedScrollLast.value = core.UNREPORTED_VALUE
+      }
+      this._applyConfig()
+    },
+    _emit(name, detail) {
+      this.triggerEvent(SCROLL_EVENTS[name] || name, detail)
+    },
+    _reportViewport() {
+      if (typeof this.createSelectorQuery !== 'function') return
+      this.createSelectorQuery().select('#mptk-scroll-view').boundingClientRect((rect) => {
+        if (rect && typeof rect.width === 'number' && typeof rect.height === 'number') {
+          this._emit('onViewport', { width: rect.width, height: rect.height })
+        }
+      }).exec()
+    },
+    _nextTick(fn) {
+      if (typeof wx !== 'undefined' && wx && typeof wx.nextTick === 'function') wx.nextTick(fn)
+      else setTimeout(fn, 0)
+    },
+    _scrollToTop() {
+      const duration = core.finiteNumber(this.data.scrollDuration, 300)
+      const animate = duration > 0
+      // 同一同步 tick 连写 0.001 → 0 会被微信合并成单次，拆到两个 tick 才能稳定触发 scroll-top 更新。
+      this.setData({ _scrollTop: 0.001, _scrollAnimating: false })
+      this._nextTick(() => {
+        this.setData({ _scrollTop: 0, _scrollAnimating: animate })
+      })
+      this._offset = 0
+      if (this._worklet) {
+        this._sharedOffset.value = 0
+        this._sharedDragLast.value = core.UNREPORTED_VALUE
+        this._sharedScrollTop.value = 0
+      } else {
+        this._applyFallback(0, true)
+      }
+    },
+    _applyFallback(value, animate) {
+      this.setData({
+        _surfaceStyle: `transform: translate3d(0px, ${value}px, 0px); transition: ${animate ? 'transform 240ms ease-out' : 'none'};`,
+      })
+    },
+    _emitMove(value, progress, delta) {
+      this._emit('onMove', { value, progress, delta })
+    },
+    _emitThreshold(previous, current) {
+      this._emitThresholdHits(core.crossedThresholds(previous, current, this._cfg.thresholds), current)
+    },
+    _emitThresholdHits(hits, current) {
+      for (const hit of hits) {
+        this._emit('onThreshold', { ...hit, value: current })
+      }
+    },
+    _emitSettle(value, progress, cancelled) {
+      this._emit('onSettle', { value, progress, cancelled: Boolean(cancelled) })
+    },
+    onScroll(evt) {
+      const detail = evt.detail || {}
+      this._scrollTopValue = core.finiteNumber(detail.scrollTop, this._scrollTopValue)
+      this._emit('onScroll', {
+        scrollTop: this._scrollTopValue,
+        scrollLeft: core.finiteNumber(detail.scrollLeft, 0),
+        scrollHeight: core.finiteNumber(detail.scrollHeight, 0),
+        scrollWidth: core.finiteNumber(detail.scrollWidth, 0),
+      })
+    },
+    onReachbottom(evt) {
+      this._emit('onReachbottom', { direction: evt.detail?.direction || 'bottom' })
+    },
+    onTouchStart(evt) {
+      if (this._cfg.disabled) return
+      const touch = evt.changedTouches?.[0]
+      if (!touch) return
+      this._touchPrev = { clientY: touch.clientY }
+    },
+    onTouchMove(evt) {
+      if (this._cfg.disabled || !this._touchPrev) return
+      const touch = evt.changedTouches?.[0]
+      if (!touch) return
+      const delta = touch.clientY - this._touchPrev.clientY
+      this._touchPrev = { clientY: touch.clientY }
+      const cfg = this._cfg
+      const canDrag = (this._scrollTopValue <= 0 && delta > 0 && cfg.max > 0)
+        || (this._offset > 0 && delta < 0)
+        || (this._offset < 0 && delta > 0)
+      if (!canDrag) return
+      const previous = this._offset
+      const stepped = core.stepTrack(previous, delta, cfg)
+      const value = this._scrollTopValue <= 0 && previous >= 0 && delta < 0
+        ? Math.max(0, stepped.value)
+        : stepped.value
+      this._offset = value
+      this._applyFallback(value, false)
+      this._emitMove(value, core.progressOf(value, cfg.min, cfg.max), delta)
+      this._emitThreshold(previous, value)
+    },
+    onTouchEnd() {
+      this._settleFallback(false)
+    },
+    onTouchCancel() {
+      this._settleFallback(true)
+    },
+    _settleFallback(cancelled) {
+      if (!this._touchPrev) return
+      this._touchPrev = null
+      const cfg = this._cfg
+      const target = cfg.activeSnap !== null
+        ? core.clamp(cfg.activeSnap, cfg.min, cfg.max)
+        : core.settleValue(this._offset, cfg).value
+      this._offset = target
+      this._applyFallback(target, true)
+      this._emitSettle(target, core.progressOf(target, cfg.min, cfg.max), cancelled)
+    },
+    shouldAcceptWorklet(pointerEvent) {
+      'worklet'
+      const cfg = this._sharedCfg.value
+      if (cfg.disabled) return false
+      // 已有越界位移时继续接管直到回弹到 0；归零后按 deltaY 方向判断，继续上滑交还 scroll-view。
+      if (this._sharedOffset.value !== 0) return true
+      const atTop = this._sharedScrollTop.value <= 0
+      const pullingDown = Boolean(pointerEvent && pointerEvent.deltaY > 0)
+      return atTop && pullingDown && cfg.max > 0
+    },
+    shouldResponseWorklet(pointerEvent) {
+      'worklet'
+      const cfg = this._sharedCfg.value
+      if (cfg.disabled) return false
+      if (this._sharedOffset.value !== 0) return true
+      const atTop = this._sharedScrollTop.value <= 0
+      const pullingDown = Boolean(pointerEvent && pointerEvent.deltaY > 0)
+      return atTop && pullingDown && cfg.max > 0
+    },
+    onScrollUpdateWorklet(evt) {
+      'worklet'
+      const cfg = this._sharedCfg.value
+      const detail = evt?.detail ?? {}
+      const scrollTop = detail.scrollTop || 0
+      this._sharedScrollTop.value = scrollTop
+      if (cfg.progressMax > 0) {
+        // 按 1px 量化上报：连续进度细腻且正放反放完全对称。
+        const reported = Math.round(scrollTop)
+        if (reported !== this._sharedScrollLast.value) {
+          this._sharedScrollLast.value = reported
+          wx.worklet.runOnJS(this._jsEmitMove)(scrollTop, scrollTop / cfg.progressMax, detail.deltaY || 0)
+        }
+      }
+    },
+    onDragWorklet(evt) {
+      'worklet'
+      const cfg = this._sharedCfg.value
+      if (cfg.disabled) return
+      const state = evt.state
+      if (state === 1) {
+        // BEGIN：复位上报哨兵（-Number.MAX_SAFE_INTEGER），避免二次手势首帧被吞。
+        this._sharedDragLast.value = -9007199254740991
+      } else if (state === 2) {
+        const delta = evt.deltaY
+        const previous = this._sharedOffset.value
+        const raw = previous + delta / cfg.damping
+        // 顶部回拉归零后继续上滑（deltaY < 0）时夹到 0，确保精确交还 scroll-view。
+        const lower = this._sharedScrollTop.value <= 0 && previous >= 0 && delta < 0 ? 0 : cfg.min
+        const next = raw < lower ? lower : raw > cfg.max ? cfg.max : raw
+        this._sharedOffset.value = next
+        if (next === previous) return
+        // 按 1px 量化上报：1px 步进对小位移画圆弧足够细腻，Math.round 保证正反完全对称。
+        const reported = Math.round(next)
+        if (reported !== this._sharedDragLast.value) {
+          this._sharedDragLast.value = reported
+          const progress = cfg.max === cfg.min ? 0 : (next - cfg.min) / (cfg.max - cfg.min)
+          wx.worklet.runOnJS(this._jsEmitMove)(next, progress, delta)
+        }
+        // 阈值边沿在 UI 线程判定，只有真正穿越才跨线程，细小步进也不会漏触发。
+        const thresholds = cfg.thresholds
+        if (thresholds && thresholds.length > 0) {
+          const hits = []
+          for (let i = 0; i < thresholds.length; i += 1) {
+            const threshold = thresholds[i]
+            if (previous < threshold && next >= threshold) hits.push({ threshold, direction: 'up' })
+            else if (previous > threshold && next <= threshold) hits.push({ threshold, direction: 'down' })
+          }
+          if (hits.length > 0) wx.worklet.runOnJS(this._jsEmitThresholdHits)(hits, next)
+        }
+      } else if (state === 3 || state === 4) {
+        const cancelled = state === 4
+        const current = this._sharedOffset.value
+        const points = cfg.snapPoints
+        let target = cfg.activeSnap !== null ? cfg.activeSnap : current
+        if (cfg.activeSnap === null && points.length > 0) {
+          target = points[0]
+          let best = Math.abs(current - target)
+          for (let i = 1; i < points.length; i += 1) {
+            const distance = Math.abs(current - points[i])
+            if (distance < best) {
+              best = distance
+              target = points[i]
+            }
+          }
+        }
+        target = target < cfg.min ? cfg.min : target > cfg.max ? cfg.max : target
+        this._sharedOffset.value = wx.worklet.timing(target, { duration: 240 })
+        const progress = cfg.max === cfg.min ? 0 : (target - cfg.min) / (cfg.max - cfg.min)
+        wx.worklet.runOnJS(this._jsEmitSettle)(target, progress, cancelled)
+      }
+    },
+  },
+})

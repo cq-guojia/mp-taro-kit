@@ -1,0 +1,5 @@
+.mptk-motion-track__surface {
+  position: relative;
+  box-sizing: border-box;
+  will-change: transform;
+}

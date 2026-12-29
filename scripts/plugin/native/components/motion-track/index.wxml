@@ -1,0 +1,23 @@
+<pan-gesture-handler wx:if="{{_worklet && axis === 'xy'}}"
+  worklet:ongesture="onDragWorklet"
+  worklet:should-response-on-move="shouldResponseWorklet"
+  worklet:should-accept-gesture="shouldAcceptWorklet">
+  <view id="mptk-surface" class="mptk-motion-track__surface"><slot /></view>
+</pan-gesture-handler>
+<vertical-drag-gesture-handler wx:elif="{{_worklet && axis !== 'x'}}"
+  worklet:ongesture="onDragWorklet"
+  worklet:should-response-on-move="shouldResponseWorklet"
+  worklet:should-accept-gesture="shouldAcceptWorklet">
+  <view id="mptk-surface" class="mptk-motion-track__surface"><slot /></view>
+</vertical-drag-gesture-handler>
+<horizontal-drag-gesture-handler wx:elif="{{_worklet && axis === 'x'}}"
+  worklet:ongesture="onDragWorklet"
+  worklet:should-response-on-move="shouldResponseWorklet"
+  worklet:should-accept-gesture="shouldAcceptWorklet">
+  <view id="mptk-surface" class="mptk-motion-track__surface"><slot /></view>
+</horizontal-drag-gesture-handler>
+<view wx:else id="mptk-surface" class="mptk-motion-track__surface" style="{{_surfaceStyle}}"
+  bindtouchstart="onTouchStart" bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
+  <slot />
+</view>

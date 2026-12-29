@@ -22,6 +22,7 @@ const SOURCE_INPUTS = [
   'scripts/plugin/index.cjs',
   'scripts/plugin/index.d.ts',
   'scripts/plugin/virtual-config.d.ts',
+  'scripts/plugin/native',
 ]
 
 const MANIFEST_NAME = '.source-manifest.json'

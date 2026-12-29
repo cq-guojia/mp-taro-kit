@@ -525,6 +525,28 @@ test('通用命令宿主是细粒度单元，不连带 Dialog / Toast / ImagePop
   }
 })
 
+test('四个 motion-* 细出口各自只带自己的原生标签，不串入兄弟原语', () => {
+  const tags = {
+    'motion-track': 'mptk-motion-track',
+    'motion-scroll': 'mptk-motion-scroll',
+    'motion-scale': 'mptk-motion-scale',
+    'motion-press': 'mptk-motion-press',
+  }
+  for (const [unit, tag] of Object.entries(tags)) {
+    const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+    try {
+      const output = bundle([`Motion${unit.split('-')[1].replace(/^./, (ch) => ch.toUpperCase())}`], dir, join(root, `dist/${unit}/index.js`))
+      assert.match(output, new RegExp(tag), `${unit} 产物缺 ${tag}`)
+      for (const [otherUnit, otherTag] of Object.entries(tags)) {
+        if (otherUnit === unit) continue
+        assert.doesNotMatch(output, forbiddenPattern(otherTag), `${unit} 产物混进了 ${otherTag}`)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
 test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecations', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const cssExports = Object.entries(pkg.exports).filter(([, target]) => {

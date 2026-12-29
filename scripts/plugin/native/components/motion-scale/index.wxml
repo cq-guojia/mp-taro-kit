@@ -1,0 +1,16 @@
+<scale-gesture-handler wx:if="{{_worklet && !disabled}}"
+  worklet:ongesture="onScaleWorklet"
+  worklet:should-response-on-move="shouldAcceptWorklet"
+  worklet:should-accept-gesture="shouldAcceptWorklet">
+  <pan-gesture-handler
+    worklet:ongesture="onPanWorklet"
+    worklet:should-response-on-move="shouldPanWorklet"
+    worklet:should-accept-gesture="shouldPanWorklet">
+    <view id="mptk-surface" class="mptk-motion-scale__surface"><slot /></view>
+  </pan-gesture-handler>
+</scale-gesture-handler>
+<view wx:else id="mptk-surface" class="mptk-motion-scale__surface" style="{{_surfaceStyle}}"
+  bindtouchstart="onTouchStart" bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
+  <slot />
+</view>

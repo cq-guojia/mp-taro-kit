@@ -25,6 +25,7 @@ const requiredExports = [
   './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './behaviors',
+  './motion-track', './motion-scroll', './motion-scale', './motion-press',
   './config/generated', './plugin', './package.json',
 ]
 
@@ -361,6 +362,36 @@ for (const args of [
   })
   if (result.status !== 0) {
     errors.push(`统一配置生成物漂移（${args[0]}）：${(result.stderr || result.stdout || '').trim()}`)
+  }
+}
+
+// 原生运动原语模板随插件发布：清单、共享核心与每个原语的四件套都要齐全。
+const nativeRoot = path.join(root, 'dist', 'plugin', 'native')
+const nativeManifestPath = path.join(nativeRoot, 'manifest.cjs')
+if (!existsSync(nativeManifestPath)) {
+  errors.push('dist/plugin/native/manifest.cjs 缺失，请重新构建库')
+} else {
+  const nativeManifest = createRequire(import.meta.url)(nativeManifestPath)
+  const sharedCore = path.join(nativeRoot, nativeManifest.SHARED_CORE)
+  if (!existsSync(sharedCore)) {
+    errors.push(`dist/plugin/native/${nativeManifest.SHARED_CORE} 缺失`)
+  } else {
+    const source = readFileSync(sharedCore, 'utf8')
+    for (const name of ['detectWorklet', 'stepTrack', 'settleValue', 'crossedThresholds']) {
+      if (!source.includes(name)) errors.push(`原生共享核心缺 ${name}`)
+    }
+  }
+  for (const component of nativeManifest.COMPONENTS) {
+    for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+      const target = path.join(nativeRoot, 'components', component.name, ext)
+      if (!existsSync(target)) errors.push(`原生原语 ${component.name} 缺 ${ext}`)
+    }
+    const jsTarget = path.join(nativeRoot, 'components', component.name, 'index.js')
+    if (existsSync(jsTarget)) {
+      const source = readFileSync(jsTarget, 'utf8')
+      if (!source.includes("'worklet'")) errors.push(`原生原语 ${component.name} 的 worklet 指令缺失`)
+      if (!source.includes('../../shared/motion-core.js')) errors.push(`原生原语 ${component.name} 未复用共享核心`)
+    }
   }
 }
 

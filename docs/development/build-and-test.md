@@ -77,6 +77,7 @@ pnpm pack --dry-run
 | `tests/store.test.mjs` | store 底座：id 隔离 / 跨副本同实例、同 id 配置冲突抛错、同值不通知与引用稳定（含外部 setState、函数 updater、immer）、selector 精准订阅、persist migrate / adapter / 读失败告警与 `onRehydrateStorage`、命中共享注册表时不要求本副本有存储、React / Taro 零依赖 |
 | `tests/store-react.test.mjs` | store React 绑定：产物桥接与类型不泄漏 zustand；defineKitStore bound hook 读值 / 同 id 复用注册表 / store 方法与 persist 描述符挂载；useKitStore selector 读值 |
 | `tests/testing.test.mjs` | 统一复位入口 `resetKitForTests()`：清掉持有旧 store 的单例、消除 split-brain、配置槽与登录窗挂起 Promise、全局序列不归零 |
+| `tests/motion.test.mjs` | A 类 Worklet 原生桥：清单与 8 种官方手势覆盖、Taro `base.wxml` 模板落地、`compileWorklet` 幂等补齐、按需 emit 与 `app.json#usingComponents`、原生 `motion-core.js` / React 侧数学正反对称、WebView 与 Worklet 双路同名同载荷事件 |
 | `tests/text.test.mjs` | 内联文本：`Text` 原生 `text` 节点与 `size` 成对档位双端同构、`Span` 按 `Taro.getRenderer()` 分流 Skyline `span` / WebView `inline view`、样式与 `./text` 出口、演示站示例登记 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
 | `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、存在性断言查实现特征而非模板标识符（`function ...` / 专属类名）、app 默认入口只带 core 且四个 `withXxx` 各自按需带入互不串入、无静默 skip |
@@ -169,3 +170,4 @@ pnpm pack --dry-run
 - 2026-12-27：测试表补 `tests/icons-host.test.mjs`（宿主自定义图标库注入）
 - 2026-12-27：测试表补 `tests/text.test.mjs`（Text / Span 双端渲染结构与 4xs 档位）
 - 2026-12-28 22:23:27：测试表补 Badge 红点尺寸渲染覆盖
+- 2026-12-29：测试表补 `tests/motion.test.mjs`（A 类 Worklet 原生桥与四原语回归）

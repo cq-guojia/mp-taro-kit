@@ -1,0 +1,602 @@
+/**
+ * Skyline Worklet 手势与滚动联动底座回归：
+ * 清单契约、插件零负担通道、base.wxml 模板落地、按需 emit、双端数学对称、WebView 降级，
+ * 以及复审返修点：observers camelCase、Worklet 预绑定 / SharedValue、取消态语义、touches、Slot、回顶分 tick、细粒度对称上报。
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const nativeRoot = join(root, 'scripts/plugin/native')
+const manifest = require(join(nativeRoot, 'manifest.cjs'))
+const core = require(join(nativeRoot, 'shared/motion-core.js'))
+const plugin = require(join(root, 'scripts/plugin/index.cjs'))
+const motion = await import(pathToFileURL(join(root, 'dist/utils/motion.js')).href)
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+
+const read = (relative) => readFileSync(join(root, relative), 'utf8')
+const nativeRead = (relative) => readFileSync(join(nativeRoot, relative), 'utf8')
+
+function makeWx() {
+  const ticks = []
+  return {
+    worklet: {
+      shared: (value) => ({ value }),
+      runOnJS: (callback) => (...args) => callback(...args),
+      timing: (value) => value,
+      Easing: {},
+    },
+    nextTick: (fn) => { ticks.push(fn) },
+    __ticks: ticks,
+  }
+}
+
+function withWorklet(fn) {
+  const previous = globalThis.wx
+  globalThis.wx = makeWx()
+  try {
+    return fn(globalThis.wx)
+  } finally {
+    globalThis.wx = previous
+  }
+}
+
+function loadDefinition(name) {
+  const file = join(nativeRoot, 'components', name, 'index.js')
+  delete require.cache[require.resolve(file)]
+  let definition
+  const previousComponent = globalThis.Component
+  globalThis.Component = (def) => { definition = def }
+  try {
+    require(file)
+  } finally {
+    globalThis.Component = previousComponent
+  }
+  return definition
+}
+
+function loadNative(name, worklet = false) {
+  const events = []
+  const setDataCalls = []
+  const file = join(nativeRoot, 'components', name, 'index.js')
+  delete require.cache[require.resolve(file)]
+  let definition
+  const previousWx = globalThis.wx
+  const previousComponent = globalThis.Component
+  if (!worklet) globalThis.wx = undefined
+  globalThis.Component = (def) => { definition = def }
+  try {
+    require(file)
+  } finally {
+    globalThis.wx = previousWx
+    globalThis.Component = previousComponent
+  }
+  const instance = {
+    data: {
+      ...(definition.data || {}),
+      ...Object.fromEntries(Object.entries(definition.properties).map(([key, prop]) => [key, prop.value])),
+    },
+    setData(patch) {
+      setDataCalls.push({ ...patch })
+      Object.assign(this.data, patch)
+    },
+    triggerEvent(eventName, detail) { events.push({ name: eventName, detail }) },
+    applyAnimatedStyle() {},
+    createSelectorQuery() {
+      const query = {
+        select: () => ({
+          boundingClientRect: (cb) => { cb({ width: 375, height: 667 }); return query },
+          exec: () => {},
+        }),
+        exec: () => {},
+      }
+      return query
+    },
+    ...definition.methods,
+  }
+  for (const fn of Object.values(definition.lifetimes)) fn.call(instance)
+  return { definition, instance, events, setDataCalls }
+}
+
+// 提取所有含 'worklet' 指令的函数体（按花括号配对，含 applyAnimatedStyle 回调）。
+function workletBodies(source) {
+  const bodies = []
+  let index = source.indexOf("'worklet'")
+  while (index !== -1) {
+    const open = source.lastIndexOf('{', index)
+    let depth = 0
+    let end = open
+    for (let i = open; i < source.length; i += 1) {
+      if (source[i] === '{') depth += 1
+      else if (source[i] === '}') {
+        depth -= 1
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    bodies.push(source.slice(open, end + 1))
+    index = source.indexOf("'worklet'", end + 1)
+  }
+  return bodies
+}
+
+const camelToKebab = (text) => text.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)
+
+test('零业务命名污染：native 与 React 薄包装均不含下拉二楼等业务词', () => {
+  const forbidden = /pullDown|secondFloor|twoLevel/i
+  const files = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else files.push(full)
+    }
+  }
+  walk(nativeRoot)
+  for (const component of manifest.COMPONENTS) walk(join(root, 'src', component.name))
+  assert.ok(files.length >= 23, '原生四件套与四个 React 薄包装都要存在')
+  for (const file of files) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), forbidden, `${file} 混入了业务词`)
+  }
+  assert.ok(files.some((file) => file.endsWith('package.json')), '原生模板目录要有 commonjs 声明')
+})
+
+test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口齐全', () => {
+  assert.deepEqual(manifest.COMPONENTS.map((item) => item.name), [
+    'motion-track', 'motion-scroll', 'motion-scale', 'motion-press',
+  ])
+  for (const component of manifest.COMPONENTS) {
+    for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+      assert.ok(existsSync(join(nativeRoot, 'components', component.name, ext)), `${component.name} 缺 ${ext}`)
+    }
+    assert.ok(existsSync(join(root, 'dist', component.name, 'index.js')), `${component.name} React 出口缺产物`)
+    assert.ok(`./${component.name}` in pkg.exports, `exports 缺 ./${component.name}`)
+    const wrapper = read(`src/${component.name}/index.tsx`)
+    assert.match(wrapper, new RegExp(`'${component.tag}'`), `${component.name} 未渲染 ${component.tag}`)
+    const wxml = nativeRead(`components/${component.name}/index.wxml`)
+    assert.match(wxml, /<slot/, `${component.name} 缺默认插槽`)
+    for (const event of component.events) {
+      assert.match(wrapper, new RegExp(`\\b${event}\\b`), `${component.name} 包装未登记事件 ${event}`)
+    }
+  }
+  const allWxml = manifest.COMPONENTS
+    .map((component) => nativeRead(`components/${component.name}/index.wxml`))
+    .join('\n')
+  for (const gesture of [
+    'tap-gesture-handler', 'double-tap-gesture-handler', 'long-press-gesture-handler',
+    'force-press-gesture-handler', 'pan-gesture-handler', 'vertical-drag-gesture-handler',
+    'horizontal-drag-gesture-handler', 'scale-gesture-handler',
+  ]) {
+    assert.match(allWxml, new RegExp(`<${gesture}\\b`), `缺官方手势 ${gesture}`)
+  }
+  assert.match(allWxml, /worklet:onscrollupdate="onScrollUpdateWorklet"/, '缺滚动 worklet 联动')
+  assert.match(nativeRead('components/motion-scroll/index.wxml'), /slot name="leading"/)
+  assert.match(nativeRead('components/motion-scroll/index.wxml'), /slot name="overlay"/)
+  assert.match(nativeRead('components/motion-scroll/index.wxml'), /native-view="scroll-view"/)
+})
+
+test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
+  for (const component of manifest.COMPONENTS) {
+    const definition = loadDefinition(component.name)
+    const propertyKeys = Object.keys(definition.properties)
+    for (const key of propertyKeys) {
+      assert.doesNotMatch(key, /-/, `${component.name} property 名 ${key} 不能是 kebab-case`)
+    }
+    assert.deepEqual(
+      propertyKeys.map(camelToKebab).sort(),
+      [...component.props].sort(),
+      `${component.name} properties 与清单 kebab 属性集合不一致`,
+    )
+    assert.ok(definition.observers && Object.keys(definition.observers).length > 0, `${component.name} 缺 observers`)
+    for (const observerKey of Object.keys(definition.observers)) {
+      const names = observerKey.split(',').map((item) => item.trim())
+      for (const name of names) {
+        assert.ok(name in definition.properties, `${component.name} observer 键 ${name} 不在 properties 中`)
+      }
+    }
+  }
+})
+
+test('Worklet 静态约束：无 .bind()、只读 SharedValue、runOnJS 用预绑定回调', () => {
+  for (const component of manifest.COMPONENTS) {
+    const source = nativeRead(`components/${component.name}/index.js`)
+    assert.match(source, /this\._jsEmit\w*\s*=\s*this\._emit\w*\.bind\(this\)/, `${component.name} 未在 JS 线程预绑定回调`)
+    const bodies = workletBodies(source)
+    assert.ok(bodies.length >= 2, `${component.name} Worklet 函数数量异常`)
+    for (const body of bodies) {
+      assert.doesNotMatch(body, /\.bind\(/, `${component.name} Worklet 体内出现 .bind()`)
+      for (const match of body.matchAll(/this\.(_\w+)/g)) {
+        assert.match(match[1], /^(_shared|_jsEmit)/, `${component.name} Worklet 读了普通实例字段 this.${match[1]}`)
+      }
+      for (const match of body.matchAll(/runOnJS\(([^)]*)\)/g)) {
+        assert.match(match[1].trim(), /^this\._jsEmit\w*$/, `${component.name} runOnJS 参数必须是预绑定回调`)
+      }
+    }
+  }
+  assert.doesNotMatch(nativeRead('components/motion-scale/index.js'), /onScaleWorklet[\s\S]*?_scaleAtStart/, '缩放起始值必须走 SharedValue')
+})
+
+test('Taro base.wxml 模板真落地：标签、kebab 属性与单字事件绑定齐全', () => {
+  const { RecursiveTemplate } = require(join(root, 'node_modules/.pnpm/@tarojs+shared@4.3.3/node_modules/@tarojs/shared/dist/template.js'))
+  const componentConfig = { thirdPartyComponents: new Map() }
+  assert.equal(plugin.registerMotionComponents(componentConfig), 4)
+  const template = new RecursiveTemplate()
+  const generated = [...componentConfig.thirdPartyComponents.entries()]
+    .map(([tag, attrs]) => template.buildThirdPartyTemplate(0, { thirdPartyComponents: new Map([[tag, attrs]]) }))
+    .join('\n')
+  for (const component of manifest.COMPONENTS) {
+    assert.match(generated, new RegExp(`<template name="tmpl_0_${component.tag}">`), `base.wxml 缺 ${component.tag} 模板`)
+    for (const prop of component.props) {
+      assert.ok(componentConfig.thirdPartyComponents.get(component.tag).has(prop), `${component.tag} 缺属性 ${prop}`)
+    }
+    for (const event of component.events) {
+      const bindName = event.slice(2).toLowerCase()
+      assert.match(generated, new RegExp(`bind${bindName}="eh"`), `${component.tag} 缺事件绑定 bind${bindName}`)
+    }
+  }
+  assert.match(generated, /class="\{\{i\.cl\}\}" style="\{\{i\.st\}\}"/)
+})
+
+test('消费方零负担：compileWorklet 幂等补齐，缺失或只读只 warn 不中断', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-motion-'))
+  try {
+    const configFile = join(dir, 'project.config.json')
+    writeFileSync(configFile, JSON.stringify({ setting: { es6: false } }, null, 2))
+    const warnings = []
+    const logger = { warn: (message) => warnings.push(message) }
+    assert.equal(plugin.ensureCompileWorklet(dir, logger), true)
+    assert.equal(JSON.parse(readFileSync(configFile, 'utf8')).setting.compileWorklet, true)
+    assert.equal(plugin.ensureCompileWorklet(dir, logger), true)
+    assert.equal(warnings.length, 0)
+
+    chmodSync(configFile, 0o444)
+    assert.equal(plugin.ensureCompileWorklet(dir, logger), true, '已开启时只读文件不算错误')
+    const readOnlyDir = join(dir, 'ro')
+    mkdirSync(readOnlyDir)
+    writeFileSync(join(readOnlyDir, 'project.config.json'), JSON.stringify({ setting: { es6: false } }))
+    chmodSync(join(readOnlyDir, 'project.config.json'), 0o444)
+    const readOnlyWarnings = []
+    assert.equal(plugin.ensureCompileWorklet(readOnlyDir, { warn: (m) => readOnlyWarnings.push(m) }), false)
+    assert.match(readOnlyWarnings.join('\n'), /compileWorklet/)
+
+    const emptyDir = join(dir, 'empty')
+    mkdirSync(emptyDir)
+    const missingWarnings = []
+    assert.equal(plugin.ensureCompileWorklet(emptyDir, { warn: (m) => missingWarnings.push(m) }), false)
+    assert.match(missingWarnings.join('\n'), /找不到/)
+  } finally {
+    chmodSync(join(dir, 'project.config.json'), 0o644)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('按需打包零冗余：只 emit 被引用原语的四件套与共享核心，并注册 app.json', () => {
+  const emitted = []
+  const bundle = {
+    'app.js': { type: 'chunk', code: 'import { MotionTrack } from "mp-taro-kit/motion-track";' },
+    'pages/index/index.js': { type: 'chunk', code: 'console.log("mptk-motion-track")' },
+  }
+  const outDir = mkdtempSync(join(tmpdir(), 'mptk-emit-'))
+  try {
+    const used = plugin.emitMotionAssets(bundle, (asset) => {
+      emitted.push(asset)
+      return asset
+    }, nativeRoot)
+    assert.deepEqual(used.map((item) => item.name), ['motion-track'])
+    assert.deepEqual(emitted.map((asset) => asset.fileName).sort(), [
+      'mptk-native/motion-track/index.js',
+      'mptk-native/motion-track/index.json',
+      'mptk-native/motion-track/index.wxml',
+      'mptk-native/motion-track/index.wxss',
+      'mptk-native/shared/motion-core.js',
+    ])
+    for (const asset of emitted) {
+      assert.ok(asset.fileName.startsWith('mptk-native/'))
+      assert.equal(asset.type, 'asset')
+      assert.ok(asset.source.length > 0, `${asset.fileName} 不能为空`)
+      const relative = asset.fileName.slice('mptk-native/'.length)
+      const sourceFile = relative.startsWith('shared/')
+        ? join(nativeRoot, relative)
+        : join(nativeRoot, 'components', relative)
+      assert.deepEqual(asset.source, readFileSync(sourceFile), `${asset.fileName} 必须与源文件一致`)
+      if (asset.fileName.endsWith('.js')) {
+        const checkFile = join(outDir, asset.fileName.replace(/\//g, '__'))
+        writeFileSync(checkFile, asset.source)
+        execFileSync(process.execPath, ['--check', checkFile], { stdio: 'pipe' })
+      }
+    }
+    const appJson = {}
+    assert.equal(plugin.applyMotionUsingComponents(appJson, used), 1)
+    assert.deepEqual(appJson.usingComponents, { 'mptk-motion-track': '/mptk-native/motion-track/index' })
+
+    // 四原语全引用时路径与文件数齐全。
+    const emittedAll = []
+    const all = plugin.emitMotionAssets(
+      { 'app.js': { type: 'chunk', code: manifest.COMPONENTS.map((item) => item.tag).join('\n') } },
+      (asset) => { emittedAll.push(asset) },
+      nativeRoot,
+    )
+    assert.equal(all.length, 4)
+    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 1)
+    const appJsonAll = {}
+    plugin.applyMotionUsingComponents(appJsonAll, all)
+    for (const component of manifest.COMPONENTS) {
+      assert.equal(appJsonAll.usingComponents[component.tag], `/mptk-native/${component.name}/index`)
+    }
+
+    const none = plugin.emitMotionAssets({ 'app.js': { type: 'chunk', code: 'console.log(1)' } }, () => {
+      throw new Error('未引用原语不应 emit')
+    }, nativeRoot)
+    assert.deepEqual(none, [])
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
+  }
+})
+
+test('数学正反 100% 对称：原生 core 与 React 侧同公式，正推反退轨迹一致', () => {
+  const options = { min: -120, max: 240, damping: 1.5, snapPoints: [-120, 0, 120, 240], thresholds: [-60, 60, 180] }
+  const deltas = [30, -18, 42, -11, 25, -35, 17]
+  let forwardCore = 0
+  let forwardTs = 0
+  for (const delta of deltas) {
+    const rawCore = core.stepTrack(forwardCore, delta, options)
+    const rawTs = motion.stepTrack(forwardTs, delta, options)
+    assert.ok(Math.abs(rawCore.raw - rawTs.raw) < 1e-9)
+    assert.equal(rawCore.value, rawTs.value)
+    assert.equal(rawCore.progress, rawTs.progress)
+    forwardCore = rawCore.value
+    forwardTs = rawTs.value
+  }
+  let reverseCore = forwardCore
+  let reverseTs = forwardTs
+  for (const delta of [...deltas].reverse()) {
+    reverseCore = core.stepTrack(reverseCore, -delta, options).value
+    reverseTs = motion.stepTrack(reverseTs, -delta, options).value
+  }
+  assert.ok(Math.abs(reverseCore) < 1e-9, `原生 core 反退未归零：${reverseCore}`)
+  assert.ok(Math.abs(reverseTs) < 1e-9, `React 侧反退未归零：${reverseTs}`)
+  const up = core.crossedThresholds(50, 70, options.thresholds)
+  const down = core.crossedThresholds(70, 50, options.thresholds)
+  assert.deepEqual(up, [{ threshold: 60, direction: 'up' }])
+  assert.deepEqual(down, [{ threshold: 60, direction: 'down' }])
+  assert.deepEqual(up, motion.crossedThresholds(50, 70, options.thresholds))
+  assert.equal(core.settleValue(118, options).value, motion.settleValue(118, options).value)
+  assert.equal(core.settleValue(118, options).value, 120)
+  assert.equal(core.quantize(0.333, 0.01), motion.quantize(0.333, 0.01))
+  assert.equal(core.UNREPORTED_VALUE, motion.UNREPORTED_VALUE)
+  assert.equal(core.detectWorklet(undefined), false)
+  assert.equal(motion.detectWorklet(undefined), false)
+})
+
+test('WebView 降级：wx.worklet 缺失时四原语不抛错，发出同名同载荷事件', () => {
+  assert.equal(core.detectWorklet(), false)
+  const track = loadNative('motion-track', false)
+  assert.equal(track.instance.data._worklet, false)
+  track.instance.data.max = 100
+  track.instance._syncConfig()
+  track.instance.onTouchStart({ changedTouches: [{ clientX: 0, clientY: 100 }] })
+  track.instance.onTouchMove({ changedTouches: [{ clientX: 0, clientY: 130 }] })
+  track.instance.onTouchEnd({})
+  assert.deepEqual(track.events.map((item) => item.name), ['move', 'settle'])
+  assert.equal(track.events[0].detail.value, 30)
+  assert.equal(track.events[0].detail.delta, 30)
+  assert.equal(track.events[1].detail.value, 30)
+  assert.equal(track.events[1].detail.cancelled, false)
+
+  track.events.length = 0
+  track.instance.onTouchStart({ changedTouches: [{ clientX: 0, clientY: 100 }] })
+  track.instance.onTouchMove({ changedTouches: [{ clientX: 0, clientY: 120 }] })
+  track.instance.onTouchCancel({})
+  assert.deepEqual(track.events.map((item) => item.name), ['move', 'settle'])
+  assert.equal(track.events[1].detail.cancelled, true)
+
+  const scroll = loadNative('motion-scroll', false)
+  assert.equal(scroll.instance.data._worklet, false)
+  scroll.instance.onScroll({ detail: { scrollTop: 120, scrollLeft: 0, scrollHeight: 800, scrollWidth: 375 } })
+  scroll.instance.onReachbottom({ detail: { direction: 'bottom' } })
+  assert.deepEqual(scroll.events.map((item) => item.name), ['viewport', 'scroll', 'reachbottom'])
+  assert.equal(scroll.events[1].detail.scrollTop, 120)
+
+  const scale = loadNative('motion-scale', false)
+  assert.equal(scale.instance.data._worklet, false)
+  const p1 = { clientX: 0, clientY: 0 }
+  const p2 = { clientX: 100, clientY: 0 }
+  const p3 = { clientX: 200, clientY: 0 }
+  scale.instance.onTouchStart({ touches: [p1, p2], changedTouches: [p2] })
+  scale.instance.onTouchMove({ touches: [p1, p3], changedTouches: [p3] })
+  assert.equal(scale.events[0].name, 'scale')
+  assert.equal(scale.events[0].detail.scale, 2)
+  scale.instance.onTouchEnd({ touches: [] })
+  assert.equal(scale.events.at(-1).name, 'settle')
+  assert.equal(scale.events.at(-1).detail.cancelled, false)
+
+  scale.events.length = 0
+  const pinch = loadNative('motion-scale', false)
+  pinch.instance.onTouchStart({ touches: [p1], changedTouches: [p1] })
+  pinch.instance.onTouchStart({ touches: [p1, p2], changedTouches: [p2] })
+  pinch.instance.onTouchMove({ touches: [p1, p3], changedTouches: [p3] })
+  assert.equal(pinch.events[0].name, 'scale')
+  assert.equal(pinch.events[0].detail.scale, 2, '双指先后落屏且 changedTouches 只有 1 个时仍能缩放')
+  pinch.instance.onTouchCancel({})
+  assert.equal(pinch.events.at(-1).name, 'settle')
+  assert.equal(pinch.events.at(-1).detail.cancelled, true)
+
+  const press = loadNative('motion-press', false)
+  assert.equal(press.instance.data._worklet, false)
+  press.instance.onTouchStart({ changedTouches: [{ force: 0.2 }] })
+  press.instance.onTouchEnd({ changedTouches: [{ force: 0.2 }] })
+  assert.deepEqual(press.events.map((item) => item.name), ['press'])
+  assert.equal(press.events[0].detail.force, 0.2)
+})
+
+test('Worklet 路径：wx.worklet 存在时 UI 线程直驱并回传同名同载荷事件（配置走 SharedValue）', () => {
+  withWorklet(() => {
+    assert.equal(core.detectWorklet(), true)
+    assert.equal(motion.detectWorklet(), true)
+    const track = loadNative('motion-track', true)
+    assert.equal(track.instance.data._worklet, true)
+    assert.equal(track.instance._sharedCfg.value.max, 0)
+    track.instance.data.max = 100
+    track.instance._syncConfig()
+    assert.equal(track.instance._sharedCfg.value.max, 100, '属性更新必须同步进 Worklet 配置')
+    track.instance.onDragWorklet({ state: 1 })
+    track.instance.onDragWorklet({ state: 2, deltaX: 0, deltaY: 40 })
+    // 取消态（CANCELLED=4）：结算带 cancelled: true，不与正常松手混淆。
+    track.instance.onDragWorklet({ state: 4, deltaX: 0, deltaY: 0 })
+    assert.deepEqual(track.events.map((item) => item.name), ['move', 'settle'])
+    assert.equal(track.events[0].detail.value, 40)
+    assert.equal(track.events[1].detail.value, 40)
+    assert.equal(track.events[1].detail.cancelled, true)
+
+    track.events.length = 0
+    track.instance.onDragWorklet({ state: 1 })
+    track.instance.onDragWorklet({ state: 2, deltaX: 0, deltaY: 20 })
+    track.instance.onDragWorklet({ state: 3, deltaX: 0, deltaY: 0 })
+    assert.equal(track.events.at(-1).name, 'settle')
+    assert.equal(track.events.at(-1).detail.cancelled, false)
+
+    const scroll = loadNative('motion-scroll', true)
+    assert.equal(scroll.instance.data._worklet, true)
+    scroll.instance.data.overscrollTopMax = 100
+    scroll.instance._syncConfig()
+    scroll.instance.onScrollUpdateWorklet({ detail: { scrollTop: 50, deltaY: -2 } })
+    assert.deepEqual(scroll.events.map((item) => item.name), ['viewport'], 'progressMax 未开时滚动不额外上报')
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: 30 })
+    assert.equal(scroll.events[1].name, 'move')
+    assert.equal(scroll.events[1].detail.value, 30)
+    scroll.instance.onDragWorklet({ state: 4 })
+    assert.equal(scroll.events.at(-1).name, 'settle')
+    assert.equal(scroll.events.at(-1).detail.cancelled, true)
+
+    const press = loadNative('motion-press', true)
+    assert.equal(press.instance.data._worklet, true)
+    press.instance.onTapWorklet({ state: 1, force: 0 })
+    assert.equal(press.instance._sharedScale.value, 0.96)
+    // 取消态：复位缩放，绝不触发 onPress。
+    press.instance.onTapWorklet({ state: 4, force: 0 })
+    assert.equal(press.instance._sharedScale.value, 1)
+    assert.equal(press.events.length, 0)
+    press.instance.onTapWorklet({ state: 1, force: 0 })
+    press.instance.onTapWorklet({ state: 3, force: 0 })
+    assert.deepEqual(press.events.map((item) => item.name), ['press'])
+
+    const scale = loadNative('motion-scale', true)
+    scale.instance.data.maxScale = 3
+    scale.instance._syncConfig()
+    scale.instance.onScaleWorklet({ state: 1 })
+    scale.instance.onScaleWorklet({ state: 2, scale: 2, absoluteX: 10, absoluteY: 20 })
+    assert.equal(scale.events[0].name, 'scale')
+    assert.equal(scale.events[0].detail.scale, 2)
+    scale.instance.onScaleWorklet({ state: 3 })
+    assert.equal(scale.events.at(-1).name, 'settle')
+    assert.equal(scale.events.at(-1).detail.cancelled, false)
+    scale.events.length = 0
+    scale.instance.onScaleWorklet({ state: 1 })
+    scale.instance.onScaleWorklet({ state: 2, scale: 1.5, absoluteX: 10, absoluteY: 20 })
+    scale.instance.onScaleWorklet({ state: 4 })
+    assert.equal(scale.events.at(-1).detail.cancelled, true)
+    assert.equal(scale.events.at(-1).detail.scale, 2, '取消态恢复到手势起点缩放')
+  })
+})
+
+test('motion-scroll 回顶：分 tick 写入不复用同 tick 合并，且按模式重置位移', () => {
+  withWorklet((wx) => {
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 100
+    scroll.instance._syncConfig()
+    scroll.instance._sharedOffset.value = 40
+    scroll.instance._sharedDragLast.value = 123
+    scroll.setDataCalls.length = 0
+    scroll.instance._scrollToTop()
+    // 同步阶段只允许一次 setData，且先写亚像素值 0.001。
+    assert.equal(scroll.setDataCalls.length, 1)
+    assert.equal(scroll.setDataCalls[0]._scrollTop, 0.001)
+    assert.equal(scroll.instance._sharedOffset.value, 0, 'Worklet 模式直接重置 SharedValue')
+    assert.equal(scroll.instance.data._surfaceStyle, '', 'Worklet 模式不刷新 Fallback 样式')
+    assert.equal(scroll.instance._sharedDragLast.value, core.UNREPORTED_VALUE)
+    assert.equal(wx.__ticks.length, 1)
+    wx.__ticks.splice(0).forEach((fn) => { fn() })
+    assert.equal(scroll.setDataCalls.length, 2)
+    assert.equal(scroll.setDataCalls[1]._scrollTop, 0)
+    assert.equal(scroll.setDataCalls[1]._scrollAnimating, true)
+  })
+
+  const fallback = loadNative('motion-scroll', false)
+  fallback.setDataCalls.length = 0
+  fallback.instance._scrollToTop()
+  const topCalls = () => fallback.setDataCalls.filter((call) => '_scrollTop' in call)
+  assert.equal(topCalls().length, 1, '同步阶段只写一次 scroll-top')
+  assert.equal(topCalls()[0]._scrollTop, 0.001)
+  assert.match(fallback.instance.data._surfaceStyle, /translate3d\(0px, 0px, 0px\)/)
+  return new Promise((resolveDelay) => {
+    setTimeout(() => {
+      assert.equal(topCalls().length, 2)
+      assert.equal(topCalls().at(-1)._scrollTop, 0)
+      resolveDelay()
+    }, 20)
+  })
+})
+
+test('motion-scroll 细粒度量化上报：1px 步进对称、不吞二次手势首帧、阈值不漏、可交还滚动', () => {
+  withWorklet(() => {
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 400
+    scroll.instance.data.thresholds = [10, 10.5, 20]
+    scroll.instance._syncConfig()
+    scroll.events.length = 0
+
+    scroll.instance.onDragWorklet({ state: 1 })
+    for (let i = 0; i < 40; i += 1) scroll.instance.onDragWorklet({ state: 2, deltaY: 1 })
+    const forward = scroll.events.filter((item) => item.name === 'move')
+    assert.equal(forward.length, 40, '1px 步进应逐像素上报，而不是 1% 进度量化')
+    assert.deepEqual(forward.map((item) => item.detail.value), Array.from({ length: 40 }, (_, i) => i + 1))
+    const thresholdHits = scroll.events.filter((item) => item.name === 'threshold')
+    assert.ok(thresholdHits.some((item) => item.detail.threshold === 10.5 && item.detail.direction === 'up'), '亚像素阈值不能被漏掉')
+    assert.deepEqual(
+      forward.map((item) => item.detail.progress),
+      Array.from({ length: 40 }, (_, i) => (i + 1) / 400),
+    )
+
+    scroll.events.length = 0
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: -1 })
+    assert.equal(scroll.events[0]?.name, 'move', 'BEGIN 复位后二次手势首帧必须上报')
+    assert.equal(scroll.events[0].detail.value, 39)
+    for (let i = 0; i < 39; i += 1) scroll.instance.onDragWorklet({ state: 2, deltaY: -1 })
+    const reverse = scroll.events.filter((item) => item.name === 'move')
+    assert.deepEqual(reverse.map((item) => item.detail.value), Array.from({ length: 40 }, (_, i) => 39 - i))
+    assert.deepEqual(
+      reverse.map((item) => item.detail.progress),
+      Array.from({ length: 40 }, (_, i) => (39 - i) / 400),
+    )
+    assert.equal(scroll.instance._sharedOffset.value, 0, '顶部回滑精确归零')
+
+    scroll.instance._sharedOffset.value = 0
+    scroll.instance._sharedScrollTop.value = 0
+    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: 20 }), true)
+    assert.equal(scroll.instance.shouldResponseWorklet({ deltaY: 20 }), true)
+    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: -20 }), false, 'offset=0 且继续上滑时交还 scroll-view')
+    assert.equal(scroll.instance.shouldResponseWorklet({ deltaY: -20 }), false)
+    scroll.instance._sharedOffset.value = 12
+    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: -20 }), true, '仍在回弹中的越界位移继续接管')
+  })
+})
+
+test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view', () => {
+  const source = read('src/motion-scroll/index.tsx')
+  assert.match(source, /import \{ Slot \} from '@tarojs\/components'/)
+  assert.match(source, /createElement\(Slot, \{ name: 'leading' \}, leading\)/)
+  assert.match(source, /createElement\(Slot, \{ name: 'overlay' \}, overlay\)/)
+  assert.doesNotMatch(source, /createElement\('view', \{ slot:/)
+  assert.match(read('dist/motion-scroll/index.js'), /Slot/)
+})

@@ -44,7 +44,7 @@ docs/                                               # 项目文档库入口
 │   └── build-and-test.md                           # 构建与自检顺序、工程约定，以及实机验证不在这套自检内的边界
 └── dependencies/                                   # 外部依赖的已核实行为与已知坑
     ├── compiler-toolchain.md                       # TypeScript / Sass / pnpm 的已核实行为、版本真源与已知限制
-    └── skyline-rendering.md                        # 页面滚动与 disableScroll 自动注入、原生 refresher 约束，以及字体图标在 skyline 下的两个实测坑
+    └── skyline-rendering.md                        # 页面滚动与 disableScroll 自动注入、原生 refresher 约束、A 类 Worklet 原生桥 / B 类纯 React 双端分流规范，以及字体图标在 skyline 下的实测坑
 ```
 
 ## 更新日志
@@ -157,3 +157,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-28：`toast.md` 与 `content-popup.md` 同步 `bottomOffset` 与 `safe.bottom` 取 max 不重复叠加、`joined` 主操作/语义按钮默认 `font-weight: 600`（7.1.4）
 - 2026-12-28 22:14:55：索引同步 badge.md 红点尺寸档
 - 2026-12-29：索引同步 segmented.md 判别联合指示器配置、独立字号、间距与 `scroll` + `align`
+- 2026-12-29：新增四个 `motion-*` 细粒度出口与 A 类 Worklet 原生桥 / B 类纯 React 分流规范；`skyline-rendering.md` 描述同步

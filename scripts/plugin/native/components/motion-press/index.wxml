@@ -1,0 +1,27 @@
+<tap-gesture-handler wx:if="{{_worklet && !disabled}}"
+  worklet:ongesture="onTapWorklet"
+  worklet:should-response-on-move="shouldAcceptWorklet"
+  worklet:should-accept-gesture="shouldAcceptWorklet">
+  <double-tap-gesture-handler
+    worklet:ongesture="onDoubleTapWorklet"
+    worklet:should-response-on-move="shouldAcceptWorklet"
+    worklet:should-accept-gesture="shouldAcceptWorklet">
+    <long-press-gesture-handler
+      worklet:ongesture="onLongPressWorklet"
+      worklet:should-response-on-move="shouldAcceptWorklet"
+      worklet:should-accept-gesture="shouldAcceptWorklet">
+      <force-press-gesture-handler wx:if="{{enableForce}}"
+        worklet:ongesture="onForceWorklet"
+        worklet:should-response-on-move="shouldAcceptWorklet"
+        worklet:should-accept-gesture="shouldAcceptWorklet">
+        <view id="mptk-surface" class="mptk-motion-press__surface"><slot /></view>
+      </force-press-gesture-handler>
+      <view wx:else id="mptk-surface" class="mptk-motion-press__surface"><slot /></view>
+    </long-press-gesture-handler>
+  </double-tap-gesture-handler>
+</tap-gesture-handler>
+<view wx:else id="mptk-surface" class="mptk-motion-press__surface" style="{{_surfaceStyle}}"
+  bindtouchstart="onTouchStart" bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
+  <slot />
+</view>

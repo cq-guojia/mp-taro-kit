@@ -1,0 +1,6 @@
+.mptk-motion-scale__surface {
+  position: relative;
+  box-sizing: border-box;
+  transform-origin: center center;
+  will-change: transform;
+}

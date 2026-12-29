@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { NATIVE_DIR, SHARED_CORE, COMPONENTS, attrsOf, usedComponents } = require('./native/manifest.cjs')
 
 const PLUGIN_NAME = 'mptk-kit-config'
 const VIRTUAL_ID = 'mp-taro-kit/config/generated'
@@ -1284,6 +1285,89 @@ function matchesSharePages(pageFile, projectRoot, sharePages) {
   ))
 }
 
+/** 幂等补齐宿主 project.config.json 的 compileWorklet；文件缺失或只读只告警，不中断构建。 */
+function ensureCompileWorklet(projectRoot, logger = console) {
+  const configFile = path.resolve(projectRoot, 'project.config.json')
+  let raw
+  try {
+    raw = fs.readFileSync(configFile, 'utf8')
+  } catch {
+    logger.warn(`[mp-taro-kit/plugin] 找不到 ${configFile}，已跳过 compileWorklet 自动补齐`)
+    return false
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 解析失败（${error.message}），已跳过 compileWorklet 自动补齐`)
+    return false
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 不是对象，已跳过 compileWorklet 自动补齐`)
+    return false
+  }
+  if (parsed.setting && parsed.setting.compileWorklet === true) return true
+  parsed.setting = parsed.setting && typeof parsed.setting === 'object' && !Array.isArray(parsed.setting)
+    ? parsed.setting
+    : {}
+  parsed.setting.compileWorklet = true
+  try {
+    fs.writeFileSync(configFile, `${JSON.stringify(parsed, null, 2)}\n`)
+    return true
+  } catch (error) {
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 写入失败（${error.message}），请手工开启 setting.compileWorklet = true`)
+    return false
+  }
+}
+
+/** Taro 4.3.3 不扫库内 dist/*.js：模板生成前把四原语标签与属性/事件一次性注册进 thirdPartyComponents。 */
+function registerMotionComponents(componentConfig) {
+  if (!componentConfig?.thirdPartyComponents) return 0
+  for (const component of COMPONENTS) {
+    componentConfig.thirdPartyComponents.set(component.tag, attrsOf(component))
+  }
+  return COMPONENTS.length
+}
+
+/** 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser，保留 'worklet' 指令。 */
+function emitMotionAssets(bundle, emitFile, nativeRoot) {
+  const used = usedComponents(
+    Object.values(bundle)
+      .filter((item) => item && item.type === 'chunk')
+      .map((item) => item.code)
+      .join('\n'),
+  )
+  if (used.length === 0) return []
+  const emitted = new Set()
+  const emitOnce = (relative, sourceFile) => {
+    if (emitted.has(relative)) return
+    emitted.add(relative)
+    emitFile({ type: 'asset', fileName: relative, source: fs.readFileSync(sourceFile) })
+  }
+  emitOnce(`${NATIVE_DIR}/${SHARED_CORE}`, path.join(nativeRoot, SHARED_CORE))
+  for (const component of used) {
+    for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+      emitOnce(
+        `${NATIVE_DIR}/${component.name}/${ext}`,
+        path.join(nativeRoot, 'components', component.name, ext),
+      )
+    }
+  }
+  return used
+}
+
+/** 全局注册按需 emit 的原生组件，宿主页面无需写 usingComponents。 */
+function applyMotionUsingComponents(appJson, used) {
+  if (used.length === 0) return 0
+  if (!appJson.usingComponents || typeof appJson.usingComponents !== 'object' || Array.isArray(appJson.usingComponents)) {
+    appJson.usingComponents = {}
+  }
+  for (const component of used) {
+    appJson.usingComponents[component.tag] = `/${NATIVE_DIR}/${component.name}/index`
+  }
+  return used.length
+}
+
 module.exports = function kitConfigPlugin(ctx, options) {
   const opts = options && typeof options === 'object' ? options : {}
   const projectRoot = path.resolve(opts.root || process.cwd())
@@ -1342,7 +1426,15 @@ module.exports = function kitConfigPlugin(ctx, options) {
   }
 
   // 首次构建与 CI 一次性构建都在这里预热内存产物；早于 Sass / TS 读取虚拟模块。
-  ctx.onBuildStart(() => generate('onBuildStart'))
+  ctx.onBuildStart(() => {
+    ensureCompileWorklet(projectRoot)
+    generate('onBuildStart')
+  })
+
+  // 模板生成前注册四原语标签：Taro 的 base.wxml 才会产出 tmpl_0_mptk-motion-* 与属性/事件绑定。
+  if (typeof ctx.modifyComponentConfig === 'function') {
+    ctx.modifyComponentConfig(({ componentConfig }) => registerMotionComponents(componentConfig))
+  }
 
   ctx.modifyViteConfig(({ viteConfig }) => {
     viteConfig.plugins = viteConfig.plugins || []
@@ -1449,6 +1541,8 @@ module.exports = function kitConfigPlugin(ctx, options) {
         if (applyWindowTheme(json)) {
           this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
         }
+        const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'))
+        applyMotionUsingComponents(json, used)
         appJson.source = JSON.stringify(json, null, 2)
       },
     })
@@ -1463,3 +1557,7 @@ module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
 module.exports.normalizeSharePages = normalizeSharePages
 module.exports.matchesSharePages = matchesSharePages
 module.exports.assertInjectRpx = assertInjectRpx
+module.exports.ensureCompileWorklet = ensureCompileWorklet
+module.exports.registerMotionComponents = registerMotionComponents
+module.exports.emitMotionAssets = emitMotionAssets
+module.exports.applyMotionUsingComponents = applyMotionUsingComponents
