@@ -120,6 +120,7 @@ setRenderer({ React, createRoot, act: React.act })
 const h = React.createElement
 
 const { resetKitForTests } = await import('../dist/testing/index.js')
+const { configureSafeArea } = await import('../dist/utils/safe-area.js')
 const { getKitConfig, setKitConfig } = await import('../dist/config/kit-config.js')
 const { KitPage, useKitPageScroll } = await import('../dist/kit-page/index.js')
 const { hasDirectScrollView } = await import('../dist/kit-page/scroll-inject.js')
@@ -368,31 +369,37 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
   assert.equal(viewPropsByClass('mptk-kit-page__scroll').id?.startsWith('mptk-kit-scroll-'), true)
   assert.notEqual(wrapper?.style.backgroundColor, '', '有刷新/二楼时滚动壳铺页面底色')
   const shell = entry.container.querySelector('.mptk-page-shell--scroll')
-  assert.ok(shell, '根容器带内置滚动标记类')
+  assert.ok(shell != null, '根容器带内置滚动标记类')
   const nav = entry.container.querySelector('mptk-view.mptk-navbar')
-  assert.ok(nav && shell.firstElementChild === nav, '导航栏在流内、位于滚动区前')
-  assert.equal(entry.container.querySelector('#fixed-header') !== null, true, '自绘固定头在滚动区上方')
+  const headerSlot = entry.container.querySelector('[slot="header"]')
+  assert.ok(nav != null && headerSlot?.contains(nav) === true, '导航栏与固定头统一挂在 MotionScroll header 槽')
+  assert.ok(headerSlot?.contains(entry.container.querySelector('#fixed-header')) === true, '自绘固定头在同一顶部固定区内')
+  assert.ok((entry.container.querySelector('[slot="leading"]')) !== null, '指示器槽仍独立存在')
+  assert.equal(motion.headerOffsetMode, 'none', '默认 fixed 模式顶部区不动')
+  assert.equal(motion.headerHeight, 0, '未量测时顶部区高度为 0')
+  assert.equal(motion.headerCollapsed, false)
+  assert.equal(motion.snapEasing, 'cubic-bezier(0.22, 0.61, 0.36, 1)')
   assert.equal(entry.container.querySelector('#page-body') !== null, true)
   assert.equal(entry.container.querySelector('#page-overlay') !== null, true)
-  assert.ok(entry.container.querySelector('.mptk-kit-page__overlay'), 'overlay 恒定分支存在')
+  assert.ok((entry.container.querySelector('.mptk-kit-page__overlay')) !== null, 'overlay 恒定分支存在')
 
   const content = entry.container.querySelector('.mptk-kit-page__content')
   assert.ok(content?.classList.contains('mptk-kit-page__content--safe-bottom'), '安全区走内容容器 padding，不另起 spacer')
   assert.equal(content?.closest('mptk-motion-scroll') !== null, true, '默认 children 包在 MotionScroll 内容槽内')
 
   const leadingSlot = entry.container.querySelector('[slot="leading"]')
-  assert.ok(leadingSlot, '重启/二楼时挂 leading 槽')
+  assert.ok(leadingSlot != null, '重启/二楼时挂 leading 槽')
   const refreshSlot = leadingSlot.querySelector('.mptk-kit-pull-refresh')
-  assert.ok(refreshSlot)
+  assert.ok(refreshSlot != null)
   assert.equal(refreshSlot.style.height, '56px', '指示器槽高 = max(threshold, 56)')
   assert.equal(refreshSlot.querySelector('#ind')?.textContent, 'idle:0', '自定义指示器接管默认波浪')
-  assert.equal(entry.container.querySelector('[slot="overlay"]'), null, '未配置二楼时不挂 overlay 槽')
+  assert.equal((entry.container.querySelector('[slot="overlay"]')) === null, true, '未配置二楼时不挂 overlay 槽')
 
   fireMotion(entry, 'onReachbottom', { direction: 'bottom' })
   assert.equal(reached, 1, '触底回调没转发')
 
   fireMotion(entry, 'onScroll', { scrollTop: 400, scrollLeft: 0, scrollHeight: 1000, scrollWidth: 375 })
-  assert.ok(entry.container.querySelector('.mptk-fab'), '滚动越过阈值显示回顶按钮')
+  assert.ok((entry.container.querySelector('.mptk-fab')) !== null, '滚动越过阈值显示回顶按钮')
   const backToTopProps = lastProps((item) => item.tag === 'mptk-view'
     && hasToken(item.props.className, 'mptk-btn')
     && typeof item.props.onClick === 'function')
@@ -404,7 +411,7 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
 
   moveTo(entry, 60)
   assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60')
-  assert.equal(entry.container.querySelector('.mptk-wave__canvas'), null, '不再渲染 Canvas')
+  assert.equal((entry.container.querySelector('.mptk-wave__canvas')) === null, true, '不再渲染 Canvas')
   moveTo(entry, 30)
   assert.equal(entry.container.querySelector('#ind')?.textContent, 'pulling:30')
   moveTo(entry, 0)
@@ -415,9 +422,9 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
     navBar: false,
     pullDownRefresh: { threshold: 45, onRefresh: () => {} },
   }, '内容'))
-  assert.equal(entry.container.querySelector('mptk-view.mptk-navbar'), null, 'navBar={false} 不渲染导航栏')
+  assert.equal((entry.container.querySelector('mptk-view.mptk-navbar')) === null, true, 'navBar={false} 不渲染导航栏')
   assert.equal(entry.container.querySelectorAll('mptk-motion-scroll').length, 1, '无导航栏时滚动壳仍在')
-  assert.ok(entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh .mptk-wave'), '默认刷新样式内置弹性波浪')
+  assert.ok((entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh .mptk-wave')) !== null, '默认刷新样式内置弹性波浪')
 })
 
 test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截断', () => {
@@ -435,7 +442,7 @@ test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截�
   assert.equal(motion.showScrollbar, false)
   assert.equal(motion.overscrollTopMax, 100)
   assert.deepEqual(motion.thresholds, [60])
-  assert.equal(entry.container.querySelector('.mptk-kit-page__content--safe-bottom'), null, 'safeAreaBottom: false 不加底部 padding')
+  assert.equal((entry.container.querySelector('.mptk-kit-page__content--safe-bottom')) === null, true, 'safeAreaBottom: false 不加底部 padding')
   moveTo(entry, 180)
   assert.equal(entry.container.querySelector('#custom-indicator')?.textContent, 'ready:100', '自定义指示器按 maxDistance 截断')
   moveTo(entry, Number.NaN)
@@ -463,9 +470,9 @@ test('嵌套 ScrollView 拦截、scroll={false} 兼容与回顶只读回执', ()
   assert.equal(sv.length, 1)
   assert.equal(sv[0].enhanced, true, '兼容路径仍注入 enhanced')
   assert.equal(typeof sv[0].onScroll, 'function')
-  assert.equal(entry.container.querySelector('.mptk-page-shell--scroll'), null)
+  assert.equal((entry.container.querySelector('.mptk-page-shell--scroll')) === null, true)
   React.act(() => { sv[0].onScroll({ detail: { scrollTop: 400 } }) })
-  assert.ok(entry.container.querySelector('.mptk-fab'), '回顶按钮随滚动位置显隐')
+  assert.ok((entry.container.querySelector('.mptk-fab')) !== null, '回顶按钮随滚动位置显隐')
 })
 
 test('插件在全局 Skyline 下补 disableScroll，允许页面显式关闭与整体关闭', () => {
@@ -519,15 +526,18 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(css, /\.mptk-kit-page__floor-shield\s*\{[^}]*pointer-events:\s*auto/)
   assert.match(css, /\.mptk-kit-second-floor\s*\{[^}]*position:\s*relative[^}]*transform-origin:\s*center top/)
   assert.match(css, /\.mptk-kit-second-floor-backdrop\s*\{[^}]*position:\s*static/, 'slot 包装层不得建立定位上下文或写死高度')
+  assert.ok(css.includes('.mptk-kit-page__top-area'), '顶部固定区样式存在')
   assert.match(css, /\.mptk-kit-second-floor__preview-stage\s*\{[^}]*align-items:\s*flex-start/, '预览承载台顶对齐导航栏下方，下边交由反转波浪裁切')
-  assert.match(css, /\.mptk-kit-second-floor__preview-stage--open\s*\{[^}]*transition-duration:\s*360ms/)
+  assert.match(css, /\.mptk-kit-second-floor__preview-stage--open\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height, top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
+  assert.match(css, /\.mptk-kit-second-floor__preview-stage--closing,\s*\.mptk-kit-second-floor__preview-stage--settling\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height, top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/, '关闭同样带 height/top 对称倒带过渡')
   assert.match(css, /\.mptk-kit-second-floor--preview\s*\{[^}]*transform-origin:\s*center top[^}]*transition:\s*none/)
-  assert.match(css, /\.mptk-kit-second-floor--open\s*\{[^}]*background-color:\s*var\(--mptk-surface-3\)[^}]*transition-duration:\s*360ms/)
+  assert.match(css, /\.mptk-kit-second-floor--open\s*\{[^}]*background-color:\s*var\(--mptk-surface-3\)[^}]*transition-duration:\s*320ms/)
   assert.match(css, /\.mptk-kit-second-floor--closing\s*\{[^}]*background-color:\s*var\(--mptk-surface-3\)[^}]*transform-origin:\s*center top/)
-  assert.match(css, /\.mptk-kit-second-floor--closing,\s*\.mptk-kit-second-floor--settling\s*\{[^}]*transition-duration:\s*240ms/)
+  assert.match(css, /\.mptk-kit-second-floor--closing,\s*\.mptk-kit-second-floor--settling\s*\{[^}]*transition-duration:\s*320ms/)
   assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*left:\s*var\(--mptk-s-half\)/)
   assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*transform:\s*translateX\(var\(--mptk-s-half-neg\)\)/)
   assert.match(css, /\.mptk-kit-second-floor__handle--panel\s*\{[^}]*bottom:\s*var\(--mptk-space-3\)/)
+  assert.match(css, /\.mptk-kit-second-floor__close-text\s*\{[^}]*font-size:\s*var\(--mptk-font-2xs\)[^}]*line-height:\s*var\(--mptk-line-2xs\)/, '关闭提示文字用小一号 2xs 字号')
   assert.equal(existsSync(fileURLToPath(new URL('../demo/src/components/DemoShell.tsx', import.meta.url))), false, '私有 DemoShell 已删除')
 
   const demoCss = read('demo/dist/common.wxss')
@@ -628,7 +638,7 @@ test('问题 3：onRefresh reject / 同步抛错被 KitPage 收口且状态复�
     })
     assert.ok(warnings.some((item) => item.includes('下拉刷新回调抛错')), '异常必须告警')
     assert.equal(motionOf(entry.container).activeSnap, 0, '失败后进入回缩，不再停驻在 threshold')
-    assert.ok(entry.container.querySelector('.mptk-wave__svg--flat'), '失败后进入平底回缩')
+    assert.ok((entry.container.querySelector('.mptk-wave__svg--flat')) !== null, '失败后进入平底回缩')
     entry.unmount()
   }
 })
@@ -757,7 +767,7 @@ test('第三轮问题 1/4：安全区计入内容盒，窗口 resize 重算并�
   const content = entry.container.querySelector('.mptk-kit-page__content')
   assert.equal(content?.style.minHeight, '640px')
   assert.ok(content?.classList.contains('mptk-kit-page__content--safe-bottom'), '默认启用安全区 padding')
-  assert.equal(entry.container.querySelector('.mptk-kit-page__safe-bottom'), null, '不渲染独立 spacer')
+  assert.equal((entry.container.querySelector('.mptk-kit-page__safe-bottom')) === null, true, '不渲染独立 spacer')
   assert.equal(globalThis.__mptkResizeListeners.length, 1, '挂载注册 onWindowResize')
 
   globalThis.__mptkScrollHeight = 520
@@ -783,12 +793,12 @@ test('刷新停驻与回缩：activeSnap 停在 threshold、锁手势、回缩�
   }, '内容'))
   assert.equal(motionOf(entry.container).activeSnap, null)
   moveTo(entry, 80)
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'))
-  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '未刷新手势不转圈')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg')) !== null)
+  assert.equal((entry.container.querySelector('.mptk-wave__ring--spin')) === null, true, '未刷新手势不转圈')
   settle(entry)
   assert.equal(refreshCalls, 1)
-  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '刷新中转圈')
-  assert.ok(entry.container.querySelector('.mptk-wave__svg--spring'), '刷新中波浪压平')
+  assert.ok((entry.container.querySelector('.mptk-wave__ring--spin')) !== null, '刷新中转圈')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg--spring')) !== null, '刷新中波浪压平')
   let motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, 45, '刷新停驻在 refreshThreshold')
   assert.equal(motion.disabled, true, '刷新期锁手势')
@@ -800,18 +810,18 @@ test('刷新停驻与回缩：activeSnap 停在 threshold、锁手势、回缩�
   motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, 0, '刷新结束回缩到 0')
   assert.equal(motion.disabled, true, '回缩窗口保持锁定')
-  assert.ok(entry.container.querySelector('.mptk-kit-pull-refresh--active'), '回缩期指示器槽保持激活')
-  assert.ok(entry.container.querySelector('.mptk-wave__svg--flat'), '回缩期波浪保持平底')
-  assert.ok(entry.container.querySelector('.mptk-wave__bleed--flat'), '回缩期背景保持平底')
-  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '回缩期保留转圈圆环随轨道收回')
+  assert.ok((entry.container.querySelector('.mptk-kit-pull-refresh--active')) !== null, '回缩期指示器槽保持激活')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg--flat')) !== null, '回缩期波浪保持平底')
+  assert.ok((entry.container.querySelector('.mptk-wave__bleed--flat')) !== null, '回缩期背景保持平底')
+  assert.ok((entry.container.querySelector('.mptk-wave__ring--spin')) !== null, '回缩期保留转圈圆环随轨道收回')
 
   moveTo(entry, 20)
   motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, null, '新下拉解除回缩停驻')
   assert.equal(motion.disabled, false)
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '新下拉恢复波浪')
-  assert.equal(entry.container.querySelector('.mptk-wave__svg--flat'), null)
-  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '新下拉不再是刷新转圈态')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg')) !== null, '新下拉恢复波浪')
+  assert.equal((entry.container.querySelector('.mptk-wave__svg--flat')) === null, true)
+  assert.equal((entry.container.querySelector('.mptk-wave__ring--spin')) === null, true, '新下拉不再是刷新转圈态')
 })
 
 test('刷新回缩窗口自然结束：解除停驻与平底，不影响后续下拉', async () => {
@@ -831,9 +841,9 @@ test('刷新回缩窗口自然结束：解除停驻与平底，不影响后续�
   const motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, null, '回缩窗口结束后解除停驻')
   assert.equal(motion.disabled, false)
-  assert.equal(entry.container.querySelector('.mptk-wave__svg--flat'), null, '回缩窗口结束后解除平底锁定')
+  assert.equal((entry.container.querySelector('.mptk-wave__svg--flat')) === null, true, '回缩窗口结束后解除平底锁定')
   moveTo(entry, 40)
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'), '下次下拉正常渲染波浪')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg')) !== null, '下次下拉正常渲染波浪')
 })
 
 test('低于阈值松手与取消态：不触发刷新 / 二楼，240ms 后归零', async () => {
@@ -872,7 +882,7 @@ test('低于阈值松手与取消态：不触发刷新 / 二楼，240ms 后归�
   }, '内容'))
   moveTo(sf, 140)
   assert.equal(opened, 0)
-  assert.equal(sf.container.querySelector('.mptk-wave__ring--spin'), null, '仅二楼未达阈值不点亮 Spinner')
+  assert.equal((sf.container.querySelector('.mptk-wave__ring--spin')) === null, true, '仅二楼未达阈值不点亮 Spinner')
   settle(sf)
   assert.equal(opened, 0, '二楼模式未达阈值松手不进入二楼')
   const panel = sf.container.querySelector('.mptk-kit-second-floor')
@@ -881,7 +891,7 @@ test('低于阈值松手与取消态：不触发刷新 / 二楼，240ms 后归�
   assert.ok(sfStage?.classList.contains('mptk-kit-second-floor__preview-stage--settling'), '承载台同步进入 settling 高度过渡')
   assert.equal(sfStage?.style.height, '0px', '承载台高度平滑倒放回 0')
   await wait(270)
-  assert.equal(sf.container.querySelector('.mptk-kit-second-floor'), null, 'settling 结束后卸载预览层')
+  assert.equal((sf.container.querySelector('.mptk-kit-second-floor')) === null, true, 'settling 结束后卸载预览层')
 })
 
 test('问题 10：阈值 / 上限 NaN、0、负数告警并回落合法默认值', () => {
@@ -909,7 +919,7 @@ test('问题 10：阈值 / 上限 NaN、0、负数告警并回落合法默认值
     }
     const motion = motionOf(entry.container)
     assert.equal(motion.lowerThreshold, 50)
-    assert.deepEqual(motion.thresholds, [45, 240])
+    assert.deepEqual(motion.thresholds, [45, 203])
     assert.equal(motion.overscrollTopMax, 750, 'full 二楼允许一直拉满整屏视口高度 750')
     moveTo(entry, 80)
     assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:80')
@@ -931,7 +941,8 @@ test('第四轮问题 4：内联 header 重渲染不重绑 resize 监听、不�
   globalThis.__mptkHeaderHeight = 80
   globalThis.__mptkScrollHeight = 600
   React.act(() => { for (const cb of globalThis.__mptkResizeListeners) cb() })
-  assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '600px')
+  assert.equal(motionOf(entry.container).headerHeight, 80, '顶部固定区实测高度喂给 MotionScroll')
+  assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '520px', '内容最小高度扣掉顶部固定区，避免 padding-top 撑出伪滚动高度')
   entry.unmount()
 })
 
@@ -960,12 +971,12 @@ test('secondFloor 纯函数：状态机、进度、位移上限、高度解析�
   assert.equal(resolveEffectiveMaxDistance(90, false, 150), 90)
   assert.equal(resolveEffectiveMaxDistance(90, true, 240, 750), 345, 'H=750 时上限按 threshold + 14% 屏高余量')
   assert.equal(resolveEffectiveMaxDistance(90, true, 500, 750), 605, '长阈值时同步放大余量')
-  assert.equal(resolveDefaultSecondFloorThreshold(84, 750), 240, 'H=750 full 默认二楼阈值 32% 屏高')
-  assert.equal(resolveDefaultSecondFloorThreshold(84, 880), 282, '大屏无导航栏 32% 屏高')
-  assert.equal(resolveDefaultSecondFloorThreshold(84, 560), 179, '矮屏有 header 统一 32% 屏高')
-  assert.equal(resolveDefaultSecondFloorThreshold(84, 750, { mode: 'panel', panelHeightPx: 260 }), 240, '高 panel 统一走整屏 32%')
+  assert.equal(resolveDefaultSecondFloorThreshold(84, 750), 203, 'H=750 full 默认二楼阈值 27% 屏高')
+  assert.equal(resolveDefaultSecondFloorThreshold(84, 880), 238, '大屏无导航栏 27% 屏高')
+  assert.equal(resolveDefaultSecondFloorThreshold(84, 560), 151, '矮屏有 header 统一 27% 屏高')
+  assert.equal(resolveDefaultSecondFloorThreshold(84, 750, { mode: 'panel', panelHeightPx: 260 }), 203, '高 panel 统一走整屏 27%')
   assert.equal(resolveDefaultSecondFloorThreshold(84, 750, { mode: 'panel', panelHeightPx: 160 }), 160, '极短 panel 拉完面板即立刻变箭头')
-  assert.equal(resolveDefaultSecondFloorThreshold(84, 750, { mode: 'panel', panelHeightPx: 420 }), 240, '高 panel 统一走整屏 32%')
+  assert.equal(resolveDefaultSecondFloorThreshold(84, 750, { mode: 'panel', panelHeightPx: 420 }), 203, '高 panel 统一走整屏 27%')
   assert.equal(resolveSecondFloorPreviewStart(84, 240, 750), 30, 'H=750 预览起点提前至安全区 4%')
   assert.equal(resolveSecondFloorPreviewStart(84, 140, 750), 30, '显式短阈值同样从 4% 起步')
   assert.equal(resolveSecondFloorPreviewStart(84, 100, 750), 30, '极短阈值同样从 4% 起步')
@@ -1028,8 +1039,8 @@ test('能力组装矩阵：默认禁露底 / 显式 bounces / 仅刷新 / 仅二
   assert.equal(motion.bounces, false)
   assert.equal(motion.overscrollTopMax, 0)
   assert.deepEqual(motion.thresholds, [])
-  assert.equal(entry.container.querySelector('[slot="leading"]'), null)
-  assert.equal(entry.container.querySelector('[slot="overlay"]'), null)
+  assert.equal((entry.container.querySelector('[slot="leading"]')) === null, true)
+  assert.equal((entry.container.querySelector('[slot="overlay"]')) === null, true)
   assert.equal(entry.container.querySelector('.mptk-kit-page__scroll')?.style.backgroundColor, '', '无刷新/二楼不铺底色')
   entry.unmount()
 
@@ -1052,15 +1063,15 @@ test('能力组装矩阵：默认禁露底 / 显式 bounces / 仅刷新 / 仅二
   assert.equal(motion.backdropInteractive, false)
   assert.equal(motion.backdropBackground, '#e9ecf1', '无导航栏时原生 backdrop 底色与波浪同色')
   assert.equal(entry.container.querySelector('.mptk-kit-page__scroll')?.style.backgroundColor, '', '二楼模式外层不铺底盖住 backdrop')
-  assert.ok(entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh'))
-  assert.ok(entry.container.querySelector('[slot="backdrop"]'), '二楼层挂在 backdrop 槽')
+  assert.ok((entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh')) !== null)
+  assert.ok((entry.container.querySelector('[slot="backdrop"]')) !== null, '二楼层挂在 backdrop 槽')
   const backdrop = entry.container.querySelector('.mptk-kit-second-floor-backdrop')
   assert.equal(backdrop?.style.backgroundColor, '', 'slot 包装层透明，底色由原生 backdrop 承载')
-  assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '二楼模式全程不渲染 bleed，杜绝阈值跳色')
+  assert.equal((entry.container.querySelector('.mptk-wave__bleed')) === null, true, '二楼模式全程不渲染 bleed，杜绝阈值跳色')
   moveTo(entry, 45)
-  assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '低 dy 同样无 bleed 跳变')
+  assert.equal((entry.container.querySelector('.mptk-wave__bleed')) === null, true, '低 dy 同样无 bleed 跳变')
   moveTo(entry, 130)
-  assert.ok(entry.container.querySelector('[slot="backdrop"] .mptk-kit-second-floor'), '二楼预览层挂在 backdrop 槽')
+  assert.ok((entry.container.querySelector('[slot="backdrop"] .mptk-kit-second-floor')) !== null, '二楼预览层挂在 backdrop 槽')
   const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
   assert.equal(stage?.style.height, '130px', '预览层直接延伸至 dy，由反转波浪遮罩自然裁切')
   assert.equal(viewPropsByClass('mptk-kit-second-floor--preview').style.opacity, 0.0667, 'panel 暗示段 4%→22% 极慢渐显')
@@ -1105,7 +1116,7 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   let motion = motionOf(entry.container)
   assert.equal(motion.overscrollTopMax, 640, 'H=640 full 模式允许拉满整屏 640')
   assert.deepEqual(motion.thresholds, [140])
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null)
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor')) === null, true)
 
   moveTo(entry, 130)
   let panel = entry.container.querySelector('.mptk-kit-second-floor')
@@ -1132,7 +1143,7 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   assert.equal(panel.style.transform, 'scale(1)', '整屏展开满宽 100% 零白边')
   assert.equal(captured?.progress, 1, '整屏高度 640 才到 100%')
   assert.equal(captured?.status, 'ready')
-  assert.equal(entry.container.querySelector('.mptk-kit-page__floor-shield'), null, 'full 模式无遮罩')
+  assert.equal((entry.container.querySelector('.mptk-kit-page__floor-shield')) === null, true, 'full 模式无遮罩')
 
   settle(entry)
   await flush()
@@ -1140,8 +1151,9 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   assert.equal(typeof closeFromOpen, 'function')
   motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, 640, '展开停驻在实测视口高度')
-  assert.equal(motion.snapDuration, 360, '展开滑开时长与承载台/progress 过渡同步 360ms')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__preview-stage--open'), '同一承载台节点连续滑开，不卸载重挂')
+  assert.equal(motion.snapDuration, 320, '展开滑开时长与承载台/progress 过渡同步 320ms')
+  assert.equal(motion.snapEasing, 'cubic-bezier(0.22, 0.61, 0.36, 1)', '开合与顶栏收起共用同一缓动')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor__preview-stage--open')) !== null, '同一承载台节点连续滑开，不卸载重挂')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '640px')
   assert.equal(motion.disabled, true)
   assert.equal(motion.bounces, false, '二楼展开锁定外层弹性')
@@ -1161,19 +1173,19 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   assert.equal(inner.bounces, false, '二楼内层禁弹性防止下拉露背景')
   assert.equal(inner.type, 'custom', '二楼内层 ScrollView 兼容 Skyline custom 模式')
   assert.equal(inner.scrollY, true)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__close-btn .mptk-close-glyph'), '底部渲染 CloseGlyph 关闭小叉')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor__close-btn .mptk-close-glyph')) !== null, '底部渲染 CloseGlyph 关闭小叉')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__close-text')?.textContent, '点击或上滑返回')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__handle')?.classList.contains('mptk-kit-second-floor__handle--panel'), false)
 
   // 先保持波浪原弧形随轨道滑到目标位置，到达后再启动压平收没动画，且箭头立即渐隐不再重合关闭按钮。
-  assert.equal(entry.container.querySelector('.mptk-wave__svg--flatten'), null, '滑动途中波浪保持弧形不提前压平')
-  assert.ok(entry.container.querySelector('.mptk-wave__arrow--fade-out'), '展开瞬间向下箭头立即渐隐')
+  assert.equal((entry.container.querySelector('.mptk-wave__svg--flatten')) === null, true, '滑动途中波浪保持弧形不提前压平')
+  assert.ok((entry.container.querySelector('.mptk-wave__arrow--fade-out')) !== null, '展开瞬间向下箭头立即渐隐')
   await wait(390)
-  assert.ok(entry.container.querySelector('.mptk-wave__svg--flatten'), '到达目标位置后再启动波浪压平收没动画')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg--flatten')) !== null, '到达目标位置后再启动波浪压平收没动画')
   await wait(370)
-  assert.equal(entry.container.querySelector('.mptk-wave__svg'), null, '压平动画结束后再复位隐藏波浪')
-  assert.equal(entry.container.querySelector('.mptk-wave__arrow'), null)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--open'), '复位波浪不影响二楼展开态')
+  assert.equal((entry.container.querySelector('.mptk-wave__svg')) === null, true, '压平动画结束后再复位隐藏波浪')
+  assert.equal((entry.container.querySelector('.mptk-wave__arrow')) === null, true)
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor--open')) !== null, '复位波浪不影响二楼展开态')
 
   const handle = viewPropsByClass('mptk-kit-second-floor__handle')
   assert.equal(typeof handle.onClick, 'function')
@@ -1190,10 +1202,10 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   const closingHandle = viewPropsByClass('mptk-kit-second-floor__handle')
   assert.ok(hasToken(closingHandle.className, 'mptk-kit-second-floor__handle--closing'))
   assert.equal(closingHandle.onClick, undefined, '关闭动画期把手不可再点')
-  assert.equal(entry.container.querySelector('.mptk-wave__svg'), null)
+  assert.equal((entry.container.querySelector('.mptk-wave__svg')) === null, true)
 
-  await wait(270)
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '收起动画结束后卸载二楼面板')
+  await wait(340)
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor')) === null, true, '收起动画结束后卸载二楼面板')
   motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, null)
   assert.equal(motion.disabled, false)
@@ -1225,29 +1237,32 @@ test('二楼 panel：showCloseButton=false + content.close、遮罩关闭、自�
   const motion = motionOf(entry.container)
   assert.equal(motion.activeSnap, 230, 'panel 高度 460rpx 折算 230px 停驻')
   assert.equal(motion.disabled, true)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--panel'))
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor--panel')) !== null)
   assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '460rpx')
   const shield = entry.container.querySelector('.mptk-kit-page__floor-shield')
-  assert.ok(shield, 'panel 展开渲染遮罩')
+  assert.ok(shield != null, 'panel 展开渲染遮罩')
   assert.equal(shield.style.top, '230px', 'panel 遮罩只覆盖面板下方的一楼区域')
-  assert.equal(entry.container.querySelector('[slot="overlay"]')?.contains(shield), true, '遮罩挂在 overlay 槽')
+  assert.equal(entry.container.querySelector('.mptk-kit-page__stage')?.contains(shield), true, '遮罩直挂 stage 内，层级高于 MotionScroll 内部槽')
+  assert.equal(entry.container.querySelector('[slot="backdrop"]')?.contains(shield), false, '遮罩不再依赖 slot 层 pointer-events')
   assert.equal(motion.backdropInteractive, true)
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__handle'), null, 'showCloseButton: false 不渲染底座把手')
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__panel-corners'), null, '波浪尚未开始压平时不提前显示底部圆角垫底')
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor__handle')) === null, true, 'showCloseButton: false 不渲染底座把手')
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor__panel-corners')) === null, true, '波浪尚未开始压平时不提前显示底部圆角垫底')
   assert.equal(captured?.status, 'open')
   assert.equal(typeof closeFromContent, 'function')
 
   await wait(390)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__panel-corners'), '波浪开始压平收没时同步显示底部圆角垫底')
+  const panelCorners = entry.container.querySelector('.mptk-kit-second-floor__panel-corners')
+  assert.ok(panelCorners !== null, '波浪开始压平收没时同步显示底部圆角垫底')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.contains(panelCorners), true, '圆角垫底随承载台定位，fixed 下也贴着面板底边')
   await wait(370)
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__panel-corners'), '波浪压平隐藏后，展开态全程保留底部圆角垫底')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor__panel-corners')) !== null, '波浪压平隐藏后，展开态全程保留底部圆角垫底')
 
   React.act(() => { closeFromContent() })
   assert.equal(closed, 1)
-  assert.equal(entry.container.querySelector('.mptk-kit-page__floor-shield'), null, '关闭期不留遮罩')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--closing'))
-  await wait(270)
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null)
+  assert.equal((entry.container.querySelector('.mptk-kit-page__floor-shield')) === null, true, '关闭期不留遮罩')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor--closing')) !== null)
+  await wait(340)
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor')) === null, true)
 
   // 第二次挂载：默认把手 + 自定义 closeText / closeThreshold / 禁滚 + 上滑关闭优先让位内层滚动
   let closed2 = 0
@@ -1268,7 +1283,7 @@ test('二楼 panel：showCloseButton=false + content.close、遮罩关闭、自�
   await flush()
   const panelProps = viewPropsByClass('mptk-kit-second-floor')
   assert.equal(entry2.container.querySelector('.mptk-kit-second-floor__close-text')?.textContent, '上滑返回一楼')
-  assert.ok(entry2.container.querySelector('.mptk-kit-second-floor__handle--panel'), 'panel 把手带紧凑底距类')
+  assert.ok((entry2.container.querySelector('.mptk-kit-second-floor__handle--panel')) !== null, 'panel 把手带紧凑底距类')
   const inner = innerScrollProps()
   assert.equal(inner.scrollY, false, 'scrollEnabled: false 关闭二楼内滚')
   assert.equal(inner.bounces, false)
@@ -1292,8 +1307,66 @@ test('二楼 panel：showCloseButton=false + content.close、遮罩关闭、自�
     panelProps.onTouchEnd({ changedTouches: [{ clientY: 170 }] })
   })
   assert.equal(closed2, 1, '达阈值上滑关闭并触发 onClose')
-  await wait(270)
-  assert.equal(entry2.container.querySelector('.mptk-kit-second-floor'), null)
+  await wait(340)
+  assert.equal((entry2.container.querySelector('.mptk-kit-second-floor')) === null, true)
+})
+
+test('二楼上滑关闭：内层滚动区上滑、局部模式一楼遮罩上滑都能关闭，小位移不误触', async () => {
+  // 1) 内层滚动区上滑（Skyline 下 ScrollView 不冒泡，单独挂的触摸处理）。
+  let closedScroll = 0
+  const scrollEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      mode: 'full',
+      threshold: 140,
+      content: '二楼',
+      onClose: () => { closedScroll += 1 },
+    },
+  }, '一楼'))
+  moveTo(scrollEntry, 140)
+  settle(scrollEntry)
+  await flush()
+  const inner = innerScrollProps()
+  assert.equal(typeof inner.onTouchStart, 'function', '内层滚动区自己接上滑手势')
+  assert.equal(typeof inner.onTouchEnd, 'function')
+  React.act(() => {
+    inner.onTouchStart({ touches: [{ clientY: 300 }] })
+    inner.onTouchEnd({ changedTouches: [{ clientY: 240 }] })
+  })
+  assert.equal(closedScroll, 0, '上滑不足阈值不关闭')
+  React.act(() => {
+    inner.onTouchStart({ touches: [{ clientY: 300 }] })
+    inner.onTouchEnd({ changedTouches: [{ clientY: 180 }] })
+  })
+  assert.equal(closedScroll, 1, '内层滚动区上滑达阈值关闭二楼')
+  await wait(340)
+  scrollEntry.unmount()
+
+  // 2) 局部 panel 一楼遮罩区域上滑关闭。
+  let closedShield = 0
+  const shieldEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      mode: 'panel',
+      height: '260px',
+      threshold: 140,
+      content: '二楼',
+      onClose: () => { closedShield += 1 },
+    },
+  }, '一楼'))
+  viewport(shieldEntry, 640)
+  moveTo(shieldEntry, 140)
+  settle(shieldEntry)
+  await flush()
+  const shieldProps = viewPropsByClass('mptk-kit-page__floor-shield')
+  assert.equal(typeof shieldProps.onTouchStart, 'function', '一楼遮罩接上滑手势')
+  React.act(() => {
+    shieldProps.onTouchStart({ touches: [{ clientY: 500 }] })
+    shieldProps.onTouchEnd({ changedTouches: [{ clientY: 360 }] })
+  })
+  assert.equal(closedShield, 1, '一楼位置（遮罩）上滑达阈值关闭二楼')
+  await wait(340)
+  shieldEntry.unmount()
 })
 
 test('轻震动反馈：刷新满圆默认 true 与二楼阈值独立哨兵，下行复位，关闭按钮永不震动', () => {
@@ -1354,7 +1427,7 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
   }, '内容'))
   viewport(entry, 750)
   assert.equal(motionOf(entry.container).backdropBackground, 'linear-gradient(90deg, #112233 0%, #445566 100%)', '原生 backdrop 直接吃波浪自定义渐变')
-  assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '二楼模式全程不渲染 bleed')
+  assert.equal((entry.container.querySelector('.mptk-wave__bleed')) === null, true, '二楼模式全程不渲染 bleed')
   moveTo(entry, 260)
   const backdrop = entry.container.querySelector('.mptk-kit-second-floor-backdrop')
   assert.equal(backdrop?.style.backgroundImage, '', 'slot 包装层不再承载底色')
@@ -1364,15 +1437,15 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
   settle(entry)
   await flush()
   assert.equal(motionOf(entry.container).activeSnap, 84, '先回到刷新阈值位置')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--settling'), '松手后二楼预览先平滑倒放收回')
-  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__preview-stage--settling'), '承载台同步平滑收回')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor--settling')) !== null, '松手后二楼预览先平滑倒放收回')
+  assert.ok((entry.container.querySelector('.mptk-kit-second-floor__preview-stage--settling')) !== null, '承载台同步平滑收回')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '84px')
-  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '倒放收回完成前不提前转圈')
+  assert.equal((entry.container.querySelector('.mptk-wave__ring--spin')) === null, true, '倒放收回完成前不提前转圈')
   await wait(270)
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '倒放收回后刷新转圈期间彻底屏蔽二楼')
-  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '收回结束后开始转圈刷新')
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor')) === null, true, '倒放收回后刷新转圈期间彻底屏蔽二楼')
+  assert.ok((entry.container.querySelector('.mptk-wave__ring--spin')) !== null, '收回结束后开始转圈刷新')
   await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '刷新结束回缩期间继续屏蔽二楼')
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor')) === null, true, '刷新结束回缩期间继续屏蔽二楼')
 
   await wait(420)
   entry.unmount()
@@ -1403,8 +1476,8 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中�
   const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
   assert.equal(stage?.style.height, '280px', 'dy=280 时预览层延伸至 dy，由反转波浪遮罩裁切')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(0.75)')
-  assert.ok(entry.container.querySelector('.mptk-wave__svg--inverted'), '二楼下拉态使用反转波浪遮罩，一楼底色向上拱起盖二楼')
-  assert.equal(entry.container.querySelector('.mptk-wave__backing'), null, '反转遮罩无需额外垫底条')
+  assert.ok((entry.container.querySelector('.mptk-wave__svg--inverted')) !== null, '二楼下拉态使用反转波浪遮罩，一楼底色向上拱起盖二楼')
+  assert.equal((entry.container.querySelector('.mptk-wave__backing')) === null, true, '反转遮罩无需额外垫底条')
   moveTo(entry, 350)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '350px')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(0.766)')
@@ -1527,15 +1600,15 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
 
   // 安全底边距内（restHeight=64, size=30 => bottomClearance=17）不挂圆环
   moveTo(entry, 12)
-  assert.ok(entry.container.querySelector('.mptk-wave__bleed'))
-  assert.ok(entry.container.querySelector('.mptk-wave__svg'))
-  assert.equal(entry.container.querySelector('.mptk-wave__backing'), null, '纯刷新不渲染二楼专用波浪垫底')
-  assert.equal(entry.container.querySelector('.mptk-wave__ring'), null)
+  assert.ok((entry.container.querySelector('.mptk-wave__bleed')) !== null)
+  assert.ok((entry.container.querySelector('.mptk-wave__svg')) !== null)
+  assert.equal((entry.container.querySelector('.mptk-wave__backing')) === null, true, '纯刷新不渲染二楼专用波浪垫底')
+  assert.equal((entry.container.querySelector('.mptk-wave__ring')) === null, true)
 
   // 到阈值挂纯 CSS 双半圆圆环（无 Canvas）
   moveTo(entry, 64)
-  assert.ok(entry.container.querySelector('.mptk-wave__ring'))
-  assert.equal(entry.container.querySelector('.mptk-wave__canvas'), null)
+  assert.ok((entry.container.querySelector('.mptk-wave__ring')) !== null)
+  assert.equal((entry.container.querySelector('.mptk-wave__canvas')) === null, true)
 
   // 刷新走生命周期 onRefresh，无需在 KitPage 上显式传 onRefresh
   await React.act(async () => {
@@ -1564,7 +1637,7 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
   moveTo(entry2, 64)
   const bleed = entry2.container.querySelector('.mptk-wave__bleed')
   assert.match(bleed?.style.backgroundImage ?? '', /linear-gradient\(90deg/)
-  assert.ok(entry2.container.querySelector('#global-pulling'), '单页覆写 background 后仍继承全局 pulling 槽位')
+  assert.ok((entry2.container.querySelector('#global-pulling')) !== null, '单页覆写 background 后仍继承全局 pulling 槽位')
   assert.equal(entry2.container.querySelector('.mptk-wave__slot')?.style.bottom, '-6px')
   entry2.unmount()
 
@@ -1590,18 +1663,18 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
   }, '内容'))
   moveTo(entry4, 84)
   settle(entry4)
-  assert.ok(entry4.container.querySelector('.mptk-wave__svg--spring'), '刷新中播放压平关键帧')
-  assert.ok(entry4.container.querySelector('.mptk-wave__bleed--spring'), '刷新中背景同步压平')
+  assert.ok((entry4.container.querySelector('.mptk-wave__svg--spring')) !== null, '刷新中播放压平关键帧')
+  assert.ok((entry4.container.querySelector('.mptk-wave__bleed--spring')) !== null, '刷新中背景同步压平')
   await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
-  assert.ok(entry4.container.querySelector('.mptk-wave__svg--flat'), '刷新结束回缩期间保持平底')
-  assert.ok(entry4.container.querySelector('.mptk-wave__bleed--flat'), '刷新结束回缩期间背景保持平底')
-  assert.ok(entry4.container.querySelector('.mptk-kit-pull-refresh--active'), '回缩期指示器槽保持激活')
-  assert.ok(entry4.container.querySelector('.mptk-wave__ring--spin'), '回缩期间保留圆环随色块与页面一起上滑收回')
+  assert.ok((entry4.container.querySelector('.mptk-wave__svg--flat')) !== null, '刷新结束回缩期间保持平底')
+  assert.ok((entry4.container.querySelector('.mptk-wave__bleed--flat')) !== null, '刷新结束回缩期间背景保持平底')
+  assert.ok((entry4.container.querySelector('.mptk-kit-pull-refresh--active')) !== null, '回缩期指示器槽保持激活')
+  assert.ok((entry4.container.querySelector('.mptk-wave__ring--spin')) !== null, '回缩期间保留圆环随色块与页面一起上滑收回')
   await wait(420)
-  assert.equal(entry4.container.querySelector('.mptk-wave__svg--flat'), null, '回缩窗口结束后解除平底锁定')
+  assert.equal((entry4.container.querySelector('.mptk-wave__svg--flat')) === null, true, '回缩窗口结束后解除平底锁定')
   moveTo(entry4, 60)
-  assert.ok(entry4.container.querySelector('.mptk-wave__svg'), '下次下拉正常渲染波浪')
-  assert.equal(entry4.container.querySelector('.mptk-wave__svg--flat'), null, '下次下拉不再锁定平底')
+  assert.ok((entry4.container.querySelector('.mptk-wave__svg')) !== null, '下次下拉正常渲染波浪')
+  assert.equal((entry4.container.querySelector('.mptk-wave__svg--flat')) === null, true, '下次下拉不再锁定平底')
   entry4.unmount()
 
   setPullDownRefreshPolicy()
@@ -1664,4 +1737,189 @@ test('resolveRendererInfo：统一运行时真源优先级（page > stack > taro
     globalThis.__mptkTestRenderer = prevRenderer
     globalThis.wx = prevWx
   }
+})
+
+test('secondFloor.hideNavBar 开关：默认 false 不收起、仅刷新生效、无顶部区等价', async () => {
+  globalThis.__mptkHeaderHeight = 80
+  globalThis.__mptkScrollHeight = 640
+  const navBar = { title: '首页' }
+  const secondFloor = { threshold: 140, content: (state) => h('span', { id: 'sf' }, state.status) }
+
+  // 1) 默认 fixed：顶部区不动，preview-stage 从顶部区下沿拉出。
+  let entry = mount(h(KitPage, {
+    scroll: true, navBar, header: h('div', { id: 'fixed-h' }), secondFloor,
+  }, '内容'))
+  viewport(entry, 640)
+  assert.equal(motionOf(entry.container).headerOffsetMode, 'none')
+  assert.equal(motionOf(entry.container).headerHeight, 80)
+  assert.equal(motionOf(entry.container).headerCollapsed, false)
+  assert.equal(motionOf(entry.container).backdropBackground, '#ffffff', 'fixed 下拉上方有导航栏，波浪取导航栏底色')
+  moveTo(entry, 40)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px')
+  entry.unmount()
+
+  // 2) 仅 pullDownRefresh（无 secondFloor）：普通刷新不收起顶部区，waves 取导航栏底色。
+  entry = mount(h(KitPage, {
+    scroll: true,
+    navBar,
+    pullDownRefresh: { threshold: 45, onRefresh: () => {} },
+  }, '内容'))
+  assert.equal(motionOf(entry.container).headerOffsetMode, 'none')
+  moveTo(entry, 45)
+  settle(entry)
+  await flush()
+  assert.equal(motionOf(entry.container).headerCollapsed, false)
+  assert.equal(entry.container.querySelector('.mptk-wave__svg')?.style.backgroundColor, 'rgb(255, 255, 255)', '下拉阶段上方有导航栏，波浪取导航栏底色')
+  entry.unmount()
+
+  // 2b) secondFloor.hideNavBar + 仅触发普通刷新：未进二楼绝不收起顶部区。
+  entry = mount(h(KitPage, {
+    scroll: true,
+    navBar,
+    pullDownRefresh: { threshold: 45, onRefresh: () => {} },
+    secondFloor: { threshold: 140, hideNavBar: true, content: '二楼' },
+  }, '内容'))
+  assert.equal(motionOf(entry.container).headerOffsetMode, 'collapse')
+  moveTo(entry, 45)
+  settle(entry)
+  await flush()
+  await wait(300)
+  assert.equal(motionOf(entry.container).headerCollapsed, false, '未达二楼线松手刷新时顶部区绝不收起')
+  entry.unmount()
+
+  // 3) 无顶部固定区时两种模式等价，零额外开销。
+  globalThis.__mptkHeaderHeight = undefined
+  entry = mount(h(KitPage, { scroll: true, secondFloor: { hideNavBar: true, content: '二楼' } }, '内容'))
+  assert.equal(motionOf(entry.container).headerOffsetMode, 'none')
+  assert.equal(motionOf(entry.container).headerHeight, 0)
+  assert.equal((entry.container.querySelector('[slot="header"]')) === null, true)
+  entry.unmount()
+})
+
+test('二楼 full 高度按模式适配：fixed 扣顶部区、collapse 占满整屏，关闭按钮不越界', () => {
+  globalThis.__mptkHeaderHeight = 80
+  globalThis.__mptkScrollHeight = 640
+  // fixed + 顶部区：展开高度 = 视口 640 − 顶部区 80 = 560，顶边 80，底边恰好落在屏幕底沿。
+  const fixedEntry = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '首页' },
+    secondFloor: { mode: 'full', threshold: 140, content: '二楼' },
+  }, '一楼'))
+  viewport(fixedEntry, 640)
+  moveTo(fixedEntry, 140)
+  settle(fixedEntry)
+  assert.equal(motionOf(fixedEntry.container).activeSnap, 560)
+  const fixedStage = fixedEntry.container.querySelector('.mptk-kit-second-floor__preview-stage')
+  assert.equal(fixedStage?.style.top, '80px')
+  assert.equal(fixedStage?.style.height, '560px', '承载台高度扣除顶部区')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '560px', '二楼面板与内滚区同高，关闭按钮底边在屏内')
+  assert.ok((fixedEntry.container.querySelector('.mptk-kit-second-floor__handle')) !== null, 'fixed 展开保留关闭按钮')
+  assert.ok((innerScrollProps().className.includes('mptk-kit-second-floor__scroll')), '内层滚动区随面板高度适配')
+  fixedEntry.unmount()
+
+  // collapse + 顶部区：顶边收到 0，高度 = 整屏 640。
+  const collapseEntry = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '首页' },
+    secondFloor: { mode: 'full', threshold: 140, hideNavBar: true, content: '二楼' },
+  }, '一楼'))
+  viewport(collapseEntry, 640)
+  moveTo(collapseEntry, 140)
+  settle(collapseEntry)
+  assert.equal(motionOf(collapseEntry.container).activeSnap, 560)
+  assert.equal(collapseEntry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '', '顶边收到 y=0')
+  assert.equal(collapseEntry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '640px')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '640px')
+  collapseEntry.unmount()
+})
+
+test('secondFloor.hideNavBar: true 进二楼整条收起顶部区、背景过渡 y=0，关闭原样倒带', async () => {
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  globalThis.__mptkHeaderHeight = 80
+  globalThis.__mptkScrollHeight = 640
+  let captured = null
+  let closeFromOpen = null
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '首页' },
+    header: h('div', { id: 'h' }),
+    secondFloor: {
+      mode: 'full',
+      threshold: 140,
+      hideNavBar: true,
+      content: (state) => { captured = state; return h('span', null, '二楼') },
+      onOpen: (ctx) => { closeFromOpen = ctx.close },
+    },
+  }, '一楼'))
+  viewport(entry, 640)
+  assert.equal(motionOf(entry.container).headerOffsetMode, 'collapse')
+  assert.equal(motionOf(entry.container).headerHeight, 80)
+  assert.equal(motionOf(entry.container).headerCollapsed, false)
+  assert.equal(motionOf(entry.container).backdropBackground, '#ffffff', 'collapse 下拉阶段上方仍有导航栏')
+
+  moveTo(entry, 40)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px', '下拉阶段同 fixed，从顶部区下沿拉出')
+  assert.equal(captured.navBarCollapsed, false)
+  assert.equal(captured.statusBarHeight, 20)
+  assert.deepEqual(captured.menuButton, { top: 30, height: 32 })
+
+  moveTo(entry, 140)
+  settle(entry)
+  assert.equal(motionOf(entry.container).headerCollapsed, true, '展开二楼时顶部区整条收起')
+  assert.equal(motionOf(entry.container).activeSnap, 560, '一楼从顶部区下沿滑出屏幕底沿')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '', '二楼顶边过渡到 y=0')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '640px', 'collapse 展开占满整屏')
+  assert.equal(captured.navBarCollapsed, true)
+  assert.equal(captured.hideNavBar, true)
+  assert.equal(captured.topAreaHeight, 80)
+
+  React.act(() => { closeFromOpen() })
+  assert.equal(motionOf(entry.container).headerCollapsed, false, '关闭时顶部区同步下滑复原')
+  assert.equal(motionOf(entry.container).activeSnap, 0)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px', '关闭时承载台顶边原样倒带回顶部区下沿')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor__preview-stage--closing').className.includes('mptk-kit-second-floor__preview-stage--closing'), true)
+  await wait(340)
+  entry.unmount()
+
+  // panel 模式 collapse 与 fixed 的让位高度和遮罩起点。
+  const panelCollapse = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '首页' },
+    secondFloor: { mode: 'panel', height: '260px', threshold: 140, hideNavBar: true, content: '二楼' },
+  }, '一楼'))
+  viewport(panelCollapse, 640)
+  moveTo(panelCollapse, 140)
+  settle(panelCollapse)
+  assert.equal(motionOf(panelCollapse.container).activeSnap, 180, 'panel collapse 一楼顶边对齐面板底边')
+  assert.equal(panelCollapse.container.querySelector('.mptk-kit-page__floor-shield')?.style.top, '260px')
+  assert.equal(panelCollapse.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '')
+  panelCollapse.unmount()
+
+  let panelClosed = 0
+  const panelFixed = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '首页' },
+    secondFloor: {
+      mode: 'panel',
+      height: '260px',
+      threshold: 140,
+      content: '二楼',
+      onClose: () => { panelClosed += 1 },
+    },
+  }, '一楼'))
+  viewport(panelFixed, 640)
+  moveTo(panelFixed, 140)
+  settle(panelFixed)
+  assert.equal(motionOf(panelFixed.container).activeSnap, 260, 'panel fixed 面板位于顶部区下方')
+  const shield = panelFixed.container.querySelector('.mptk-kit-page__floor-shield')
+  assert.equal(shield?.style.top, '340px', '遮罩从顶部区下沿 + 面板高度起')
+  assert.equal(shield?.style.height, '300px', '遮罩给确定 px 高度盖满面板下方到屏幕底边')
+  assert.equal(panelFixed.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px')
+  React.act(() => { viewPropsByClass('mptk-kit-page__floor-shield').onClick() })
+  assert.equal(panelClosed, 1, '点击面板下方遮罩关闭二楼回到一楼')
+  assert.equal(motionOf(panelFixed.container).activeSnap, 0)
+  assert.equal((panelFixed.container.querySelector('.mptk-kit-page__floor-shield')) === null, true)
+  await wait(340)
+  assert.equal((panelFixed.container.querySelector('.mptk-kit-second-floor')) === null, true)
+  panelFixed.unmount()
 })

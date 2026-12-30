@@ -21,8 +21,8 @@
         worklet:onscrollupdate="onScrollUpdateWorklet"
         bindscroll="onScroll" bindscrolltolower="onReachbottom">
         <view id="mptk-surface" class="mptk-motion-scroll__surface">
-          <view class="mptk-motion-scroll__leading"><slot name="leading" /></view>
-          <slot />
+          <view class="mptk-motion-scroll__leading" style="{{_leadingStyle}}"><slot name="leading" /></view>
+          <view class="mptk-motion-scroll__content" style="{{_contentStyle}}"><slot /></view>
         </view>
       </scroll-view>
     </vertical-drag-gesture-handler>
@@ -36,9 +36,12 @@
     bindtouchstart="onTouchStart" bindtouchmove="onTouchMove"
     bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
     <view id="mptk-surface" class="mptk-motion-scroll__surface" style="{{_surfaceStyle}}">
-      <view class="mptk-motion-scroll__leading"><slot name="leading" /></view>
-      <slot />
+      <view class="mptk-motion-scroll__leading" style="{{_leadingStyle}}"><slot name="leading" /></view>
+      <view class="mptk-motion-scroll__content" style="{{_contentStyle}}"><slot /></view>
     </view>
   </scroll-view>
+  <view id="mptk-header" class="mptk-motion-scroll__header {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}" style="{{_headerStyle}}">
+    <slot name="header" />
+  </view>
   <view class="mptk-motion-scroll__overlay"><slot name="overlay" /></view>
 </view>

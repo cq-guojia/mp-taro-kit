@@ -123,14 +123,14 @@ export function resolveTwoLevelStage(input: {
   }
 }
 
-/** 按实测滚动视口高度推导二楼默认触发距离：统一走整屏 32%；局部面板比 32% 更矮时，拉完面板即立刻变箭头。 */
+/** 按实测滚动视口高度推导二楼默认触发距离：统一走整屏 27%；局部面板比 27% 更矮时，拉完面板即立刻变箭头。 */
 export function resolveDefaultSecondFloorThreshold(
   _refreshThreshold: number,
   viewportHeight = 750,
   options?: { mode?: SecondFloorMode; panelHeightPx?: number | null },
 ): number {
   const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
-  const fullDefault = Math.round(safeViewport * 0.32)
+  const fullDefault = Math.round(safeViewport * 0.27)
   const panelHeightPx = options?.panelHeightPx
   if (
     options?.mode === 'panel'

@@ -24,9 +24,10 @@ const COMPONENTS = [
       'overscroll-top-max', 'overscroll-bottom-max', 'damping',
       'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
       'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
+      'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
     ],
     events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport'],
-    slots: ['backdrop', 'leading', 'overlay'],
+    slots: ['backdrop', 'leading', 'overlay', 'header'],
   },
   {
     name: 'motion-scale',

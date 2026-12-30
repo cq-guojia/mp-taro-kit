@@ -324,6 +324,20 @@ function MyPage() {
 
 `scroll` 也支持对象覆盖：`scroll={{ lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false, bounces: true }}`，未给的项回落 `runtime.kitPage`。Skyline 不显示滚动条，WebView 按 `showScrollbar` 生效。`bounces` 默认 `false`（未配置刷新与二楼时到顶锁死、不拉出底色），显式传 `true` 可恢复弹性回弹。要跟着滚的头部放 children；要固定但自绘的头放 `header` 槽（位于滚动区上方、导航栏下方）。
 
+### 顶部固定区显隐（`secondFloor.hideNavBar`）
+
+`navBar` 与 `header` 在内置滚动壳里统一包成一个顶部固定区，作为 `<MotionScroll header>` 槽脱离滚动流，由 UI 线程 `applyAnimatedStyle` 驱动位移（正常滚动时固定不动，不随列表滚走）。`secondFloor.hideNavBar` 是布尔开关（默认 `false`，写在 `secondFloor` 配置里）：
+
+| 取值 | 下拉阶段 | 展开二楼（`full` / `panel`） | 关闭二楼 |
+|---|---|---|---|
+| `false` | 顶部区不动；刷新指示器与二楼预览从顶部区下沿（`y = topAreaHeight`）拉出 | 顶部区不动；`full` 占 `[topAreaHeight, viewport]`（高度 = 视口 − 顶部区高度），`panel` 占 `[topAreaHeight, topAreaHeight + panelHeight]` | 反向收回 |
+| `true` | 同 `false`（未达二楼线松手刷新时顶部区绝不收起） | 页面顶开并同步把顶部区整条收起（`-topAreaHeight`，不保留状态栏），二楼顶边过渡到 `y = 0`；`full` 占满全屏，`panel` 占 `[0, panelHeight]` | 顶部区下滑复原 + 二楼收起 + 一楼上滑，同一时长与缓动同步反向 |
+
+- 开合与顶部区收起统一走对称时长 `320ms` 与 `cubic-bezier(0.22, 0.61, 0.36, 1)`；`navBar` 与 `header` 均未传时 `topAreaHeight = 0`，两种取值等价；`scroll={false}` 时保持顶部区直出渲染，`hideNavBar` 不生效。
+- 二楼展开高度按取值适配可见区：`hideNavBar: false` 的 `full` 高度为 `视口 − 顶部区高度`（关闭按钮与内层滚动都在可见区内，不再被屏幕底边裁掉），`true` 的 `full` 高度为整视口；一楼与二楼内层 `ScrollView` 高度同源，内容超出时在可视区内滚动。
+- 下拉阶段波浪上方始终有导航栏，默认波浪 / 二楼底板维持导航栏底色（仍尊重显式 `pullDownRefresh.background`）。
+- `secondFloor.content(state)` 的 `KitPageSecondFloorState` 除既有 `status` / `dy` / `threshold` / `progress` / `close` 外，新增只读字段：`hideNavBar`（是否开启展开收起）、`navBarCollapsed`（已收起时为 `true`）、`topAreaHeight`（顶部固定区实测总高 px，无顶部区为 `0`）、`statusBarHeight`（取自 `getSafeAreaSnapshot().statusBar`）、`menuButton`（`{ top, height }`，供业务避让微信右上角胶囊；二楼压到 `y = 0` 后的顶栏与胶囊避让由消费方自定义）。
+
 ### 触底、下拉刷新与下拉二楼
 
 - `onReachBottom`：转发到 `<MotionScroll>` 的 `onReachbottom`（内部 `scroll-view` 的 `bindscrolltolower`），阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`。**内部滚动区场景不再使用 Taro `useReachBottom`**（它只监听页面滚动）；页面自行用 loading / done 防重入。
@@ -332,7 +346,7 @@ function MyPage() {
   - 未配置（默认）：`bounces={false}`、`overscrollTopMax={0}`（禁露底）；显式 `scroll={{ bounces: true }}` 可恢复弹性露底；
   - 仅 `pullDownRefresh`：一段阈值（默认 `45px`），`下拉可以刷新` → `松开立即刷新` → 松手停驻 `refreshThreshold` 转圈刷新 → 回缩归零；
   - 仅 `secondFloor`：`thresholds=[secondFloorThreshold]`，未达阈值松手回 `0`，不点亮 Spinner；
-  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（`refreshThreshold` 默认 `45px`，首页 `84px`；二楼预览起点约 `28%` 视口高、默认二楼阈值约 `45%` 视口高，上推关闭 `80px`）；`dy > previewStart` 起二楼预览内容在满宽同色底板 `<MotionScroll backdrop>` 内骑于波浪平肩线以上，按缓入 `t²` 从 `scale(0.4)` 放大至 `0.85`、`opacity: 0 → 1`（`transform-origin: center bottom`），刷新转圈与回缩期彻底屏蔽二楼预览；达二楼阈值直切 `common.base:jiantou-xia` 箭头、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)`、实底并停驻让位高度（`full` 取滚动区实测 px，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），`backdropInteractive` 放行二楼点击与滚动，波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`）、`content(state).close()`、`panel` 模式点击下方一楼遮罩或内层滚动到底 / 短内容上推 `>= closeThreshold`；`onOpen({ close })` 支持展开后跳独立页并主动收起；`pullDownRefresh.haptic` 默认 `true`（跨刷新满圆轻震一次），`secondFloor.haptic` 默认 `false`（跨二楼阈值上行边沿轻震一次），两枚哨兵独立、下行复位，关闭按钮永不震动。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
+  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（`refreshThreshold` 默认 `45px`，首页 `84px`；二楼预览起点约 `4%` 视口高、暗示段结束约 `22%` 视口高、默认二楼阈值约 `27%` 视口高，上推关闭 `80px`）；`dy > previewStart` 起二楼预览内容在满宽同色底板 `<MotionScroll backdrop>` 内骑于波浪平肩线以上，暗示段（`4% → 22%`）`opacity: 0 → 9%`、`scale(0.74)`，主显段（`22%` 至阈值）`opacity` 有理缓出 `9% → 100%`、`scale` 缓入 `t²` 从 `0.74` 放大至 `1`（`transform-origin: center top`），刷新转圈与回缩期彻底屏蔽二楼预览；达二楼阈值直切 `common.base:jiantou-xia` 箭头、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)`、实底并停驻让位高度（`full` 展开高度按可见区适配：`hideNavBar: false` 为视口 − 顶部区高度、`true` 为整视口，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），`backdropInteractive` 放行二楼点击与滚动，波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`，`closeText` 用 2xs 号字）、`content(state).close()`、`panel` 模式点击下方一楼遮罩；二楼内层滚动区、`panel` 模式一楼遮罩均可上滑 `>= closeThreshold` 关闭（内层内容未发生滚动时生效）；`onOpen({ close })` 支持展开后跳独立页并主动收起；`pullDownRefresh.haptic` 默认 `true`（跨刷新满圆轻震一次），`secondFloor.haptic` 默认 `false`（跨二楼阈值上行边沿轻震一次），两枚哨兵独立、下行复位，关闭按钮永不震动。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
 
 ### 浮层隔离与兼容路径
 
@@ -349,7 +363,7 @@ function MyPage() {
 | `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` / `bounces` |
 | `onReachBottom` | 不传 | 内置滚动区触底回调（转发 `onScrollToLower`），不用 Taro `useReachBottom` |
 | `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance?, haptic? }`；`haptic` 默认 `true`，可与 `secondFloor` 组合 |
-| `secondFloor` | 不传 | 下拉二楼配置（`<MotionScroll>` 统一状态流，Skyline / WebView 一致）；支持 `full` / `panel`、`haptic` 与 `onOpen({ close })` |
+| `secondFloor` | 不传 | 下拉二楼配置（`<MotionScroll>` 统一状态流，Skyline / WebView 一致）；支持 `full` / `panel`、`hideNavBar`（展开时是否收起顶部固定区，默认 `false`）、`haptic` 与 `onOpen({ close })` |
 | `header` | 不传 | 滚动区上方的固定自绘头槽；跟内容滚的头放 children |
 | `overlay` | 不传 | 滚动区外的恒定浮层槽，开合不重建原生 `scroll-view` |
 | `backToTop` | `true` | 默认回顶按钮；`backToTop={false}` 是关它的主口径 |
@@ -612,3 +626,5 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-29：KitPage 内置滚动壳迁入 `<MotionScroll>` 单轨状态流：Skyline / WebView 与 full / panel 统一走 overscroll dy、leading / overlay 槽与 activeSnap；删除旧原生 refresher 属性与 Slot name="refresher"；补淘宝式二楼预览半透明微缩、波浪滑出复位、haptic 默认 false 与居中关闭按钮说明
 - 2026-12-29：真机回归修复——二楼改挂 `<MotionScroll backdrop>` 底层，靠一楼与波浪物理遮挡只露出拉出区域；预览从 40% 放大至 90%（展开 100%）、`transform-origin: center top`，展开时 `backdropInteractive` 放行二楼交互，`panel` 点击下方一楼遮罩关闭
 - 2026-12-29：阶段 E 视觉与手感精修——满宽同色底板复用 `resolveWaveBgStyle` 消除左右白边与背景跳色；预览层透明并骑波浪平肩线，刷新转圈/回缩期屏蔽二楼；按视口高度推导预览起点与默认二楼阈值、缓入 `t²` 放慢放大增速；新增 `pullDownRefresh.haptic`（默认 `true`）恢复刷新满圆轻震
+- 2026-12-30：`secondFloor` 新增 `hideNavBar`（布尔，默认 `false`）顶部固定区联动：`navBar` + `header` 包成同一顶部区挂 `<MotionScroll header>` 槽，开启后展开二楼整条收起并原样倒带；统一开合与收起时长 `320ms` 与 `cubic-bezier(0.22, 0.61, 0.36, 1)`；`KitPageSecondFloorState` 补 `hideNavBar` / `navBarCollapsed` / `topAreaHeight` / `statusBarHeight` / `menuButton`；`full` 展开高度按开关适配可见区，局部 `panel` 遮罩点击关闭二楼
+- 2026-12-30：修正二楼预览/阈值文案为实际值（预览起点 `4%`、暗示段结束 `22%`、默认二楼阈值 `27%`；预览 `scale` `0.74 → 1`、`transform-origin: center top`、分段 `opacity` 曲线）

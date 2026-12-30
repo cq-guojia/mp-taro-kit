@@ -61,7 +61,19 @@
   z-index: 1;
 }
 
-/* overlay 脱离滚动流：仅保留给最上层非遮挡浮层（如 panel 模式点击下方一楼的关闭遮罩）。 */
+/* 顶部固定区：脱离滚动流，由 UI 线程 applyAnimatedStyle 驱动 translate3d；
+ * collapse 整条收起，未传 header 内容时零高不挡点击。 */
+.mptk-motion-scroll__header {
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  will-change: transform;
+  z-index: 2;
+}
+
+/* overlay 脱离滚动流：仅保留给最上层非遮挡浮层（浮层本身 pointer-events 由使用方控制）。
+ * 真机上 slot 层 pointer-events 不稳定，需要拦截点击的遮罩不要依赖本槽。 */
 .mptk-motion-scroll__overlay {
   bottom: 0;
   left: 0;
@@ -69,5 +81,5 @@
   position: absolute;
   right: 0;
   top: 0;
-  z-index: 2;
+  z-index: 3;
 }

@@ -32,11 +32,19 @@ const FLOOR_MODES: { value: KitPageSecondFloorMode; label: string }[] = [
   { value: 'panel', label: '局部' },
 ]
 
+type NavCollapseMode = 'fixed' | 'collapse'
+
+const NAV_PULL_MODES: { value: NavCollapseMode; label: string }[] = [
+  { value: 'fixed', label: '固定' },
+  { value: 'collapse', label: '隐藏' },
+]
+
 /** 与基础能力页同构：标题与说明由 catalog 提供，下拉设置独立成卡。 */
 export default function KitPageDemo() {
   const [bounceMode, setBounceMode] = useState<BounceMode>('locked')
   const [featureMode, setFeatureMode] = useState<FeatureMode>('combo')
   const [floorMode, setFloorMode] = useState<KitPageSecondFloorMode>('full')
+  const [navPullMode, setNavPullMode] = useState<NavCollapseMode>('fixed')
 
   const enableRefresh = featureMode === 'refresh' || featureMode === 'combo'
   const enableSecondFloor = featureMode === 'two-level' || featureMode === 'combo'
@@ -72,6 +80,9 @@ export default function KitPageDemo() {
           <Cell title="动作">
             <Segmented items={FEATURE_MODES} value={featureMode} onChange={setFeatureMode} />
           </Cell>
+          <Cell title="顶栏联动">
+            <Segmented items={NAV_PULL_MODES} value={navPullMode} onChange={setNavPullMode} />
+          </Cell>
           {enableSecondFloor ? (
             <Cell title="二楼设置">
               <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
@@ -103,6 +114,7 @@ export default function KitPageDemo() {
       secondFloor={enableSecondFloor ? {
         mode: floorMode,
         height: 520,
+        hideNavBar: navPullMode === 'collapse',
         closeText: '点击或上滑返回',
         content: (state) => (
           <View className="demo-second-floor">

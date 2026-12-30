@@ -52,6 +52,14 @@ export interface MotionScrollProps {
   backdropInteractive?: boolean
   /** 直接铺在原生 backdrop 容器上的 CSS background，避免 Taro slot 包装层塌高。 */
   backdropBackground?: string
+  /** 顶部固定区联动方式：none 不动 / collapse 进二楼时整条收起。 */
+  headerOffsetMode?: 'none' | 'collapse'
+  /** 顶部固定区实测高度（px），决定 leading 锚点与内容顶距。 */
+  headerHeight?: number
+  /** collapse 模式下是否收起顶部固定区。 */
+  headerCollapsed?: boolean
+  /** 轨道停驻与顶栏收起的统一缓动（CSS cubic-bezier）。 */
+  snapEasing?: string
   className?: string
   style?: string | Record<string, string | number>
   id?: string
@@ -59,6 +67,8 @@ export interface MotionScrollProps {
   /** 位于位移视口之前的物理底层，透过顶部拉出的缝隙自然露出。 */
   backdrop?: ReactNode
   leading?: ReactNode
+  /** 脱离滚动流的顶部固定区，由 UI 线程统一驱动位移。 */
+  header?: ReactNode
   overlay?: ReactNode
   onMove?: (detail: MotionScrollMoveDetail) => void
   onThreshold?: (detail: MotionScrollThresholdDetail) => void
@@ -81,6 +91,7 @@ export function MotionScroll({
   onViewport,
   backdrop,
   leading,
+  header,
   overlay,
   children,
   ...props
@@ -98,6 +109,7 @@ export function MotionScroll({
     },
     backdrop === undefined ? null : createElement(Slot, { name: 'backdrop' }, backdrop),
     leading === undefined ? null : createElement(Slot, { name: 'leading' }, leading),
+    header === undefined ? null : createElement(Slot, { name: 'header' }, header),
     children,
     overlay === undefined ? null : createElement(Slot, { name: 'overlay' }, overlay),
   )

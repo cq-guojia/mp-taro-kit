@@ -158,3 +158,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-28 22:14:55：索引同步 badge.md 红点尺寸档
 - 2026-12-29：索引同步 segmented.md 判别联合指示器配置、独立字号、间距与 `scroll` + `align`
 - 2026-12-29：新增四个 `motion-*` 细粒度出口与 A 类 Worklet 原生桥 / B 类纯 React 分流规范；`skyline-rendering.md` 描述同步
+- 2026-12-30：索引同步 `app.md` `secondFloor` 新增 `hideNavBar`（布尔）顶部固定区收起联动、统一 `320ms` 开合缓动与 `KitPageSecondFloorState` 新增只读字段；`skyline-rendering.md` 同步 `header` 槽与 `0 < 1 < 2 < 3` 层级链

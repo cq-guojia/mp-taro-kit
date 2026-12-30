@@ -694,19 +694,147 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.match(source, /import \{ Slot \} from '@tarojs\/components'/)
   assert.match(source, /createElement\(Slot, \{ name: 'backdrop' \}, backdrop\)/)
   assert.match(source, /createElement\(Slot, \{ name: 'leading' \}, leading\)/)
+  assert.match(source, /createElement\(Slot, \{ name: 'header' \}, header\)/)
   assert.match(source, /createElement\(Slot, \{ name: 'overlay' \}, overlay\)/)
   assert.doesNotMatch(source, /createElement\('view', \{ slot:/)
   assert.match(source, /backdropBackground\?: string/)
+  assert.match(source, /headerOffsetMode\?: 'none' \| 'collapse'/)
+  assert.match(source, /headerHeight\?: number/)
+  assert.match(source, /headerCollapsed\?: boolean/)
+  assert.match(source, /snapEasing\?: string/)
   assert.match(read('dist/motion-scroll/index.js'), /Slot/)
   const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
-  assert.ok(scrollComponent.props.includes('backdrop-interactive'))
-  assert.ok(scrollComponent.props.includes('backdrop-background'))
-  assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay'])
+  for (const prop of [
+    'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
+    'header-height', 'header-collapsed', 'snap-easing',
+  ]) {
+    assert.ok(scrollComponent.props.includes(prop), `清单缺 ${prop}`)
+  }
+  assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay', 'header'])
   const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
   assert.match(nativeJs, /backdropBackground:\s*\{\s*type:\s*String/)
+  assert.match(nativeJs, /headerOffsetMode:\s*\{\s*type:\s*String/)
+  assert.match(nativeJs, /headerCollapsed:\s*\{\s*type:\s*Boolean/)
+  assert.match(nativeJs, /applyAnimatedStyle\('#mptk-header'/)
+  assert.match(nativeJs, /const DEFAULT_SNAP_BEZIER = \[0\.22, 0\.61, 0\.36, 1\]/)
+  assert.match(nativeJs, /Easing\.bezier\(bezier\[0\], bezier\[1\], bezier\[2\], bezier\[3\]\)/)
+  assert.match(nativeJs, /wx\.worklet\s*&&\s*wx\.worklet\.Easing/)
   const nativeWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
   assert.match(nativeWxml, /style="\{\{backdropBackground \? 'background: ' \+ backdropBackground \+ ';' : ''\}\}"/)
+  assert.match(nativeWxml, /id="mptk-header" class="mptk-motion-scroll__header/)
+  assert.match(nativeWxml, /<slot name="header" \/>/)
+  assert.match(nativeWxml, /mptk-motion-scroll__content/)
+  assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__header\s*\{[^}]*z-index:\s*2/)
   const generated = read('demo/dist/base.wxml')
-  assert.match(generated, /backdrop-interactive="\{\{i\.backdropInteractive\}\}"/)
-  assert.match(generated, /backdrop-background="\{\{i\.backdropBackground\}\}"/)
+  for (const prop of [
+    'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
+    'header-height', 'header-collapsed', 'snap-easing',
+  ]) {
+    assert.match(generated, new RegExp(`${prop}="\\{\\{i\\.${prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}\\}\\}"`), `base.wxml 缺 ${prop}`)
+  }
+})
+
+test('MotionScroll 顶部区两模式：leading 锚点、内容顶距、双 applyAnimatedStyle 与安全 Easing 兜底', () => {
+  assert.doesNotMatch(read('scripts/plugin/native/components/motion-scroll/index.js'), /ease-out/)
+
+  // WebView 降级：collapse 收起写进 _headerStyle，且缓动统一。
+  const fallback = loadNative('motion-scroll', false)
+  assert.equal(fallback.instance.data._leadingStyle, 'top: 0px;')
+  assert.equal(fallback.instance.data._contentStyle, '')
+  fallback.instance.data.headerHeight = 64
+  fallback.instance.data.headerOffsetMode = 'collapse'
+  fallback.instance._syncConfig()
+  assert.equal(fallback.instance.data._leadingStyle, 'top: 64px;')
+  assert.equal(fallback.instance.data._contentStyle, 'padding-top: 64px;')
+  fallback.instance.data.headerCollapsed = true
+  fallback.instance._syncConfig()
+  assert.match(fallback.instance.data._headerStyle, /translate3d\(0px, -64px, 0px\)/)
+  assert.match(fallback.instance.data._headerStyle, /cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
+  fallback.instance.data.headerCollapsed = false
+  fallback.instance._syncConfig()
+  assert.match(fallback.instance.data._headerStyle, /translate3d\(0px, 0px, 0px\)/)
+  fallback.instance._applyFallback(120, false)
+  assert.match(fallback.instance.data._headerStyle, /translate3d\(0px, 0px, 0px\)/, '非 collapse 收起态顶部区不随一楼位移')
+  assert.equal(fallback.instance.data._leadingStyle, 'top: 64px;', 'fixed/collapse 下拉阶段 leading 锚在顶部区下沿')
+
+  // Skyline Worklet：双样式绑定与收起位移；Easing 缺失时不抛错。
+  withWorklet(() => {
+    const bound = []
+    const worklet = loadNative('motion-scroll', true)
+    worklet.instance.applyAnimatedStyle = (selector) => { bound.push(selector) }
+    // attached 的绑定已在 loadNative 时跑过，重建一次拿到绑定目标。
+    const definition = loadDefinition('motion-scroll')
+    const instance = {
+      renderer: 'skyline',
+      data: {
+        ...(definition.data || {}),
+        ...Object.fromEntries(Object.entries(definition.properties).map(([key, prop]) => [key, prop.value])),
+      },
+      setData(patch, callback) { Object.assign(this.data, patch); if (typeof callback === 'function') callback() },
+      triggerEvent() {},
+      applyAnimatedStyle: (selector) => { bound.push(selector) },
+      createSelectorQuery() {
+        const query = { select: () => ({ boundingClientRect: () => query, exec: () => {} }), exec: () => {} }
+        return query
+      },
+      ...definition.methods,
+    }
+    for (const fn of Object.values(definition.lifetimes)) fn.call(instance)
+    assert.deepEqual(bound, ['#mptk-surface', '#mptk-header'], '一楼与顶部区都走 UI 线程 applyAnimatedStyle')
+
+    instance.data.headerOffsetMode = 'collapse'
+    instance.data.headerHeight = 64
+    instance.data.headerCollapsed = true
+    instance._syncConfig()
+    assert.equal(instance._sharedHeaderCollapsedOffset.value, -64, 'Easing 桩缺失时安全回落到直接赋值')
+    // 收起期间 headerHeight 动态变化：位移跟随新的高度。
+    instance.data.headerHeight = 80
+    instance._syncConfig()
+    assert.equal(instance._sharedHeaderCollapsedOffset.value, -80, '收起态顶部区高度变化后位移同步更新')
+    instance.data.headerCollapsed = false
+    instance._syncConfig()
+    assert.equal(instance._sharedHeaderCollapsedOffset.value, 0)
+    assert.equal(instance._sharedHeaderMode, undefined, 'follow 模式已删除，不再注入模式 SharedValue')
+    assert.ok(worklet.instance._sharedHeaderCollapsedOffset)
+  })
+})
+
+test('MotionScroll：wx.worklet 缺失与自定义 snapEasing 双端一致', () => {
+  const fallback = loadNative('motion-scroll', false)
+  fallback.setDataCalls.length = 0
+  // 仅 headerHeight 变化才刷新 leading/content 样式，其它属性触发不重复跨线程 setData。
+  fallback.instance.data.disabled = true
+  fallback.instance._syncConfig()
+  assert.equal(fallback.setDataCalls.some((call) => '_leadingStyle' in call), false, 'headerHeight 未变不重复写 leading 样式')
+  fallback.instance.data.headerHeight = 64
+  fallback.instance._syncConfig()
+  assert.equal(fallback.setDataCalls.at(-1)._leadingStyle, 'top: 64px;')
+  fallback.setDataCalls.length = 0
+  fallback.instance.data.disabled = false
+  fallback.instance._syncConfig()
+  assert.equal(fallback.setDataCalls.some((call) => '_leadingStyle' in call), false, 'headerHeight 不变不重复 setData')
+
+  const previousWx = globalThis.wx
+  globalThis.wx = {}
+  try {
+    assert.deepEqual(fallback.instance._timingOptions(320), { duration: 320 }, 'wx 存在但 wx.worklet 缺失时不抛错')
+  } finally {
+    globalThis.wx = previousWx
+  }
+
+  withWorklet((wx) => {
+    const bezierCalls = []
+    wx.worklet.Easing = { bezier: (...args) => { bezierCalls.push(args); return { args } } }
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.snapEasing = 'cubic-bezier(0.1, 0.2, 0.3, 0.4)'
+    scroll.instance.data.overscrollTopMax = 100
+    scroll.instance._syncConfig()
+    assert.deepEqual(scroll.instance._cfg.snapBezier, [0.1, 0.2, 0.3, 0.4])
+    assert.equal(scroll.instance._sharedCfg.value.snapEasing, 'cubic-bezier(0.1, 0.2, 0.3, 0.4)')
+    assert.deepEqual(scroll.instance._timingOptions(120).easing, { args: [0.1, 0.2, 0.3, 0.4] })
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: 30 })
+    scroll.instance.onDragWorklet({ state: 3 })
+    assert.deepEqual(bezierCalls.at(-1), [0.1, 0.2, 0.3, 0.4], 'Worklet 停驻消费同一组解析后的缓动数值')
+  })
 })

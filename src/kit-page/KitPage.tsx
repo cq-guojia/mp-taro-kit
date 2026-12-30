@@ -126,6 +126,18 @@ function resolvePositiveNumber(value: number | undefined, fallback: number, labe
   return value
 }
 
+/** 从触摸事件里取首个接触点的 clientY，非法值回 null。 */
+function touchClientY(event: unknown, field: 'touches' | 'changedTouches'): number | null {
+  const touch = (event as Record<string, readonly { clientY?: unknown }[] | undefined> | undefined)?.[field]?.[0]
+  return typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
+}
+
+/** 阻止触摸事件继续冒泡，避免同一手势在 ScrollView 与面板父节点被处理两次。 */
+function stopTouchPropagation(event: unknown): void {
+  const stop = (event as { stopPropagation?: () => void } | undefined)?.stopPropagation
+  if (typeof stop === 'function') stop.call(event)
+}
+
 /**
  * null = 不在 KitPage 内；消费方 scroll-view 的 onScroll 调它喂回顶显隐，不触发 setState 回灌。
  * Context 对象跨副本共享：主包的 KitPage 与分包里的消费组件各持一个 context 时，
@@ -185,6 +197,16 @@ export interface KitPageSecondFloorState {
   progress: number
   /** 主动关闭二楼并返回一楼（供自定义关闭按钮调用）。 */
   close: () => void
+  /** 是否配置了展开二楼时收起顶部固定区（对应 `secondFloor.hideNavBar`）。 */
+  hideNavBar: boolean
+  /** `hideNavBar` 为真且二楼处于展开态（顶部固定区已全部收起）时为 true。 */
+  navBarCollapsed: boolean
+  /** 顶部固定区（navBar + header）实测总高度（px）；均未传时为 0。 */
+  topAreaHeight: number
+  /** 状态栏高度（px），取自 getSafeAreaSnapshot().statusBar。 */
+  statusBarHeight: number
+  /** 右上胶囊几何（px），取自 getSafeAreaSnapshot().menuButton；供业务避让胶囊。 */
+  menuButton: { top: number; height: number }
 }
 
 /**
@@ -210,6 +232,8 @@ export interface KitPageSecondFloorOptions {
   readyText?: string
   /** 底部小圆点/把手关闭提示，默认 `'点击或上滑返回'`。 */
   closeText?: string
+  /** 展开二楼时是否收起顶部固定区（`navBar` + `header`），默认 `false`；收起后二楼顶边移入 `y = 0` 占满整屏，关闭原样倒带。 */
+  hideNavBar?: boolean
   /** 是否显示底座右下角悬浮关闭按钮，默认 `true`；设为 `false` 时由消费方通过 `content(state).close()` 自管关闭。 */
   showCloseButton?: boolean
   /** 跨过二楼阈值时是否触发轻量震动反馈（`Taro.vibrateShort({ type: 'light' })`），默认 `false`。 */
@@ -414,10 +438,11 @@ function PageLifecycleDriver({
 
 const PAGE_BASE_BG_LIGHT = '#f2f3f5'
 const PAGE_BASE_BG_DARK = '#15181c'
-const SECOND_FLOOR_EXIT_MS = 240
-const SECOND_FLOOR_OPEN_DURATION_MS = 360
+/** 二楼开合与顶栏收起共用同一对称时长与缓动，保证一楼 / 二楼 / 顶部区同拍倒带。 */
+const SECOND_FLOOR_TRANSITION_MS = 320
+const SECOND_FLOOR_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
 const SECOND_FLOOR_WAVE_FLATTEN_MS = 340
-const SECOND_FLOOR_OPEN_RESET_MS = SECOND_FLOOR_OPEN_DURATION_MS + SECOND_FLOOR_WAVE_FLATTEN_MS + 20
+const SECOND_FLOOR_OPEN_RESET_MS = SECOND_FLOOR_TRANSITION_MS + SECOND_FLOOR_WAVE_FLATTEN_MS + 20
 const REFRESH_RETRACT_MS = 380
 const SETTLE_ANIMATION_MS = 240
 
@@ -478,9 +503,7 @@ function SecondFloorPanel({
   const innerScrollTopRef = useRef(0)
 
   const handleTouchStart = (event: unknown): void => {
-    const touch = (event as { touches?: readonly { clientY?: unknown }[] } | undefined)?.touches?.[0]
-    const y = typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
-    gestureRef.current = { startY: y, startTop: innerScrollTopRef.current, scrolled: false }
+    gestureRef.current = { startY: touchClientY(event, 'touches'), startTop: innerScrollTopRef.current, scrolled: false }
   }
   const handleInnerScroll = (event: unknown): void => {
     const top = (event as { detail?: { scrollTop?: unknown } } | undefined)?.detail?.scrollTop
@@ -492,10 +515,18 @@ function SecondFloorPanel({
     const { startY, scrolled } = gestureRef.current
     gestureRef.current.startY = null
     if (startY === null || scrolled) return
-    const touch = (event as { changedTouches?: readonly { clientY?: unknown }[] } | undefined)?.changedTouches?.[0]
-    const endY = typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
+    const endY = touchClientY(event, 'changedTouches')
     if (endY === null) return
     if (startY - endY >= closeThreshold) onClose()
+  }
+  // Skyline 下 ScrollView 内的触摸不冒泡到外层，内滚区自己接一份并阻断冒泡，避免 WebView 双触发。
+  const handleScrollTouchStart = (event: unknown): void => {
+    stopTouchPropagation(event)
+    handleTouchStart(event)
+  }
+  const handleScrollTouchEnd = (event: unknown): void => {
+    stopTouchPropagation(event)
+    handleTouchEnd(event)
   }
 
   const classes = [
@@ -521,6 +552,9 @@ function SecondFloorPanel({
         bounces={false}
         showScrollbar={false}
         onScroll={handleInnerScroll}
+        onTouchStart={handleScrollTouchStart}
+        onTouchEnd={handleScrollTouchEnd}
+        onTouchCancel={handleScrollTouchEnd}
       >
         {node}
       </ScrollView>
@@ -659,6 +693,11 @@ function SecondFloorLayer({
   showCloseButton,
   closeText,
   panelCornersVisible,
+  hideNavBar,
+  navBarCollapsed,
+  topAreaHeight,
+  statusBarHeight,
+  menuButton,
   content,
   onClose,
 }: {
@@ -678,6 +717,11 @@ function SecondFloorLayer({
   showCloseButton: boolean
   closeText: string
   panelCornersVisible: boolean
+  hideNavBar: boolean
+  navBarCollapsed: boolean
+  topAreaHeight: number
+  statusBarHeight: number
+  menuButton: { top: number; height: number }
   content?: KitPageSecondFloorOptions['content']
   onClose: () => void
 }): ReactNode {
@@ -686,7 +730,7 @@ function SecondFloorLayer({
     setRawDy((prev) => (prev === next ? prev : next))
   }), [channel])
 
-  // 松手进二楼时，把 content(state) 的 progress/dy 从松手瞬间平滑推进到 100%，与承载台/轨道 360ms 滑开同拍。
+  // 松手进二楼时，把 content(state) 的 progress/dy 从松手瞬间平滑推进到 100%，与承载台/轨道 320ms 滑开同拍。
   const progressCeiling = Math.max(revealHeight, threshold)
   const [openProgressDy, setOpenProgressDy] = useState<number | null>(null)
   useEffect(() => {
@@ -704,8 +748,8 @@ function SecondFloorLayer({
     const startAt = Date.now()
     const timer = setInterval(() => {
       const elapsed = Date.now() - startAt
-      const t = Math.min(elapsed / SECOND_FLOOR_OPEN_DURATION_MS, 1)
-      const eased = 1 - Math.pow(1 - t, 3)
+      const t = Math.min(elapsed / SECOND_FLOOR_TRANSITION_MS, 1)
+      const eased = 1 - (1 - t) ** 3
       const next = startDy + (targetDy - startDy) * eased
       setOpenProgressDy(t >= 1 ? targetDy : next)
       if (t >= 1) clearInterval(timer)
@@ -755,6 +799,11 @@ function SecondFloorLayer({
         ? (openSettled ? 1 : resolvePullProgress(effectiveOpenDy, progressCeiling))
         : resolvePullProgress(rawDy, progressCeiling),
     close: onClose,
+    hideNavBar,
+    navBarCollapsed,
+    topAreaHeight,
+    statusBarHeight,
+    menuButton,
   }
   const node = typeof content === 'function' ? content(state) : content
   const height = resolvedHeight ?? (mode === 'full' ? '100%' : undefined)
@@ -781,21 +830,27 @@ function SecondFloorLayer({
     phase === 'closing' ? 'mptk-kit-second-floor__preview-stage--closing' : '',
     phase === 'idle' && settling ? 'mptk-kit-second-floor__preview-stage--settling' : '',
   ].filter(Boolean).join(' ')
-  const stageStyle: CSSProperties = phase === 'open' || phase === 'closing'
+  // collapse 模式展开时从顶部区下沿过渡到 y = 0，关闭时原样倒带回下沿；fixed 始终贴顶部区下沿。
+  const previewStageTop = hideNavBar && phase === 'open' ? 0 : topAreaHeight
+  const stageHeightStyle: CSSProperties = phase === 'open' || phase === 'closing'
     ? { height: height ?? `${String(progressCeiling)}px` }
     : settling
       ? { height: `${String(Math.max(Math.round(settlingTargetHeight), 0))}px` }
       : { height: `${String(previewStageHeight)}px` }
+  const stageStyle: CSSProperties = {
+    ...(previewStageTop > 0 ? { top: `${String(previewStageTop)}px` } : {}),
+    ...stageHeightStyle,
+  }
   return (
     <View className="mptk-kit-second-floor-backdrop">
-      {mode === 'panel' && phase === 'open' && panelCornersVisible ? (
-        <View
-          className="mptk-kit-second-floor__panel-corners"
-          style={{ top: `calc(${height ?? '520rpx'} - var(--mptk-radius-lg))`, height: 'var(--mptk-radius-lg)' }}
-        />
-      ) : null}
       {!visible ? null : (
         <View className={stageClass} style={stageStyle}>
+          {mode === 'panel' && phase === 'open' && panelCornersVisible ? (
+            <View
+              className="mptk-kit-second-floor__panel-corners"
+              style={{ top: `calc(${height ?? '520rpx'} - var(--mptk-radius-lg))`, height: 'var(--mptk-radius-lg)' }}
+            />
+          ) : null}
           {panel}
         </View>
       )}
@@ -945,13 +1000,24 @@ export function KitPage({
 
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
+  const shieldSwipeStartRef = useRef<number | null>(null)
   if (internalIdRef.current === undefined) {
     internalIdRef.current = `mptk-kit-scroll-${String(nextGlobalSeq('scroll-view'))}`
   }
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
   const dark = useThemeDark()
+  const safeArea = getSafeAreaSnapshot()
   const navBarProps = resolveNavBarProps(navBar)
-  // Skyline 不支持 scroll-view 子节点的百分比高度，量滚动区实高给内容与全屏二楼确定 px 高度。
+  const hasTopArea = navBarProps !== null || (header !== null && header !== undefined)
+  const effectiveHideNavBar = builtInScroll && hasTopArea && secondFloor?.hideNavBar === true
+  const motionHeaderOffsetMode = effectiveHideNavBar ? 'collapse' : 'none'
+  // 首帧量测前仅导航栏时可用安全区真值兜底，避免内容顶距闪烁；有 header 时量测后修正。
+  const [measuredTopAreaHeight, setMeasuredTopAreaHeight] = useState<number | null>(null)
+  const topAreaHeight = measuredTopAreaHeight
+    ?? (navBarProps !== null && header == null ? safeArea.top : 0)
+  const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
+  const waveHasNavBar = navBarProps !== null
+  // Skyline 不支持 scroll-view 子节点的百分比高度，量整舞台实高给内容与全屏二楼确定 px 高度。
   const [contentMinHeight, setContentMinHeight] = useState<number | null>(null)
   const viewportHeight = contentMinHeight ?? readInitialViewportHeight()
   const panelHeightForThreshold = secondFloorMode === 'panel'
@@ -986,20 +1052,19 @@ export function KitPage({
   const motionThresholds: number[] = []
   if (hasRefresh) motionThresholds.push(refreshThreshold)
   if (hasSecondFloor) motionThresholds.push(secondFloorThreshold)
-  const [headerHeight, setHeaderHeight] = useState<number | null>(null)
   const measureLayout = useCallback((): void => {
     if (!builtInScroll) return
     Taro.createSelectorQuery()
-      .select(`#${internalIdRef.current}-header`)
+      .select(`#${internalIdRef.current}-top-area`)
       .boundingClientRect()
       .select(`#${internalIdRef.current}`)
       .boundingClientRect()
       .exec((res) => {
-        const header = (res?.[0] as { height?: unknown } | null | undefined)?.height
+        const topArea = (res?.[0] as { height?: unknown } | null | undefined)?.height
         const scrollRect = res?.[1] as { height?: unknown } | null | undefined
         const height = scrollRect?.height
-        const nextHeader = typeof header === 'number' && Number.isFinite(header) ? header : null
-        setHeaderHeight((prev) => (prev === nextHeader ? prev : nextHeader))
+        const nextTopArea = typeof topArea === 'number' && Number.isFinite(topArea) ? Math.max(0, topArea) : 0
+        setMeasuredTopAreaHeight((prev) => (prev === nextTopArea ? prev : nextTopArea))
         if (typeof height === 'number' && Number.isFinite(height) && height > 0) {
           setContentMinHeight((prev) => (prev === height ? prev : height))
         }
@@ -1013,10 +1078,10 @@ export function KitPage({
       Taro.offWindowResize(measureLayout)
     }
   }, [measureLayout, builtInScroll])
-  // 同一 header 节点内部高度动态变化无 ResizeObserver 监听：由 window resize / useDidShow / headerHeight 变化重算。
+  // 同一 header 节点内部高度动态变化无 ResizeObserver 监听：由 window resize / useDidShow / 顶部区显隐变化重算。
   useEffect(() => {
     measureLayout()
-  }, [measureLayout, navBarProps === null, header != null, headerHeight])
+  }, [measureLayout, navBarProps === null, header != null])
 
   // 官方 DarkMode 按系统主题画首帧；每次页面显示按当前主题重刷窗口色，
   // 覆盖用户自设主题与系统相反时滑入露出的相反色。
@@ -1217,7 +1282,7 @@ export function KitPage({
       twoLevelPhaseRef.current = 'idle'
       setTwoLevelPhase('idle')
       resetPullFrame()
-    }, SECOND_FLOOR_EXIT_MS)
+    }, SECOND_FLOOR_TRANSITION_MS)
     try {
       secondFloorRef.current?.onClose?.()
     } catch (error) {
@@ -1225,6 +1290,16 @@ export function KitPage({
     }
   }
   const handleCloseSecondFloor = (): void => closeSecondFloor()
+  const handleShieldTouchStart = (event: unknown): void => {
+    shieldSwipeStartRef.current = touchClientY(event, 'touches')
+  }
+  const handleShieldTouchEnd = (event: unknown): void => {
+    const startY = shieldSwipeStartRef.current
+    shieldSwipeStartRef.current = null
+    if (startY === null) return
+    const endY = touchClientY(event, 'changedTouches')
+    if (endY !== null && startY - endY >= secondFloorCloseThreshold) handleCloseSecondFloor()
+  }
   const openSecondFloor = (): void => {
     if (twoLevelPhaseRef.current !== 'idle') return
     clearRefreshRetracting()
@@ -1241,7 +1316,7 @@ export function KitPage({
       if (twoLevelPhaseRef.current !== 'open') return
       setOpenWaveFlattening(true)
       setPanelCornersVisible(true)
-    }, SECOND_FLOOR_OPEN_DURATION_MS)
+    }, SECOND_FLOOR_TRANSITION_MS)
     motionResetTimerRef.current = setTimeout(() => {
       motionResetTimerRef.current = null
       setOpenWaveFlattening(false)
@@ -1334,14 +1409,27 @@ export function KitPage({
 
   const secondFloorHeight = resolveSecondFloorHeight(secondFloorMode, secondFloor?.height, contentMinHeight)
   const secondFloorHeightPx = resolveSecondFloorHeightPx(secondFloorMode, secondFloor?.height, contentMinHeight)
-  const secondFloorBoxHeight = secondFloorHeight ?? (secondFloorMode === 'full' ? `${String(contentMinHeight ?? viewportHeight)}px` : undefined)
-  // 进度 100% 对齐真实展开高度（full = 整个滚动视口高度；panel = 面板自身高度），与内容高度无关。
+  // 二楼展开后占的可见区高度：fixed 从顶部区下沿起（扣掉顶部区），collapse 顶边收到 y=0 占满整屏。
+  // 关闭按钮与内层滚动都以此为容器高度，否则 fixed 下整块面板会多出 topAreaHeight 溢出屏幕底部。
+  const secondFloorOpenTop = effectiveHideNavBar ? 0 : topAreaHeight
+  const fullOpenHeightPx = Math.max(0, viewportHeight - secondFloorOpenTop)
+  const secondFloorBoxHeight = secondFloorMode === 'full'
+    ? `${String(fullOpenHeightPx)}px`
+    : secondFloorHeight
+  // 进度 100% 对齐真实展开高度：下拉阶段二楼从顶部区下沿拉出，行程扣除顶部区高度。
   const secondFloorRevealHeight = secondFloorMode === 'panel' && secondFloorHeightPx > 0
     ? Math.min(secondFloorHeightPx, viewportHeight)
-    : viewportHeight
+    : Math.max(0, viewportHeight - topAreaHeight)
+  // 展开让位高度：一楼从顶部区下沿滑出屏幕底沿；collapse 额外把顶部区整条收起。
+  const fullOpenSnap = Math.max(0, viewportHeight - topAreaHeight)
+  const panelOpenSnap = effectiveHideNavBar
+    ? Math.max(0, secondFloorHeightPx - topAreaHeight)
+    : secondFloorHeightPx
+  const openSnap = secondFloorMode === 'panel' ? panelOpenSnap : fullOpenSnap
+  const contentMinHeightPx = Math.max(0, viewportHeight - topAreaHeight)
   const refreshTriggered = hasRefresh && refreshState.state.triggered
   const activeSnap = twoLevelPhase === 'open'
-    ? secondFloorHeightPx
+    ? openSnap
     : twoLevelPhase === 'closing'
       ? 0
       : (refreshTriggered || preRefreshSettling)
@@ -1349,6 +1437,19 @@ export function KitPage({
         : (hasRefresh && refreshRetracting ? 0 : null)
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
+  // navBar 与 header 统一包成顶部固定区，作为 MotionScroll header 槽与一楼/二楼同拍联动。
+  const topAreaNode = hasTopArea ? (
+    <View id={`${internalIdRef.current}-top-area`} className="mptk-kit-page__top-area">
+      {navBarProps === null ? null : <NavBar {...navBarProps} />}
+      {header !== null && header !== undefined ? header : null}
+    </View>
+  ) : undefined
+  // 局部 panel 遮罩：盖在面板下方一楼之上并拦截点击，点它即关闭二楼返回一楼。
+  // 直接挂在 stage 内且层级高于 MotionScroll 内部槽，避免 slot 层 pointer-events / 叠层差异吞点击；高度按视口给确定 px。
+  const shieldTop = effectiveHideNavBar ? secondFloorHeightPx : topAreaHeight + secondFloorHeightPx
+  const shieldStyle: CSSProperties = secondFloorHeightPx > 0
+    ? { top: `${String(shieldTop)}px`, height: `${String(Math.max(0, viewportHeight - shieldTop))}px` }
+    : { top: secondFloorBoxHeight }
 
   return (
     <View className={['mptk-page-shell', builtInScroll ? 'mptk-page-shell--scroll' : '', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>
@@ -1369,10 +1470,6 @@ export function KitPage({
           {getKitConfig().runtime.loading.defaultUi
             ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
             : null}
-          {navBarProps === null ? null : <NavBar {...navBarProps} />}
-          {header !== null && header !== undefined
-            ? <View id={`${internalIdRef.current}-header`}>{header}</View>
-            : null}
           {builtInScroll ? (
             <View className="mptk-kit-page__stage">
               <View
@@ -1390,13 +1487,18 @@ export function KitPage({
                   damping={1}
                   snapPoints={[0]}
                   activeSnap={activeSnap}
-                  snapDuration={twoLevelPhase === 'open' ? SECOND_FLOOR_OPEN_DURATION_MS : 240}
+                  snapDuration={SECOND_FLOOR_TRANSITION_MS}
+                  snapEasing={SECOND_FLOOR_EASING}
                   thresholds={motionThresholds}
                   scrollToTopToken={scrollTopToken}
                   scrollDuration={duration}
                   disabled={motionDisabled}
                   backdropInteractive={twoLevelPhase === 'open'}
-                  backdropBackground={hasSecondFloor ? resolveWaveBackgroundCss(waveBackground, navBarProps !== null, dark) : undefined}
+                  backdropBackground={hasSecondFloor ? resolveWaveBackgroundCss(waveBackground, waveHasNavBar, dark) : undefined}
+                  headerOffsetMode={motionHeaderOffsetMode}
+                  headerHeight={topAreaHeight}
+                  headerCollapsed={headerCollapsed}
+                  header={topAreaNode}
                   leading={hasRefresher ? (
                     <PullRefreshSlot
                       channel={channel}
@@ -1407,7 +1509,7 @@ export function KitPage({
                       maxDistance={effectiveMaxDistance}
                       indicator={customIndicator}
                       dark={dark}
-                      hasNavBar={navBarProps !== null}
+                      hasNavBar={waveHasNavBar}
                       background={waveBackground}
                       offsetY={waveOffsetY}
                       ring={waveRing}
@@ -1439,15 +1541,13 @@ export function KitPage({
                       showCloseButton={secondFloorShowCloseButton}
                       closeText={secondFloorCloseText}
                       panelCornersVisible={panelCornersVisible}
+                      hideNavBar={effectiveHideNavBar}
+                      navBarCollapsed={headerCollapsed}
+                      topAreaHeight={topAreaHeight}
+                      statusBarHeight={safeArea.statusBar}
+                      menuButton={safeArea.menuButton}
                       content={secondFloor?.content}
                       onClose={handleCloseSecondFloor}
-                    />
-                  ) : undefined}
-                  overlay={hasSecondFloor && secondFloorMode === 'panel' && twoLevelPhase === 'open' ? (
-                    <View
-                      className="mptk-kit-page__floor-shield"
-                      style={{ top: secondFloorHeightPx > 0 ? `${String(secondFloorHeightPx)}px` : secondFloorBoxHeight }}
-                      onClick={handleCloseSecondFloor}
                     />
                   ) : undefined}
                   onMove={handleMotionMove}
@@ -1463,14 +1563,32 @@ export function KitPage({
                 >
                   <View
                     className={['mptk-kit-page__content', safeAreaBottom ? 'mptk-kit-page__content--safe-bottom' : ''].filter(Boolean).join(' ')}
-                    style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeight)}px` }}
+                    style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeightPx)}px` }}
                   >
                     {renderedChildren}
                   </View>
                 </MotionScroll>
               </View>
+              {hasSecondFloor && secondFloorMode === 'panel' && twoLevelPhase === 'open' ? (
+                <View
+                  className="mptk-kit-page__floor-shield"
+                  style={shieldStyle}
+                  onClick={handleCloseSecondFloor}
+                  onTouchStart={handleShieldTouchStart}
+                  onTouchEnd={handleShieldTouchEnd}
+                  onTouchCancel={handleShieldTouchEnd}
+                />
+              ) : null}
             </View>
-          ) : renderedChildren}
+          ) : (
+            <>
+              {navBarProps === null ? null : <NavBar {...navBarProps} />}
+              {header !== null && header !== undefined
+                ? <View id={`${internalIdRef.current}-header`}>{header}</View>
+                : null}
+              {renderedChildren}
+            </>
+          )}
           {builtInScroll || overlay !== undefined ? (
             <View className="mptk-kit-page__overlay">{overlay}</View>
           ) : null}

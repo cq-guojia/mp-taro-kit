@@ -1,6 +1,21 @@
 // 滚动联动原语：内部闭环 scroll-view + VerticalDrag 手势协商 + worklet:onscrollupdate。
 const core = require('../../shared/motion-core.js')
 
+const DEFAULT_SNAP_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
+const DEFAULT_SNAP_BEZIER = [0.22, 0.61, 0.36, 1]
+
+// JS 线程把 CSS 缓动字符串解析成数值数组，Sync 到 SharedValue 供 Worklet 直接读。
+function parseSnapBezier(easing) {
+  if (typeof easing === 'string') {
+    const match = /^cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)$/.exec(easing.trim())
+    if (match) {
+      const values = match.slice(1).map(Number)
+      if (values.every(Number.isFinite)) return values
+    }
+  }
+  return DEFAULT_SNAP_BEZIER
+}
+
 const SCROLL_EVENTS = {
   onMove: 'move',
   onThreshold: 'threshold',
@@ -30,17 +45,24 @@ Component({
     disabled: { type: Boolean, value: false },
     backdropInteractive: { type: Boolean, value: false },
     backdropBackground: { type: String, value: '' },
+    headerOffsetMode: { type: String, value: 'none' },
+    headerHeight: { type: null, value: 0 },
+    headerCollapsed: { type: Boolean, value: false },
+    snapEasing: { type: String, value: DEFAULT_SNAP_EASING },
   },
   data: {
     _worklet: false,
     _surfaceStyle: '',
+    _leadingStyle: '',
+    _contentStyle: '',
+    _headerStyle: '',
     _scrollTop: 0,
     _scrollAnimating: false,
     _fallbackFrozen: false,
   },
   // 微信 observers 只匹配 properties 里的 camelCase 属性名，写 kebab 会静默失效。
   observers: {
-    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, thresholds, progressMax, disabled': function () {
+    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, snapEasing, thresholds, progressMax, disabled, headerOffsetMode, headerHeight, headerCollapsed': function () {
       this._syncConfig()
     },
     scrollToTopToken: function (token) {
@@ -66,14 +88,19 @@ Component({
         this._sharedDragLast = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedScrollLast = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedCfg = wx.worklet.shared(this._cfg)
+        this._sharedHeaderCollapsedOffset = wx.worklet.shared(0)
       }
-      this._applyConfig()
+      this._applyConfig(false)
       if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
       const bindAnimatedStyle = () => {
         if (!this._worklet || !this._sharedOffset) return
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
           return { transform: `translate3d(0px, ${this._sharedOffset.value}px, 0px)` }
+        })
+        this.applyAnimatedStyle('#mptk-header', () => {
+          'worklet'
+          return { transform: `translate3d(0px, ${this._sharedHeaderCollapsedOffset.value}px, 0px)` }
         })
       }
       // _worklet 初始为 false（走 wx:else 分支）；必须在 setData 切到 wx:if 新节点渲染后再绑定，
@@ -99,13 +126,76 @@ Component({
         thresholds: core.parseNumberList(data.thresholds),
         activeSnap: data.activeSnap === null || data.activeSnap === undefined ? null : core.finiteNumber(data.activeSnap, 0),
         snapDuration: Math.max(0, core.finiteNumber(data.snapDuration, 240)),
+        snapEasing: typeof data.snapEasing === 'string' && data.snapEasing !== '' ? data.snapEasing : DEFAULT_SNAP_EASING,
+        snapBezier: parseSnapBezier(data.snapEasing),
         progressMax: core.finiteNumber(data.progressMax, 0),
         disabled: Boolean(data.disabled),
+        headerOffsetMode: data.headerOffsetMode === 'collapse' ? 'collapse' : 'none',
+        headerHeight: Math.max(0, core.finiteNumber(data.headerHeight, 0)),
+        headerCollapsed: Boolean(data.headerCollapsed),
       }
     },
-    _applyConfig() {
+    _timingOptions(duration) {
+      const options = { duration }
+      if (
+        typeof wx !== 'undefined'
+        && wx.worklet
+        && wx.worklet.Easing
+        && typeof wx.worklet.Easing.bezier === 'function'
+      ) {
+        const bezier = this._cfg && Array.isArray(this._cfg.snapBezier) ? this._cfg.snapBezier : DEFAULT_SNAP_BEZIER
+        options.easing = wx.worklet.Easing.bezier(bezier[0], bezier[1], bezier[2], bezier[3])
+      }
+      return options
+    },
+    _applyHeaderStyle(y, animate) {
+      if (this._worklet) return
+      const cfg = this._cfg || {}
+      const duration = cfg.snapDuration ?? 240
+      const easing = cfg.snapEasing || DEFAULT_SNAP_EASING
+      this.setData({
+        _headerStyle: `transform: translate3d(0px, ${y}px, 0px); transition: ${animate ? `transform ${duration}ms ${easing}` : 'none'};`,
+      })
+    },
+    _syncHeaderCollapse(animate) {
+      const cfg = this._cfg
+      const collapsed = cfg.headerOffsetMode === 'collapse' && cfg.headerCollapsed
+      const collapsedChanged = this._headerCollapsedApplied !== collapsed
+      const modeChanged = this._headerModeApplied !== cfg.headerOffsetMode
+      const heightChanged = this._headerHeightApplied !== cfg.headerHeight
+      this._headerCollapsedApplied = collapsed
+      this._headerModeApplied = cfg.headerOffsetMode
+      this._headerHeightApplied = cfg.headerHeight
+      const target = collapsed ? -cfg.headerHeight : 0
+      const shouldMove = cfg.headerOffsetMode === 'collapse' && (collapsedChanged || (collapsed && heightChanged))
+      if (this._worklet && this._sharedHeaderCollapsedOffset) {
+        if (shouldMove) {
+          this._sharedHeaderCollapsedOffset.value = animate
+            ? wx.worklet.timing(target, this._timingOptions(cfg.snapDuration))
+            : target
+        } else if (modeChanged) {
+          this._sharedHeaderCollapsedOffset.value = 0
+        }
+        return
+      }
+      if (shouldMove) {
+        this._applyHeaderStyle(target, animate)
+        return
+      }
+      if (modeChanged) this._applyHeaderStyle(0, false)
+    },
+    _applyConfig(animate) {
       // UI 线程只认 SharedValue，普通 this._cfg 的后续修改不会跨线程（_syncConfig 同步过来）。
       if (this._sharedCfg) this._sharedCfg.value = this._cfg
+      const headerHeight = this._cfg.headerHeight
+      if (this._appliedHeaderHeight !== headerHeight) {
+        this._appliedHeaderHeight = headerHeight
+        this.setData({
+          _leadingStyle: headerHeight <= 0 ? 'top: 0px;' : `top: ${headerHeight}px;`,
+          _contentStyle: headerHeight > 0 ? `padding-top: ${headerHeight}px;` : '',
+        })
+      }
+      this._syncHeaderCollapse(Boolean(animate))
     },
     _syncConfig() {
       const previousProgressMax = this._cfg ? this._cfg.progressMax : null
@@ -113,7 +203,7 @@ Component({
       if (previousProgressMax !== this._cfg.progressMax && this._sharedScrollLast) {
         this._sharedScrollLast.value = core.UNREPORTED_VALUE
       }
-      this._applyConfig()
+      this._applyConfig(true)
       // activeSnap 动态更新：仅目标值变化时驱动轨道停驻/归零（展开、刷新停驻、收起共用一条通路）。
       if (
         this._mounted
@@ -129,7 +219,7 @@ Component({
       this._offset = target
       if (this._worklet && this._sharedOffset) {
         this._sharedOffset.value = animate
-          ? wx.worklet.timing(target, { duration: this._cfg.snapDuration })
+          ? wx.worklet.timing(target, this._timingOptions(this._cfg.snapDuration))
           : target
         this._sharedDragLast.value = core.UNREPORTED_VALUE
       } else {
@@ -169,8 +259,11 @@ Component({
       }
     },
     _applyFallback(value, animate) {
+      const cfg = this._cfg || {}
+      const duration = cfg.snapDuration ?? 240
+      const easing = cfg.snapEasing || DEFAULT_SNAP_EASING
       this.setData({
-        _surfaceStyle: `transform: translate3d(0px, ${value}px, 0px); transition: ${animate ? `transform ${this._cfg ? this._cfg.snapDuration : 240}ms ease-out` : 'none'};`,
+        _surfaceStyle: `transform: translate3d(0px, ${value}px, 0px); transition: ${animate ? `transform ${duration}ms ${easing}` : 'none'};`,
         // WebView 拉下与回推全程冻结原生 scroll-y，避免自有滚动与位移叠加成 2 倍速。
         _fallbackFrozen: value !== 0,
       })
@@ -336,7 +429,13 @@ Component({
           }
           target = target < cfg.min ? cfg.min : target > cfg.max ? cfg.max : target
         }
-        this._sharedOffset.value = wx.worklet.timing(target, { duration: cfg.snapDuration })
+        const timingOptions = { duration: cfg.snapDuration }
+        const bezier = cfg.snapBezier
+        const easing = wx.worklet.Easing
+        if (bezier && bezier.length === 4 && easing && typeof easing.bezier === 'function') {
+          timingOptions.easing = easing.bezier(bezier[0], bezier[1], bezier[2], bezier[3])
+        }
+        this._sharedOffset.value = wx.worklet.timing(target, timingOptions)
         const progress = cfg.max === cfg.min ? 0 : (target - cfg.min) / (cfg.max - cfg.min)
         wx.worklet.runOnJS(this._jsEmitSettle)(target, progress, cancelled)
       }
