@@ -877,6 +877,9 @@ test('低于阈值松手与取消态：不触发刷新 / 二楼，240ms 后归�
   assert.equal(opened, 0, '二楼模式未达阈值松手不进入二楼')
   const panel = sf.container.querySelector('.mptk-kit-second-floor')
   assert.ok(panel?.classList.contains('mptk-kit-second-floor--settling'), '未达阈值进入 settling 过渡')
+  const sfStage = sf.container.querySelector('.mptk-kit-second-floor__preview-stage')
+  assert.ok(sfStage?.classList.contains('mptk-kit-second-floor__preview-stage--settling'), '承载台同步进入 settling 高度过渡')
+  assert.equal(sfStage?.style.height, '0px', '承载台高度平滑倒放回 0')
   await wait(270)
   assert.equal(sf.container.querySelector('.mptk-kit-second-floor'), null, 'settling 结束后卸载预览层')
 })
@@ -1236,6 +1239,8 @@ test('二楼 panel：showCloseButton=false + content.close、遮罩关闭、自�
 
   await wait(390)
   assert.ok(entry.container.querySelector('.mptk-kit-second-floor__panel-corners'), '波浪开始压平收没时同步显示底部圆角垫底')
+  await wait(370)
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__panel-corners'), '波浪压平隐藏后，展开态全程保留底部圆角垫底')
 
   React.act(() => { closeFromContent() })
   assert.equal(closed, 1)
@@ -1358,8 +1363,14 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
 
   settle(entry)
   await flush()
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '刷新转圈期间彻底屏蔽二楼灰方块')
-  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '刷新中保留转圈圆环')
+  assert.equal(motionOf(entry.container).activeSnap, 84, '先回到刷新阈值位置')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor--settling'), '松手后二楼预览先平滑倒放收回')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor__preview-stage--settling'), '承载台同步平滑收回')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '84px')
+  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin'), null, '倒放收回完成前不提前转圈')
+  await wait(270)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '倒放收回后刷新转圈期间彻底屏蔽二楼')
+  assert.ok(entry.container.querySelector('.mptk-wave__ring--spin'), '收回结束后开始转圈刷新')
   await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor'), null, '刷新结束回缩期间继续屏蔽二楼')
 

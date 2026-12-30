@@ -644,6 +644,14 @@ export const pages: CatalogPage[] = [
         renderNotes: '总览块按安全区页的写法用 CellGroup 列应用入口、页面根、导航与悬浮栏；代码与参数归 docs/api/app.md，卡片标题与说明由目录项提供',
       },
       {
+        id: 'pull-settings',
+        title: '下拉设置',
+        hint: '配置顶部下拉边界、刷新与二楼模式',
+        usage: '',
+        imports: ['mp-taro-kit/kit-page', 'mp-taro-kit/cell', 'mp-taro-kit/segmented'],
+        renderNotes: '独立卡片演示下拉边界、刷新与二楼模式切换',
+      },
+      {
         id: 'nav-settings',
         title: '导航栏设置',
         hint: '已集成 NavBar 的左键判定、回首页策略与标题图标配置',

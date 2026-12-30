@@ -646,6 +646,7 @@ function SecondFloorLayer({
   channel,
   phase,
   settling,
+  settlingTargetHeight,
   suppressed,
   mode,
   resolvedHeight,
@@ -657,13 +658,14 @@ function SecondFloorLayer({
   scrollEnabled,
   showCloseButton,
   closeText,
-  waveFlattening,
+  panelCornersVisible,
   content,
   onClose,
 }: {
   channel: MotionFrameChannel
   phase: TwoLevelPhase
   settling: boolean
+  settlingTargetHeight: number
   suppressed: boolean
   mode: SecondFloorMode
   resolvedHeight?: string
@@ -675,7 +677,7 @@ function SecondFloorLayer({
   scrollEnabled: boolean
   showCloseButton: boolean
   closeText: string
-  waveFlattening: boolean
+  panelCornersVisible: boolean
   content?: KitPageSecondFloorOptions['content']
   onClose: () => void
 }): ReactNode {
@@ -715,7 +717,7 @@ function SecondFloorLayer({
   const hidePanel = phase === 'idle' && suppressed
   const preview = resolveSecondFloorPreview(rawDy, previewStart, progressCeiling, hintEnd)
   const inPreview = rawDy > previewStart
-  const visible = (phase !== 'idle' || inPreview) && !hidePanel
+  const visible = (phase !== 'idle' || inPreview || settling) && !hidePanel
 
   let phaseClass = 'mptk-kit-second-floor--preview'
   let panelStyle: CSSProperties
@@ -777,13 +779,16 @@ function SecondFloorLayer({
     'mptk-kit-second-floor__preview-stage',
     phase === 'open' ? 'mptk-kit-second-floor__preview-stage--open' : '',
     phase === 'closing' ? 'mptk-kit-second-floor__preview-stage--closing' : '',
+    phase === 'idle' && settling ? 'mptk-kit-second-floor__preview-stage--settling' : '',
   ].filter(Boolean).join(' ')
   const stageStyle: CSSProperties = phase === 'open' || phase === 'closing'
     ? { height: height ?? `${String(progressCeiling)}px` }
-    : { height: `${String(previewStageHeight)}px` }
+    : settling
+      ? { height: `${String(Math.max(Math.round(settlingTargetHeight), 0))}px` }
+      : { height: `${String(previewStageHeight)}px` }
   return (
     <View className="mptk-kit-second-floor-backdrop">
-      {mode === 'panel' && phase === 'open' && waveFlattening ? (
+      {mode === 'panel' && phase === 'open' && panelCornersVisible ? (
         <View
           className="mptk-kit-second-floor__panel-corners"
           style={{ top: `calc(${height ?? '520rpx'} - var(--mptk-radius-lg))`, height: 'var(--mptk-radius-lg)' }}
@@ -916,8 +921,13 @@ export function KitPage({
   const waveFlattenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const motionResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [openWaveFlattening, setOpenWaveFlattening] = useState(false)
+  const [panelCornersVisible, setPanelCornersVisible] = useState(false)
   const [settling, setSettling] = useState(false)
   const settlingRef = useRef(false)
+  // 刷新+二楼且松手时二楼已露出预览：先用 240ms 把预览与轨道平滑倒放回 refreshThreshold，再开始转圈刷新。
+  const [preRefreshSettling, setPreRefreshSettling] = useState(false)
+  const preRefreshSettlingRef = useRef(false)
+  const preRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // 刷新结束回缩窗口（380ms）保持平底与转圈随轨道上滑；窗口自然结束或新一轮下拉时解除。
   const [refreshRetracting, setRefreshRetracting] = useState(false)
   const refreshRetractingRef = useRef(false)
@@ -929,6 +939,7 @@ export function KitPage({
     if (twoLevelTimerRef.current !== null) clearTimeout(twoLevelTimerRef.current)
     if (waveFlattenTimerRef.current !== null) clearTimeout(waveFlattenTimerRef.current)
     if (motionResetTimerRef.current !== null) clearTimeout(motionResetTimerRef.current)
+    if (preRefreshTimerRef.current !== null) clearTimeout(preRefreshTimerRef.current)
     if (refreshRetractTimerRef.current !== null) clearTimeout(refreshRetractTimerRef.current)
   }, [])
 
@@ -1132,6 +1143,16 @@ export function KitPage({
     return subscribePageShare(sync)
   }, [shareKey])
 
+  const clearPreRefreshSettling = (): void => {
+    if (preRefreshTimerRef.current !== null) {
+      clearTimeout(preRefreshTimerRef.current)
+      preRefreshTimerRef.current = null
+    }
+    if (preRefreshSettlingRef.current) {
+      preRefreshSettlingRef.current = false
+      setPreRefreshSettling(false)
+    }
+  }
   const clearMotionResetTimer = (): void => {
     if (waveFlattenTimerRef.current !== null) {
       clearTimeout(waveFlattenTimerRef.current)
@@ -1141,7 +1162,9 @@ export function KitPage({
       clearTimeout(motionResetTimerRef.current)
       motionResetTimerRef.current = null
     }
+    clearPreRefreshSettling()
     setOpenWaveFlattening(false)
+    setPanelCornersVisible(false)
   }
   const resetPullFrame = (): void => {
     lastMoveDyRef.current = 0
@@ -1217,6 +1240,7 @@ export function KitPage({
       waveFlattenTimerRef.current = null
       if (twoLevelPhaseRef.current !== 'open') return
       setOpenWaveFlattening(true)
+      setPanelCornersVisible(true)
     }, SECOND_FLOOR_OPEN_DURATION_MS)
     motionResetTimerRef.current = setTimeout(() => {
       motionResetTimerRef.current = null
@@ -1290,6 +1314,18 @@ export function KitPage({
       return
     }
     if (!detail.cancelled && hasRefresh && settleDy >= refreshThreshold) {
+      if (hasSecondFloor && settleDy > secondFloorPreviewStart && !refreshState.isInFlight()) {
+        clearMotionResetTimer()
+        preRefreshSettlingRef.current = true
+        setPreRefreshSettling(true)
+        preRefreshTimerRef.current = setTimeout(() => {
+          preRefreshTimerRef.current = null
+          preRefreshSettlingRef.current = false
+          setPreRefreshSettling(false)
+          triggerRefresh()
+        }, SETTLE_ANIMATION_MS)
+        return
+      }
       triggerRefresh()
       return
     }
@@ -1308,10 +1344,10 @@ export function KitPage({
     ? secondFloorHeightPx
     : twoLevelPhase === 'closing'
       ? 0
-      : refreshTriggered
+      : (refreshTriggered || preRefreshSettling)
         ? refreshThreshold
         : (hasRefresh && refreshRetracting ? 0 : null)
-  const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || (hasRefresh && refreshRetracting)
+  const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
 
   return (
@@ -1389,7 +1425,8 @@ export function KitPage({
                     <SecondFloorLayer
                       channel={channel}
                       phase={twoLevelPhase}
-                      settling={settling}
+                      settling={settling || preRefreshSettling}
+                      settlingTargetHeight={preRefreshSettling ? refreshThreshold : 0}
                       suppressed={refreshTriggered || refreshRetracting}
                       mode={secondFloorMode}
                       resolvedHeight={secondFloorBoxHeight}
@@ -1401,7 +1438,7 @@ export function KitPage({
                       scrollEnabled={secondFloorScrollEnabled}
                       showCloseButton={secondFloorShowCloseButton}
                       closeText={secondFloorCloseText}
-                      waveFlattening={openWaveFlattening}
+                      panelCornersVisible={panelCornersVisible}
                       content={secondFloor?.content}
                       onClose={handleCloseSecondFloor}
                     />

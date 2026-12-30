@@ -5,7 +5,6 @@ import { Button } from 'mp-taro-kit/button'
 import { Cell, CellGroup } from 'mp-taro-kit/cell'
 import { Segmented } from 'mp-taro-kit/segmented'
 import {
-  useRendererInfo,
   type KitAction,
   type KitPageSecondFloorMode,
 } from 'mp-taro-kit/kit-page'
@@ -13,32 +12,35 @@ import {
 import { DemoPage } from '../../components/DemoBlock'
 import { pagePathOf } from '../../catalog'
 
-type PullMode = 'locked' | 'bounce' | 'refresh' | 'two-level' | 'combo'
+type BounceMode = 'locked' | 'bounce'
+type FeatureMode = 'off' | 'refresh' | 'two-level' | 'combo'
 
-const PULL_MODES: { value: PullMode; label: string }[] = [
+const BOUNCE_MODES: { value: BounceMode; label: string }[] = [
   { value: 'locked', label: '禁露底' },
   { value: 'bounce', label: '可露底' },
+]
+
+const FEATURE_MODES: { value: FeatureMode; label: string }[] = [
+  { value: 'off', label: '关闭' },
   { value: 'refresh', label: '刷新' },
   { value: 'two-level', label: '二楼' },
   { value: 'combo', label: '刷新+二楼' },
 ]
 
 const FLOOR_MODES: { value: KitPageSecondFloorMode; label: string }[] = [
-  { value: 'full', label: '全屏二楼' },
-  { value: 'panel', label: '局部二楼' },
+  { value: 'full', label: '全屏' },
+  { value: 'panel', label: '局部' },
 ]
 
-/** 与基础能力页同构：标题与说明由 catalog 提供，块内放能力对照、跳转按钮与刷新/二楼五态演示。 */
+/** 与基础能力页同构：标题与说明由 catalog 提供，下拉设置独立成卡。 */
 export default function KitPageDemo() {
-  const rendererInfo = useRendererInfo()
-  const [pullMode, setPullMode] = useState<PullMode>('combo')
+  const [bounceMode, setBounceMode] = useState<BounceMode>('locked')
+  const [featureMode, setFeatureMode] = useState<FeatureMode>('combo')
   const [floorMode, setFloorMode] = useState<KitPageSecondFloorMode>('full')
-  const [refreshCount, setRefreshCount] = useState(0)
-  const [floorCount, setFloorCount] = useState(0)
 
-  const enableRefresh = pullMode === 'refresh' || pullMode === 'combo'
-  const enableSecondFloor = pullMode === 'two-level' || pullMode === 'combo'
-  const allowBounce = pullMode === 'bounce'
+  const enableRefresh = featureMode === 'refresh' || featureMode === 'combo'
+  const enableSecondFloor = featureMode === 'two-level' || featureMode === 'combo'
+  const allowBounce = bounceMode === 'bounce'
 
   const open = (pageId: string) => {
     void Taro.navigateTo({ url: `/${pagePathOf(pageId)}` })
@@ -52,33 +54,30 @@ export default function KitPageDemo() {
   const render = (id: string) => {
     if (id === 'overview') {
       return (
-        <>
-          <CellGroup>
-            <Cell title="应用入口" label="app.createKitApp()" value="安全区与宿主注入" />
-            <Cell title="页面根" label="<KitPage>" value="滚动区与浮动列" />
-            <Cell title="导航栏" label="navBar" value="标题 / 图标 / 返回键" />
-            <Cell title="业务入口" label="actions" value="回顶与自定义按钮" />
-            <Cell title="分享桥接" label="usePageShare()" value="不用页面壳的函数页自接回调" />
-          </CellGroup>
-          <View className="demo-scroll-demo">
-            <View className="demo-scroll-demo__status">
-              <Text>{`刷新 ${refreshCount} 次 · 二楼 ${floorCount} 次 · ${rendererInfo.renderer}(${rendererInfo.source})`}</Text>
-            </View>
-            <View className="demo-scroll-demo__row">
-              <Segmented items={PULL_MODES} value={pullMode} onChange={setPullMode} />
-            </View>
-            {enableSecondFloor ? (
-              <View className="demo-scroll-demo__row">
-                <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
-              </View>
-            ) : null}
-            <View className="demo-filler">
-              <View className="demo-filler__note">
-                默认内置弹性波浪（threshold: 84）；开启二楼时阈值 140（预留 56px 刷新缓冲）。Skyline 全屏二楼走官方原生推拉，局部二楼与 WebView 共用连动舞台（保留一楼在下方），拉过临界点直切向下箭头，松手进二楼，上滑或点底部小叉收回。
-              </View>
-            </View>
-          </View>
-        </>
+        <CellGroup>
+          <Cell title="应用入口" label="app.createKitApp()" value="安全区与宿主注入" />
+          <Cell title="页面根" label="<KitPage>" value="滚动区与浮动列" />
+          <Cell title="导航栏" label="navBar" value="标题 / 图标 / 返回键" />
+          <Cell title="业务入口" label="actions" value="回顶与自定义按钮" />
+          <Cell title="分享桥接" label="usePageShare()" value="不用页面壳的函数页自接回调" />
+        </CellGroup>
+      )
+    }
+    if (id === 'pull-settings') {
+      return (
+        <CellGroup>
+          <Cell title="设置">
+            <Segmented items={BOUNCE_MODES} value={bounceMode} onChange={setBounceMode} />
+          </Cell>
+          <Cell title="动作">
+            <Segmented items={FEATURE_MODES} value={featureMode} onChange={setFeatureMode} />
+          </Cell>
+          {enableSecondFloor ? (
+            <Cell title="二楼设置">
+              <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
+            </Cell>
+          ) : null}
+        </CellGroup>
       )
     }
     if (id === 'nav-settings') {
@@ -99,13 +98,12 @@ export default function KitPageDemo() {
       pullDownRefresh={enableRefresh ? {
         onRefresh: () => new Promise<void>((resolve) => {
           setTimeout(resolve, 1200)
-        }).then(() => setRefreshCount((value) => value + 1)),
+        }),
       } : undefined}
       secondFloor={enableSecondFloor ? {
         mode: floorMode,
         height: 520,
         closeText: '点击或上滑返回',
-        onOpen: () => setFloorCount((value) => value + 1),
         content: (state) => (
           <View className="demo-second-floor">
             <Text className="demo-second-floor__tag">{state.status === 'open' ? '已进入二楼' : '继续下拉进入二楼'}</Text>

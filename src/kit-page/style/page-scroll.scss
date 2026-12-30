@@ -142,8 +142,15 @@
   transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-.mptk-kit-second-floor__preview-stage--closing {
+.mptk-kit-second-floor__preview-stage--closing,
+.mptk-kit-second-floor__preview-stage--settling {
   pointer-events: none;
+}
+
+.mptk-kit-second-floor__preview-stage--settling {
+  transition-duration: 240ms;
+  transition-property: height;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 /* 二楼浮层：始终处于承载台内，预览态从顶部 74% 起步向下延伸、边拉边放大到 100%。 */
