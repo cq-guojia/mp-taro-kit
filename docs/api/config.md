@@ -147,7 +147,7 @@ export default {
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
-| `secondFloor.threshold` | `150` | 触发二楼的下拉距离（px，对齐微信默认 `150`） |
+| `secondFloor.threshold` | `150` | 兼容默认（px）；页面未显式传时 `<MotionScroll>` 实际按视口高度推导约 `45%` 屏高，预览起点约 `28%` 屏高 |
 | `secondFloor.closeThreshold` | `80` | 二楼内上推关闭的阈值（px，对齐微信默认 `80`） |
 | `secondFloor.scrollEnabled` | `true` | 处于二楼状态时是否允许继续滚动 |
 | `secondFloor.pinned` | `true` | 保留兼容键（`<MotionScroll>` 统一停驻展开，不再映射原生 refresher 属性） |
@@ -275,3 +275,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-28 22:14:55：同步新增红点直径令牌后的生成规模
 - 2026-12-28 23:19:16：同步新增 2xs 字号行高令牌后的生成规模
 - 2026-12-29：`runtime.kitPage` 说明同步 `<MotionScroll>` 单轨实现：下拉刷新样式三档统一走底座指示器，`secondFloor.pinned` 改为保留兼容键
+- 2026-12-29：阶段 E 说明补齐——二楼默认触发距离改按视口高度推导，`withPullDownRefresh({ haptic })` 支持刷新满圆轻震（默认 `true`）

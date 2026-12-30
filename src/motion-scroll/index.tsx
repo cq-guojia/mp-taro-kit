@@ -42,15 +42,22 @@ export interface MotionScrollProps {
   damping?: number
   snapPoints?: number[] | string
   activeSnap?: number | null
+  snapDuration?: number
   thresholds?: number[] | string
   progressMax?: number
   scrollToTopToken?: string | number | null
   scrollDuration?: number
   disabled?: boolean
+  /** 一楼展开让位后放行事件到底层 backdrop 槽（如二楼交互与滚动）。 */
+  backdropInteractive?: boolean
+  /** 直接铺在原生 backdrop 容器上的 CSS background，避免 Taro slot 包装层塌高。 */
+  backdropBackground?: string
   className?: string
   style?: string | Record<string, string | number>
   id?: string
   children?: ReactNode
+  /** 位于位移视口之前的物理底层，透过顶部拉出的缝隙自然露出。 */
+  backdrop?: ReactNode
   leading?: ReactNode
   overlay?: ReactNode
   onMove?: (detail: MotionScrollMoveDetail) => void
@@ -63,7 +70,7 @@ export interface MotionScrollProps {
 
 /**
  * 滚动联动容器：内部闭环 ScrollView + VerticalDrag 手势协商与 worklet:onscrollupdate，
- * leading / overlay 具名槽与默认内容槽；WebView 自动降级同一套事件载荷。
+ * backdrop / leading / overlay 具名槽与默认内容槽；WebView 自动降级同一套事件载荷。
  */
 export function MotionScroll({
   onMove,
@@ -72,6 +79,7 @@ export function MotionScroll({
   onScroll,
   onReachbottom,
   onViewport,
+  backdrop,
   leading,
   overlay,
   children,
@@ -88,6 +96,7 @@ export function MotionScroll({
       onReachbottom: onReachbottom ? (event: unknown) => onReachbottom(motionEventDetail<{ direction: string }>(event)) : undefined,
       onViewport: onViewport ? (event: unknown) => onViewport(motionEventDetail<MotionScrollViewportDetail>(event)) : undefined,
     },
+    backdrop === undefined ? null : createElement(Slot, { name: 'backdrop' }, backdrop),
     leading === undefined ? null : createElement(Slot, { name: 'leading' }, leading),
     children,
     overlay === undefined ? null : createElement(Slot, { name: 'overlay' }, overlay),

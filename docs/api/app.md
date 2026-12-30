@@ -327,12 +327,12 @@ function MyPage() {
 ### 触底、下拉刷新与下拉二楼
 
 - `onReachBottom`：转发到 `<MotionScroll>` 的 `onReachbottom`（内部 `scroll-view` 的 `bindscrolltolower`），阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`。**内部滚动区场景不再使用 Taro `useReachBottom`**（它只监听页面滚动）；页面自行用 loading / done 防重入。
-- `pullDownRefresh`：`{ onRefresh, style?, indicator?, threshold?, maxDistance? }`，`onRefresh` 返回 Promise，执行期间由独立的在飞闸门防重复触发；成功或 reject 都自动复位，KitPage 统一告警并记录同步抛错与异步 reject（不留未处理拒绝，业务错误由页面自行 toast）。下拉手势由 `<MotionScroll>` 的 `overscroll` 位移提供（严格 `damping: 1` 1:1 跟手），`style` 保留 `base` / `native-black` / `native-white` 三档类型兼容，统一走内置弹性波浪 + 纯 CSS 圆环底座指示器（跟随明暗主题），不再使用微信原生 refresher；`indicator` 可给节点或 `(state) => ReactNode` 自定义指示器。指示器挂在 `<MotionScroll leading>` 槽随位移层顶部联动，`dy` 帧只喂指示器与二楼局部子树、不触发整页重渲染，非法帧回落 0；松手达阈值由 `activeSnap` 停在 `refreshThreshold`，刷新结束回缩窗口（380ms）保持平底并解除停驻。`maxDistance` 约束指示器位移上限，页面级小于 `threshold` 时开发期告警并按 `threshold` 纠正；默认样式与阈值走 `runtime.kitPage.pullDownRefresh`，页面级同名键覆盖。
+- `pullDownRefresh`：`{ onRefresh, style?, indicator?, threshold?, maxDistance?, haptic? }`，`onRefresh` 返回 Promise，执行期间由独立的在飞闸门防重复触发；成功或 reject 都自动复位，KitPage 统一告警并记录同步抛错与异步 reject（不留未处理拒绝，业务错误由页面自行 toast）。下拉手势由 `<MotionScroll>` 的 `overscroll` 位移提供（严格 `damping: 1` 1:1 跟手），`style` 保留 `base` / `native-black` / `native-white` 三档类型兼容，统一走内置弹性波浪 + 纯 CSS 圆环底座指示器（跟随明暗主题），不再使用微信原生 refresher；`indicator` 可给节点或 `(state) => ReactNode` 自定义指示器。指示器挂在 `<MotionScroll leading>` 槽随位移层顶部联动，`dy` 帧只喂指示器与二楼局部子树、不触发整页重渲染，非法帧回落 0；松手达阈值由 `activeSnap` 停在 `refreshThreshold`，刷新结束回缩窗口（380ms）保持平底并解除停驻。`maxDistance` 约束指示器位移上限，页面级小于 `threshold` 时开发期告警并按 `threshold` 纠正；默认样式与阈值走 `runtime.kitPage.pullDownRefresh`，页面级同名键覆盖。
 - `secondFloor`：`{ content?, mode?, height?, threshold?, closeThreshold?, scrollEnabled?, closeText?, showCloseButton?, haptic?, onOpen?, onClose? }`，Skyline 与 WebView、`full` 与 `panel` 统一走 `<MotionScroll>` 同一套状态流；`pinned` / `readyText` 仅保留类型兼容。与 `pullDownRefresh` **非互斥**，四态矩阵如下：
   - 未配置（默认）：`bounces={false}`、`overscrollTopMax={0}`（禁露底）；显式 `scroll={{ bounces: true }}` 可恢复弹性露底；
   - 仅 `pullDownRefresh`：一段阈值（默认 `45px`），`下拉可以刷新` → `松开立即刷新` → 松手停驻 `refreshThreshold` 转圈刷新 → 回缩归零；
   - 仅 `secondFloor`：`thresholds=[secondFloorThreshold]`，未达阈值松手回 `0`，不点亮 Spinner；
-  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（默认 `45px` 刷新 / `150px` 二楼 / `80px` 上推关闭）；`dy > refreshThreshold` 起二楼预览层半透明微缩跟手（`opacity: 0 → 0.85`、`scale: 0.92 → 0.98`），达二楼阈值直切 `common.base:jiantou-xia` 箭头、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)` 并停驻让位高度（`full` 取滚动区实测 px，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`）、`content(state).close()` 或内层滚动到底 / 短内容上推 `>= closeThreshold`；`onOpen({ close })` 支持展开后跳独立页并主动收起；`haptic` 默认 `false`，显式 `true` 时跨二楼阈值上行边沿触发一次 `Taro.vibrateShort({ type: 'light' })`、下行复位。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
+  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（`refreshThreshold` 默认 `45px`，首页 `84px`；二楼预览起点约 `28%` 视口高、默认二楼阈值约 `45%` 视口高，上推关闭 `80px`）；`dy > previewStart` 起二楼预览内容在满宽同色底板 `<MotionScroll backdrop>` 内骑于波浪平肩线以上，按缓入 `t²` 从 `scale(0.4)` 放大至 `0.85`、`opacity: 0 → 1`（`transform-origin: center bottom`），刷新转圈与回缩期彻底屏蔽二楼预览；达二楼阈值直切 `common.base:jiantou-xia` 箭头、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)`、实底并停驻让位高度（`full` 取滚动区实测 px，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），`backdropInteractive` 放行二楼点击与滚动，波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`）、`content(state).close()`、`panel` 模式点击下方一楼遮罩或内层滚动到底 / 短内容上推 `>= closeThreshold`；`onOpen({ close })` 支持展开后跳独立页并主动收起；`pullDownRefresh.haptic` 默认 `true`（跨刷新满圆轻震一次），`secondFloor.haptic` 默认 `false`（跨二楼阈值上行边沿轻震一次），两枚哨兵独立、下行复位，关闭按钮永不震动。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
 
 ### 浮层隔离与兼容路径
 
@@ -348,7 +348,7 @@ function MyPage() {
 |---|---|---|
 | `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` / `bounces` |
 | `onReachBottom` | 不传 | 内置滚动区触底回调（转发 `onScrollToLower`），不用 Taro `useReachBottom` |
-| `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance? }`；可与 `secondFloor` 组合 |
+| `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance?, haptic? }`；`haptic` 默认 `true`，可与 `secondFloor` 组合 |
 | `secondFloor` | 不传 | 下拉二楼配置（`<MotionScroll>` 统一状态流，Skyline / WebView 一致）；支持 `full` / `panel`、`haptic` 与 `onOpen({ close })` |
 | `header` | 不传 | 滚动区上方的固定自绘头槽；跟内容滚的头放 children |
 | `overlay` | 不传 | 滚动区外的恒定浮层槽，开合不重建原生 `scroll-view` |
@@ -610,3 +610,5 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-26 12:30:00：第四轮审查修复：isInFlight 门控 abort/restore 与重复 refresh、页面级数值有限正数校验、resize 监听与 header 高度测量解耦
 - 2026-12-28 11:36:04：KitPage props 新增 toastBottomOffset：页面级底部 Toast 偏移，未传回落全局 runtime.toast.bottomOffset、显式 0 覆盖，仅影响 bottom 位置
 - 2026-12-29：KitPage 内置滚动壳迁入 `<MotionScroll>` 单轨状态流：Skyline / WebView 与 full / panel 统一走 overscroll dy、leading / overlay 槽与 activeSnap；删除旧原生 refresher 属性与 Slot name="refresher"；补淘宝式二楼预览半透明微缩、波浪滑出复位、haptic 默认 false 与居中关闭按钮说明
+- 2026-12-29：真机回归修复——二楼改挂 `<MotionScroll backdrop>` 底层，靠一楼与波浪物理遮挡只露出拉出区域；预览从 40% 放大至 90%（展开 100%）、`transform-origin: center top`，展开时 `backdropInteractive` 放行二楼交互，`panel` 点击下方一楼遮罩关闭
+- 2026-12-29：阶段 E 视觉与手感精修——满宽同色底板复用 `resolveWaveBgStyle` 消除左右白边与背景跳色；预览层透明并骑波浪平肩线，刷新转圈/回缩期屏蔽二楼；按视口高度推导预览起点与默认二楼阈值、缓入 `t²` 放慢放大增速；新增 `pullDownRefresh.haptic`（默认 `true`）恢复刷新满圆轻震

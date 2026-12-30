@@ -22,11 +22,11 @@ const COMPONENTS = [
     props: [
       'scroll-y', 'bounces', 'show-scrollbar', 'lower-threshold',
       'overscroll-top-max', 'overscroll-bottom-max', 'damping',
-      'snap-points', 'active-snap', 'thresholds', 'progress-max',
-      'scroll-to-top-token', 'scroll-duration', 'disabled',
+      'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
+      'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
     ],
     events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport'],
-    slots: ['leading', 'overlay'],
+    slots: ['backdrop', 'leading', 'overlay'],
   },
   {
     name: 'motion-scale',

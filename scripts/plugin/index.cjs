@@ -1285,7 +1285,7 @@ function matchesSharePages(pageFile, projectRoot, sharePages) {
   ))
 }
 
-/** 幂等补齐宿主 project.config.json 的 compileWorklet；文件缺失或只读只告警，不中断构建。 */
+/** 幂等补齐宿主 project.config.json 的 compileWorklet 与 ES5/增强编译（微信工具要求三者协同）；文件缺失或只读只告警，不中断构建。 */
 function ensureCompileWorklet(projectRoot, logger = console) {
   const configFile = path.resolve(projectRoot, 'project.config.json')
   let raw
@@ -1306,16 +1306,24 @@ function ensureCompileWorklet(projectRoot, logger = console) {
     logger.warn(`[mp-taro-kit/plugin] ${configFile} 不是对象，已跳过 compileWorklet 自动补齐`)
     return false
   }
-  if (parsed.setting && parsed.setting.compileWorklet === true) return true
   parsed.setting = parsed.setting && typeof parsed.setting === 'object' && !Array.isArray(parsed.setting)
     ? parsed.setting
     : {}
+  if (
+    parsed.setting.compileWorklet === true
+    && parsed.setting.es6 === true
+    && parsed.setting.enhance === true
+  ) {
+    return true
+  }
   parsed.setting.compileWorklet = true
+  parsed.setting.es6 = true
+  parsed.setting.enhance = true
   try {
     fs.writeFileSync(configFile, `${JSON.stringify(parsed, null, 2)}\n`)
     return true
   } catch (error) {
-    logger.warn(`[mp-taro-kit/plugin] ${configFile} 写入失败（${error.message}），请手工开启 setting.compileWorklet = true`)
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 写入失败（${error.message}），请手工开启 setting.compileWorklet / es6 / enhance = true`)
     return false
   }
 }
@@ -1339,18 +1347,21 @@ function emitMotionAssets(bundle, emitFile, nativeRoot) {
   )
   if (used.length === 0) return []
   const emitted = new Set()
-  const emitOnce = (relative, sourceFile) => {
+  const emitOnce = (relative, sourceFile, source) => {
     if (emitted.has(relative)) return
     emitted.add(relative)
-    emitFile({ type: 'asset', fileName: relative, source: fs.readFileSync(sourceFile) })
+    emitFile({ type: 'asset', fileName: relative, source: source ?? fs.readFileSync(sourceFile) })
   }
   emitOnce(`${NATIVE_DIR}/${SHARED_CORE}`, path.join(nativeRoot, SHARED_CORE))
   for (const component of used) {
     for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
-      emitOnce(
-        `${NATIVE_DIR}/${component.name}/${ext}`,
-        path.join(nativeRoot, 'components', component.name, ext),
-      )
+      const sourceFile = path.join(nativeRoot, 'components', component.name, ext)
+      let source
+      if (ext === 'index.js') {
+        // 源目录 components/<name>/ 到 shared/ 是 ../../；emit 后 mptk-native/<name>/ 到 shared/ 是 ../。
+        source = fs.readFileSync(sourceFile, 'utf8').replace(`../../${SHARED_CORE}`, `../${SHARED_CORE}`)
+      }
+      emitOnce(`${NATIVE_DIR}/${component.name}/${ext}`, sourceFile, source)
     }
   }
   return used

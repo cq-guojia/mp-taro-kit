@@ -39,22 +39,33 @@ function defaultSolidColor(hasNavBar: boolean, dark: boolean): string {
     : (dark ? NO_NAV_BG_DARK : NO_NAV_BG_LIGHT)
 }
 
-function resolveWaveBgStyle(
+/** 波浪与原生 backdrop 共用的 CSS background 值（纯色或水平渐变）。 */
+export function resolveWaveBackgroundCss(
   background: PullDownRefreshBackground | undefined,
   hasNavBar: boolean,
   dark: boolean,
-): CSSProperties {
+): string {
   if (isGradientBackground(background)) {
     if (background.direction === 'horizontal') {
       const stops = background.stops
         .map((stop) => `${stop.color} ${String(Math.round(Math.max(0, Math.min(1, stop.offset)) * 100))}%`)
         .join(', ')
-      return { backgroundImage: `linear-gradient(90deg, ${stops})` }
+      return `linear-gradient(90deg, ${stops})`
     }
-    const last = background.stops[background.stops.length - 1]
-    return { backgroundColor: last?.color ?? defaultSolidColor(hasNavBar, dark) }
+    return background.stops[background.stops.length - 1]?.color ?? defaultSolidColor(hasNavBar, dark)
   }
-  return { backgroundColor: background ?? defaultSolidColor(hasNavBar, dark) }
+  return background ?? defaultSolidColor(hasNavBar, dark)
+}
+
+export function resolveWaveBgStyle(
+  background: PullDownRefreshBackground | undefined,
+  hasNavBar: boolean,
+  dark: boolean,
+): CSSProperties {
+  const value = resolveWaveBackgroundCss(background, hasNavBar, dark)
+  return value.startsWith('linear-gradient(')
+    ? { backgroundImage: value }
+    : { backgroundColor: value }
 }
 
 /**
@@ -162,8 +173,16 @@ export interface ElasticWaveIndicatorProps {
   twoLevelActive?: boolean
   twoLevelThreshold?: number
   twoLevelHidden?: boolean
+  /** 松手进二楼时先让向下箭头快速渐隐，不跟着波浪滑到底重合关闭按钮。 */
+  arrowFading?: boolean
+  /** 关闭收回二楼期间全程隐藏箭头。 */
+  arrowHidden?: boolean
+  /** 进入二楼（full / panel 统一）时波浪执行压平收没动画，不再硬切消失。 */
+  openFlatten?: boolean
   postRefreshRetract?: boolean
   nativeStatus?: RefresherNativeStatus | null
+  /** 二楼预览让出上方视口：只留波浪轮廓，隐藏向上铺满的 bleed，透出底层二楼。 */
+  hideBleed?: boolean
 }
 
 /**
@@ -186,8 +205,12 @@ export function ElasticWaveIndicator({
   twoLevelActive = false,
   twoLevelThreshold = 220,
   twoLevelHidden = false,
+  arrowFading = false,
+  arrowHidden = false,
+  openFlatten = false,
   postRefreshRetract = false,
   nativeStatus = null,
+  hideBleed = false,
 }: ElasticWaveIndicatorProps) {
   const isSpinning = state.status === 'refreshing' && !twoLevelHidden
   // 回缩平底态以宿主 postRefreshRetract 为唯一真源（无本地滞后 state），杜绝二次下拉首帧闪出 60° 缺口。
@@ -280,14 +303,14 @@ export function ElasticWaveIndicator({
                 scale={stage.ringScale}
               />
             ) : null}
-            {showArrow > 0.01 ? (
+            {!arrowHidden && showArrow > 0.01 ? (
               <Icon
                 name="common.base:jiantou-xia"
                 size={arrowSize}
-                className="mptk-wave__arrow"
+                className={['mptk-wave__arrow', arrowFading ? 'mptk-wave__arrow--fade-out' : ''].filter(Boolean).join(' ')}
                 style={{
                   color: arrowColor,
-                  opacity: showArrow,
+                  opacity: arrowFading ? 0 : showArrow,
                 }}
               />
             ) : null}
@@ -324,19 +347,24 @@ export function ElasticWaveIndicator({
     <View className="mptk-wave" style={waveStyle}>
       {showShape ? (
         <>
-          <View
-            className={[
-              'mptk-wave__bleed',
-              isSpinning ? 'mptk-wave__bleed--spring' : stayFlat ? 'mptk-wave__bleed--flat' : '',
-            ].filter(Boolean).join(' ')}
-            style={bgStyle}
-          />
+          {!hideBleed ? (
+            <View
+              className={[
+                'mptk-wave__bleed',
+                isSpinning ? 'mptk-wave__bleed--spring' : stayFlat ? 'mptk-wave__bleed--flat' : '',
+              ].filter(Boolean).join(' ')}
+              style={bgStyle}
+            />
+          ) : null}
           <View
             className={[
               'mptk-wave__svg',
-              isSpinning ? 'mptk-wave__svg--spring' : stayFlat ? 'mptk-wave__svg--flat' : '',
+              twoLevelActive ? 'mptk-wave__svg--inverted' : '',
+              openFlatten
+                ? 'mptk-wave__svg--flatten'
+                : (isSpinning ? 'mptk-wave__svg--spring' : stayFlat ? 'mptk-wave__svg--flat' : ''),
             ].filter(Boolean).join(' ')}
-            style={bgStyle}
+            style={twoLevelActive ? undefined : bgStyle}
           />
         </>
       ) : null}

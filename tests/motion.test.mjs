@@ -33,18 +33,21 @@ function makeWx() {
       timing: (value) => value,
       Easing: {},
     },
+    getSkylineInfoSync: () => ({ isSupported: true }),
     nextTick: (fn) => { ticks.push(fn) },
     __ticks: ticks,
   }
 }
 
-function withWorklet(fn) {
+function withWorklet(fn, renderer = 'skyline') {
   const previous = globalThis.wx
   globalThis.wx = makeWx()
+  globalThis.__mptkRenderer = renderer
   try {
     return fn(globalThis.wx)
   } finally {
     globalThis.wx = previous
+    globalThis.__mptkRenderer = undefined
   }
 }
 
@@ -79,13 +82,15 @@ function loadNative(name, worklet = false) {
     globalThis.Component = previousComponent
   }
   const instance = {
+    renderer: worklet ? (globalThis.__mptkRenderer ?? 'skyline') : (globalThis.__mptkRenderer ?? 'webview'),
     data: {
       ...(definition.data || {}),
       ...Object.fromEntries(Object.entries(definition.properties).map(([key, prop]) => [key, prop.value])),
     },
-    setData(patch) {
+    setData(patch, callback) {
       setDataCalls.push({ ...patch })
       Object.assign(this.data, patch)
+      if (typeof callback === 'function') callback()
     },
     triggerEvent(eventName, detail) { events.push({ name: eventName, detail }) },
     applyAnimatedStyle() {},
@@ -179,9 +184,19 @@ test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口
     assert.match(allWxml, new RegExp(`<${gesture}\\b`), `缺官方手势 ${gesture}`)
   }
   assert.match(allWxml, /worklet:onscrollupdate="onScrollUpdateWorklet"/, '缺滚动 worklet 联动')
-  assert.match(nativeRead('components/motion-scroll/index.wxml'), /slot name="leading"/)
-  assert.match(nativeRead('components/motion-scroll/index.wxml'), /slot name="overlay"/)
-  assert.match(nativeRead('components/motion-scroll/index.wxml'), /native-view="scroll-view"/)
+  const scrollWxml = nativeRead('components/motion-scroll/index.wxml')
+  assert.match(scrollWxml, /slot name="backdrop"/)
+  assert.match(scrollWxml, /slot name="leading"/)
+  assert.match(scrollWxml, /slot name="overlay"/)
+  assert.match(scrollWxml, /native-view="scroll-view"/)
+  // Skyline 双 handler 协商；WebView 降级分支不得残留 Skyline 专属 type="custom"。
+  assert.match(scrollWxml, /tag="mptk-pan"[\s\S]*?tag="mptk-scroll"/)
+  assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-scroll'\]\}\}"/)
+  assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-pan'\]\}\}"/)
+  assert.match(scrollWxml, /worklet:should-response-on-move="shouldScrollResponseWorklet"/)
+  const webviewBranch = scrollWxml.split('<scroll-view wx:else')[1].split('</scroll-view>')[0]
+  assert.doesNotMatch(webviewBranch, /type="custom"/, 'WebView 分支不许挂 Skyline 专属 type="custom"')
+  assert.match(webviewBranch, /scroll-y="\{\{scrollY && !_fallbackFrozen\}\}"/)
 })
 
 test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
@@ -307,7 +322,18 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       const sourceFile = relative.startsWith('shared/')
         ? join(nativeRoot, relative)
         : join(nativeRoot, 'components', relative)
-      assert.deepEqual(asset.source, readFileSync(sourceFile), `${asset.fileName} 必须与源文件一致`)
+      const isComponentJs = !relative.startsWith('shared/') && asset.fileName.endsWith('/index.js')
+      if (isComponentJs) {
+        const sourceText = readFileSync(sourceFile, 'utf8')
+        const emittedText = String(asset.source)
+        assert.equal(emittedText, sourceText.replace('../../shared/motion-core.js', '../shared/motion-core.js'))
+        assert.doesNotMatch(emittedText, /\.\.\/\.\.\/shared\/motion-core\.js/, 'emit 后 require 不得多退一层')
+        // 按 emit 后的目录结构解析 require，目标必须真的在本次 emit 集合里。
+        const resolved = join(dirname(asset.fileName), '../shared/motion-core.js')
+        assert.ok(emitted.some((item) => item.fileName === resolved), `${asset.fileName} 的 require 目标不存在：${resolved}`)
+      } else {
+        assert.deepEqual(asset.source, readFileSync(sourceFile), `${asset.fileName} 必须与源文件一致`)
+      }
       if (asset.fileName.endsWith('.js')) {
         const checkFile = join(outDir, asset.fileName.replace(/\//g, '__'))
         writeFileSync(checkFile, asset.source)
@@ -327,6 +353,11 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
     )
     assert.equal(all.length, 4)
     assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 1)
+    for (const asset of emittedAll.filter((item) => item.fileName.endsWith('/index.js'))) {
+      const resolved = join(dirname(asset.fileName), '../shared/motion-core.js')
+      assert.ok(emittedAll.some((item) => item.fileName === resolved), `${asset.fileName} 的 require 目标不存在：${resolved}`)
+      assert.match(String(asset.source), /require\('\.\.\/shared\/motion-core\.js'\)/)
+    }
     const appJsonAll = {}
     plugin.applyMotionUsingComponents(appJsonAll, all)
     for (const component of manifest.COMPONENTS) {
@@ -438,10 +469,35 @@ test('WebView 降级：wx.worklet 缺失时四原语不抛错，发出同名同�
   assert.equal(press.events[0].detail.force, 0.2)
 })
 
+test('渲染引擎真源判定：wx.worklet 存在但 renderer=webview 时一律降级 touch，绝不误挂 Skyline handler', () => {
+  withWorklet((wx) => {
+    assert.equal(core.detectWorklet(wx, 'webview'), false)
+    assert.equal(motion.detectWorklet(wx, 'webview'), false)
+    assert.equal(core.detectWorklet(wx), true, 'renderer 缺失时用 getSkylineInfoSync 复核')
+    assert.equal(motion.detectWorklet(wx), true)
+    for (const name of ['motion-track', 'motion-scroll', 'motion-scale', 'motion-press']) {
+      const loaded = loadNative(name, true)
+      assert.equal(loaded.instance.data._worklet, false, `${name} 在 WebView 下不得启用 Worklet`)
+    }
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 100
+    scroll.instance.data.snapPoints = [0]
+    scroll.instance._syncConfig()
+    scroll.instance.onTouchStart({ touches: [{ clientY: 100 }] })
+    scroll.instance.onTouchMove({ touches: [{ clientY: 130 }] })
+    assert.equal(scroll.instance._sharedOffset, undefined, 'WebView 不创建 SharedValue')
+    assert.equal(scroll.instance.data._fallbackFrozen, true, '下拉时冻结原生 scroll-y')
+    const moveEvent = scroll.events.find((item) => item.name === 'move')
+    assert.equal(moveEvent?.detail.value, 30)
+    scroll.instance.onTouchEnd({})
+    assert.equal(scroll.instance.data._fallbackFrozen, false, '归零后恢复原生 scroll-y')
+  }, 'webview')
+})
+
 test('Worklet 路径：wx.worklet 存在时 UI 线程直驱并回传同名同载荷事件（配置走 SharedValue）', () => {
-  withWorklet(() => {
-    assert.equal(core.detectWorklet(), true)
-    assert.equal(motion.detectWorklet(), true)
+  withWorklet((wx) => {
+    assert.equal(core.detectWorklet(wx, 'skyline'), true)
+    assert.equal(motion.detectWorklet(wx, 'skyline'), true)
     const track = loadNative('motion-track', true)
     assert.equal(track.instance.data._worklet, true)
     assert.equal(track.instance._sharedCfg.value.max, 0)
@@ -470,6 +526,10 @@ test('Worklet 路径：wx.worklet 存在时 UI 线程直驱并回传同名同载
     scroll.instance._syncConfig()
     scroll.instance.onScrollUpdateWorklet({ detail: { scrollTop: 50, deltaY: -2 } })
     assert.deepEqual(scroll.events.map((item) => item.name), ['viewport'], 'progressMax 未开时滚动不额外上报')
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: 30 })
+    assert.equal(scroll.instance._sharedOffset.value, 0, 'scrollTop > 0 时下拉不介入自定义越界位移')
+    scroll.instance.onScrollUpdateWorklet({ detail: { scrollTop: 0, deltaY: 0 } })
     scroll.instance.onDragWorklet({ state: 1 })
     scroll.instance.onDragWorklet({ state: 2, deltaY: 30 })
     assert.equal(scroll.events[1].name, 'move')
@@ -583,20 +643,70 @@ test('motion-scroll 细粒度量化上报：1px 步进对称、不吞二次手�
 
     scroll.instance._sharedOffset.value = 0
     scroll.instance._sharedScrollTop.value = 0
-    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: 20 }), true)
-    assert.equal(scroll.instance.shouldResponseWorklet({ deltaY: 20 }), true)
-    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: -20 }), false, 'offset=0 且继续上滑时交还 scroll-view')
-    assert.equal(scroll.instance.shouldResponseWorklet({ deltaY: -20 }), false)
-    scroll.instance._sharedOffset.value = 12
-    assert.equal(scroll.instance.shouldAcceptWorklet({ deltaY: -20 }), true, '仍在回弹中的越界位移继续接管')
+    assert.equal(scroll.instance.shouldPanAcceptWorklet(), true, '未 disabled 时放行外层 mptk-pan 识别')
+    assert.equal(scroll.instance.shouldScrollAcceptWorklet(), true, '未 disabled 时放行内层 mptk-scroll 识别')
+    assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: 20 }), false, '顶部下拉起点立即冻结 scroll-view')
+    assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: -20 }), true, '普通上滑放行原生滚动与 bounces')
+    scroll.instance._sharedScrollTop.value = 50
+    assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: 20 }), true, '非顶部位置正常滚动')
+    scroll.instance._sharedScrollTop.value = 0
+    scroll.events.length = 0
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: -20 })
+    assert.equal(scroll.instance._sharedOffset.value, 0, 'offset=0 且上滑时不驱动越界位移')
+    scroll.instance.onDragWorklet({ state: 3 })
+    assert.equal(scroll.events.length, 0, '未产生越界位移的普通滚动结束不上报 settle')
+
+    scroll.instance.data.overscrollTopMax = 0
+    scroll.instance._syncConfig()
+    assert.equal(scroll.instance.shouldScrollAcceptWorklet(), true, '仅 bounces（max=0）时仍放行原生 scroll-view')
+    scroll.instance.onDragWorklet({ state: 1 })
+    scroll.instance.onDragWorklet({ state: 2, deltaY: 20 })
+    assert.equal(scroll.instance._sharedOffset.value, 0, 'max=0 时下拉不介入自定义越界位移')
+
+    scroll.instance.data.disabled = true
+    scroll.instance._syncConfig()
+    assert.equal(scroll.instance.shouldPanAcceptWorklet(), false, 'disabled 时屏蔽手势')
+    assert.equal(scroll.instance.shouldScrollAcceptWorklet(), false)
+    assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: 20 }), false)
   })
 })
 
-test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view', () => {
+test('Skyline 双 handler 协商：offset > 0 时连续回拉 40 次 scroll-view 全程冻结，位移严格 40→0 对称', () => {
+  withWorklet(() => {
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 400
+    scroll.instance._syncConfig()
+    scroll.instance.onDragWorklet({ state: 1 })
+    for (let i = 0; i < 40; i += 1) scroll.instance.onDragWorklet({ state: 2, deltaY: 1 })
+    assert.equal(scroll.instance._sharedOffset.value, 40)
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: -1 }), false, '回推期间 scroll-view 必须冻结')
+      scroll.instance.onDragWorklet({ state: 2, deltaY: -1 })
+    }
+    assert.equal(scroll.instance._sharedOffset.value, 0, '40→0 严格 1:1 对称')
+    assert.equal(scroll.instance.shouldScrollResponseWorklet({ deltaY: -1 }), true, '归零后交还原生滚动')
+  })
+})
+
+test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注册 backdrop-interactive / backdrop-background', () => {
   const source = read('src/motion-scroll/index.tsx')
   assert.match(source, /import \{ Slot \} from '@tarojs\/components'/)
+  assert.match(source, /createElement\(Slot, \{ name: 'backdrop' \}, backdrop\)/)
   assert.match(source, /createElement\(Slot, \{ name: 'leading' \}, leading\)/)
   assert.match(source, /createElement\(Slot, \{ name: 'overlay' \}, overlay\)/)
   assert.doesNotMatch(source, /createElement\('view', \{ slot:/)
+  assert.match(source, /backdropBackground\?: string/)
   assert.match(read('dist/motion-scroll/index.js'), /Slot/)
+  const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
+  assert.ok(scrollComponent.props.includes('backdrop-interactive'))
+  assert.ok(scrollComponent.props.includes('backdrop-background'))
+  assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay'])
+  const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
+  assert.match(nativeJs, /backdropBackground:\s*\{\s*type:\s*String/)
+  const nativeWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
+  assert.match(nativeWxml, /style="\{\{backdropBackground \? 'background: ' \+ backdropBackground \+ ';' : ''\}\}"/)
+  const generated = read('demo/dist/base.wxml')
+  assert.match(generated, /backdrop-interactive="\{\{i\.backdropInteractive\}\}"/)
+  assert.match(generated, /backdrop-background="\{\{i\.backdropBackground\}\}"/)
 })

@@ -114,15 +114,20 @@
   line-height: var(--mptk-line-xs);
 }
 
-/* 二楼浮层：固定在视口顶部，脱离一楼滚动内容流；预览态跟手渐显微缩，展开/收起走 240ms 过渡。 */
-.mptk-kit-second-floor {
-  background-color: var(--mptk-surface-3);
-  box-sizing: border-box;
+/* 透明包装层：底色已上移至原生 .mptk-motion-scroll__backdrop，此处严禁建立定位上下文或写死高度。 */
+.mptk-kit-second-floor-backdrop {
+  position: static;
+}
+
+/* 预览承载台：顶边贴齐导航栏下方、下缘延伸至 dy，由反转波浪遮罩裁切下边，全程零空隙；
+ * idle → open → closing 始终挂载同一节点，松手后 height 与 1F 轨道同步 360ms 滑开，杜绝卸载重挂跳变。 */
+.mptk-kit-second-floor__preview-stage {
+  align-items: flex-start;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   left: var(--mptk-s-zero);
   overflow: hidden;
+  pointer-events: none;
   position: absolute;
   right: var(--mptk-s-zero);
   top: var(--mptk-s-zero);
@@ -130,11 +135,55 @@
   z-index: 5;
 }
 
+.mptk-kit-second-floor__preview-stage--open {
+  pointer-events: auto;
+  transition-duration: 360ms;
+  transition-property: height;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.mptk-kit-second-floor__preview-stage--closing {
+  pointer-events: none;
+}
+
+/* 二楼浮层：始终处于承载台内，预览态从顶部 74% 起步向下延伸、边拉边放大到 100%。 */
+.mptk-kit-second-floor {
+  background-color: transparent;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  justify-content: space-between;
+  overflow: hidden;
+  position: relative;
+  transform-origin: center top;
+  width: var(--mptk-s-full);
+  z-index: 5;
+}
+
 .mptk-kit-second-floor--preview {
+  background-color: transparent;
+  transform-origin: center top;
   transition: none;
 }
 
-.mptk-kit-second-floor--open,
+.mptk-kit-second-floor--open {
+  background-color: var(--mptk-surface-3);
+  transform-origin: center top;
+  transition-duration: 360ms;
+  transition-property: opacity, transform, background-color;
+  transition-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.mptk-kit-second-floor--closing {
+  background-color: var(--mptk-surface-3);
+  transform-origin: center top;
+}
+
+.mptk-kit-second-floor--settling {
+  transform-origin: center top;
+}
+
 .mptk-kit-second-floor--closing,
 .mptk-kit-second-floor--settling {
   transition-duration: 240ms;
@@ -177,9 +226,24 @@
   padding-bottom: 0;
 }
 
+.mptk-kit-second-floor__panel-corners {
+  background-color: var(--mptk-surface-base);
+  left: var(--mptk-s-zero);
+  pointer-events: none;
+  position: absolute;
+  right: var(--mptk-s-zero);
+  width: var(--mptk-s-full);
+  z-index: 4;
+}
+
 .mptk-kit-second-floor__handle--closing {
   opacity: 0;
   pointer-events: none;
+}
+
+.mptk-kit-second-floor__handle--closing .mptk-kit-second-floor__close-btn {
+  background-color: transparent;
+  border-color: transparent;
 }
 
 .mptk-kit-second-floor__close-btn {
@@ -207,6 +271,8 @@
  * 形状 1:1 对齐 DGElasticPullToRefresh 七控制点曲线（两侧平肩 + 内凹转折 + 正中波腹），
  * 随 ScrollView 原生 UI 线程滑入/滑出；颜色/渐变/暗黑模式全由 CSS background 原生驱动。 */
 $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,0 L0,0 Z'/%3E%3C/svg%3E");
+/* 二楼模式反转遮罩：填充下方一楼底色两翼，顶部波浪凹槽完全透明，让二楼/导航栏色无缝流进波腹弧线。 */
+$mptk-wave-mask-inverted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,100 L0,100 Z'/%3E%3C/svg%3E");
 
 .mptk-wave {
   bottom: 0;
@@ -253,6 +319,12 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   width: var(--mptk-s-full);
 }
 
+/* 二楼模式：用一楼页面底色向上拱起盖住二楼下缘，彻底消除横向割裂线。 */
+.mptk-wave__svg--inverted {
+  background-color: var(--mptk-surface-base);
+  mask-image: $mptk-wave-mask-inverted;
+}
+
 .mptk-wave__svg--spring {
   animation-duration: 560ms;
   animation-fill-mode: forwards;
@@ -262,6 +334,13 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 
 .mptk-wave__svg--flat {
   transform: scaleY(0);
+}
+
+.mptk-wave__svg--flatten {
+  animation-duration: 340ms;
+  animation-fill-mode: forwards;
+  animation-name: mptk-wave-spring;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 刷新中两侧波肩向下压平到内容顶边：统一走 Taro 小写 px（750 稿自动转 rpx），
@@ -388,4 +467,10 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 /* 二楼提示图标（common.base:jiantou-xia 字体箭头）：居中叠加在槽位内，直接随色值与透明度切换。 */
 .mptk-wave__arrow {
   position: absolute;
+  transition: opacity 150ms ease-out;
+}
+
+.mptk-wave__arrow--fade-out {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
 }

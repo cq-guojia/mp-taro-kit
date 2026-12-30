@@ -1,25 +1,35 @@
 <view class="mptk-motion-scroll">
+  <view class="mptk-motion-scroll__backdrop" style="{{backdropBackground ? 'background: ' + backdropBackground + ';' : ''}}"><slot name="backdrop" /></view>
   <vertical-drag-gesture-handler wx:if="{{_worklet}}"
-    native-view="scroll-view"
+    class="mptk-motion-scroll__gesture {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+    tag="mptk-pan"
+    simultaneous-handlers="{{['mptk-scroll']}}"
     worklet:ongesture="onDragWorklet"
-    worklet:should-response-on-move="shouldResponseWorklet"
-    worklet:should-accept-gesture="shouldAcceptWorklet">
-    <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport"
-      type="custom" enhanced
-      scroll-y="{{scrollY}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
-      lower-threshold="{{lowerThreshold}}"
-      scroll-top="{{_scrollTop}}" scroll-with-animation="{{_scrollAnimating}}"
-      worklet:onscrollupdate="onScrollUpdateWorklet"
-      bindscroll="onScroll" bindscrolltolower="onReachbottom">
-      <view id="mptk-surface" class="mptk-motion-scroll__surface">
-        <view class="mptk-motion-scroll__leading"><slot name="leading" /></view>
-        <slot />
-      </view>
-    </scroll-view>
+    worklet:should-accept-gesture="shouldPanAcceptWorklet">
+    <vertical-drag-gesture-handler
+      class="mptk-motion-scroll__gesture {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+      tag="mptk-scroll"
+      native-view="scroll-view"
+      simultaneous-handlers="{{['mptk-pan']}}"
+      worklet:should-accept-gesture="shouldScrollAcceptWorklet"
+      worklet:should-response-on-move="shouldScrollResponseWorklet">
+      <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+        type="custom" enhanced
+        scroll-y="{{scrollY}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
+        lower-threshold="{{lowerThreshold}}"
+        scroll-top="{{_scrollTop}}" scroll-with-animation="{{_scrollAnimating}}"
+        worklet:onscrollupdate="onScrollUpdateWorklet"
+        bindscroll="onScroll" bindscrolltolower="onReachbottom">
+        <view id="mptk-surface" class="mptk-motion-scroll__surface">
+          <view class="mptk-motion-scroll__leading"><slot name="leading" /></view>
+          <slot />
+        </view>
+      </scroll-view>
+    </vertical-drag-gesture-handler>
   </vertical-drag-gesture-handler>
-  <scroll-view wx:else id="mptk-scroll-view" class="mptk-motion-scroll__viewport"
-    type="custom" enhanced
-    scroll-y="{{scrollY}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
+  <scroll-view wx:else id="mptk-scroll-view" class="mptk-motion-scroll__viewport {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+    enhanced
+    scroll-y="{{scrollY && !_fallbackFrozen}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
     lower-threshold="{{lowerThreshold}}"
     scroll-top="{{_scrollTop}}" scroll-with-animation="{{_scrollAnimating}}"
     bindscroll="onScroll" bindscrolltolower="onReachbottom"

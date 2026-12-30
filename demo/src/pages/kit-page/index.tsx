@@ -104,7 +104,6 @@ export default function KitPageDemo() {
       secondFloor={enableSecondFloor ? {
         mode: floorMode,
         height: 520,
-        threshold: 140,
         closeText: '点击或上滑返回',
         onOpen: () => setFloorCount((value) => value + 1),
         content: (state) => (

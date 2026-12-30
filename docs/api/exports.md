@@ -20,7 +20,7 @@ mp-taro-kit/
 ├── share/                        分享配置与透传：useShare、分享配置类型与点击求值入口（零 Taro）
 ├── countdown/                    倒计时：useCountdown（结束时刻 / 时长两种输入，每秒 tick）与纯函数（零 Taro）
 ├── motion-track/                 轴向运动轨道（Skyline Worklet / WebView 自动降级）
-├── motion-scroll/                滚动联动容器（内部闭环 ScrollView + 手势协商 + leading / overlay 具名槽）
+├── motion-scroll/                滚动联动容器（内部闭环 ScrollView + 双 handler 手势协商 + backdrop / leading / overlay 具名槽）
 ├── motion-scale/                 双指缩放与单指平移
 ├── motion-press/                 按压四态（Tap / DoubleTap / LongPress / ForcePress）
 ├── behaviors/                    业务行为：注册、调度与宿主选择所用的类型（零 Taro / React）

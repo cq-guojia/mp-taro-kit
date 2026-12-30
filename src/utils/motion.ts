@@ -172,14 +172,23 @@ export function pressScale(base = 1, factor = 0.96): number {
   return finiteNumber(base, 1) * clamp(finiteNumber(factor, 0.96), 0.01, 1)
 }
 
-/** 与原生 motion-core.js 同口径；wx.worklet 缺失时返回 false。 */
-export function detectWorklet(wx?: unknown): boolean {
+/** 与原生 motion-core.js 同口径；renderer 非 skyline 或 wx.worklet 缺失时返回 false。 */
+export function detectWorklet(wx?: unknown, renderer?: unknown): boolean {
   const api = (wx === undefined ? (globalThis as { wx?: WorkletApiLike }).wx : wx) as WorkletApiLike | undefined
-  return Boolean(
-    api?.worklet
-    && typeof api.worklet.shared === 'function'
-    && typeof api.worklet.runOnJS === 'function',
-  )
+  if (!api?.worklet
+    || typeof api.worklet.shared !== 'function'
+    || typeof api.worklet.runOnJS !== 'function') return false
+  if (renderer === 'skyline') return true
+  if (renderer === 'webview') return false
+  const skylineInfo = (api as { getSkylineInfoSync?: () => { isSupported?: unknown } }).getSkylineInfoSync
+  if (typeof skylineInfo === 'function') {
+    try {
+      return skylineInfo.call(api)?.isSupported === true
+    } catch {
+      return false
+    }
+  }
+  return false
 }
 
 /** 把 Taro 原生事件拆成统一 detail 载荷，Skyline / WebView 消费端拿到同一形状。 */

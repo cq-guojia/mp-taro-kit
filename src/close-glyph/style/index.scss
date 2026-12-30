@@ -1,18 +1,28 @@
-/* 自绘关闭叉：颜色取 currentColor（放在 Button 里由 --mptk-btn-fg 注入），
-   形状是组件私有 SVG 遮罩 —— path 几何居中，跨端不依赖字体基线。
-   Skyline 的 mask 只认 url()；遮罩是资源不是可配的设计决策，按惯例留在组件内。 */
-$mptk-close-glyph-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cpath d='M22 22L78 78M78 22L22 78' fill='none' stroke='%23fff' stroke-width='15' stroke-linecap='round'/%3E%3C/svg%3E");
-
+/* 自绘关闭叉：两条纯 CSS 居中旋转细条，颜色取 currentColor（放在 Button 里由 --mptk-btn-fg 注入）。
+   不走 SVG mask-image：Skyline 在高分屏下对 mask-image + background-color 会渗出 1px 矩形白框，
+   纯 CSS 细条在 Skyline / WebView / H5 均无渗边且几何中心绝对居中。 */
 .mptk-close-glyph {
+  box-sizing: border-box;
   display: inline-block;
   flex-grow: var(--mptk-s-flex-none);
   flex-shrink: var(--mptk-s-flex-none);
-  box-sizing: border-box;
-  padding: 1px;
-  background-clip: content-box;
+  position: relative;
+}
+
+.mptk-close-glyph__bar {
   background-color: var(--mptk-s-current-color);
-  mask-image: $mptk-close-glyph-mask;
-  mask-position: center;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
+  border-radius: var(--mptk-radius-pill);
+  height: 15%;
+  left: var(--mptk-s-half);
+  position: absolute;
+  top: var(--mptk-s-half);
+  width: 78%;
+}
+
+.mptk-close-glyph__bar--a {
+  transform: translate(var(--mptk-s-half-neg), var(--mptk-s-half-neg)) rotate(45deg);
+}
+
+.mptk-close-glyph__bar--b {
+  transform: translate(var(--mptk-s-half-neg), var(--mptk-s-half-neg)) rotate(-45deg);
 }

@@ -618,11 +618,11 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   assert.doesNotMatch(src, /<Icon name=/, '叉不许走字体 Icon，按钮反馈要靠 Button')
   // 外框 52px（750 稿，视觉 26pt）走 popup 私有 token，只覆盖高度轴；叉边长 12.8px 是 JS 内联逻辑值，两轴分开。
   assert.equal(tokensOf()['--mptk-c-popup-close-size'], '52px', '关闭按钮外框 750 稿 52px（视觉 26pt）')
-  // 自绘叉：SVG path 几何居中；遮罩是组件私有资源，留在组件样式里而不进配置表。
+  // 自绘叉：两条纯 CSS 居中旋转细条（避开 Skyline SVG mask-image 1px 方框渗边缺陷）。
   const closeStyle = read('src/close-glyph/style/index.scss')
-  assert.ok(closeStyle.includes('data:image/svg+xml'), '叉遮罩走 SVG data URI（Skyline 的 mask 只认 url()）')
-  assert.match(closeStyle, /path d='M22 22L78 78M78 22L22 78'/, '叉两条线关于中心对称，几何中心 = viewBox 中心')
-  assert.match(closeStyle, /viewBox='0 0 100 100'/, 'viewBox 正方形，缩放不变形')
+  assert.doesNotMatch(closeStyle, /mask-image\s*:/, '不再走 SVG mask-image，避免 Skyline 渗出 1px 矩形白框')
+  assert.match(closeStyle, /rotate\(45deg\)/, '第一条细条旋转 +45°')
+  assert.match(closeStyle, /rotate\(-45deg\)/, '第二条细条旋转 -45°')
   for (const file of [
     'dist/popup/index.js',
     'dist/popup/index.d.ts',
@@ -633,14 +633,16 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   }
   const closeCss = resolveCssVars(read('dist/popup/style/index.css'))
   assert.match(closeCss, /background-color:\s*currentColor/, '叉色取 currentColor，由按钮字色注入')
-  assert.match(closeCss, /mask-image:\s*url\(/, 'Skyline 的 mask 只认 url()，叉遮罩必须有')
-  assert.match(closeCss, /mask-size:\s*100% 100%/, '叉遮罩铺满组件')
   const glyphRule = /\.mptk-close-glyph\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
   assert.notEqual(glyphRule, '', '缺 .mptk-close-glyph 规则')
-  assert.doesNotMatch(glyphRule, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
-  assert.doesNotMatch(glyphRule, /-webkit-mask/, 'Skyline 不认 -webkit- 前缀遮罩，只留标准 mask')
+  const barRule = /\.mptk-close-glyph__bar\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
+  assert.notEqual(barRule, '', '缺 .mptk-close-glyph__bar 规则')
+  assert.doesNotMatch(glyphRule + barRule, /#[0-9a-fA-F]{3,8}\b/, '自绘叉不许硬编码色值')
+  assert.doesNotMatch(closeCss, /-webkit-mask/, 'Skyline 不认 -webkit- 前缀遮罩')
   const glyphSrc = read('src/close-glyph/CloseGlyph.tsx')
   assert.match(glyphSrc, /size \?\? '1em'/, '叉默认边长 1em，跟随按钮字号')
+  assert.match(glyphSrc, /mptk-close-glyph__bar--a/, '渲染两条几何居中细条')
+  assert.match(glyphSrc, /mptk-close-glyph__bar--b/, '渲染两条几何居中细条')
   assert.match(
     read('src/button/Button.tsx'),
     /glyph !== undefined \? \(\s*<View className="mptk-btn__glyph">\{glyph\}<\/View>/,

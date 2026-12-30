@@ -132,14 +132,27 @@ function pressScale(base = 1, factor = 0.96) {
   return finiteNumber(base, 1) * clamp(finiteNumber(factor, 0.96), 0.01, 1)
 }
 
-/** Worklet 能力探测：wx.worklet 缺失或未开 compileWorklet 时返回 false，由原生组件走 touch 降级。 */
-function detectWorklet(wx) {
+/**
+ * Worklet 能力探测：必须同时具备 wx.worklet 且当前组件确实跑在 Skyline 下才返回 true。
+ * 微信 3.17.5 在 WebView 也会暴露 wx.worklet，单查它会导致误挂 Skyline 专属 gesture handler。
+ * 组件实例优先传 this.renderer；缺失时用 wx.getSkylineInfoSync().isSupported 复核，否则一律降级 false。
+ */
+function detectWorklet(wx, renderer) {
   const api = wx === undefined ? (typeof globalThis !== 'undefined' ? globalThis.wx : undefined) : wx
-  return Boolean(
-    api?.worklet
-    && typeof api.worklet.shared === 'function'
-    && typeof api.worklet.runOnJS === 'function',
-  )
+  if (!api?.worklet || typeof api.worklet.shared !== 'function' || typeof api.worklet.runOnJS !== 'function') {
+    return false
+  }
+  if (renderer === 'skyline') return true
+  if (renderer === 'webview') return false
+  if (typeof api.getSkylineInfoSync === 'function') {
+    try {
+      const info = api.getSkylineInfoSync()
+      return Boolean(info && info.isSupported === true)
+    } catch {
+      return false
+    }
+  }
+  return false
 }
 
 module.exports = {

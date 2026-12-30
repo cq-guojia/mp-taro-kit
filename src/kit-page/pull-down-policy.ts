@@ -65,6 +65,8 @@ export interface PullDownRefreshPolicy {
   content?: (state: PullDownRefreshWaveState) => ReactNode
   /** 外层指示器全量覆盖（连波浪外轮廓都不要时使用）。 */
   indicator?: ReactNode | ((state: PullDownRefreshIndicatorState) => ReactNode)
+  /** 跨过刷新阈值画满正圆时是否轻震一次（`Taro.vibrateShort({ type: 'light' })`），默认 `true`。 */
+  haptic?: boolean
 }
 
 const NAMED_RING_COLORS: Readonly<Record<string, string>> = {

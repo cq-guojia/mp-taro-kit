@@ -14,13 +14,18 @@ export interface CloseGlyphProps {
 
 /**
  * 自绘关闭叉：字体图标的叉字形墨迹相对行盒偏上，且各端基线算法不同而无法用固定位移根治。
- * 这里把叉画成 viewBox 正中的 SVG path，用遮罩着色 —— 几何中心就是 viewBox 中心，跨端绝对居中。
- * 颜色取 currentColor：放进 Button 图标位时由按钮字色（--mptk-btn-fg）注入，深浅底自动跟随。
+ * 这里用两条绝对居中的纯 CSS 细条旋转 ±45° 绘制 —— 避开 Skyline 对 SVG mask-image 的
+ * 1px 方框渗边缺陷，几何中心就是盒中心，跨端绝对居中且颜色严格继承 currentColor。
  */
 export function CloseGlyph({ size, className }: CloseGlyphProps) {
   const side = size ?? '1em'
   const length = cssLength(side)
   const box: CSSProperties = { width: length, height: length }
   const names = ['mptk-close-glyph', className].filter(Boolean).join(' ')
-  return <View className={names} style={box} />
+  return (
+    <View className={names} style={box}>
+      <View className="mptk-close-glyph__bar mptk-close-glyph__bar--a" />
+      <View className="mptk-close-glyph__bar mptk-close-glyph__bar--b" />
+    </View>
+  )
 }

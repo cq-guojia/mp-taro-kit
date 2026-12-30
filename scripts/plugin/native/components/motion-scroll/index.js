@@ -22,21 +22,25 @@ Component({
     damping: { type: null, value: 1 },
     snapPoints: { type: null, value: [] },
     activeSnap: { type: null, value: null },
+    snapDuration: { type: null, value: 240 },
     thresholds: { type: null, value: [] },
     progressMax: { type: null, value: 0 },
     scrollToTopToken: { type: null, value: null },
     scrollDuration: { type: null, value: 300 },
     disabled: { type: Boolean, value: false },
+    backdropInteractive: { type: Boolean, value: false },
+    backdropBackground: { type: String, value: '' },
   },
   data: {
     _worklet: false,
     _surfaceStyle: '',
     _scrollTop: 0,
     _scrollAnimating: false,
+    _fallbackFrozen: false,
   },
   // 微信 observers 只匹配 properties 里的 camelCase 属性名，写 kebab 会静默失效。
   observers: {
-    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, thresholds, progressMax, disabled': function () {
+    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, thresholds, progressMax, disabled': function () {
       this._syncConfig()
     },
     scrollToTopToken: function (token) {
@@ -45,7 +49,7 @@ Component({
   },
   lifetimes: {
     attached() {
-      this._worklet = core.detectWorklet()
+      this._worklet = core.detectWorklet(typeof wx !== 'undefined' ? wx : undefined, this.renderer)
       this._mounted = true
       this._offset = 0
       this._scrollTopValue = 0
@@ -62,14 +66,23 @@ Component({
         this._sharedDragLast = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedScrollLast = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedCfg = wx.worklet.shared(this._cfg)
+      }
+      this._applyConfig()
+      if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
+      const bindAnimatedStyle = () => {
+        if (!this._worklet || !this._sharedOffset) return
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
           return { transform: `translate3d(0px, ${this._sharedOffset.value}px, 0px)` }
         })
       }
-      this._applyConfig()
-      if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
-      this.setData({ _worklet: this._worklet })
+      // _worklet 初始为 false（走 wx:else 分支）；必须在 setData 切到 wx:if 新节点渲染后再绑定，
+      // 否则 applyAnimatedStyle 会绑在即将销毁的旧 #mptk-surface 上。
+      if (this._worklet) {
+        this.setData({ _worklet: true }, bindAnimatedStyle)
+      } else {
+        this.setData({ _worklet: false })
+      }
     },
     ready() {
       this._reportViewport()
@@ -85,6 +98,7 @@ Component({
         snapPoints: core.parseNumberList(data.snapPoints),
         thresholds: core.parseNumberList(data.thresholds),
         activeSnap: data.activeSnap === null || data.activeSnap === undefined ? null : core.finiteNumber(data.activeSnap, 0),
+        snapDuration: Math.max(0, core.finiteNumber(data.snapDuration, 240)),
         progressMax: core.finiteNumber(data.progressMax, 0),
         disabled: Boolean(data.disabled),
       }
@@ -115,7 +129,7 @@ Component({
       this._offset = target
       if (this._worklet && this._sharedOffset) {
         this._sharedOffset.value = animate
-          ? wx.worklet.timing(target, { duration: 240 })
+          ? wx.worklet.timing(target, { duration: this._cfg.snapDuration })
           : target
         this._sharedDragLast.value = core.UNREPORTED_VALUE
       } else {
@@ -156,7 +170,9 @@ Component({
     },
     _applyFallback(value, animate) {
       this.setData({
-        _surfaceStyle: `transform: translate3d(0px, ${value}px, 0px); transition: ${animate ? 'transform 240ms ease-out' : 'none'};`,
+        _surfaceStyle: `transform: translate3d(0px, ${value}px, 0px); transition: ${animate ? `transform ${this._cfg ? this._cfg.snapDuration : 240}ms ease-out` : 'none'};`,
+        // WebView 拉下与回推全程冻结原生 scroll-y，避免自有滚动与位移叠加成 2 倍速。
+        _fallbackFrozen: value !== 0,
       })
     },
     _emitMove(value, progress, delta) {
@@ -188,13 +204,13 @@ Component({
     },
     onTouchStart(evt) {
       if (this._cfg.disabled) return
-      const touch = evt.changedTouches?.[0]
+      const touch = evt.touches?.[0] || evt.changedTouches?.[0]
       if (!touch) return
       this._touchPrev = { clientY: touch.clientY }
     },
     onTouchMove(evt) {
       if (this._cfg.disabled || !this._touchPrev) return
-      const touch = evt.changedTouches?.[0]
+      const touch = evt.touches?.[0] || evt.changedTouches?.[0]
       if (!touch) return
       const delta = touch.clientY - this._touchPrev.clientY
       this._touchPrev = { clientY: touch.clientY }
@@ -231,24 +247,23 @@ Component({
       this._applyFallback(target, true)
       this._emitSettle(target, core.progressOf(target, cfg.min, cfg.max), cancelled)
     },
-    shouldAcceptWorklet(pointerEvent) {
+    shouldPanAcceptWorklet() {
       'worklet'
-      const cfg = this._sharedCfg.value
-      if (cfg.disabled) return false
-      // 已有越界位移时继续接管直到回弹到 0；归零后按 deltaY 方向判断，继续上滑交还 scroll-view。
-      if (this._sharedOffset.value !== 0) return true
-      const atTop = this._sharedScrollTop.value <= 0
-      const pullingDown = Boolean(pointerEvent && pointerEvent.deltaY > 0)
-      return atTop && pullingDown && cfg.max > 0
+      return !this._sharedCfg.value.disabled
     },
-    shouldResponseWorklet(pointerEvent) {
+    shouldScrollAcceptWorklet() {
+      'worklet'
+      return !this._sharedCfg.value.disabled
+    },
+    shouldScrollResponseWorklet(pointerEvent) {
       'worklet'
       const cfg = this._sharedCfg.value
       if (cfg.disabled) return false
-      if (this._sharedOffset.value !== 0) return true
-      const atTop = this._sharedScrollTop.value <= 0
-      const pullingDown = Boolean(pointerEvent && pointerEvent.deltaY > 0)
-      return atTop && pullingDown && cfg.max > 0
+      // 双 handler 协商的核心：只要自定义越界位移还在，就冻结 scroll-view，
+      // 彻底消除“_sharedOffset 退 -1x + scroll-view 滚 -1x”的回拉 2 倍速。
+      if (this._sharedOffset.value > 0) return false
+      if (this._sharedScrollTop.value <= 0 && cfg.max > 0 && pointerEvent && pointerEvent.deltaY > 0) return false
+      return true
     },
     onScrollUpdateWorklet(evt) {
       'worklet'
@@ -276,9 +291,12 @@ Component({
       } else if (state === 2) {
         const delta = evt.deltaY
         const previous = this._sharedOffset.value
+        const canStartTop = cfg.max > 0 && this._sharedScrollTop.value <= 0 && delta > 0
+        const canStartBottom = cfg.min < 0 && delta < 0
+        if (previous === 0 && !canStartTop && !canStartBottom) return
         const raw = previous + delta / cfg.damping
         // 顶部回拉归零后继续上滑（deltaY < 0）时夹到 0，确保精确交还 scroll-view。
-        const lower = this._sharedScrollTop.value <= 0 && previous >= 0 && delta < 0 ? 0 : cfg.min
+        const lower = previous > 0 && delta < 0 ? 0 : cfg.min
         const next = raw < lower ? lower : raw > cfg.max ? cfg.max : raw
         this._sharedOffset.value = next
         if (next === previous) return
@@ -303,6 +321,7 @@ Component({
       } else if (state === 3 || state === 4) {
         const cancelled = state === 4
         const current = this._sharedOffset.value
+        if (current === 0 && cfg.activeSnap === null) return
         const points = cfg.snapPoints
         let target = cfg.activeSnap !== null ? cfg.activeSnap : current
         if (cfg.activeSnap === null && points.length > 0) {
@@ -317,7 +336,7 @@ Component({
           }
           target = target < cfg.min ? cfg.min : target > cfg.max ? cfg.max : target
         }
-        this._sharedOffset.value = wx.worklet.timing(target, { duration: 240 })
+        this._sharedOffset.value = wx.worklet.timing(target, { duration: cfg.snapDuration })
         const progress = cfg.max === cfg.min ? 0 : (target - cfg.min) / (cfg.max - cfg.min)
         wx.worklet.runOnJS(this._jsEmitSettle)(target, progress, cancelled)
       }

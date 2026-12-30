@@ -23,7 +23,7 @@ Component({
   },
   lifetimes: {
     attached() {
-      this._worklet = core.detectWorklet()
+      this._worklet = core.detectWorklet(typeof wx !== 'undefined' ? wx : undefined, this.renderer)
       this._mounted = true
       this._scale = 1
       this._tx = 0

@@ -123,22 +123,66 @@ export function resolveTwoLevelStage(input: {
   }
 }
 
+/** 按实测滚动视口高度推导二楼默认触发距离：统一走整屏 32%；局部面板比 32% 更矮时，拉完面板即立刻变箭头。 */
+export function resolveDefaultSecondFloorThreshold(
+  _refreshThreshold: number,
+  viewportHeight = 750,
+  options?: { mode?: SecondFloorMode; panelHeightPx?: number | null },
+): number {
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  const fullDefault = Math.round(safeViewport * 0.32)
+  const panelHeightPx = options?.panelHeightPx
+  if (
+    options?.mode === 'panel'
+    && typeof panelHeightPx === 'number'
+    && Number.isFinite(panelHeightPx)
+    && panelHeightPx > 0
+  ) {
+    return Math.min(fullDefault, panelHeightPx)
+  }
+  return fullDefault
+}
+
+/** 二楼预览起点：越过下拉安全区（整屏 4%）即开始极慢渐显暗示；若显式/短面板阈值更小则安全钳位。 */
+export function resolveSecondFloorPreviewStart(
+  _refreshThreshold: number,
+  secondFloorThreshold: number,
+  viewportHeight = 750,
+): number {
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  const target = Math.round(safeViewport * 0.04)
+  if (secondFloorThreshold <= 0) return 0
+  const clamped = Math.min(target, secondFloorThreshold - 20)
+  return Math.max(0, clamped)
+}
+
+/** 二楼缓慢暗示段结束点（整屏 22%）：4% → 22% 透明度仅从 0% 缓慢升至 9%，过点后恢复快显曲线。 */
+export function resolveSecondFloorPreviewHintEnd(
+  viewportHeight = 750,
+): number {
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  return Math.round(safeViewport * 0.22)
+}
+
 /**
- * 开启二楼时放大指示器位移上限，避免自定义区域停在 refresh maxDistance 而跟不上二楼阈值。
+ * 开启二楼时放大指示器位移上限，留足蓄力与回拉行程，不顶墙卡死。
  */
 export function resolveEffectiveMaxDistance(
   refreshMaxDistance: number,
   twoLevelActive: boolean,
   secondFloorThreshold: number,
+  viewportHeight = 750,
 ): number {
   if (!twoLevelActive) return refreshMaxDistance
-  return Math.max(refreshMaxDistance, secondFloorThreshold + 40)
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  const headroom = Math.round(Math.max(80, safeViewport * 0.14))
+  return Math.max(refreshMaxDistance, secondFloorThreshold + headroom)
 }
 
 /**
  * 解析二楼展开容器高度（CSS 字符串）：
  * - full 模式用 KitPage 测得的滚动区实高 px（Skyline 不支持 scroll-view 子节点百分比高度）；
- * - panel 模式走 cssLength（number 按 750 稿 rpx，string 原样透传），默认 520rpx。
+ * - panel 模式走 cssLength（number 按 750 稿 rpx，string 原样透传；百分比字符串在已知实高时转为确定 px），默认 520rpx。
  */
 export function resolveSecondFloorHeight(
   mode: SecondFloorMode,
@@ -151,7 +195,23 @@ export function resolveSecondFloorHeight(
       : undefined
   }
   const normalized = cssLength(configuredHeight)
-  return normalized !== undefined && normalized.trim() !== '' ? normalized : '520rpx'
+  if (normalized !== undefined && normalized.trim() !== '') {
+    const trimmed = normalized.trim()
+    const percentMatch = /^([0-9]+(?:\.[0-9]+)?)%$/.exec(trimmed)
+    if (
+      percentMatch !== null
+      && typeof scrollHeight === 'number'
+      && Number.isFinite(scrollHeight)
+      && scrollHeight > 0
+    ) {
+      const pct = Number(percentMatch[1])
+      if (Number.isFinite(pct) && pct > 0) {
+        return `${String(Math.round((scrollHeight * pct) / 100))}px`
+      }
+    }
+    return trimmed
+  }
+  return '520rpx'
 }
 
 /** 二楼上推让位高度（运行时逻辑 px）：<MotionScroll activeSnap> 需要的数值停驻目标。 */
@@ -168,31 +228,72 @@ export function resolveSecondFloorHeightPx(
   return 0
 }
 
-/** 淘宝式二楼预览态插值结果：dy 在 refreshThreshold..threshold 之间线性渐显/微缩。 */
+/** 淘宝式二楼预览态插值结果：dy 在 refreshThreshold..threshold 之间从 40% 线性放大并渐显。 */
 export interface SecondFloorPreviewMetrics {
   progress: number
   opacity: number
   scale: number
 }
 
-export const SECOND_FLOOR_PREVIEW_MAX_OPACITY = 0.85
-export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 0.92
-export const SECOND_FLOOR_PREVIEW_MAX_SCALE = 0.98
+export const SECOND_FLOOR_PREVIEW_MIN_OPACITY = 0
+export const SECOND_FLOOR_PREVIEW_HINT_OPACITY = 0.09
+export const SECOND_FLOOR_PREVIEW_MAX_OPACITY = 1
+// 左右各留约 100rpx（550/750 ≈ 0.733）起步，保证 H * scale >= dy 全程贴紧波浪不空底，拉满正好 1.0 铺满左右。
+export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 0.74
+export const SECOND_FLOOR_PREVIEW_MAX_SCALE = 1
 
+/**
+ * 预览插值（严格跟手、正放反放对称）：
+ * - 传入 `hintEnd`（且 `previewStart < hintEnd < threshold`）时分两段：
+ *   1) 暗示段（4% → 22%）：透明度仅从 0% 极慢升至 9%，缩放保持 74%，提示二楼存在而不抢戏；
+ *   2) 主显段（22% → 100%）：透明度走有理缓出 `(10 * v) / (9 * v + 1)` 从 9% 顺滑升至 100%，
+ *      缩放从 74% 缓入放大至 100% 铺满左右。
+ * - 未传 `hintEnd` 时走单段有理缓出 `0% → 100%`。
+ */
 export function resolveSecondFloorPreview(
   dy: number,
   previewStart: number,
   threshold: number,
+  hintEnd?: number,
 ): SecondFloorPreviewMetrics {
   const safeDy = Number.isFinite(dy) ? dy : 0
   const range = threshold - previewStart
-  const progress = range > 0
-    ? Math.max(0, Math.min((safeDy - previewStart) / range, 1))
-    : (safeDy >= threshold ? 1 : 0)
+  if (safeDy <= previewStart || range <= 0) {
+    const done = range <= 0 && safeDy >= threshold
+    return {
+      progress: done ? 1 : 0,
+      opacity: done ? SECOND_FLOOR_PREVIEW_MAX_OPACITY : SECOND_FLOOR_PREVIEW_MIN_OPACITY,
+      scale: done ? SECOND_FLOOR_PREVIEW_MAX_SCALE : SECOND_FLOOR_PREVIEW_MIN_SCALE,
+    }
+  }
+  const progress = Math.min((safeDy - previewStart) / range, 1)
+  if (typeof hintEnd === 'number' && Number.isFinite(hintEnd) && hintEnd > previewStart && hintEnd < threshold) {
+    if (safeDy <= hintEnd) {
+      const hintProgress = (safeDy - previewStart) / (hintEnd - previewStart)
+      return {
+        progress: Number(progress.toFixed(4)),
+        opacity: Number((SECOND_FLOOR_PREVIEW_HINT_OPACITY * hintProgress).toFixed(4)),
+        scale: SECOND_FLOOR_PREVIEW_MIN_SCALE,
+      }
+    }
+    const v = Math.min((safeDy - hintEnd) / (threshold - hintEnd), 1)
+    const opacityEased = (10 * v) / (9 * v + 1)
+    const scaleEased = v * v
+    return {
+      progress: Number(progress.toFixed(4)),
+      opacity: Number((SECOND_FLOOR_PREVIEW_HINT_OPACITY
+        + (SECOND_FLOOR_PREVIEW_MAX_OPACITY - SECOND_FLOOR_PREVIEW_HINT_OPACITY) * opacityEased).toFixed(4)),
+      scale: Number((SECOND_FLOOR_PREVIEW_MIN_SCALE
+        + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * scaleEased).toFixed(4)),
+    }
+  }
+  const opacityEased = (10 * progress) / (9 * progress + 1)
+  const scaleEased = progress * progress
   return {
-    progress,
-    opacity: Number((SECOND_FLOOR_PREVIEW_MAX_OPACITY * progress).toFixed(4)),
+    progress: Number(progress.toFixed(4)),
+    opacity: Number((SECOND_FLOOR_PREVIEW_MIN_OPACITY
+      + (SECOND_FLOOR_PREVIEW_MAX_OPACITY - SECOND_FLOOR_PREVIEW_MIN_OPACITY) * opacityEased).toFixed(4)),
     scale: Number((SECOND_FLOOR_PREVIEW_MIN_SCALE
-      + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * progress).toFixed(4)),
+      + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * scaleEased).toFixed(4)),
   }
 }

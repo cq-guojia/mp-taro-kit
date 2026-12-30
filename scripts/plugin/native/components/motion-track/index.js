@@ -34,7 +34,7 @@ Component({
   },
   lifetimes: {
     attached() {
-      this._worklet = core.detectWorklet()
+      this._worklet = core.detectWorklet(typeof wx !== 'undefined' ? wx : undefined, this.renderer)
       this._mounted = true
       this._offset = 0
       this._touchPrev = null

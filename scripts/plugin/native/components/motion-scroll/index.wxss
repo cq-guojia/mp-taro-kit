@@ -7,13 +7,43 @@
   width: 100%;
 }
 
+/* 物理遮挡层：位于位移视口之前，透过顶部拉出的缝隙自然露出，不用业务裁切。 */
+.mptk-motion-scroll__backdrop {
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 0;
+}
+
+.mptk-motion-scroll__gesture {
+  box-sizing: border-box;
+  display: flex;
+  flex-basis: 0;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
 .mptk-motion-scroll__viewport {
   box-sizing: border-box;
   flex-basis: 0;
   flex-grow: 1;
   flex-shrink: 1;
   height: 0;
+  position: relative;
   width: 100%;
+  z-index: 1;
+}
+
+/* backdropInteractive：一楼展开让位后放行点击/滚动到底层 backdrop。 */
+.mptk-motion-scroll__passive {
+  pointer-events: none;
 }
 
 .mptk-motion-scroll__surface {
@@ -31,7 +61,7 @@
   z-index: 1;
 }
 
-/* overlay 脱离滚动流：默认不拦截手势，交互内容自行开启 pointer-events。 */
+/* overlay 脱离滚动流：仅保留给最上层非遮挡浮层（如 panel 模式点击下方一楼的关闭遮罩）。 */
 .mptk-motion-scroll__overlay {
   bottom: 0;
   left: 0;
