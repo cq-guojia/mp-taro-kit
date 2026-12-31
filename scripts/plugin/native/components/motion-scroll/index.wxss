@@ -41,6 +41,26 @@
   z-index: 1;
 }
 
+/* custom 模式：位移层外移为 track，scroll-view 自身铺页面底色并压在 leading 之下（波浪唇边叠压其顶边）。 */
+.mptk-motion-scroll__track {
+  box-sizing: border-box;
+  display: flex;
+  flex-basis: 0;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  position: relative;
+  width: 100%;
+  will-change: transform;
+  z-index: 1;
+}
+
+.mptk-motion-scroll__viewport--custom {
+  background-color: var(--mptk-surface-base);
+  z-index: 0;
+}
+
 /* backdropInteractive：一楼展开让位后放行点击/滚动到底层 backdrop。 */
 .mptk-motion-scroll__passive {
   pointer-events: none;

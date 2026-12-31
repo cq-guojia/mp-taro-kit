@@ -27,7 +27,7 @@ const COMPONENTS = [
       'backdrop-background-size', 'backdrop-fallback-color',
       'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
       'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
-      'header-fade-mode', 'header-bg-color', 'header-border-color',
+      'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
     ],
     events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange'],
     slots: ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'],

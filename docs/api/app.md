@@ -326,6 +326,19 @@ function MyPage() {
 
 `scroll` 也支持对象覆盖：`scroll={{ lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false, bounces: true }}`，未给的项回落 `runtime.kitPage`。Skyline 不显示滚动条，WebView 按 `showScrollbar` 生效。`bounces` 默认 `false`（未配置刷新与二楼时到顶锁死、不拉出底色），显式传 `true` 可恢复弹性回弹。要跟着滚的头部放 children；要固定但自绘的头放 `header` 槽（位于滚动区上方、导航栏下方）。
 
+#### 自定义滚动模式（`scroll.mode`）
+
+`scroll.mode` 取 `'flow' | 'custom'`，默认 `'flow'`，挂载期不可变（运行期切换开发期告警并忽略），现有页面零改动。`'custom'` 供 `<scroll-view type="custom">` 直接子节点生态使用：
+
+- `KitPage` 不再渲染 `.mptk-kit-page__content` 包裹层，`children` 直接作为 `<scroll-view type="custom">` 的直接子节点；混合流请用 `ScrollSection` / `GridView` / `ListView`（按需从各自细粒度出口引用），直接平铺或用 `<>...</>` Fragment，不要外包多余根 `<View>`。
+- 页面底色由 `<scroll-view>` 自身承接 `var(--mptk-surface-base)` 盖住 `#mptk-backdrop`；位移层为包裹 `leading` 与 `<scroll-view>` 的 `#mptk-surface-track`，叠层仍保持 `backdrop(0) → track(1) → header(2) → overlay(3)`。`headerOverlay: false` 时顶部留白写在 track 的 `padding-top`（真正缩减滚区高度），`leadingTop` 归 `0`；`headerOverlay: true` 时不留内边距。`transform` 会给后代 `position: fixed` 建立新包含块，滚动内容区禁止放 `fixed` 节点，固定浮层一律走 `overlay` 槽。
+- `onViewport` 载荷升级为 `{ width, height, stageHeight }`：`height` 是滚区高度，`stageHeight` 是整舞台（MotionScroll 根节点）高度；`KitPage` 用 `stageHeight ?? height` 计算二楼高度、`fullOpenSnap` / `shieldStyle` 与 `scrollFade` 阈值。`height` / `stageHeight` 缺省向后兼容旧载荷。
+- 短页满屏由 `<scroll-view>` 自身高度撑满保证，不再给内容设 `minHeight`。
+- 底部安全区契约：`mode: 'custom'` 下 `KitPage` 不渲染 `.mptk-kit-page__content--safe-bottom`，`safeAreaBottom` 不生效；显式传 `scroll={{ mode: 'custom', safeAreaBottom: true }}` 会在开发期 `console.warn` 提示改由布局原语承接（默认不传按 `false` 处理、不刷屏），`GridView` / `ListView` 的 `safeAreaBottom` 负责叠加设备底部安全区。
+- 收起二楼引导的 `handleGuideContentTap` 挂在 `.mptk-kit-page__scroll` 包裹容器上；`.mptk-kit-page__floor-shield` 仍只承担顶部预览条与 `panel` 遮罩语义。
+- 内置滚动壳对直接子节点手写 `ScrollView` 的检查保留，并穿透 `React.Fragment`。
+- 本版本不新增 `runtime.kitPage.mode` 全局默认配置，页面按需显式传 `scroll={{ mode: 'custom' }}`。
+
 ### 顶部固定区显隐（`secondFloor.hideNavBar`）
 
 `navBar` 与 `header` 在内置滚动壳里统一包成一个顶部固定区，作为 `<MotionScroll header>` 槽脱离滚动流，由 UI 线程 `applyAnimatedStyle` 驱动位移（正常滚动时固定不动，不随列表滚走）。`secondFloor.hideNavBar` 是布尔开关（默认 `false`，写在 `secondFloor` 配置里）：
@@ -666,3 +679,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-31：`withNavBar` 支持 `presets` 命名档案；`KitPage navBar` 支持 `preset` 局部覆盖、开放槽位与 `immersed` / `scrollFade` 滚动渐显（分层槽位 + `onScrollStateChange`）；返修：托管背景/底线走主题 CSS 变量、`overlay` 首屏隐藏默认标题、`header` 与渐显层分离布局、程序回顶/改阈值刷新渐显状态
 - 2026-12-31：下拉刷新治本修复（任务 20261231-0937-2bfc）——引入 `leadingSafeTop` / `effectiveRefreshSnap` 几何真源与 `navigationStyle` 构建期元数据注入（custom 状态栏让位、default 归零、headerOverlay 取顶部区）；`maxDistance` 恢复只约束指示器绘制，新增 `maxOverscroll` 自动推导（纯刷新默认 `max(leadingSafeTop + maxDistance, 32% 视口高)` 不再锁死 90px）与超阈值双曲线橡胶阻尼 `softMax`（core / Worklet / TS 同公式，回拉单调归零）；统一 `#mptk-backdrop` 单一底色画布（删除 `1600px` `.mptk-wave__bleed` 与 `mask-image` 双层路径，单层反转实色 SVG 波浪），纵向渐变按 `effectiveRefreshSnap` / `backgroundHeight` 设 `background-size` 并以末色兜底，默认色收口到语义 token（无 `#e9ecf1` 撞色）；`PullDownRefreshIndicatorState` 补只读 `insetTop` / `rawDy`；无导航栏 + 二楼下拉让出 `statusBarHeight`、`effectiveSecondFloorThreshold` 保留 `+48` 间距、`previewStart` 不小于 `leadingSafeTop`、`full` 展开仍真全屏
 - 2026-12-31：二期治本——默认 `maxOverscroll` 改为 `effectiveRefreshSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 解耦，手感更轻）；新增 `pullDownRefresh.waveColor`，`background` 只管露出区底板、`waveColor` 只管波浪唇边与 `panel` 二楼下两角（`secondFloor.waveColor` > `pullDownRefresh.waveColor` > `--mptk-surface-base`），砍掉 `background ?? backdropBackground` 与渐变末色覆盖唇边的隐式耦合
+- 2026-12-31 23:35:24：内置滚动壳补 scroll.mode custom 契约：去掉内容包裹层、stageHeight 拆分、安全区告警与引导点击挂载位置

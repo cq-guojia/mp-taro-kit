@@ -8,7 +8,7 @@
 ## 已核实行为
 
 1. **不支持页面全局滚动。** 官方迁移文档第 4 条：页面须配 `"disableScroll": true`，滚动交给自己放的 `scroll-view`。底座 `KitPage` 在 `runtime.kitPage.scroll: true` 时用 `<MotionScroll>`（`mptk-motion-scroll` 原生组件内部闭环唯一 `scroll-view`：`type="custom"`、`flex: 1 1 0; height: 0`）统一提供固定视口高度外壳与滚动联动，业务页面不再自己套壳；`mp-taro-kit/plugin` 在全局 `renderer: 'skyline'` 时自动给未显式声明的页面 JSON 补 `disableScroll: true`（页面写 `false` 可退出，插件选项 `disableScroll: false` 可整体关闭）。内置滚动壳不再使用原生 `refresher-enabled` / `refresher-triggered`：下拉刷新与二楼统一走 `<MotionScroll>` 的 `overscroll` 位移通道（`damping: 1`），`leading` / `overlay` 具名槽走 Taro `<Slot>`（编译为原生 `slot="leading"` / `slot="overlay"`），`activeSnap` 负责刷新停驻与二楼展开；短内容不用 `scroll-view` 子节点的百分比高度，由 `bindviewport` 上报视口高度（`onViewport`）并写入确定 px 最小高度以保证顶部下拉手势。下拉越界超阈值后走双曲线橡胶阻尼（`softMax`，motion-core / 原生 Worklet / TS 同公式，永不硬撞硬停）；背景单一挂 `#mptk-backdrop`（原生 `_backdropStyle` 支持纵向渐变 `background-size` 与末色兜底），波浪统一为单层反转实色 SVG 唇边，已移除 `1600px` `.mptk-wave__bleed` 与 `mask-image` 双层路径（规避 Skyline 高分屏顶边渗线与双层渐变断层）；`mp-taro-kit/plugin` 汇总各页 `navigationStyle` 写入 `app.js` 全局只读映射供 `KitPage` 推导 `leadingSafeTop`。
-2. **`scroll-view` 的 `type` 默认 `list`，官方标为必填。** `list` 对单个直接子节点会性能退化，整页布局（一个容器包标题 + 多个块）属于 `custom` 模式的场景。
+2. **`scroll-view` 的 `type` 默认 `list`，官方标为必填。** `list` 对单个直接子节点会性能退化，整页布局（一个容器包标题 + 多个块）属于 `custom` 模式的场景。`KitPage` / `MotionScroll` 的 `scroll.mode: 'custom'` 分支把 `<scroll-view type="custom" enhanced>` 直接挂 `scroll.children`（原生组件内经 `<slot />` 透传，零中间 `<view>`），并在 WebView `wx:else` 分支同样启用 `type="custom"`；`flow` 分支结构保持原样，不给 `flow` 的 `wx:else` 加 `type="custom"`。
 3. **`scroll-view` 需要确定高度**才产生滚动：外壳 `height: 100%`，滚动区 `flex-grow: 1` / `flex-basis: 0` / `height: 0` 吃掉剩余高度。外壳高度跟着 `page` 内容盒走——库的主题出口（`mp-taro-kit/theme/{light,dark,auto,runtime}`，编译期三选一或运行时热切换，均含页面基线）给 `page` 满屏高度；外壳保持满高、不给底部 `padding-bottom`，底色由外壳铺满（也不写在 `page` 上：`page` 的 padding 区在 Skyline 下不画背景，会露窗口白底）。底部安全区改作滚动内容自身的 `padding-bottom: env(safe-area-inset-bottom)`（内置滚动壳 `KitPage` 加在 `.mptk-kit-page__content--safe-bottom` 上并配 `box-sizing: border-box`，演示站关闭壳安全区、仍由 `.demo-page` 承担）：滚到底时内容能滑上去、横条区域可见，而不是把整个可视区截短一截、永远滚不到底，也不让短内容多出一段可滚高度。写 `100vh` 会顶破安全区、底部被裁。运行时热切换出口不在 `page` 上画底色：宿主在自己的 `app.config.ts` 开 `darkmode` 后，窗口底色由 `app.json` 的 `themeLocation` + `window.backgroundColor` 的 `@变量` 在页面创建前解析，转场首帧不依赖 React 挂载，也不靠后代节点遮盖；没开就保持宿主自己的窗口设置。
 4. **字体图标（`::before` + 私有区字形）能正常渲染**，前提是承载它的 `text` 没被改成别的盒子。演示站导航栏的 logo 一直是裸 inline 写法，稳定显示。
 5. **`color: currentColor` 写在承载字形的 `text` 上会让字形整个消失**（实测，核实时间见更新日志）。同一字体文件的其余字形正常，可排除字体加载失败；改回具体色值或干脆不写 color（继承父级）即恢复。
@@ -16,6 +16,13 @@
 ## 限制 / 坑
 
 - 字体图标控件的字形节点只留图标类 + 字号，不要在同一节点上写 `display` / `color` / `animation`。要旋转或定尺寸，一律套外层 `View`，字形保持裸 inline —— 这是第 4、5 条的直接推论。`Loader` 的 `ring` 已改为自绘圆环（`Spinner`），不再受这两条约束；真正承载 `::before` 字形的图标（如演示站导航 logo）仍按此办理。
+- **`custom` 滚动模式的真机约束（Phase 0 待真机核实项）**：`MotionScroll` 的 `scroll-mode` 已在 `manifest.cjs` 登记并由 Taro `base.wxml` 透传（`demo/dist/base.wxml` 产物已核对 `scroll-mode="{{i.scrollMode}}"`）；`custom` 分支把位移层外移到包裹 `leading` + `<scroll-view>` 的 `#mptk-surface-track`，由 `applyAnimatedStyle('#mptk-surface-track')` 驱动，`#mptk-scroll-view` 直接放 `<slot />`。以下 5 项必须用微信开发者工具 + 真机在交付前核实，本仓库当前环境无真机 / 开发者工具，以下均**未实测**：
+  1. `<Slot>` 透传的 `ScrollSection` / `GridView` / `ListView`（含 Fragment 平铺）是 Skyline 认可的 `<scroll-view type="custom">` 直接子节点，WebView 下 `<grid-view type="masonry">` 兼容实现与 `ScrollSection` 混排正常；
+  2. `#mptk-surface-track` 多一层容器后 `vertical-drag-gesture-handler(native-view="scroll-view")` 仍绑定惯性滚动，下拉刷新跟手 / 回弹无 2 倍速、二楼展开收起与点击命中无回归；
+  3. `headerOverlay: false / true` 双态下页面底色完整遮住 `#mptk-backdrop`、反转波浪唇边叠压 `<scroll-view>` 顶边无平切 / 异常横带，二楼 `fullOpenSnap` 与 `panel` 模式 `shieldTop` 对齐无偏移；
+  4. `scrollToTopToken`、`onReachBottom`、点击一楼内容区冒泡到 `.mptk-kit-page__scroll` 收起引导均正常；
+  5. WebView `wx:else` 的 `_fallbackFrozen` 切 `scroll-y` 不重置滚动位置、不触发 `<grid-view type="masonry">` 重排；基础库 `< 3.0.0` 下 `<grid-view>` `padding` 行为确认（当前实现已统一降级 CSS，`>= 3.0.0` 才走原生 WebView 兼容）。
+- 若上述第 1 / 2 项被真机证伪（微信或 Taro 运行时阻断跨自定义组件 `<slot>` 作为直接子节点或 track 阻断 `native-view="scroll-view"` 绑定），禁止 hack 硬绕：实查 `demo/dist/base.wxml` 中 Taro 4.3.3 未给 `<scroll-view>` 绑定 `worklet:onscrollupdate` 且 Taro JS chunk 在插件写入的 `setting.babelSetting.ignore` 内，不存在「Taro React 侧渲染 `<ScrollView type="custom">` 同时无损复用 UI 线程 Worklet」的备选路径，必须明确二选一：放弃自定义 Worklet 刷新 / 二楼（退回原生 `refresher-enabled` / JS `onScroll`），或设计独立原生页面壳方案。
 - **单边 `border` 上色会让 `border-radius` 整个失效**（微信开放社区置顶帖，官方回复「单边 border + border-radius 暂时还不支持」）：`border: 2px solid gray` 配 `border-top-color: blue` 再配 `border-radius: 50%`，Skyline 下画出来是旋转的方框，圆角改百分比或超大值都救不回来。本库自绘转圈因此不给单边边框上色：`circular` 用 `conic-gradient` 画弧 + 环形遮罩挖空（`mask` 只写 `url()`，Skyline 不认渐变遮罩），`chase` 用六点追逐；`tests/spinner.test.mjs` 断言产物里不出现 `border-top-color`。
 - 演示站构建存在 `.swc` 转换缓存：只改 `demo/src/components/*` 这类被多页共享的模块时，共享 chunk 可能沿用旧转换结果，现象是页面布局没变。处理方式是删 `demo/.swc` 后重建 `pnpm --filter mp-taro-kit-demo build:weapp`。
 - **Skyline 下 `scroll-view` 必须显式宽高，横向滚动也一样。** 官方 `scroll-view` 文档只写明「竖向滚动要设 height」，但微信开放社区官方回复明确：Skyline 下横向滚动同样要固定高度、不会随内容撑高；官方 WXSS 差异文档也写「Under Skyline, scroll-view requires explicit width and height specifications」；社区另有「`scroll-view` 子节点的百分比暂时还不支持」。所以一个按内容取宽的祖先（`Cell` 值位那种 `flex: 0 1 auto`）里塞 `scroll-view`，开发者工具会把它算成 0、整块消失，真机宽松才看得到。判据：同页同组件、只差宽度来源，值位那几个空白、定宽父级（如直接放进 `Card`）的正常，即可确认。修法不是给 `scroll-view` 补定宽，而是按场景选容器：确有横滚溢出（`Segmented` 的 `ratio` / `equal`，轨道 100%）才用 `ScrollView` 且父级确定宽；底片宽 = 各段之和、本无可滚溢出量的 `fit` 改用普通 `View` 按内容宽，从根上不受这条约束。
@@ -33,7 +40,7 @@ Skyline 独占或双端行为有差异的能力分两条正交路线，不得混
 | 类别 | 判定条件 | 实现通道 | 现有出口 |
 |---|---|---|---|
 | **A 类** | 带 `worklet:*` UI 线程回调的手势、滚动联动与 120fps 动画 | `scripts/plugin/native/` 原生四件套 + `src/motion-*` React 薄包装 + `mp-taro-kit/plugin` 按需 emit；四原语内闭环 Skyline Worklet 与 WebView touch 降级 | `motion-track` / `motion-scroll` / `motion-scale` / `motion-press` |
-| **B 类** | 不带 `worklet:*` 的 Skyline 独占布局 / 转场容器（`ListView`、`GridView`、`StickyHeader`、`StickySection`、`ShareElement`、`OpenContainer`） | 不走原生桥，沿用 `src/text/Span.tsx` 纯 React 双端分流模式（`resolveRenderer()` 判定后渲染不同 Taro 组件） | 按用途开细粒度出口 |
+| **B 类** | 不带 `worklet:*` 的 Skyline 独占布局 / 转场容器（`ListView`、`GridView`、`StickyHeader`、`StickySection`、`ShareElement`、`OpenContainer`） | 不走原生桥，沿用 `src/text/Span.tsx` 纯 React 双端分流模式（`resolveRenderer()` 判定后渲染不同 Taro 组件） | `grid-view` / `list-view`（另 `scroll-section` 为双端同形单块容器；`ScrollSection` 无平台分支） |
 
 A 类通道由底座消化全部微信原生/Worklet 差异，消费端业务页面零 `compileMode` / `behaviors` / `usingComponents` 手工配置：
 
@@ -77,3 +84,4 @@ A 类通道由底座消化全部微信原生/Worklet 差异，消费端业务页
 - 2026-12-31：补 worklet 编译后的 `this` 捕获坑——`applyAnimatedStyle` 回调不得引用组件实例 `this`，共享值须在绑定时先取局部变量；四原语同步修复并加静态约束（7.1.8）
 - 2026-12-31：同步插件自动补齐 `compileWorklet / es6 / enhance = true` 与 `setting.babelSetting.ignore` 增量排除非 `mptk-native/` JS 产物的机制与边界（跳过微信侧二次转译与压缩，生产包依赖 Taro 压缩）（7.1.9）
 - 2026-12-31：下拉刷新/二楼统一 `leadingSafeTop` 与单层露出画布：移除 `1600px` `.mptk-wave__bleed` 与 `mask-image` 正向波浪（改单层反转实色 SVG），原生 `#mptk-backdrop` 支持 top-anchored 纵向渐变 `background-size` + 末色兜底，越界采用 `softMax` 双曲线橡胶阻尼（Worklet / WebView / core 同公式），插件注入页面 `navigationStyle` 元数据
+- 2026-12-31 23:35:24：补 custom 滚动模式结构、直接子节点生态与 Phase 0 待真机核实清单

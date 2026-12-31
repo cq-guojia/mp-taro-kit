@@ -4,7 +4,7 @@
 
 ## 出口清单
 
-本版本对外 **56 条 export 键** = 53 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
+本版本对外 **59 条 export 键** = 56 个 `src` 入口 + `config/generated` + `plugin` + `package.json`。没有包根 `.` 聚合口：组件与能力各占一条按用途命名的顶层子路径。与业务、平台无关的通用基础工具另收进 `js-utils/` 域，域内仍按用途给细路径；`js-utils/` 是唯一的工具域，域内不设裸聚合出口。
 
 ```text
 mp-taro-kit/
@@ -24,6 +24,9 @@ mp-taro-kit/
 ├── motion-scroll/                滚动联动容器（内部闭环 ScrollView + 双 handler 手势协商 + backdrop / leading / header / overlay / header-base / header-scrolled 具名槽）
 ├── motion-scale/                 双指缩放与单指平移
 ├── motion-press/                 按压四态（Tap / DoubleTap / LongPress / ForcePress）
+├── scroll-section/               滚动 custom 模式混合流普通区块容器（ScrollSection）
+├── grid-view/                    跨引擎网格（GridView：Skyline / WebView 原生 grid-view，H5 / 低版本 CSS 分栏）
+├── list-view/                    跨引擎长列表（ListView：Skyline 原生 list-view，WebView / H5 普通列表）
 ├── behaviors/                    业务行为：注册、调度与宿主选择所用的类型（零 Taro / React）
 ├── platform/                     平台能力注入与读取：configure / getFaces / configureSafeArea
 ├── native                        （平铺文件）平台原生能力直通：call / callSync / callOn / callOnSync
@@ -147,6 +150,7 @@ import { Spinner } from 'mp-taro-kit/loading'
 | `drawer` / `dropdown` | 各自的样式 + Overlay 遮罩 |
 | `nav-bar` | 自己的样式 + 图标字体声明（默认首页图标用 `common.base:home`） |
 | `kit-page` | 页面底色、安全区、导航栏、Overlay 遮罩、内置等待角标与命令宿主所需样式 |
+| `scroll-section` / `grid-view` / `list-view` | 各自的容器 / 子项样式（三出口互相独立，不串入） |
 
 样式表按「引这个出口最终会带进哪些 CSS」写，含组件渲染时依赖的其他组件样式——只引一个出口就能完整显示，不必再补第二行。`tests/ui.test.mjs` 逐个出口断言样式链覆盖了它渲染的依赖组件。
 
@@ -557,3 +561,4 @@ export default {
 - 2026-12-31：`nav-bar` 出口补命名档案（`presets` / `extends` / `NavBarPresetMap` 声明增强）与滚动渐显（`immersed` / `scrollFade` / `onScrollStateChange`）说明；`motion-scroll` 出口补分层渐显属性、`header-base` / `header-scrolled` 槽与 `onHeaderstatechange` 事件；出口总数不变
 - 2026-12-31：补齐下拉刷新治本修复配套说明——`motion-scroll` 出口补 `soft-max` / `backdrop-background` / `backdrop-background-size` / `backdrop-fallback-color`；`plugin` 出口补页面 `navigationStyle` 元数据注入；出口总数不变
 - 2026-12-31：`nav-bar` 出口补 `resolveNavBarExtraHeight`（`extraHeight` 归一化单一真源，NavBar 与 KitPage 共用）与 `NavBarPreset.extraHeight` 字段说明；出口总数不变
+- 2026-12-31 23:35:24：出口清单补 scroll-section / grid-view / list-view 三个细粒度出口（59 条 export 键）

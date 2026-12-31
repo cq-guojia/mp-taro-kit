@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { Children, Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 
 export interface ScrollViewInjection {
   /** 自动生成的内部 id；仅当 ScrollView 自己没写 id 时用。 */
@@ -51,9 +51,14 @@ export function injectFirstScrollView(
   return { children: next, id }
 }
 
-/** 内置滚动壳开启时，检测直接子节点里是否还有手写 ScrollView，避免嵌套滚动。 */
+/** 内置滚动壳开启时，检测直接子节点里是否还有手写 ScrollView，避免嵌套滚动（穿透 React.Fragment）。 */
 export function hasDirectScrollView(children: ReactNode, scrollViewType: unknown): boolean {
-  return Children.toArray(children).some((child) =>
-    isValidElement(child) && (child.type === scrollViewType || child.type === 'scroll-view'),
-  )
+  return Children.toArray(children).some((child) => {
+    if (!isValidElement(child)) return false
+    if (child.type === scrollViewType || child.type === 'scroll-view') return true
+    if (child.type === Fragment) {
+      return hasDirectScrollView((child.props as { children?: ReactNode }).children, scrollViewType)
+    }
+    return false
+  })
 }

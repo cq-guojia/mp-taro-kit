@@ -30,6 +30,8 @@ export interface MotionScrollDetail {
 export interface MotionScrollViewportDetail {
   width: number
   height: number
+  /** 整舞台（MotionScroll 根节点）高度；custom 模式滚区被顶部留白缩减时与 height 不同。 */
+  stageHeight: number
 }
 
 export interface MotionScrollHeaderStateDetail {
@@ -37,6 +39,8 @@ export interface MotionScrollHeaderStateDetail {
 }
 
 export interface MotionScrollProps {
+  /** 滚动模式：flow（默认，普通流视口）/ custom（scroll-view type="custom" 直接子节点）。挂载期不可变。 */
+  scrollMode?: 'flow' | 'custom'
   scrollY?: boolean
   bounces?: boolean
   showScrollbar?: boolean

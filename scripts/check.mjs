@@ -26,6 +26,7 @@ const requiredExports = [
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './frequency', './behaviors',
   './motion-track', './motion-scroll', './motion-scale', './motion-press',
+  './scroll-section', './grid-view', './list-view',
   './config/generated', './plugin', './package.json',
 ]
 

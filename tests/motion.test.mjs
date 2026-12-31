@@ -95,12 +95,18 @@ function loadNative(name, worklet = false) {
     triggerEvent(eventName, detail) { events.push({ name: eventName, detail }) },
     applyAnimatedStyle() {},
     createSelectorQuery() {
+      const results = []
       const query = {
         select: () => ({
-          boundingClientRect: (cb) => { cb({ width: 375, height: 667 }); return query },
-          exec: () => {},
+          boundingClientRect: (cb) => {
+            const rect = { width: 375, height: 667 }
+            results.push(rect)
+            if (typeof cb === 'function') cb(rect)
+            return query
+          },
+          exec: (cb) => { if (typeof cb === 'function') cb(results) },
         }),
-        exec: () => {},
+        exec: (cb) => { if (typeof cb === 'function') cb(results) },
       }
       return query
     },
@@ -891,7 +897,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
     'soft-max', 'backdrop-interactive', 'backdrop-background', 'backdrop-background-size', 'backdrop-fallback-color',
     'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
     'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
-    'header-fade-mode', 'header-bg-color', 'header-border-color',
+    'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
   ]) {
     assert.ok(scrollComponent.props.includes(prop), `清单缺 ${prop}`)
   }
@@ -917,7 +923,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
     'soft-max', 'backdrop-interactive', 'backdrop-background', 'backdrop-background-size', 'backdrop-fallback-color',
     'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
     'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
-    'header-fade-mode', 'header-bg-color', 'header-border-color',
+    'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
   ]) {
     assert.match(generated, new RegExp(`${prop}="\\{\\{i\\.${prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}\\}\\}"`), `base.wxml 缺 ${prop}`)
   }
@@ -1036,7 +1042,7 @@ test('滚动渐显通道：清单 / WXML 分层结构 / React 槽位与事件包
   const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
   for (const prop of [
     'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
-    'header-fade-mode', 'header-bg-color', 'header-border-color',
+    'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
   ]) {
     assert.ok(scrollComponent.props.includes(prop), `清单缺 ${prop}`)
   }

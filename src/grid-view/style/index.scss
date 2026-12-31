@@ -1,0 +1,17 @@
+/* GridView：Skyline / WebView 原生 grid-view 与 CSS 兜底共用的子项约束。 */
+.mptk-grid-view {
+  box-sizing: border-box;
+  width: var(--mptk-s-full);
+}
+
+.mptk-grid-view__item {
+  box-sizing: border-box;
+  display: block;
+}
+
+.mptk-grid-view__column {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

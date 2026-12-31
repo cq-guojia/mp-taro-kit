@@ -240,11 +240,13 @@ export type KitPageNavBarProps = Omit<NavBarProps, 'statusBarHeight' | 'menuButt
 
 /** 内置滚动壳的页面级覆盖；不传的项回落 runtime.kitPage。 */
 export interface KitPageScrollOptions {
+  /** 滚动模式：flow（默认，普通流视口）/ custom（scroll-view type="custom"，直接子节点交给布局原语）。挂载期不可变。 */
+  mode?: 'flow' | 'custom'
   /** 触底触发阈值（px）。 */
   lowerThreshold?: number
   /** 滚动条显隐；Skyline 不显示滚动条，WebView 生效。 */
   showScrollbar?: boolean
-  /** 底部安全区是否作为滚动内容尾距。 */
+  /** 底部安全区是否作为滚动内容尾距；custom 模式下不生效（改由布局原语 safeAreaBottom 承接）。 */
   safeAreaBottom?: boolean
   /** 到顶/到底弹性回弹；默认 `runtime.kitPage.bounces`（false，未配置刷新/二楼时不拉出底色）。 */
   bounces?: boolean
@@ -1096,13 +1098,16 @@ export function KitPage({
     throw new Error('[mp-taro-kit/kit-page] 内置滚动已开启，children 里不要再放 ScrollView；自管滚动请传 scroll={false}')
   }
   const scrollOverrides = typeof scrollOption === 'object' ? scrollOption : null
+  const scrollMode = scrollOverrides?.mode === 'custom' ? 'custom' : 'flow'
+  const customScroll = scrollMode === 'custom'
   const lowerThreshold = resolvePositiveNumber(
     scrollOverrides?.lowerThreshold,
     kitPageDefaults.lowerThreshold,
     'scroll.lowerThreshold',
   )
   const showScrollbar = scrollOverrides?.showScrollbar ?? kitPageDefaults.showScrollbar
-  const safeAreaBottom = scrollOverrides?.safeAreaBottom ?? kitPageDefaults.safeAreaBottom
+  const safeAreaBottom = customScroll ? false : (scrollOverrides?.safeAreaBottom ?? kitPageDefaults.safeAreaBottom)
+  const customSafeAreaBottomWarn = customScroll && scrollOverrides?.safeAreaBottom === true
   const scrollBounces = scrollOverrides?.bounces ?? kitPageDefaults.bounces
 
   const globalPullPolicy = getPullDownRefreshPolicy()
@@ -1262,6 +1267,11 @@ export function KitPage({
   // Skyline 不支持 scroll-view 子节点的百分比高度，量整舞台实高给内容与全屏二楼确定 px 高度。
   const [contentMinHeight, setContentMinHeight] = useState<number | null>(null)
   const viewportHeight = contentMinHeight ?? readInitialViewportHeight()
+  useEffect(() => {
+    if (customSafeAreaBottomWarn) {
+      console.warn('[mp-taro-kit/kit-page] scroll.mode="custom" 下 safeAreaBottom 不生效：安全区由布局原语承接（如 GridView / ListView 的 safeAreaBottom）')
+    }
+  }, [customSafeAreaBottomWarn])
   if (
     !builtInScroll
     && navBarProps !== null
@@ -1921,8 +1931,9 @@ export function KitPage({
             : null}
           {builtInScroll ? (
             <View className="mptk-kit-page__stage">
-              <View id={internalIdRef.current} className="mptk-kit-page__scroll">
+              <View id={internalIdRef.current} className="mptk-kit-page__scroll" onClick={handleGuideContentTap}>
                 <MotionScroll
+                  scrollMode={scrollMode}
                   scrollY
                   bounces={bounces}
                   showScrollbar={showScrollbar}
@@ -2059,18 +2070,22 @@ export function KitPage({
                   }}
                   onReachbottom={() => onReachBottom?.()}
                   onViewport={(detail) => {
-                    if (typeof detail.height === 'number' && Number.isFinite(detail.height) && detail.height > 0) {
-                      setContentMinHeight((prev) => (prev === detail.height ? prev : detail.height))
+                    const stageHeight = typeof detail.stageHeight === 'number' && Number.isFinite(detail.stageHeight) && detail.stageHeight > 0
+                      ? detail.stageHeight
+                      : detail.height
+                    if (typeof stageHeight === 'number' && Number.isFinite(stageHeight) && stageHeight > 0) {
+                      setContentMinHeight((prev) => (prev === stageHeight ? prev : stageHeight))
                     }
                   }}
                 >
-                  <View
-                    className={['mptk-kit-page__content', safeAreaBottom ? 'mptk-kit-page__content--safe-bottom' : ''].filter(Boolean).join(' ')}
-                    style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeightPx)}px` }}
-                    onClick={handleGuideContentTap}
-                  >
-                    {renderedChildren}
-                  </View>
+                  {customScroll ? renderedChildren : (
+                    <View
+                      className={['mptk-kit-page__content', safeAreaBottom ? 'mptk-kit-page__content--safe-bottom' : ''].filter(Boolean).join(' ')}
+                      style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeightPx)}px` }}
+                    >
+                      {renderedChildren}
+                    </View>
+                  )}
                 </MotionScroll>
               </View>
               {hasSecondFloor && guide.phase === 'peek' && twoLevelPhase === 'idle' && !refreshTriggered && !refreshRetracting && guidePeekHeight > 0 ? (

@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "7.1.12",
+  "version": "7.1.13",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -271,6 +271,21 @@
       "types": "./dist/motion-scroll/index.d.ts",
       "import": "./dist/motion-scroll/index.js",
       "require": "./dist/motion-scroll/index.cjs"
+    },
+    "./scroll-section": {
+      "types": "./dist/scroll-section/index.d.ts",
+      "import": "./dist/scroll-section/index.js",
+      "require": "./dist/scroll-section/index.cjs"
+    },
+    "./grid-view": {
+      "types": "./dist/grid-view/index.d.ts",
+      "import": "./dist/grid-view/index.js",
+      "require": "./dist/grid-view/index.cjs"
+    },
+    "./list-view": {
+      "types": "./dist/list-view/index.d.ts",
+      "import": "./dist/list-view/index.js",
+      "require": "./dist/list-view/index.cjs"
     },
     "./motion-scale": {
       "types": "./dist/motion-scale/index.d.ts",

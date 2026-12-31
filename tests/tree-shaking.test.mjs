@@ -576,3 +576,28 @@ test('CSS 副作用出口有 TS 7 可用的类型声明，不用 ignoreDeprecati
     assert.equal(readFileSync(declaration, 'utf8').trim(), 'export {}', `${name} 的声明不是空模块`)
   }
 })
+
+test('跨引擎布局原语三出口互相独立：grid-view / list-view / scroll-section 不串入其它原语', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const grid = await bundle(['GridView'], dir, join(root, 'dist/grid-view/index.js'))
+    assert.match(grid, /mptk-grid-view__column/, 'grid-view 产物缺 GridView 实现')
+    for (const gone of ['mptk-list-view', 'mptk-scroll-section', 'ListView', 'ScrollSection']) {
+      assert.doesNotMatch(grid, forbiddenPattern(gone), `只引 GridView 却带进了 ${gone}`)
+    }
+
+    const list = await bundle(['ListView'], dir, join(root, 'dist/list-view/index.js'))
+    assert.match(list, /mptk-list-view__item/, 'list-view 产物缺 ListView 实现')
+    for (const gone of ['mptk-grid-view', 'mptk-scroll-section', 'GridView', 'ScrollSection']) {
+      assert.doesNotMatch(list, forbiddenPattern(gone), `只引 ListView 却带进了 ${gone}`)
+    }
+
+    const section = await bundle(['ScrollSection'], dir, join(root, 'dist/scroll-section/index.js'))
+    assert.match(section, /mptk-scroll-section/, 'scroll-section 产物缺 ScrollSection 实现')
+    for (const gone of ['mptk-grid-view', 'mptk-list-view', 'GridView', 'ListView']) {
+      assert.doesNotMatch(section, forbiddenPattern(gone), `只引 ScrollSection 却带进了 ${gone}`)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

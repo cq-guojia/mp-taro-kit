@@ -3509,3 +3509,56 @@ test('KitPage 路由快照：隐藏页重渲染不随栈顶路由串页', async 
     setPageRouteProvider(() => '')
   }
 })
+
+test('scroll.mode=custom：不渲染内容包裹层、MotionScroll 接 custom、安全区告警与 harness 兼容', async () => {
+  const flow = mount(h(KitPage, { scroll: true }, '普通内容'))
+  assert.equal(motionOf(flow.container).scrollMode, 'flow', '默认 flow 保持原滚动模式')
+  assert.ok(flow.container.querySelector('.mptk-kit-page__content'), 'flow 仍渲染内容包裹层')
+  flow.unmount()
+
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => warnings.push(args.map(String).join(' '))
+  let custom
+  try {
+    custom = mount(h(KitPage, { scroll: { mode: 'custom' } }, h('div', { className: 'custom-child' }, '内容')))
+  } finally {
+    console.warn = original
+  }
+  assert.equal(motionOf(custom.container).scrollMode, 'custom')
+  assert.equal(custom.container.querySelector('.mptk-kit-page__content'), null, 'custom 不再包内容层')
+  assert.ok(custom.container.querySelector('.custom-child'), 'children 直接进滚动区')
+  assert.equal(typeof reactPropsOf(custom.container.querySelector('.mptk-kit-page__scroll')).onClick, 'function', '收起二楼引导的点击接管挂到滚动外壳')
+  assert.equal(warnings.some((item) => item.includes('safeAreaBottom 不生效')), false, '未显式传 safeAreaBottom 不刷屏')
+  custom.unmount()
+
+  let warned
+  const secondWarnings = []
+  console.warn = (...args) => secondWarnings.push(args.map(String).join(' '))
+  try {
+    warned = mount(h(KitPage, { scroll: { mode: 'custom', safeAreaBottom: true } }, '内容'))
+  } finally {
+    console.warn = original
+  }
+  assert.ok(secondWarnings.some((item) => item.includes('safeAreaBottom 不生效')), '显式 safeAreaBottom 必须开发期告警')
+  assert.equal(warned.container.querySelector('.mptk-kit-page__content--safe-bottom'), null)
+  warned.unmount()
+})
+
+test('onViewport 消费 stageHeight 作为舞台高度，height 仅作兜底', () => {
+  const entry = mount(h(KitPage, { scroll: true }, '内容'))
+  fireMotion(entry, 'onViewport', { width: 375, height: 600, stageHeight: 700 })
+  assert.equal(entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '700px')
+  entry.unmount()
+
+  const legacy = mount(h(KitPage, { scroll: true }, '内容'))
+  viewport(legacy, 640)
+  assert.equal(legacy.container.querySelector('.mptk-kit-page__content')?.style.minHeight, '640px', '缺 stageHeight 回落 height')
+  legacy.unmount()
+})
+
+test('hasDirectScrollView 穿透 React.Fragment 并保留直接子节点判定', () => {
+  assert.equal(hasDirectScrollView(h(React.Fragment, null, h(ScrollView, null, 'x')), ScrollView), true)
+  assert.equal(hasDirectScrollView(h(React.Fragment, null, h('div', null, 'x')), ScrollView), false)
+  assert.equal(hasDirectScrollView(h('div', null, h(ScrollView, null, 'x')), ScrollView), false)
+})

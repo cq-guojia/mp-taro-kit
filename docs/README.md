@@ -27,14 +27,17 @@ docs/                                               # 项目文档库入口
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本区间
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
 │   ├── frequency.md                                # 通用频控底座：规则评估（累计 / 冷却 / 自然日窗口）、记录与存储作用域、并发互斥与钩子
+│   ├── grid-view.md                                # 跨引擎网格：原生 grid-view / CSS 分栏、基础库版本门禁与安全区折算
 │   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、beforeRequest / beforeSend 钩子分层、refreshOnExpired / retryOnExpired 过期刷新与重发、上传只刷新不重发、Result 返回与错误口径
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、宿主自定义库注入、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
+│   ├── list-view.md                                # 跨引擎长列表：Skyline 原生 list-view 与 WebView / H5 普通列表回退
 │   ├── nav-bar.md                                  # NavBar 全量参数、回首页目标形态与错误收口
 │   ├── overlay.md                                  # 遮罩与浮层底座：一份遮罩、一条层级链、进出场、通用命令式弹窗宿主与安全区注入
 │   ├── platform.md                                 # 平台能力统一注入：三条 faces 通道、Taro 边界与新增能力流程
 │   ├── popup.md                                    # Popup 五档与裸壳、关闭按钮三轴、ImagePopup 图片/多图与命令式弹窗
 │   ├── router.md                                   # 路由五跳转 + 声明式 navigate、Result<RouteOutcome> 返回、参数消费与 switchTab 带参信道、页面栈治理、守卫钩子与业务方法扩展
+│   ├── scroll-section.md                           # 滚动 custom 模式混合流普通区块容器（ScrollSection）
 │   ├── segmented.md                                # Segmented 的 items 契约、指示器对象配置、文字间距与滚动对齐、异步切换
 │   ├── share.md                                    # 分享配置与透传：useShare / triggers、字段继承与 false 回平台默认、params 跨层合并与 paramsReplace、meta 透传与 transform 后置钩子、组件归属与微信桥接、插件 sharePages 白名单
 │   ├── switch.md                                   # Switch 的两种形状、五档尺寸与异步切换
@@ -169,3 +172,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-31：`skyline-rendering.md` 补 worklet 编译后 `applyAnimatedStyle` 回调不得依赖组件 `this` 的约束与修复说明（7.1.8）
 - 2026-12-31：`app.md`/`config.md`/`exports.md`/`skyline-rendering.md` 同步下拉刷新几何、单层露出画布与二楼安全区治本修复，新增 `maxOverscroll`/`backgroundHeight` 配置与 `softMax` 阻尼口径（7.1.10）
 - 2026-12-31：`app.md` / `config.md` 同步二期下拉治本（默认物理上限余量与 `maxDistance` 解耦、`pullDownRefresh.waveColor` 与 `background` / `panelCornerBackground` 正交解耦）
+- 2026-12-31 23:35:24：索引补 scroll-section.md / grid-view.md / list-view.md

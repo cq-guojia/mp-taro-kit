@@ -60,11 +60,14 @@ Component({
     headerFadeMode: { type: String, value: 'overlay' },
     headerBgColor: { type: String, value: '' },
     headerBorderColor: { type: String, value: '' },
+    scrollMode: { type: String, value: 'flow' },
   },
   data: {
+    _scrollMode: 'flow',
     _worklet: false,
     _backdropStyle: '',
     _surfaceStyle: '',
+    _trackStyle: '',
     _leadingStyle: '',
     _contentStyle: '',
     _headerStyle: '',
@@ -88,10 +91,17 @@ Component({
     scrollToTopToken: function (token) {
       if (token !== null && token !== undefined && token !== '') this._scrollToTop()
     },
+    scrollMode: function (next) {
+      const mode = next === 'custom' ? 'custom' : 'flow'
+      if (this._scrollMode && mode !== this._scrollMode) {
+        console.warn('[mptk-motion-scroll] scrollMode 挂载期不可变，忽略运行期切换：', next)
+      }
+    },
   },
   lifetimes: {
     attached() {
       this._worklet = core.detectWorklet(typeof wx !== 'undefined' ? wx : undefined, this.renderer)
+      this._scrollMode = this.data.scrollMode === 'custom' ? 'custom' : 'flow'
       this._mounted = true
       this._offset = 0
       this._scrollTopValue = 0
@@ -128,7 +138,9 @@ Component({
         const sharedHeaderCollapsedOffset = this._sharedHeaderCollapsedOffset
         const sharedCfg = this._sharedCfg
         const sharedHeaderFade = this._sharedHeaderFade
-        this.applyAnimatedStyle('#mptk-surface', () => {
+        // custom 模式的位移目标外移为包裹 leading + scroll-view 的 track。
+        const surfaceSelector = this._scrollMode === 'custom' ? '#mptk-surface-track' : '#mptk-surface'
+        this.applyAnimatedStyle(surfaceSelector, () => {
           'worklet'
           return { transform: `translate3d(0px, ${sharedOffset.value}px, 0px)` }
         })
@@ -164,9 +176,9 @@ Component({
       // _worklet 初始为 false（走 wx:else 分支）；必须在 setData 切到 wx:if 新节点渲染后再绑定，
       // 否则 applyAnimatedStyle 会绑在即将销毁的旧 #mptk-surface 上。
       if (this._worklet) {
-        this.setData({ _worklet: true }, bindAnimatedStyle)
+        this.setData({ _scrollMode: this._scrollMode, _worklet: true }, bindAnimatedStyle)
       } else {
-        this.setData({ _worklet: false })
+        this.setData({ _scrollMode: this._scrollMode, _worklet: false })
       }
     },
     ready() {
@@ -353,13 +365,18 @@ Component({
       if (this._sharedCfg) this._sharedCfg.value = this._cfg
       const headerHeight = this._cfg.headerHeight
       const headerOverlay = this._cfg.headerOverlay
-      const layoutKey = `${headerOverlay ? 1 : 0}:${headerHeight}`
+      const customMode = this._scrollMode === 'custom'
+      const layoutKey = `${customMode ? 'c' : 'f'}:${headerOverlay ? 1 : 0}:${headerHeight}`
       if (this._appliedHeaderLayout !== layoutKey) {
         this._appliedHeaderLayout = layoutKey
-        const leadingTop = headerOverlay ? 0 : headerHeight
+        const leadingTop = customMode || headerOverlay ? 0 : headerHeight
+        // custom 模式把顶部留白放到 track 外层 padding-top，真正缩减滚动视口而非只挪内容；
+        // 同时 leadingTop 归 0，避免与原 flow 分支叠加成 2 × headerHeight。
+        const trackPadding = customMode && !headerOverlay && headerHeight > 0 ? `padding-top: ${headerHeight}px;` : ''
         this.setData({
           _leadingStyle: leadingTop <= 0 ? 'top: 0px;' : `top: ${leadingTop}px;`,
-          _contentStyle: headerOverlay || headerHeight <= 0 ? '' : `padding-top: ${headerHeight}px;`,
+          _contentStyle: customMode || headerOverlay || headerHeight <= 0 ? '' : `padding-top: ${headerHeight}px;`,
+          _trackStyle: trackPadding,
         })
       }
       const fadeKey = [
@@ -414,11 +431,20 @@ Component({
     },
     _reportViewport() {
       if (typeof this.createSelectorQuery !== 'function') return
-      this.createSelectorQuery().select('#mptk-scroll-view').boundingClientRect((rect) => {
-        if (rect && typeof rect.width === 'number' && typeof rect.height === 'number') {
-          this._emit('onViewport', { width: rect.width, height: rect.height })
-        }
-      }).exec()
+      this.createSelectorQuery()
+        .select('#mptk-scroll-view')
+        .boundingClientRect()
+        .select('.mptk-motion-scroll')
+        .boundingClientRect()
+        .exec((res) => {
+          const rect = Array.isArray(res) ? res[0] : null
+          if (!rect || typeof rect.width !== 'number' || typeof rect.height !== 'number') return
+          const stage = Array.isArray(res) ? res[1] : null
+          // 根节点高度是整舞台高（含 custom 模式被 padding-top 扣掉的顶部留白），滚区高度另算；
+          // KitPage 的二楼高度 / 渐显阈值按舞台高计算，必须两者分离上报。
+          const stageHeight = stage && typeof stage.height === 'number' ? stage.height : rect.height
+          this._emit('onViewport', { width: rect.width, height: rect.height, stageHeight })
+        })
     },
     _nextTick(fn) {
       if (typeof wx !== 'undefined' && wx && typeof wx.nextTick === 'function') wx.nextTick(fn)
