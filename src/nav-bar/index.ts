@@ -15,6 +15,7 @@ export {
 export {
   NAV_BAR_SCROLL_FADE_DEFAULTS,
   getNavBarPresets,
+  resolveNavBarExtraHeight,
   resolveNavBarProps,
   setNavBarPresets,
   type NavBarPreset,

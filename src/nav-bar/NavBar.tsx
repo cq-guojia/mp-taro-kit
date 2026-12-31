@@ -6,6 +6,7 @@ import { Icon } from '../icon/Icon.js'
 import { getNavBarHomePolicy, resolveNavBarLeft } from './home.js'
 import {
   getNavBarPresets,
+  resolveNavBarExtraHeight,
   resolveNavBarProps as resolvePresetNavBarProps,
   type NavBarPreset,
   type NavBarPresetName,
@@ -118,6 +119,8 @@ function renderTitle(title: ReactNode): ReactNode {
  * 状态栏与胶囊几何由调用方注入；左侧按钮按页面栈与回首页策略自动判断，
  * 策略默认值来自 createKitApp 的 `navBar`，页面级同名 props 覆盖；页面重新显示时重算。
  * 不使用 Skyline 命中不可靠的 fixed。
+ * `extraHeight` 让内容区在胶囊行基准之下向下加高：内置返回键 / 首页键 / 默认标题仍锁胶囊行，
+ * 自定义槽位占满整高；overlay 模式下 scrolled 层只渲染显式 `scrolledCenter`，不会自动沿用 `center`。
  */
 export function NavBar(inputProps: NavBarProps) {
   const props = inputProps.preset !== undefined
@@ -136,6 +139,7 @@ export function NavBar(inputProps: NavBarProps) {
     scrolledRight,
     immersed,
     scrollFade,
+    extraHeight,
     variant = 'single',
     managedBg,
     statusBarHeight,
@@ -151,7 +155,9 @@ export function NavBar(inputProps: NavBarProps) {
     homeIcon,
   } = props
   const gap = Math.max(menuButton.top - statusBarHeight, 0)
-  const contentHeight = menuButton.height + gap * 2
+  const baseContentHeight = menuButton.height + gap * 2
+  const safeExtraHeight = resolveNavBarExtraHeight(extraHeight)
+  const contentHeight = baseContentHeight + safeExtraHeight
   const totalHeight = statusBarHeight + contentHeight
   const isScrolled = variant === 'scrolled'
   const fadeMode: NavBarScrollFadeMode | undefined = typeof scrollFade === 'object' && scrollFade !== null
@@ -267,6 +273,15 @@ export function NavBar(inputProps: NavBarProps) {
     : hasRight
       ? {}
       : { paddingRight: `${String(capsuleInset)}px` }
+  // 加高只在底部扩展：内置返回键与默认标题锁回胶囊行，自定义槽位占满整高；
+  // 未加高（extraHeight 缺省 / 0）时不注入任何内联样式，与现状一像素不差。
+  const builtinRowStyle: CSSProperties | undefined = safeExtraHeight > 0
+    ? { height: `${String(baseContentHeight)}px`, bottom: 'auto', alignSelf: 'flex-start' }
+    : undefined
+  const slotStretchStyle: CSSProperties | undefined = safeExtraHeight > 0
+    ? { alignSelf: 'stretch' }
+    : undefined
+  const centerIsBuiltin = effectiveCenter === undefined || effectiveCenter === null
 
   const handleLeft = (): void => {
     if (action === 'back') {
@@ -292,11 +307,11 @@ export function NavBar(inputProps: NavBarProps) {
   const leftNode = effectiveLeft === null
     ? null
     : effectiveLeft !== undefined
-      ? <View className="mptk-navbar__left">{renderSlot(effectiveLeft, slotCtx)}</View>
+      ? <View className="mptk-navbar__left" style={slotStretchStyle}>{renderSlot(effectiveLeft, slotCtx)}</View>
       : action === 'none'
         ? null
         : (
-            <View className="mptk-navbar__back" onClick={handleLeft}>
+            <View className="mptk-navbar__back" style={builtinRowStyle} onClick={handleLeft}>
               {action === 'back'
                 ? backIcon ?? <Icon name="common.base:move-left" size="md" />
                 : <View className="mptk-navbar__back-icon">{homeNode}</View>}
@@ -307,7 +322,10 @@ export function NavBar(inputProps: NavBarProps) {
     <View className={names.join(' ')} style={{ paddingTop: `${statusBarHeight}px` }}>
       <View className="mptk-navbar__content" style={{ height: `${contentHeight}px` }}>
         {leftNode}
-        <View className="mptk-navbar__center" style={centerStyle}>
+        <View
+          className="mptk-navbar__center"
+          style={centerIsBuiltin ? { ...centerStyle, ...builtinRowStyle } : { ...centerStyle, ...slotStretchStyle }}
+        >
           {effectiveCenter !== undefined && effectiveCenter !== null
             ? renderSlot(effectiveCenter, slotCtx)
             : hideBaseDefaultTitle
@@ -320,7 +338,7 @@ export function NavBar(inputProps: NavBarProps) {
                 )}
         </View>
         {hasRight ? (
-          <View className="mptk-navbar__right" style={rightStyle}>{renderSlot(effectiveRight, slotCtx)}</View>
+          <View className="mptk-navbar__right" style={{ ...rightStyle, ...slotStretchStyle }}>{renderSlot(effectiveRight, slotCtx)}</View>
         ) : null}
       </View>
     </View>

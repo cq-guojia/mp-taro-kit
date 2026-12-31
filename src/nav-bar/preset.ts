@@ -60,6 +60,13 @@ export interface NavBarPreset extends NavBarHomeOptions {
   scrolledRight?: NavBarSlot
   immersed?: boolean
   scrollFade?: boolean | NavBarScrollFadeOptions
+  /**
+   * 内容区在胶囊行基准高度之下额外向下加高的高度（px，默认 0）。
+   * 顶部始终贴齐 statusBarHeight，只向下扩展；内置返回键 / 首页键 / 默认标题仍按胶囊行居中，
+   * 自定义槽位（left / center / right 及 scrolled*）占满加高后的内容区，
+   * 真实高度从 `NavBarSlotContext.navbarHeight` / `totalHeight` 读取。
+   */
+  extraHeight?: number
   showBack?: boolean
   backIcon?: ReactNode
   onBack?: () => void
@@ -71,6 +78,19 @@ export const NAV_BAR_SCROLL_FADE_DEFAULTS = {
   start: 80,
   end: 280,
   mode: 'overlay' as const,
+}
+
+/**
+ * `extraHeight` 归一化的单一真源（NavBar 与 KitPage 共用，禁止各写一套）：
+ * 有限正数按原值生效；未传返回 0；负数或非有限数告警后按 0 处理。
+ */
+export function resolveNavBarExtraHeight(value: number | undefined): number {
+  if (value === undefined) return 0
+  if (!Number.isFinite(value) || value < 0) {
+    console.warn(`[mp-taro-kit/nav-bar] extraHeight 必须为非负有限数（px），已按 0 处理：${String(value)}`)
+    return 0
+  }
+  return value
 }
 
 interface PresetSlot {

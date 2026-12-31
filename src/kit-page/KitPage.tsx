@@ -92,7 +92,7 @@ import {
 } from '../motion-scroll/index.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
-import { getNavBarPresets, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
+import { getNavBarPresets, resolveNavBarExtraHeight, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
 import { getPageNavigationStyle } from '../utils/navigation-style.js'
@@ -1288,9 +1288,12 @@ export function KitPage({
   const fadeBorderColor = scrollFadeEnabled && fadeOptions.borderBottom === true ? 'var(--mptk-border)' : ''
   const headerOverlay = navBarProps !== null
     && (navBarProps.immersed === true || (scrollFadeEnabled && navBarProps.immersed !== false))
+  // 导航栏内容区向下加高（与 NavBar 同一归一化口径）：scrollFade 首帧兜底用 safeArea.top（含基准胶囊行）
+  // 再补 extraHeight；非 scrollFade 走实测（实测已含加高），仅首帧兜底补上。
+  const navBarExtraHeight = resolveNavBarExtraHeight(navBarProps?.extraHeight)
   const topAreaHeight = scrollFadeEnabled
-    ? safeArea.top + (header != null ? (measuredTopAreaHeight ?? 0) : 0)
-    : (measuredTopAreaHeight ?? (navBarProps !== null && header == null ? safeArea.top : 0))
+    ? safeArea.top + navBarExtraHeight + (header != null ? (measuredTopAreaHeight ?? 0) : 0)
+    : (measuredTopAreaHeight ?? (navBarProps !== null && header == null ? safeArea.top + navBarExtraHeight : 0))
   const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
   const waveHasNavBar = navBarProps !== null
   // 顶部安全起点：自定义导航栏下让出状态栏/导航栏，原生导航栏为 0；业务零配置，插件元数据自动判定。

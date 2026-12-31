@@ -6,7 +6,7 @@
 
 同出口另导出 `setNavBarHomePolicy` / `getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 及 `NavBarHomeTarget` / `NavBarHomePayload` / `NavBarHomeOptions` / `NavBarHomePolicy` / `NavBarLeftResolution` 类型，供非 React 场景复用同一判定。
 
-命名档案同出口另导出 `setNavBarPresets` / `getNavBarPresets` / `resolveNavBarProps` / `NAV_BAR_SCROLL_FADE_DEFAULTS` 与 `NavBarPreset` / `NavBarPresetName` / `NavBarPresetMap` / `NavBarScrollFadeMode` / `NavBarScrollFadeOptions` / `NavBarSlot` / `NavBarSlotContext` 类型；`withNavBar({ presets })` 也会把它们写入同一个跨分包单例。
+命名档案同出口另导出 `setNavBarPresets` / `getNavBarPresets` / `resolveNavBarProps` / `resolveNavBarExtraHeight` / `NAV_BAR_SCROLL_FADE_DEFAULTS` 与 `NavBarPreset` / `NavBarPresetName` / `NavBarPresetMap` / `NavBarScrollFadeMode` / `NavBarScrollFadeOptions` / `NavBarSlot` / `NavBarSlotContext` 类型；`withNavBar({ presets })` 也会把它们写入同一个跨分包单例。
 
 ### 参数 / 输入
 
@@ -32,6 +32,7 @@
 | `scrolledTitle` / `scrolledLeft` / `scrolledCenter` / `scrolledRight` | 同上 | 否 | 未传回落基础态字段（`overlay` 只显式给 `scrolled*`） | 滚过阈值后的双态层内容 |
 | `immersed` | boolean | 否 | 默认 `false` | 沉浸态：透明无底色；`KitPage` 据此开启 `headerOverlay`（内容从 y=0 排布） |
 | `scrollFade` | `boolean \| NavBarScrollFadeOptions` | 否 | `true` 走默认；`false` 关闭 | 滚动渐显配置（仅 `KitPage` 内置滚动壳生效） |
+| `extraHeight` | number | 否 | 非负有限数（px），默认 `0`；非法值告警按 `0` 兜底 | 内容区在胶囊行基准之下向下加高：顶部始终贴齐状态栏；内置返回键 / 首页键 / 默认标题仍锁胶囊行垂直居中，自定义槽位（`left` / `center` / `right` 及 `scrolled*`）占满加高后的整高，真实高度从槽位上下文 `navbarHeight` / `totalHeight` 读取；`KitPage` 的 `scrollFade` 遮罩、底线与 `topAreaHeight` 相关几何同步跟随 |
 | `onScrollStateChange` | `(scrolled: boolean) => void` | 否 | 仅阈值边沿翻转触发 | 与 `scrollFade.onStateChange` 同槽收敛，后层替换前层，不双执行 |
 | `variant` | `'single' \| 'base' \| 'scrolled'` | 否 | 默认 `single` | 分层渲染视图，供 `KitPage` 的 `header-base` / `header-scrolled` 槽使用；`KitPage` 另传 `managedBg` 让 `base` / `scrolled` 两层都透明且不画底线，背景与 hairline 统一由原生 `#mptk-header-bg` 承担，独立 `<NavBar variant="scrolled" />` 仍保持不透明实底与自身底线 |
 
@@ -52,7 +53,7 @@
 
 页面 props 的 `className` 整体替换档案 `className`（不做拼接）。
 
-`scrollFade` 默认值 `NAV_BAR_SCROLL_FADE_DEFAULTS = { start: 80, end: 280, mode: 'overlay' }`（750 设计稿口径）；`KitPage` 折算为设备逻辑 px 后驱动 `<MotionScroll>` 的原生渐显通道：`start` 为开始渐显、`end` 为完全不透明遮盖，`mode: 'overlay'` 保持 base 层不透明并渐显背景与 scrolled 层（base 层默认隐藏 `title` / `titleIcon`，由 scrolled 层承接渐显标题；显式传 `scrolledTitle` 时 base 仍显示 `title` 并切到 `scrolledTitle`；`scrolledLeft` / `scrolledRight` 仅在显式给出时渲染于 scrolled 层），`mode: 'crossfade'` 让 base 淡出、背景与 scrolled 淡入。`background` 为 `{ light, dark }` 时按当前主题取色，未传时走 `var(--mptk-surface-1)`；`borderBottom: true` 在完全覆盖时显示底部 hairline，颜色走 `var(--mptk-border)`，粗细由原生层统一 `1px`；托管模式下 NavBar 自身不铺背景、不叠画底线。
+`scrollFade` 默认值 `NAV_BAR_SCROLL_FADE_DEFAULTS = { start: 80, end: 280, mode: 'overlay' }`（750 设计稿口径）；`KitPage` 折算为设备逻辑 px 后驱动 `<MotionScroll>` 的原生渐显通道：`start` 为开始渐显、`end` 为完全不透明遮盖，`mode: 'overlay'` 保持 base 层不透明并渐显背景与 scrolled 层（base 层默认隐藏 `title` / `titleIcon`，由 scrolled 层承接渐显标题；显式传 `scrolledTitle` 时 base 仍显示 `title` 并切到 `scrolledTitle`；`scrolledLeft` / `scrolledCenter` / `scrolledRight` 仅在显式给出时渲染于 scrolled 层——只传 `center` 不传 `scrolledCenter` 时，scrolled 层不会自动沿用 `center`），`mode: 'crossfade'` 让 base 淡出、背景与 scrolled 淡入。`background` 为 `{ light, dark }` 时按当前主题取色，未传时走 `var(--mptk-surface-1)`；`borderBottom: true` 在完全覆盖时显示底部 hairline，颜色走 `var(--mptk-border)`，粗细由原生层统一 `1px`；托管模式下 NavBar 自身不铺背景、不叠画底线。
 
 `NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `app.createKitApp(App, { navBar: withNavBar(options?) })` 注入；两项支持函数形式，在页面渲染时懒读。未配 `withNavBar` 或两项未传时，解析阶段经 `app.createKitApp` 注入的 app 配置读取器懒读 `entryPagePath ?? pages[0]` 与 `tabBar.list`。
 
@@ -105,3 +106,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-23 13:19:06：补 `app.createKitApp` 写法与未配 withNavBar 时经共享 app 配置槽懒读注册首页 / tabBar 清单
 - 2026-12-25：默认返回图标由文字字符改为 `common.base:move-left` 图标字体（`size="md"`），`backIcon` 覆盖能力不变；对齐微信原生：标题字号 30px、字重 400、左键内距收至 `--mptk-space-3`
 - 2026-12-31：补命名档案（`presets` / `extends` / `NavBarPresetMap`）、开放槽位（`left` / `center` / `right` / `scrolled*` / `align` / `availableWidth`）与滚动渐显 `immersed` + `scrollFade`（`headerBase` / `headerScrolled` 分层）；返修托管背景透明、`overlay` 首屏隐藏默认标题、节点标题不包 `Text`、`null` 槽位语义、`center` 优先级与胶囊避让
+- 2026-12-31：新增 `extraHeight`（内容区向下加高，内置元素锁胶囊行、自定义槽位占满整高、`KitPage` 遮罩几何同步）与出口 `resolveNavBarExtraHeight`；明确 `overlay` 模式 scrolled 层不自动沿用 `center` 的语义

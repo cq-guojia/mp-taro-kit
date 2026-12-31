@@ -52,6 +52,7 @@ const {
   NAV_BAR_SCROLL_FADE_DEFAULTS,
   NavBar,
   getNavBarPresets,
+  resolveNavBarExtraHeight,
   resolveNavBarProps,
   setNavBarPresets,
 } = await import('../dist/nav-bar/index.js')
@@ -198,6 +199,61 @@ test('NavBar 开放槽位：left/center/right 渲染函数收到上下文与 ava
   } finally {
     console.warn = originalWarn
   }
+})
+
+test('NavBar extraHeight：内容区向下加高、内置元素锁胶囊行、自定义槽位占满整高、非法值兜底与档案合并', () => {
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32, left: 300, width: 87 } })
+
+  // 档案继承 + 页面覆盖（resolveNavBarProps 对普通字段按层覆盖）
+  setNavBarPresets({ tall: { extraHeight: 16 } })
+  assert.equal(resolveNavBarProps({ ...baseProps(), preset: 'tall' }, getNavBarPresets()).extraHeight, 16, '档案 extraHeight 沿链继承')
+  assert.equal(resolveNavBarProps({ ...baseProps(), preset: 'tall', extraHeight: 24 }, getNavBarPresets()).extraHeight, 24, '页面覆盖档案 extraHeight')
+  resetKitForTests()
+
+  // 归一化单一真源：未传 0、有限正数原值、负数 / 非有限数告警回落 0
+  const originalWarn = console.warn
+  const warnings = []
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    assert.equal(resolveNavBarExtraHeight(undefined), 0)
+    assert.equal(resolveNavBarExtraHeight(12.5), 12.5)
+    assert.equal(resolveNavBarExtraHeight(0), 0)
+    assert.equal(resolveNavBarExtraHeight(-5), 0)
+    assert.equal(resolveNavBarExtraHeight(Number.NaN), 0)
+    assert.equal(resolveNavBarExtraHeight(Number.POSITIVE_INFINITY), 0)
+    assert.match(warnings.join('\n'), /extraHeight/, '非法值要告警')
+  } finally {
+    console.warn = originalWarn
+  }
+
+  // 加高渲染：内容区总高、槽位上下文、内置返回键与默认标题锁胶囊行、自定义槽位占满
+  const probe = (ctx) => h('text', { className: 'slot-probe' }, `${ctx.navbarHeight}|${ctx.totalHeight}`)
+  const expanded = render(h(NavBar, {
+    ...baseProps(),
+    showBack: true,
+    title: '标题',
+    extraHeight: 16,
+    center: probe,
+  }))
+  assert.match(expanded, /class="mptk-navbar__content" style="height:68px"/, '内容区高度 = 胶囊行 52 + extraHeight 16')
+  assert.match(expanded, /class="slot-probe">68\|88</, '槽位上下文透传加高后的 navbarHeight / totalHeight')
+  assert.match(expanded, /class="mptk-navbar__back" style="height:52px;bottom:auto;align-self:flex-start"/, '内置返回键锁定胶囊行不随加高下沉')
+  assert.match(expanded, /class="mptk-navbar__center"[^>]*align-self:stretch/, '自定义 center 占满加高后的整高，不锁胶囊行')
+
+  const builtinCenter = render(h(NavBar, { ...baseProps(), showBack: true, title: '标题', extraHeight: 16 }))
+  assert.match(builtinCenter, /class="mptk-navbar__center"[^>]*height:52px/, '默认标题锁定胶囊行')
+
+  const withLeft = render(h(NavBar, { ...baseProps(), align: 'left', extraHeight: 16, left: probe }))
+  assert.match(withLeft, /class="mptk-navbar__left" style="align-self:stretch"/, '自定义 left 槽占满加高后的内容区')
+
+  // 未加高：无任何内联对齐样式，像素零变化
+  const plain = render(h(NavBar, { ...baseProps(), showBack: true, title: '标题' }))
+  assert.match(plain, /class="mptk-navbar__content" style="height:52px"/, '缺省 extraHeight 保持胶囊行高度')
+  assert.doesNotMatch(plain, /align-self/, '未加高不注入内联对齐样式')
+
+  const negative = render(h(NavBar, { ...baseProps(), title: '标题', extraHeight: -5 }))
+  assert.match(negative, /class="mptk-navbar__content" style="height:52px"/, '负数 extraHeight 按 0 兜底')
 })
 
 test('NavBar 标题节点与槽位边界：图片标题不包 Text、left:null 干净隐藏、center:null 清除档案 center、胶囊避让与省略号', () => {
