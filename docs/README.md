@@ -166,3 +166,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-30 22:14:57：`app.md` 按第二期 v2 重写 `secondFloor.guide`（单次水滴预览 + 默认细双下箭头 + 水滴遮罩、独立 hook / 类型文件、`offset` 76、手势与 `stopOnOpen` 口径），并清理旧步骤 API 文案；demo 下拉设置收敛为单一「引导提示」滑块
 - 2026-12-31：索引同步 `app.md` 新增 `withSecondFloor` 与下拉刷新 / 二楼全量槽位（三层字段级合并、配置项与兼容键口径）；`config.md` 补 `runtime.kitPage` 全量表；`exports.md` 集成 builder 数改六个
 - 2026-12-31：返修同步 `app.md`（`damping` 纯二楼链、`closeButton` 布尔/对象合并、`guide.handle` 互斥与类型改名 `SecondFloorStateSnapshot`）
+- 2026-12-31：`skyline-rendering.md` 补 worklet 编译后 `applyAnimatedStyle` 回调不得依赖组件 `this` 的约束与修复说明（7.1.8）

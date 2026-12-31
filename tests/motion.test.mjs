@@ -110,6 +110,30 @@ function loadNative(name, worklet = false) {
   return { definition, instance, events, setDataCalls }
 }
 
+// 提取 applyAnimatedStyle 回调的 worklet 函数体：编译到 UI 线程后内部没有组件实例 this。
+function animatedStyleBodies(source) {
+  const bodies = []
+  let index = source.indexOf('this.applyAnimatedStyle(')
+  while (index !== -1) {
+    const open = source.indexOf('{', source.indexOf('=>', index))
+    let depth = 0
+    let end = open
+    for (let i = open; i < source.length; i += 1) {
+      if (source[i] === '{') depth += 1
+      else if (source[i] === '}') {
+        depth -= 1
+        if (depth === 0) {
+          end = i
+          break
+        }
+      }
+    }
+    bodies.push(source.slice(open, end + 1))
+    index = source.indexOf('this.applyAnimatedStyle(', end + 1)
+  }
+  return bodies
+}
+
 // 提取所有含 'worklet' 指令的函数体（按花括号配对，含 applyAnimatedStyle 回调）。
 function workletBodies(source) {
   const bodies = []
@@ -221,10 +245,15 @@ test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
   }
 })
 
-test('Worklet 静态约束：无 .bind()、只读 SharedValue、runOnJS 用预绑定回调', () => {
+test('Worklet 静态约束：无 .bind()、只读 SharedValue、runOnJS 用预绑定回调、applyAnimatedStyle 回调不依赖 this', () => {
   for (const component of manifest.COMPONENTS) {
     const source = nativeRead(`components/${component.name}/index.js`)
     assert.match(source, /this\._jsEmit\w*\s*=\s*this\._emit\w*\.bind\(this\)/, `${component.name} 未在 JS 线程预绑定回调`)
+    const animatedBodies = animatedStyleBodies(source)
+    assert.ok(animatedBodies.length >= 1, `${component.name} 缺 applyAnimatedStyle 回调`)
+    for (const body of animatedBodies) {
+      assert.doesNotMatch(body, /\bthis\b/, `${component.name} applyAnimatedStyle worklet 回调引用了 this，应先捕获共享值为局部变量`)
+    }
     const bodies = workletBodies(source)
     assert.ok(bodies.length >= 2, `${component.name} Worklet 函数数量异常`)
     for (const body of bodies) {

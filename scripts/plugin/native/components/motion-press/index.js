@@ -38,9 +38,10 @@ Component({
       if (this._worklet) {
         this._sharedScale = wx.worklet.shared(1)
         this._sharedCfg = wx.worklet.shared(this._cfg)
+        const sharedScale = this._sharedScale
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
-          return { transform: `scale(${this._sharedScale.value})` }
+          return { transform: `scale(${sharedScale.value})` }
         })
       }
       this._applyConfig()

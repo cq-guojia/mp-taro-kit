@@ -42,10 +42,13 @@ Component({
         this._sharedTx = wx.worklet.shared(0)
         this._sharedTy = wx.worklet.shared(0)
         this._sharedCfg = wx.worklet.shared(this._cfg)
+        const sharedScale = this._sharedScale
+        const sharedTx = this._sharedTx
+        const sharedTy = this._sharedTy
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
           return {
-            transform: `translate3d(${this._sharedTx.value}px, ${this._sharedTy.value}px, 0px) scale(${this._sharedScale.value})`,
+            transform: `translate3d(${sharedTx.value}px, ${sharedTy.value}px, 0px) scale(${sharedScale.value})`,
           }
         })
       }

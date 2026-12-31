@@ -47,10 +47,12 @@ Component({
         this._sharedOffset = wx.worklet.shared(0)
         this._sharedLastReported = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedCfg = wx.worklet.shared(this._cfg)
+        const sharedOffset = this._sharedOffset
+        const sharedCfg = this._sharedCfg
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
-          const cfg = this._sharedCfg.value
-          const value = this._sharedOffset.value
+          const cfg = sharedCfg.value
+          const value = sharedOffset.value
           const x = cfg.axis === 'x' || cfg.axis === 'xy' ? value : 0
           const y = cfg.axis === 'y' || cfg.axis === 'xy' ? value : 0
           return { transform: `translate3d(${x}px, ${y}px, 0px)` }

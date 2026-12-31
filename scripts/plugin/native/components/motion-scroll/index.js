@@ -115,23 +115,28 @@ Component({
       if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
       const bindAnimatedStyle = () => {
         if (!this._worklet || !this._sharedOffset) return
+        // worklet 真正编译后回调内没有组件实例的 this，共享值必须在绑定时取成局部变量再被闭包捕获。
+        const sharedOffset = this._sharedOffset
+        const sharedHeaderCollapsedOffset = this._sharedHeaderCollapsedOffset
+        const sharedCfg = this._sharedCfg
+        const sharedHeaderFade = this._sharedHeaderFade
         this.applyAnimatedStyle('#mptk-surface', () => {
           'worklet'
-          return { transform: `translate3d(0px, ${this._sharedOffset.value}px, 0px)` }
+          return { transform: `translate3d(0px, ${sharedOffset.value}px, 0px)` }
         })
         this.applyAnimatedStyle('#mptk-header', () => {
           'worklet'
-          return { transform: `translate3d(0px, ${this._sharedHeaderCollapsedOffset.value}px, 0px)` }
+          return { transform: `translate3d(0px, ${sharedHeaderCollapsedOffset.value}px, 0px)` }
         })
         this.applyAnimatedStyle('#mptk-header-bg', () => {
           'worklet'
-          const cfg = this._sharedCfg.value
-          return { opacity: cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0 }
+          const cfg = sharedCfg.value
+          return { opacity: cfg.headerFadeEnabled ? sharedHeaderFade.value : 0 }
         })
         this.applyAnimatedStyle('#mptk-header-base', () => {
           'worklet'
-          const cfg = this._sharedCfg.value
-          const fade = cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0
+          const cfg = sharedCfg.value
+          const fade = cfg.headerFadeEnabled ? sharedHeaderFade.value : 0
           const crossfade = cfg.headerFadeMode === 'crossfade'
           return {
             opacity: crossfade ? 1 - fade : 1,
@@ -140,8 +145,8 @@ Component({
         })
         this.applyAnimatedStyle('#mptk-header-scrolled', () => {
           'worklet'
-          const cfg = this._sharedCfg.value
-          const fade = cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0
+          const cfg = sharedCfg.value
+          const fade = cfg.headerFadeEnabled ? sharedHeaderFade.value : 0
           return {
             opacity: fade,
             pointerEvents: fade <= 0.5 ? 'none' : 'auto',
