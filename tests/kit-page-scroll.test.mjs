@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { installDom, setRenderer, mount, cleanupDom, flush } from './helpers/dom.mjs'
+import { installDom, setRenderer, mount, cleanupDom, flush, assertAbsent } from './helpers/dom.mjs'
 import { preResolve } from './helpers/resolve.mjs'
 import { TARO_COMMON_API } from './helpers/taro-stub.mjs'
 
@@ -23,7 +23,12 @@ const make = (tag) => (props) => {
   ;(globalThis.__mptkScrollProps ??= []).push({ tag, props: rest })
   const attrs = {}
   for (const [key, value] of Object.entries(rest)) {
-    if (value === undefined || typeof value === 'function' || value !== null && typeof value === 'object') continue
+    if (value === undefined) continue
+    if (typeof value === 'function') {
+      if (key.startsWith('on')) attrs[key] = value
+      continue
+    }
+    if (value !== null && typeof value === 'object') continue
     attrs['data-' + key.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())] = String(value)
   }
   if (props.className !== undefined) attrs.class = props.className
@@ -46,11 +51,12 @@ export const Canvas = make('mptk-canvas')
 const taroStub = `
 import React from ${reactUrl}
 const noop = () => {}
-const register = () => (fn) => {
+const register = (kind) => (fn) => {
   const ref = React.useRef(fn)
   ref.current = fn
   React.useLayoutEffect(() => {
     const callback = (...args) => ref.current(...args)
+    callback.__mptkHook = kind
     ;(globalThis.__mptkScrollHooks ??= []).push(callback)
     return () => {
       const list = globalThis.__mptkScrollHooks
@@ -59,12 +65,12 @@ const register = () => (fn) => {
     }
   }, [])
 }
-export const useLoad = register()
-export const useReady = register()
-export const useDidShow = register()
-export const useDidHide = register()
-export const useUnload = register()
-export const useShareAppMessage = register()
+export const useLoad = register('useLoad')
+export const useReady = register('useReady')
+export const useDidShow = register('useDidShow')
+export const useDidHide = register('useDidHide')
+export const useUnload = register('useUnload')
+export const useShareAppMessage = register('useShareAppMessage')
 export default {
   getCurrentInstance: () => ({ page: globalThis.__mptkDomPage }),
   getCurrentPages: () => globalThis.__mptkDomStack ?? [],
@@ -140,6 +146,9 @@ const {
   resolveSecondFloorPreview,
   resolveSecondFloorPreviewStart,
   resolveSecondFloorStatus,
+  resolveSecondFloorGuideDelayMs,
+  resolveSecondFloorGuidePeekOffsetPx,
+  resolveSecondFloorGuideStepDuration,
 } = await import('../dist/kit-page/second-floor.js')
 const { validateConfig, renderRuntimeGenerated, resolveConfig } = await import('../scripts/lib/kit-config.mjs')
 const { toCanonicalIR } = await import('../scripts/lib/kit-config-shape.mjs')
@@ -161,10 +170,6 @@ function lastProps(match) {
 
 function viewPropsByClass(token) {
   return lastProps((entry) => entry.tag === 'mptk-view' && hasToken(entry.props.className, token))
-}
-
-function textPropsByClass(token) {
-  return lastProps((entry) => entry.tag === 'mptk-text' && String(entry.props.className ?? '').includes(token))
 }
 
 function innerScrollProps() {
@@ -1476,7 +1481,9 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中�
   const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
   assert.equal(stage?.style.height, '280px', 'dy=280 时预览层延伸至 dy，由反转波浪遮罩裁切')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(0.75)')
-  assert.ok((entry.container.querySelector('.mptk-wave__svg--inverted')) !== null, '二楼下拉态使用反转波浪遮罩，一楼底色向上拱起盖二楼')
+  const invertedWave = entry.container.querySelector('.mptk-wave__svg--inverted')
+  assert.ok(invertedWave !== null, '二楼下拉态使用反转波浪遮罩，一楼底色向上拱起盖二楼')
+  assert.match(invertedWave.style.backgroundImage, /viewBox='0 0 1000 120'.*fill='%23f2f3f5'.*L1000,112 L0,112 Z/, '反转波浪注入一楼同色实色 SVG，规避 mask-image 顶边渗线')
   assert.equal((entry.container.querySelector('.mptk-wave__backing')) === null, true, '反转遮罩无需额外垫底条')
   moveTo(entry, 350)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '350px')
@@ -1485,9 +1492,9 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中�
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(1)')
   entry.unmount()
 
+  assert.match(read('src/kit-page/ElasticWaveIndicator.tsx'), /function buildInvertedWaveBg\(color: string\)[\s\S]*?viewBox='0 0 1000 120'[\s\S]*?fill='\$\{encoded\}'[\s\S]*?L1000,112 L0,112 Z/, '反转波浪由实色 SVG 注入，不再依赖 mask-image + background-color')
   const pageScss = read('src/kit-page/style/page-scroll.scss')
-  assert.match(pageScss, /\$mptk-wave-mask-inverted:[^;]*L1000,100 L0,100 Z/)
-  assert.match(pageScss, /\.mptk-wave__svg--inverted\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)
+  assert.match(pageScss, /\.mptk-wave__svg--inverted\s*\{[^}]*background-color:\s*transparent[^}]*bottom:\s*-10px[^}]*height:\s*144px[^}]*mask-image:\s*none/)
   assert.doesNotMatch(read('demo/src/pages/kit-page/index.tsx'), /threshold:\s*140/, '演示页不再硬编码 140 阈值')
 
   const full = mount(h(KitPage, {
@@ -1552,8 +1559,8 @@ test('正反对称：下拉与回拉的圆环 / 箭头 / 二楼预览快照逐�
   assert.equal(forward.get(140).right, null)
   assert.equal(forward.get(140).panel.opacity, '0.0733')
   assert.equal(forward.get(140).panel.transform, 'scale(0.74)')
-  const arrowProps = textPropsByClass('mptk-wave__arrow')
-  assert.equal(arrowProps.style?.fontSize, '36rpx', '向下箭头缩小为 36rpx')
+  const arrowNode = entry.container.querySelector('.mptk-wave__arrow')
+  assert.equal(arrowNode?.querySelectorAll('.mptk-kit-second-floor__guide-chevron').length, 2, '手动下拉与引导共用细双下尖角')
 
   const reverse = []
   moveTo(entry, 139)
@@ -1922,4 +1929,586 @@ test('secondFloor.hideNavBar: true 进二楼整条收起顶部区、背景过渡
   await wait(340)
   assert.equal((panelFixed.container.querySelector('.mptk-kit-second-floor')) === null, true)
   panelFixed.unmount()
+})
+
+function createGuideHandle(overrides = {}) {
+  return {
+    check: overrides.check ?? (async () => ({ allowed: true, reason: null, record: {} })),
+    markShown: overrides.markShown ?? (async () => ({})),
+    markCompleted: overrides.markCompleted ?? (async () => ({})),
+    markDismissed: overrides.markDismissed ?? (async () => ({})),
+    getRecord: overrides.getRecord ?? (async () => null),
+    reset: overrides.reset ?? (async () => {}),
+  }
+}
+
+function fireHideHooks() {
+  React.act(() => {
+    for (const callback of [...(globalThis.__mptkScrollHooks ?? [])]) {
+      if (callback.__mptkHook === 'useDidHide') callback()
+    }
+  })
+}
+
+function fireShowHooks() {
+  React.act(() => {
+    for (const callback of [...(globalThis.__mptkScrollHooks ?? [])]) {
+      if (callback.__mptkHook === 'useDidShow') callback()
+    }
+  })
+}
+
+test('secondFloor.guide 纯函数：默认值 1/3 屏高 / 300ms / 2000ms、非法回退、百分比按视口高度解析', () => {
+  assert.equal(resolveSecondFloorGuideDelayMs(undefined), 300)
+  assert.equal(resolveSecondFloorGuideDelayMs(0), 0)
+  assert.equal(resolveSecondFloorGuideDelayMs(120), 120)
+  assert.equal(resolveSecondFloorGuideDelayMs(Number.NaN), 300)
+  assert.equal(resolveSecondFloorGuideDelayMs(-1), 300)
+  assert.equal(resolveSecondFloorGuideDelayMs(Number.POSITIVE_INFINITY), 300)
+
+  assert.equal(resolveSecondFloorGuideStepDuration(undefined), 2000)
+  assert.equal(resolveSecondFloorGuideStepDuration(0), 0)
+  assert.equal(resolveSecondFloorGuideStepDuration(50), 50)
+  assert.equal(resolveSecondFloorGuideStepDuration(Number.NaN), 2000)
+  assert.equal(resolveSecondFloorGuideStepDuration(-5), 2000)
+
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx(undefined, 640), 211)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx(undefined, 750), 248)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx(88, 640), 88)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx('88px', 640), 88)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx('18%', 640), 115)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx('20%', 750), 150)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx('bad', 640), 211)
+  assert.equal(resolveSecondFloorGuidePeekOffsetPx(Number.NaN, 640), 211)
+})
+
+test('secondFloor.guide 默认 undefined：零渲染、零频控读写', async () => {
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { threshold: 120, content: '二楼' },
+  }, '一楼'))
+  await wait(40)
+  assertAbsent(entry.container, '.mptk-kit-second-floor')
+  assertAbsent(entry.container, '.mptk-kit-second-floor__guide-indicator')
+  assertAbsent(entry.container, '.mptk-kit-page__guide-hint')
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  entry.unmount()
+})
+
+test('secondFloor.guide 严格时序与水滴预览：延迟 → check → 首步 markShown → 完整视觉 → 320ms 收回', async () => {
+  const calls = []
+  const handle = createGuideHandle({
+    check: async () => { calls.push('check'); return { allowed: true, reason: null, record: {} } },
+    markShown: async () => { calls.push('markShown'); return {} },
+  })
+  let opened = 0
+  let interrupted = 0
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      onOpen: () => { opened += 1 },
+      guide: {
+        handle,
+        delayMs: 20,
+        duration: 30,
+        onInterrupt: () => { interrupted += 1 },
+      },
+    },
+  }, '一楼'))
+  assert.deepEqual(calls, [], 'delay 未到不调频控 check')
+  assertAbsent(entry.container, '.mptk-kit-second-floor')
+  await wait(30)
+  assert.deepEqual(calls, ['check', 'markShown'], 'delay 后 check，真正开始露出时 markShown')
+  assert.equal(motionOf(entry.container).activeSnap, Math.round((750 * 33) / 100), '默认 offset 1/3 屏高复用 activeSnap')
+  const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
+  assert.ok(stage !== null, 'peek 渲染二楼预览层')
+  assert.equal(stage.className.includes('--guide-peek'), false, '不再使用独立伪遮罩类')
+  assert.ok(entry.container.querySelector('.mptk-wave__svg--inverted') !== null, '直接复用真实反转波浪与一楼同色底')
+  const panel = entry.container.querySelector('.mptk-kit-second-floor')
+  assert.equal(panel.style.opacity, '0.6', '引导 peek 锁定不透明度 0.6')
+  assert.equal(panel.style.transform, 'scale(1)', '引导 peek 锁定 transform scale(1)')
+  assertAbsent(entry.container, '.mptk-kit-second-floor__handle', '不显示关闭按钮')
+  const indicator = entry.container.querySelector('.mptk-wave__slot .mptk-kit-second-floor__guide-indicator')
+  assert.ok(indicator !== null, '波腹槽内渲染小灰标')
+  assert.equal(indicator.querySelectorAll('.mptk-kit-second-floor__guide-chevron').length, 2, '默认细双下尖角')
+  assert.equal(opened, 0, 'peek 不触发 onOpen')
+  assert.equal(interrupted, 0)
+  await wait(40)
+  assert.equal(motionOf(entry.container).activeSnap, 0, 'duration 到期后 activeSnap 归 0 播放收回')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor') !== null, '收回 320ms 期间仍保持预览')
+  await wait(340)
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  assertAbsent(entry.container, '.mptk-kit-second-floor', '收回完成卸载预览层')
+  assertAbsent(entry.container, '.mptk-kit-second-floor__guide-indicator')
+  assert.equal(calls.filter((name) => name === 'markShown').length, 1, 'markShown 只调一次')
+  assert.equal(interrupted, 0)
+  entry.unmount()
+})
+
+test('secondFloor.guide 频控不允许：静默不播放、不 markShown', async () => {
+  const calls = []
+  const handle = createGuideHandle({
+    check: async () => { calls.push('check'); return { allowed: false, reason: 'max-count', record: {} } },
+    markShown: async () => { calls.push('markShown'); return {} },
+  })
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: { handle, delayMs: 0, duration: 100 },
+    },
+  }, '一楼'))
+  await wait(30)
+  assert.deepEqual(calls, ['check'])
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  assertAbsent(entry.container, '.mptk-kit-second-floor')
+  entry.unmount()
+})
+
+test('secondFloor.guide 点按不误废延迟引导；滚动 / 短下拉平滑收回 snap=0，额外下拉 ≥8px 交还控制权', async () => {
+  const delayCalls = []
+  const tapEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle({
+          check: async () => { delayCalls.push('check'); return { allowed: true, reason: null, record: {} } },
+        }),
+        delayMs: 30,
+        duration: 500,
+      },
+    },
+  }, '一楼'))
+  const shellProps = reactPropsOf(tapEntry.container.querySelector('.mptk-page-shell'))
+  assert.equal(shellProps.onTouchStart, undefined, '页面壳不再挂外层触摸监听避免误伤按钮')
+  React.act(() => {
+    const shellNode = tapEntry.container.querySelector('.mptk-page-shell')
+    const touchEvent = shellNode.ownerDocument.createEvent('Event')
+    touchEvent.initEvent('touchstart', true, false)
+    shellNode.dispatchEvent(touchEvent)
+  })
+  await wait(50)
+  assert.deepEqual(delayCalls, ['check'], '轻点普通触摸不取消 delay 阶段引导')
+  assert.equal(motionOf(tapEntry.container).activeSnap, Math.round((750 * 33) / 100))
+  tapEntry.unmount()
+
+  const scrollInterrupts = []
+  const scrollEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        offset: 120,
+        duration: 500,
+        onInterrupt: (reason) => { scrollInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(scrollEntry.container).activeSnap, 120)
+  fireMotion(scrollEntry, 'onScroll', { scrollTop: 12 })
+  assert.equal(motionOf(scrollEntry.container).activeSnap, 0, '滚动打断平滑收回：snap 归 0 不闪空')
+  assert.ok(scrollEntry.container.querySelector('.mptk-kit-second-floor') !== null, '320ms 收回期保持预览与内容')
+  assert.ok(scrollEntry.container.querySelector('.mptk-kit-second-floor__guide-indicator') !== null, '收回期保留 peekHeight 与引导视觉，不闪空')
+  assert.deepEqual(scrollInterrupts, ['scroll'])
+  await wait(340)
+  assert.equal(motionOf(scrollEntry.container).activeSnap, null, '收回结束后归 idle')
+  assertAbsent(scrollEntry.container, '.mptk-kit-second-floor')
+  scrollEntry.unmount()
+
+  const pullInterrupts = []
+  const pullEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        offset: 120,
+        duration: 500,
+        onInterrupt: (reason) => { pullInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(pullEntry.container).activeSnap, 120)
+  moveTo(pullEntry, 30)
+  assert.equal(motionOf(pullEntry.container).activeSnap, 120, '额外下拉未超 8px slop 不交还控制权')
+  assert.deepEqual(pullInterrupts, [])
+  settle(pullEntry)
+  assert.equal(motionOf(pullEntry.container).activeSnap, 0, '松手未继续下拉走 dismiss 平滑收回')
+  assert.deepEqual(pullInterrupts, ['touch'])
+  await wait(340)
+  assert.equal(motionOf(pullEntry.container).activeSnap, null)
+  assertAbsent(pullEntry.container, '.mptk-kit-second-floor')
+  pullEntry.unmount()
+
+  const handoffInterrupts = []
+  const handoffEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        offset: 120,
+        duration: 500,
+        onInterrupt: (reason) => { handoffInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  moveTo(handoffEntry, 128)
+  assert.equal(motionOf(handoffEntry.container).activeSnap, null, '额外下拉 ≥8px 立即 releaseForPull 交还 snap=null')
+  assert.deepEqual(handoffInterrupts, ['touch'])
+  handoffEntry.unmount()
+})
+
+test('secondFloor.guide 收回期间用户主动下拉：额外下拉 ≥8px 清掉收回定时器并归 null，不抢手指', async () => {
+  const interrupts = []
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        offset: 120,
+        duration: 30,
+        onInterrupt: (reason) => { interrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(entry.container).activeSnap, 120)
+  await wait(40)
+  assert.equal(motionOf(entry.container).activeSnap, 0, '到期进入 320ms 收回阶段')
+  moveTo(entry, 48)
+  assert.equal(motionOf(entry.container).activeSnap, 0, '未超收回手势 8px slop 不抢收回')
+  moveTo(entry, 56)
+  assert.equal(motionOf(entry.container).activeSnap, null, '额外下拉 ≥8px 清掉收回并让出 activeSnap')
+  assert.deepEqual(interrupts, ['touch'])
+  await wait(340)
+  assert.equal(motionOf(entry.container).activeSnap, null, '旧收回定时器已清理不再抢回控制权')
+  assert.equal(interrupts.length, 1)
+  entry.unmount()
+})
+
+test('secondFloor.guide 页面隐藏与卸载：hide 回调 hide，delay 期隐藏不计次且 show 可重播，unmount 不回调', async () => {
+  const hideCalls = []
+  const hideInterrupts = []
+  const hideEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle({
+          check: async () => { hideCalls.push('check'); return { allowed: true, reason: null, record: {} } },
+        }),
+        delayMs: 20,
+        duration: 500,
+        onInterrupt: (reason) => { hideInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(5)
+  fireHideHooks()
+  await wait(40)
+  assert.deepEqual(hideCalls, [], 'delay 期隐藏放弃且不访问频控不计次')
+  assert.deepEqual(hideInterrupts, [], 'delay 期放弃不回调 onInterrupt')
+  fireShowHooks()
+  await wait(40)
+  assert.deepEqual(hideCalls, ['check'], '重新显示后可再次进入频控与播放')
+  assert.equal(motionOf(hideEntry.container).activeSnap, 248)
+  fireHideHooks()
+  assert.equal(motionOf(hideEntry.container).activeSnap, null)
+  assert.deepEqual(hideInterrupts, ['hide'])
+  hideEntry.unmount()
+
+  const unmountInterrupts = []
+  const unmountEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        duration: 500,
+        onInterrupt: (reason) => { unmountInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(unmountEntry.container).activeSnap, 248)
+  unmountEntry.unmount()
+  assert.deepEqual(unmountInterrupts, [], 'unmount 清理 timer 且不回调 onInterrupt')
+})
+
+test('secondFloor.guide stopOnOpen：延迟未播也 markCompleted；stopOnOpen=false 不 markCompleted', async () => {
+  const completed = []
+  const interrupts = []
+  const delayOpenEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 120,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle({
+          markCompleted: async () => { completed.push('completed'); return {} },
+        }),
+        delayMs: 500,
+        onInterrupt: (reason) => { interrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  moveTo(delayOpenEntry, 130)
+  settle(delayOpenEntry)
+  await wait(20)
+  assert.deepEqual(completed, ['completed'], '延迟期用户自己拉进二楼也 markCompleted')
+  assert.deepEqual(interrupts, [], 'stopOnOpen 默认 true 取消引导不回调 onInterrupt')
+  delayOpenEntry.unmount()
+
+  let secondCompleted = 0
+  const secondInterrupts = []
+  const secondEntry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 120,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle({
+          markCompleted: async () => { secondCompleted += 1; return {} },
+        }),
+        delayMs: 0,
+        duration: 500,
+        stopOnOpen: false,
+        onInterrupt: (reason) => { secondInterrupts.push(reason) },
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(secondEntry.container).activeSnap, 248)
+  moveTo(secondEntry, 300)
+  settle(secondEntry)
+  await wait(20)
+  assert.equal(secondCompleted, 0, 'stopOnOpen=false 不 markCompleted')
+  assert.deepEqual(secondInterrupts, ['open'], 'stopOnOpen=false 真正拉进二楼按 open 中断回调')
+  secondEntry.unmount()
+})
+
+test('secondFloor.guide 指示器变体与波浪复用：indicator=false / 自定义节点 / 手动下拉复用双尖角', async () => {
+  const noIndicator = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: { handle: createGuideHandle(), delayMs: 0, duration: 500, indicator: false },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(noIndicator.container).activeSnap, Math.round((750 * 33) / 100))
+  assert.ok(noIndicator.container.querySelector('.mptk-wave__svg--inverted') !== null, '隐藏指示器时仍保留真实反转波浪')
+  assertAbsent(noIndicator.container, '.mptk-kit-second-floor__guide-indicator', 'indicator=false 不渲染默认尖角')
+  noIndicator.unmount()
+
+  const custom = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: createGuideHandle(),
+        delayMs: 0,
+        duration: 500,
+        indicator: h('span', { id: 'custom-guide-indicator' }, '自定指示'),
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  const indicator = custom.container.querySelector('.mptk-wave__slot .mptk-kit-second-floor__guide-indicator')
+  assert.ok(Boolean(indicator?.querySelector('#custom-guide-indicator')), '自定义 indicator 节点替换默认尖角')
+  assert.equal(indicator?.querySelectorAll('.mptk-kit-second-floor__guide-chevron').length, 0, '不叠加默认双尖角')
+  assert.ok(custom.container.querySelector('.mptk-wave__svg--inverted') !== null)
+  custom.unmount()
+
+  const manual = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { threshold: 150, content: '二楼' },
+  }, '一楼'))
+  moveTo(manual, 90)
+  const manualStage = manual.container.querySelector('.mptk-kit-second-floor__preview-stage')
+  assert.ok(manualStage, '手动下拉仍渲染既有预览层')
+  const manualIndicator = manual.container.querySelector('.mptk-kit-second-floor__guide-indicator')
+  assert.equal(manualIndicator?.querySelectorAll('.mptk-kit-second-floor__guide-chevron').length, 2, '手动下拉与引导共用细双下尖角，不串引导自定义节点')
+  assertAbsent(manual.container, '#custom-guide-indicator', '手动跟手预览不串引导自定义节点')
+  assert.equal(motionOf(manual.container).activeSnap, null)
+  manual.unmount()
+})
+
+test('secondFloor.guide 空 id 无 handle：console.warn 并静默跳过，不抛错阻断渲染', async () => {
+  const originalWarn = console.warn
+  const warnings = []
+  console.warn = (...args) => { warnings.push(args.map(String).join(' ')) }
+  try {
+    let entry
+    assert.doesNotThrow(() => {
+      entry = mount(h(KitPage, {
+        scroll: true,
+        secondFloor: {
+          threshold: 150,
+          content: '二楼',
+          guide: { id: '', delayMs: 0, duration: 100 },
+        },
+      }, '一楼渲染保持'))
+    })
+    assert.ok(entry.container.textContent.includes('一楼渲染保持'))
+    await wait(30)
+    assertAbsent(entry.container, '.mptk-kit-second-floor')
+    assert.equal(motionOf(entry.container).activeSnap, null)
+    assert.ok(warnings.some((line) => /secondFloor\.guide/.test(line) && /id/.test(line) && /handle/.test(line)))
+    entry.unmount()
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
+test('secondFloor.guide 频控集成：内联 id/rule/store 与 hooks，完成即止后重进被拦；scope=always 可重播', async () => {
+  const data = new Map()
+  const store = {
+    get: (key) => data.get(key) ?? null,
+    set: (key, record) => { data.set(key, record) },
+    remove: (key) => { data.delete(key) },
+  }
+  const events = []
+  const createPage = (entryCount) => h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 120,
+      content: '二楼',
+      guide: {
+        id: 'guide-int-v2',
+        rule: { maxCount: 1 },
+        store,
+        delayMs: 0,
+        duration: 80,
+        shouldShow: () => { events.push('shouldShow'); return true },
+        onShown: () => { events.push(`onShown:${entryCount}`) },
+        onComplete: () => { events.push(`onComplete:${entryCount}`) },
+        onSkip: (info) => { events.push(`onSkip:${entryCount}:${info?.reason ?? ''}`) },
+      },
+    },
+  }, '一楼')
+  const first = mount(createPage(1))
+  await wait(20)
+  assert.equal(motionOf(first.container).activeSnap, 248)
+  assert.deepEqual(events, ['shouldShow', 'onShown:1'])
+  moveTo(first, 300)
+  settle(first)
+  await wait(10)
+  assert.ok(events.includes('onComplete:1'), '超过引导起始位移 + 40px 且过二楼阈值拉进二楼触发 onComplete')
+  first.unmount()
+
+  const second = mount(createPage(2))
+  await wait(30)
+  assert.equal(motionOf(second.container).activeSnap, null, 'maxCount 用尽不再播放')
+  assert.equal(events.filter((name) => name.startsWith('onShown:')).length, 1)
+  assert.ok(events.some((name) => name.startsWith('onSkip:2')))
+  second.unmount()
+
+  const alwaysChecks = []
+  const alwaysHandle = createGuideHandle({
+    check: async () => { alwaysChecks.push('check'); return { allowed: true, reason: null, record: {} } },
+    markShown: async () => { alwaysChecks.push('markShown'); return {} },
+  })
+  const always = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      guide: {
+        handle: alwaysHandle,
+        delayMs: 0,
+        duration: 30,
+      },
+    },
+  }, '一楼'))
+  await wait(20)
+  assert.equal(motionOf(always.container).activeSnap, 248)
+  fireShowHooks()
+  await wait(10)
+  assert.deepEqual(alwaysChecks, ['check', 'markShown'], '首帧挂载周期内 show 不重复 arm')
+  await wait(360)
+  assert.equal(motionOf(always.container).activeSnap, null)
+  fireShowHooks()
+  await wait(20)
+  assert.equal(motionOf(always.container).activeSnap, 248, '周期结束后再次进入页面重新 arm 播放')
+  assert.deepEqual(alwaysChecks, ['check', 'markShown', 'check', 'markShown'])
+  always.unmount()
+})
+
+test('secondFloor.guide peek 透明热区：导航栏不被屏蔽，点击 / 下滑 ≥30px 展开二楼，上滑 ≥30px 平滑收回', async () => {
+  assert.doesNotMatch(
+    read('scripts/plugin/native/components/motion-scroll/index.wxml'),
+    /id="mptk-header"[^>]*mptk-motion-scroll__passive/,
+    '导航栏不再挂 passive 屏蔽点击',
+  )
+  globalThis.__mptkHeaderHeight = 80
+  const createEntry = (onOpen, onInterrupt) => mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '标题' },
+    secondFloor: {
+      threshold: 150,
+      content: '二楼',
+      onOpen,
+      guide: { handle: createGuideHandle(), delayMs: 0, duration: 500, onInterrupt },
+    },
+  }, '一楼'))
+
+  const interrupts = []
+  const entry = createEntry(() => {}, (reason) => { interrupts.push(reason) })
+  await wait(20)
+  const shield = entry.container.querySelector('.mptk-kit-page__floor-shield')
+  assert.ok(shield !== null, 'peek 期挂透明热区承接二楼露出区的点击与滑动')
+  assert.equal(shield.style.top, '80px', '热区顶边贴顶部区下沿')
+  assert.equal(shield.style.height, '248px', '热区高度等于引导 peek 高度')
+  const shieldProps = reactPropsOf(shield)
+  assert.equal(typeof shieldProps.onClick, 'function')
+  React.act(() => { shieldProps.onTouchStart({ touches: [{ clientY: 140 }] }) })
+  React.act(() => { shieldProps.onTouchEnd({ changedTouches: [{ clientY: 100 }] }) })
+  assert.equal(motionOf(entry.container).activeSnap, 0, '上滑 ≥30px 走 dismiss 平滑收回，snap 归 0')
+  assert.deepEqual(interrupts, ['touch'], '上滑收回回调 touch 中断')
+  assert.ok(entry.container.querySelector('.mptk-kit-second-floor') !== null, '收回期间保持预览与内容不闪空')
+  await wait(340)
+  assert.equal(motionOf(entry.container).activeSnap, null)
+  assertAbsent(entry.container, '.mptk-kit-page__floor-shield', '收回结束后撤掉热区')
+  entry.unmount()
+
+  const clicked = []
+  const clickEntry = createEntry(() => { clicked.push('open') }, () => {})
+  await wait(20)
+  React.act(() => { reactPropsOf(clickEntry.container.querySelector('.mptk-kit-page__floor-shield')).onClick() })
+  assert.deepEqual(clicked, ['open'], '点击热区直接展开二楼')
+  clickEntry.unmount()
+
+  const swiped = []
+  const swipeEntry = createEntry(() => { swiped.push('open') }, () => {})
+  await wait(20)
+  const swipeProps = reactPropsOf(swipeEntry.container.querySelector('.mptk-kit-page__floor-shield'))
+  React.act(() => { swipeProps.onTouchStart({ touches: [{ clientY: 100 }] }) })
+  React.act(() => { swipeProps.onTouchEnd({ changedTouches: [{ clientY: 140 }] }) })
+  assert.deepEqual(swiped, ['open'], '下滑 ≥30px 直接展开二楼')
+  swipeEntry.unmount()
 })

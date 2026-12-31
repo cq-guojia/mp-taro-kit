@@ -13,7 +13,7 @@ docs/                                               # 项目文档库入口
 ├── guides/                                         # 具体操作步骤：接入、更新、排障
 │   └── icon-update.md                              # 平台增删图标与宿主 icons.packs 注入后同步生成物与验证的操作步骤
 ├── api/                                            # 对外承诺的契约与导出
-│   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳（内置滚动壳、触底、下拉刷新、header / overlay 槽）、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
+│   ├── app.md                                      # 应用级一条接入：app.createKitApp、应用启动 startup、按需命令宿主、集成 withXxx 与页面共享槽，以及 KitPage 页面壳（内置滚动壳、触底、下拉刷新、二楼入口引导 secondFloor.guide、header / overlay 槽）、页面 / 组件生命周期（KitPage 自动驱动、usePageLifecycle 可选、hide / unload 相位）、取数与可见性门控 hook（含 VisibilityProvider 组件级可见性）、登录与 401 的归属
 │   ├── back-to-top.md                              # 阈值显隐的回顶按钮：一次节点命令回顶、duration 可配、阈值翻转才 setState
 │   ├── badge.md                                    # 徽标的压角定位、红点尺寸档、字号、封顶、换色与独立展示契约
 │   ├── behaviors.md                                # 业务行为：withBehaviors 注册与默认调度、页面覆盖 / 跳过、路由上下文、五个相位、方法句柄与类型扩展
@@ -26,6 +26,7 @@ docs/                                               # 项目文档库入口
 │   ├── divider.md                                  # 分隔线的纯线形态、带文字形态与 contentPosition 契约
 │   ├── exports.md                                  # exports 子路径形态、挂载与注入约定、peer 版本区间
 │   ├── floating-action.md                          # 常驻浮动按钮的两层拆分、位置档、受控显隐与进出场
+│   ├── frequency.md                                # 通用频控底座：规则评估（累计 / 冷却 / 自然日窗口）、记录与存储作用域、并发互斥与钩子
 │   ├── http.md                                     # 应用级命名实例（configureHttp / getHttp）、请求级字段表：JS 级 TTL 缓存（cacheFor / force / invalidates / invalidateCache）、平台 enableCache 透传与并发去重（稳定身份键）、beforeRequest / beforeSend 钩子分层、refreshOnExpired / retryOnExpired 过期刷新与重发、上传只刷新不重发、Result 返回与错误口径
 │   ├── icons.md                                    # 平台项目与命名规则、类名契约、宿主自定义库注入、多色行为与字体加载稳定性
 │   ├── lifecycle-stop.md                           # 生命周期停止：stop() / onLifecycleStop 停后续相位、页面与全局善后、跳转由业务负责与边界
@@ -159,3 +160,7 @@ docs/                                               # 项目文档库入口
 - 2026-12-29：索引同步 segmented.md 判别联合指示器配置、独立字号、间距与 `scroll` + `align`
 - 2026-12-29：新增四个 `motion-*` 细粒度出口与 A 类 Worklet 原生桥 / B 类纯 React 分流规范；`skyline-rendering.md` 描述同步
 - 2026-12-30：索引同步 `app.md` `secondFloor` 新增 `hideNavBar`（布尔）顶部固定区收起联动、统一 `320ms` 开合缓动与 `KitPageSecondFloorState` 新增只读字段；`skyline-rendering.md` 同步 `header` 槽与 `0 < 1 < 2 < 3` 层级链
+- 2026-12-30 20:35:20：索引补 `api/frequency.md`（通用频控底座）
+- 2026-12-30 21:32:31：索引同步 `app.md` `secondFloor.guide` 二楼入口引导（`peek` / `hint` 步骤、一次性频控、打断与 `stopOnOpen` 转化口径）
+- 2026-12-30 21:46:17：`app.md` 同步 `secondFloor.guide` 每次页面重新显示重新 arm（频控放行可每次进入播放）及 demo「下拉设置」引导/提示滑块说明
+- 2026-12-30 22:14:57：`app.md` 按第二期 v2 重写 `secondFloor.guide`（单次水滴预览 + 默认细双下箭头 + 水滴遮罩、独立 hook / 类型文件、`offset` 76、手势与 `stopOnOpen` 口径），并清理旧步骤 API 文案；demo 下拉设置收敛为单一「引导提示」滑块

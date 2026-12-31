@@ -40,7 +40,7 @@
       <view class="mptk-motion-scroll__content" style="{{_contentStyle}}"><slot /></view>
     </view>
   </scroll-view>
-  <view id="mptk-header" class="mptk-motion-scroll__header {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}" style="{{_headerStyle}}">
+  <view id="mptk-header" class="mptk-motion-scroll__header" style="{{_headerStyle}}">
     <slot name="header" />
   </view>
   <view class="mptk-motion-scroll__overlay"><slot name="overlay" /></view>

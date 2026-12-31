@@ -25,7 +25,7 @@ pnpm pack --dry-run
 
 `pnpm run build` 的第一步是 `gen:config --lib`：把 `kit.config.mjs` 算成 `_tokens.scss` / `_keyframes.scss` 与 `*.generated.ts`，再清空重建 `dist/`，做 TS 双遍编译、Sass 编译，并把生成器 CLI、纯函数依赖、默认表与 Taro 插件复制进发布产物；同一次构建还会跑 `--demo-assets` 刷新演示站专用的 `kit-config.generated.ts` / `kit-swatches.generated.scss`。主题另出注入变体 `dist/theme/*.rpx.css`（`scripts/lib/css-units.mjs` 的 `pxToRpx` 1:1 换算，注释 / 引号串 / `url()` 不动），供插件拼 `app-origin`；主产物仍写 px，H5 靠它原样保留才会显示，规则见[设计基础](../architecture/design-foundation.md)。演示站的宿主三件套（主题覆盖层 / `theme.json` / 运行时配置）不再落 `demo/src`，由 Taro 插件在 `build:weapp` 时生成。契约见[统一配置](../api/config.md)。
 
-`pnpm test` 先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` / `--demo-assets` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试；并把构建输入集的源码内容指纹与 `dist/.source-manifest.json` 比对，任一输入漂移或清单缺失就直接失败——测试读的是 `dist/`，旧产物只会给出假绿；判定与 mtime 无关），再由 Node test runner 跑 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、`http/cache` 三件套（ESM / CJS / 类型）与统一配置 / 插件发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发宿主三件套，不需要额外命令；演示资产 `kit-config.generated.ts` / `kit-swatches.generated.scss` 由 `pnpm run build` 的 `--demo-assets` 生成，所以库构建必须排在演示站构建之前。
+`pnpm test` 走 `scripts/test.mjs` 分层入口：先跑 `scripts/check.mjs` 的包清单自检（其中对 `--lib` / `--host` / `--demo-assets` 各跑一次 `gen:config --check`：独立重算期望、输入指纹与变异测试；并把构建输入集的源码内容指纹与 `dist/.source-manifest.json` 比对，任一输入漂移或清单缺失就直接失败——测试读的是 `dist/`，旧产物只会给出假绿；判定与 mtime 无关），再按「轻量并发 2 → 重型串行 1」跑全部 `tests/*.test.mjs`，最后对 demo 执行 `tsc --noEmit`；其中 `tests/card-cell-composition.test.mjs` 专测 Card / Cell 的顶层块插线、数组与 `Fragment` 摊平，以及 `--mptk-block-*` 变量收敛。`pnpm run guard` 走 `--release`，追加校验 `dist/` 非空、`http/cache` 三件套（ESM / CJS / 类型）与统一配置 / 插件发布产物齐全。演示站构建消费同一个 `dist/`，必须排在 `build` 之后；又因 `tests/demo-settings.test.mjs` 读 `demo/dist/common.js` 做产物断言、而 `demo/dist/` 不入库，构建还必须排在 `test` 之前，否则干净环境（含 CI）必然失败。演示站的 `taro build` 由 `plugins: ['mp-taro-kit/plugin']` 自动触发宿主三件套，不需要额外命令；演示资产 `kit-config.generated.ts` / `kit-swatches.generated.scss` 由 `pnpm run build` 的 `--demo-assets` 生成，所以库构建必须排在演示站构建之前。
 
 `UPDATE_GOLDEN=1 node --test tests/config-golden.test.mjs` 只用于重铺 golden 基线：该分支写完 fixture 后提前返回，跳过逐字节一致与注册表计数这两条断言，其余断言仍会执行，**不能把它当正式验证**。正式验证必须不带该环境变量重跑，并用 `git diff` 复核 golden 变化。
 
@@ -37,13 +37,14 @@ pnpm pack --dry-run
 |---|---|
 | `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、生成配置先于统一配置读取、启动装配顺序、KitPage 窗口色重刷、页面身份与宿主 scope（首帧身份固定，拿不到不重读执行上下文、不做无效重试）、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
 | `tests/app-integrations.test.mjs` | 可选集成契约与 app 装配语义：`KIT_INTEGRATION` 跨副本品牌、`defineKitIntegration` / `collectIntegrations` 校验 / 排序 / 重名、`fingerprintValue` 对象键排序与 Date / RegExp / Map / Set / BigInt / Symbol / NaN / 循环 / undefined 稳定序列化、`runIntegrationPhase` 四相位与 replay、createKitApp 参数校验 / 相位顺序 / 缺席 cleanup / 抛错不提交指纹，以及 `withHttp` / `withShare` / `withNavBar` / `withBehaviors` / `onLifecycleStop` 的运行时重放与清理 |
-| `tests/exports-shape.test.mjs` | 16 个运行时出口的表驱动形态门禁：直接 import dist 校验默认对象成员集合精确匹配、顶层具名只允许 hook / 组件 / Host / 适配器 / 四个 `withXxx` 例外 |
+| `tests/exports-shape.test.mjs` | 17 个运行时出口的表驱动形态门禁：直接 import dist 校验默认对象成员集合精确匹配、顶层具名只允许 hook / 组件 / Host / 适配器 / 四个 `withXxx` 例外 |
 | `tests/build-gate.test.mjs` | 产物过期门禁：清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
 | `tests/config-golden.test.mjs` | 9 个生成物与 golden 逐字节一致、产物入口分层（宿主恰好 3 份 / 演示资产恰好 2 份）、公共名注册表计数、变异敏感性、`var(--mptk-*)` 可溯源、派生字色对比度、色相四档派生方向、Switch 五档比例、旧九组形状拒绝 |
 | `tests/controls.test.mjs` | Button / Switch / Segmented / Tag 高度刻度、品牌色明暗 WCAG、WXSS 层叠与 Spinner 跟随字色 |
 | `tests/countdown.test.mjs` | 倒计时：`splitCountdown` / `resolveCountdownTarget` 纯函数、`duration` 型（初始完整时长、`autoStart`、`start` / `pause` / 继续 / `reset`）、`targetAt` 型每秒重算与到 0 停表、`onTick` / `onEnd` 触发口径、无输入与已过目标恒 0、卸载清理定时器、输入变更重建 |
+| `tests/frequency.test.mjs` | 通用频控底座：默认 `maxCount`、`tryAcquire` 计次与并发 `busy` 互斥、rolling / calendar-day 冷却（自然零点、`days`、`tzOffsetMinutes`）、`windowLimit` + `maxCount` 组合、版本重置与覆盖不增废键、`userKey` 隔离、session 跨实例共享与复位清空、always 零存储、`markCompleted` / `markDismissed` 与停止开关、自定义异步 store 与钩子、`defaults` / `policies` / `handle` / 单次覆盖优先级、脏数据与存储失败兜底、`reset`、key 校验与 `storageKey` / prefix 解析 |
 | `tests/css-units.test.mjs` | 注入层单位链：`pxToRpx` 1:1 且幂等、注释 / 引号串 / `url()` / 属性名 / 大写 `PX` 不动；`dist/theme/*.rpx.css` 等于主产物换算且无残留 px；插件守卫对 px 报错；`app-origin` 最终形态全 rpx |
 | `tests/core.test.mjs` | 注入校验；`weapp.call` / `callSync` 四类调用形态（同步值、Promise、同步抛、reject）、失败归一 `ResultError`（`kind: 'native'`、`message` 优先级、`cause` 原样保留）、方法名不存在与 `undefined` 的落点、`name` / 位置参数原样透传、缺 `invoke` 抛错、`callSync` 命中 rejecting thenable 不留未处理拒绝；`callOn` / `callOnSync` 的回调与 Promise 两态、this 绑定、options 不被改写、原型链边界（`toString` / `bind` / `constructor` / `__proto__` 不算方法）、取值器抛错落 `success:false`；`resolveTaroMethod` 只认自有函数；`NativeMethods` 类型映射两态探针（未声明时 `data` 是 `unknown`、`declare module` 后自动推断、聚合出口引入同样生效，并用反证确认探针不是空转）；高层 router 走 `router.to` / 内部 `url.js` 的 `buildUrl` 序列化，平台异常归 `platform` |
 | `tests/core-http.test.mjs` | `createHttp` 内核：baseURL / query / 鉴权与 header 合并、超时与网络失败、成功直出数据、拦截器短路、`beforeRequest` / `beforeSend` 分层（首发与过期重发各执行一次、鉴权后读最终头、缓存命中与去重合并方不执行）、`bearerAuth`（`header` / `scheme` / 空 token / CR-LF-NUL 拒绝）、过期处理（`refreshOnExpired` 默认 `true`、`retryOnExpired` 白名单与上传禁传、只刷新不重发、刷新失败与同凭证判定、`onExhausted` 一轮一次与复位条件、重发后再判）、`upload` 复用鉴权 / hooks / 计数且不继承请求超时、取消与 JSON / text 解析；请求缓存：`cacheFor` 不传不缓存、`true` 用实例 `defaultCacheFor`、数字指定、`0` 非法、写入时 TTL 归属、`force` 跳读仍回写（本次数字或实例默认）、`invalidates` 与 `invalidateCache` 前缀失效、换 token 身份隔离、hook 易变头不进键、命中不重跑 `onResponse` 与 `beforeSend`、LRU 上限、飞行中失效不回填；平台缓存透传 `enableCache`（weapp / tt）与并发去重（GET / HEAD 在飞只发一次、口径不同不合并、settle 后重发、单次 / 实例 / 配置三级覆盖）、按发送序与 URL 前缀裁决回写（断言经 Result 解包到 HttpError cause） |
@@ -84,6 +85,19 @@ pnpm pack --dry-run
 | `tests/ui.test.mjs` | 挂载契约、命令式 API（含 showImagePopup / hideImagePopup）、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
+
+### 测试分层与共享辅助
+
+`scripts/test.mjs` 是唯一测试入口，保持全量门禁覆盖不变，同时把重型用例隔离开来，避免多个高 RSS 探针并发把开发机打进 swap：
+
+| 命令 | 范围 | 用途 |
+|---|---|---|
+| `pnpm test` | `check` → 轻量（并发 2）→ 重型（串行 1）→ demo `tsc --noEmit` | 完整门禁 |
+| `pnpm run test:fast` | 仅轻量单测 | 改单模块时的秒级反馈 |
+| `pnpm run test:heavy` | 仅重型单测（TS 真类型探针 / jsdom 真挂载 / esbuild 打包 / CLI 端到端 / Toast 计时） | 定向复测重型段 |
+| `node scripts/test.mjs --only <子串>` | 文件名命中的单测 | 单点复现 |
+
+共享辅助收口重复开销：`tests/register-css.mjs` 用 Node 24 同步 `registerHooks`（`tests/css-loader.mjs` 先走 `nextResolve` 再拦截 `.css`，不额外起 loader worker 线程）；`tests/helpers/typecheck.mjs` 共享 tsconfig 解析与不可变 `.d.ts` 的 `SourceFile` 缓存、每个探针独立 Program 防 `declare module` 串味；`tests/helpers/catalog.mjs` 按源码缓存 `demo/src/catalog.ts` 的转译与求值；`tests/tree-shaking.test.mjs` 用 esbuild 常驻 JS API `build()` 替代逐次 CLI 冷启；`tests/motion.test.mjs` 用 `vm.Script` 做进程内语法校验；`tests/countdown.test.mjs` 用 `mock.timers` 假时钟替代真实壁钟等待；`tests/helpers/dom.mjs` 的 `assertAbsent(container, selector)` 只把布尔值交给断言，避免失败时 `node:assert` 递归 inspect 带 React fiber 环的 jsdom 节点撑爆内存。`tests/app.test.mjs` 的 `current-page.ts` 仅一次转译，保留原地写法。`kit-config-chain.test.mjs` 的 5 组 `spawnSync` 全部断言 CLI 退出码 / stdout / stderr / 输入指纹隔离，属于协议级端到端用例，保留真实子进程。
 
 本仓库自检不覆盖 Skyline 与 WebView 的实机渲染：样式变量的 `page` 挂载、px 单位、简写属性内的 `var()`、跨副本是否出现两份模块实例，都必须在 `demo/` 宿主小程序里单独验证。只通过构建、类型检查与 Node 断言，不等于双端验证通过。
 
@@ -172,3 +186,5 @@ pnpm pack --dry-run
 - 2026-12-28 22:23:27：测试表补 Badge 红点尺寸渲染覆盖
 - 2026-12-29：测试表补 `tests/motion.test.mjs`（A 类 Worklet 原生桥与四原语回归）
 - 2026-12-30：测试表同步 `motion.test.mjs` 顶部区属性 / `header` 槽 / 安全 Easing 兜底，`kit-page-scroll.test.mjs` 补 `secondFloor.hideNavBar` 几何、倒带、高度适配与遮罩点击覆盖
+- 2026-12-30 20:35:20：测试表补 `tests/frequency.test.mjs`，exports-shape 运行时出口数同步 17
+- 2026-12-30：测试体系根因治理：分层入口 `scripts/test.mjs` 与 `test:fast` / `test:heavy` / `--only`；同步 `registerHooks` CSS 钩子；共享 `typecheck.mjs` / `catalog.mjs`；esbuild 常驻 JS API、`vm.Script` 与倒计时假时钟

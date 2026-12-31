@@ -646,10 +646,10 @@ export const pages: CatalogPage[] = [
       {
         id: 'pull-settings',
         title: '下拉设置',
-        hint: '配置顶部下拉边界、刷新与二楼模式',
+        hint: '配置顶部下拉边界、刷新、二楼模式与入口引导提示',
         usage: '',
         imports: ['mp-taro-kit/kit-page', 'mp-taro-kit/cell', 'mp-taro-kit/segmented'],
-        renderNotes: '独立卡片演示下拉边界、刷新与二楼模式切换',
+        renderNotes: '独立卡片演示下拉边界、刷新、二楼模式切换；单一「引导提示」滑块（关闭/开启，默认开启）控制二楼引导，每次进入本页触发，走默认 300ms 延迟、1/3 屏高露出（60% 透明度、沿用反转波浪底边与细双下尖角）与 2000ms 停留',
       },
       {
         id: 'nav-settings',

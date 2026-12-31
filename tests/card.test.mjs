@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from '@typescript/typescript6'
+import { typeDiagnostics } from './helpers/typecheck.mjs'
+import { loadCatalog } from './helpers/catalog.mjs'
 import * as cardState from '../dist/card/state.js'
 import * as cellState from '../dist/cell/state.js'
-import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
+import { resolveCssVars } from './helpers/kit-config.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -30,13 +31,7 @@ function declOf(rule, property) {
 }
 
 function catalog() {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  return mod.exports
+  return loadCatalog()
 }
 
 test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
@@ -232,8 +227,6 @@ test('CellGroup 状态：容器画线，border 管组级外框，inset/frame 不
 })
 
 test('Card 契约在宿主真类型环境下可作为 JSX 组件使用', () => {
-  const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe-card.tsx')
   const entry = JSON.stringify(resolve(root, 'dist/card/index'))
   const source = `import { Card, CardHead, CardContent } from ${entry};
@@ -258,20 +251,7 @@ export const sections = (
   </Card>
 );
 `
-  const options = { ...parsed.options, noEmit: true }
-  const host = ts.createCompilerHost(options)
-  const original = host.getSourceFile.bind(host)
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
-    file === probe
-      ? ts.createSourceFile(file, source, languageVersion, true, ts.ScriptKind.TSX)
-      : original(file, languageVersion, onError, shouldCreateNewSourceFile)
-  host.fileExists = (file) => file === probe || ts.sys.fileExists(file)
-  host.readFile = (file) => (file === probe ? source : ts.sys.readFile(file))
-  const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([probe], options, host))
-  assert.deepEqual(
-    diagnostics.map((item) => ts.flattenDiagnosticMessageText(item.messageText, ' ')),
-    [],
-  )
+  assert.deepEqual(typeDiagnostics(probe, source), [])
 })
 
 test('演示站圆角与字号全走抽象档位，不手写值', () => {

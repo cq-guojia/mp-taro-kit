@@ -22,6 +22,10 @@ export {
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveState,
 } from './KitPage.js'
+export type {
+  KitPageSecondFloorGuideOptions,
+  KitPageSecondFloorGuideInterruptReason,
+} from './second-floor-guide-types.js'
 export { ElasticWaveIndicator, type ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
 export { SafeArea, type SafeAreaProps } from './SafeArea.js'
 // 不用 <KitPage> 壳的函数页面，用它补上分享回调（与壳内置桥接同一份实现）。

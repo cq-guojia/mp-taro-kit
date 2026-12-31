@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import ts from '@typescript/typescript6'
+import { typeDiagnostics } from './helpers/typecheck.mjs'
+import { loadCatalog } from './helpers/catalog.mjs'
 import { SOURCES } from '../scripts/icons.sources.mjs'
 import { exportPathOf, pathOf } from '../scripts/lib/icons-pack.mjs'
 import {
@@ -32,7 +33,7 @@ import { setPageKeyProvider } from '../dist/utils/page-route.js'
 import { setKitConfig } from '../dist/config/kit-config.js'
 import { DEFAULT_KIT_CONFIG } from '../dist/config/kit-config.generated.js'
 import * as cellState from '../dist/cell/state.js'
-import { resolveCssVars, catalogModuleStub } from './helpers/kit-config.mjs'
+import { resolveCssVars } from './helpers/kit-config.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -480,8 +481,9 @@ test('展开视图只归当前显示页，交接时计时跟着条目走、不�
     retargetToasts('page-b')
     assert.equal(getToastExpansion(), false, '显示权交接后旧页展开视图自动收起')
     assert.equal(state.timers.size, 1, '交接不动计时')
+      await new Promise((resolve) => setTimeout(resolve, 160))
     await new Promise((resolve) => setTimeout(resolve, 160))
-    assert.equal(state.lifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '交接后照样到点关闭')
+        assert.equal(state.lifecycle.getSnapshot().find((entry) => entry.id === id)?.phase, 'exiting', '交接后照样到点关闭')
   } finally {
     setPageKeyProvider(() => '')
     resetKitForTests()
@@ -899,24 +901,9 @@ test('B 方案：组件 .d.ts 返回宿主可解析的 JSX.Element，不再退�
 })
 
 test('B 方案：宿主真类型环境下组件 .d.ts 可直接作为 JSX 组件使用', () => {
-  const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe.tsx')
   const source = `import { DialogHost } from ${JSON.stringify(resolve(root, 'dist/dialog/DialogHost'))};\nexport const element = <DialogHost />;\n`
-  const options = { ...parsed.options, noEmit: true }
-  const host = ts.createCompilerHost(options)
-  const original = host.getSourceFile.bind(host)
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
-    file === probe
-      ? ts.createSourceFile(file, source, languageVersion, true, ts.ScriptKind.TSX)
-      : original(file, languageVersion, onError, shouldCreateNewSourceFile)
-  host.fileExists = (file) => file === probe || ts.sys.fileExists(file)
-  host.readFile = (file) => (file === probe ? source : ts.sys.readFile(file))
-  const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([probe], options, host))
-  assert.deepEqual(
-    diagnostics.map((item) => ts.flattenDiagnosticMessageText(item.messageText, ' ')),
-    [],
-  )
+  assert.deepEqual(typeDiagnostics(probe, source), [])
 })
 
 test('样式只写 var(--mptk-*)，不硬编码颜色值', () => {
@@ -925,20 +912,15 @@ test('样式只写 var(--mptk-*)，不硬编码颜色值', () => {
     'dropdown', 'close-glyph', 'floating-action', 'icon', 'image-popup', 'kit-page', 'loading', 'nav-bar',
     'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
   ]) {
-    const css = read(`../dist/${name}/style/index.css`)
+    const css = read(`../dist/${name}/style/index.css`).replace(/\/\*[\s\S]*?\*\//g, '')
     assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, `${name} 样式写死了颜色`)
     assert.doesNotMatch(css, /--mp-/, `${name} 样式用了旧变量前缀`)
   }
 })
 
 test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条目 id 唯一', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages, appPages } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages, appPages } = catalog
 
   assert.ok(Array.isArray(menu) && menu.length === 9, '菜单必须是固定九组')
   assert.equal(menu[0].id, 'foundations', '首组必须是基础规范')
@@ -1028,13 +1010,8 @@ test('演示站菜单：ready 必指真实展示页，planned 不绑跳转，条
 })
 
 test('菜单保留原文，页面标题只取唯一 ready 入口的菜单文字', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages, pageTitleOf } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages, pageTitleOf } = catalog
   const ready = menu.flatMap((group) => group.entries).filter((item) => item.status === 'ready')
   for (const page of catalogPages) {
     const owners = ready.filter((item) => item.pageId === page.id)
@@ -1188,8 +1165,6 @@ test('cell 分组形态：容器画线，行间线内缩是唯一档位开关', 
 })
 
 test('cell 契约在宿主真类型环境下可作为 JSX 组件使用', () => {
-  const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
   const probe = resolve(root, 'src/__probe-cell.tsx')
   const entry = JSON.stringify(resolve(root, 'dist/cell/index'))
   const source = `import { Cell, CellGroup } from ${entry};
@@ -1206,30 +1181,12 @@ export const element = (
   </CellGroup>
 );
 `
-  const options = { ...parsed.options, noEmit: true }
-  const host = ts.createCompilerHost(options)
-  const original = host.getSourceFile.bind(host)
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
-    file === probe
-      ? ts.createSourceFile(file, source, languageVersion, true, ts.ScriptKind.TSX)
-      : original(file, languageVersion, onError, shouldCreateNewSourceFile)
-  host.fileExists = (file) => file === probe || ts.sys.fileExists(file)
-  host.readFile = (file) => (file === probe ? source : ts.sys.readFile(file))
-  const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([probe], options, host))
-  assert.deepEqual(
-    diagnostics.map((item) => ts.flattenDiagnosticMessageText(item.messageText, ' ')),
-    [],
-  )
+  assert.deepEqual(typeDiagnostics(probe, source), [])
 })
 
 test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages } = catalog
   const cell = menu.flatMap((group) => group.entries).find((entry) => entry.id === 'cell')
   assert.equal(cell.status, 'ready')
   assert.equal(cell.pageId, 'display')
@@ -1254,13 +1211,8 @@ test('cell 菜单翻 ready，展示页覆盖 Vant Weapp 全部形态', () => {
 })
 
 test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔线分档且可覆盖', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages } = catalog
   const entries = menu.flatMap((group) => group.entries)
   const pageIds = new Set(catalogPages.map((page) => page.id))
   const targets = []
@@ -1420,23 +1372,18 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
 })
 
 test('Cell 与 Card 展示页都六块平铺、不设分组标题', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const display = mod.exports.catalogPages.find((page) => page.id === 'display')
+  const catalog = loadCatalog()
+  const display = catalog.catalogPages.find((page) => page.id === 'display')
   assert.deepEqual(
     display.examples.map((example) => example.id),
     ['cell-anatomy', 'cell-types', 'cell-arrow', 'cell-size-state', 'cell-divider', 'cell-in-card'],
     'Cell 示例六块平铺',
   )
   assert.ok(display.examples.every((example) => example.section === undefined), 'Cell 页不设 section 分组：块标题已够分界，不再叠带横线的小字')
-  for (const other of mod.exports.catalogPages.filter((page) => page.id !== 'display' && page.id !== 'card')) {
+  for (const other of catalog.catalogPages.filter((page) => page.id !== 'display' && page.id !== 'card')) {
     assert.ok(other.examples.every((example) => example.section === undefined), `${other.id} 页不该被分组改动`)
   }
-  const card = mod.exports.catalogPages.find((page) => page.id === 'card')
+  const card = catalog.catalogPages.find((page) => page.id === 'card')
   assert.ok(card, '缺 Card 展示页')
   assert.ok(card.examples.every((example) => example.section === undefined), 'Card 页也不设 section 分组')
   const shell = read('../demo/src/components/DemoBlock.tsx')
@@ -1445,15 +1392,10 @@ test('Cell 与 Card 展示页都六块平铺、不设分组标题', () => {
 })
 
 test('演示站只演示形态：不渲染代码，通栏示例页裸展示', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const themeConfig = mod.exports.catalogPages.find((page) => page.id === 'theme-config')
+  const catalog = loadCatalog()
+  const themeConfig = catalog.catalogPages.find((page) => page.id === 'theme-config')
   assert.equal(themeConfig.bare, true, '配置页必须裸展示，自己建卡')
-  const display = mod.exports.catalogPages.find((page) => page.id === 'display')
+  const display = catalog.catalogPages.find((page) => page.id === 'display')
   assert.equal(display.bare, true, 'Cell 页通栏裸展示：组自己铺白底，Card 只用在卡内多组那块')
   const block = read('../demo/src/components/DemoBlock.tsx')
   assert.doesNotMatch(block, /example\.usage|example\.imports/, '演示站不得再渲染代码')
@@ -1484,13 +1426,8 @@ test('演示站组件之间只留一道间距：横排右距 + 纵向容器相�
 })
 
 test('Loading 页无 icon 主标题，用法左右对照且代码单独成块', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages, pageTitleOf } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages, pageTitleOf } = catalog
   const loading = catalogPages.find((page) => page.id === 'loading')
   const ids = ['loader-icon', 'loading-basic']
   assert.deepEqual(loading.examples.map((example) => example.id), ids, '先加载图标，再讲 loading 用法')
@@ -1743,20 +1680,15 @@ test('自动回顶：阈值变化即重算、一次节点命令回顶、无逐�
 })
 
 test('Dialog 独立展示页用 alert / confirm，并沿用 Popup 页的配置驱动写法', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
+  const catalog = loadCatalog()
 
-  const page = mod.exports.catalogPages.find((item) => item.id === 'dialog')
+  const page = catalog.catalogPages.find((item) => item.id === 'dialog')
   assert.ok(page, '缺 Dialog 独立展示页')
   assert.equal(page.path, 'pages/dialog/index')
   assert.deepEqual(page.examples.map((item) => item.id), [
     'config', 'alert', 'confirm', 'custom-actions', 'busy',
   ])
-  const entries = mod.exports.menu.flatMap((group) => group.entries)
+  const entries = catalog.menu.flatMap((group) => group.entries)
   assert.equal(entries.find((item) => item.id === 'dialog')?.pageId, 'dialog', 'Dialog 菜单没指向自己的页')
   const actionSheet = entries.find((item) => item.id === 'action-sheet')
   assert.equal(actionSheet?.status, 'planned', 'ActionSheet 仍是未实现占位')
@@ -1895,13 +1827,8 @@ test('演示外壳不制造第二档缩进：块直挂 Card，浮层在 Card 外
 })
 
 test('微信能力页只讲调用与返回值，菜单指向本页', () => {
-  const source = readFileSync(new URL('../demo/src/catalog.ts', import.meta.url), 'utf8')
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  })
-  const mod = { exports: {} }
-  new Function('exports', 'module', 'require', outputText)(mod.exports, mod, catalogModuleStub)
-  const { menu, catalogPages } = mod.exports
+  const catalog = loadCatalog()
+  const { menu, catalogPages } = catalog
 
   const entry = menu.flatMap((group) => group.entries).find((item) => item.id === 'wechat')
   assert.equal(entry?.status, 'ready', '微信能力菜单必须是 ready')

@@ -5,6 +5,7 @@
  * 渲染器（react / react-dom/client / act）由测试文件在注册 ESM 解析 hook 之后注入，
  * 保证与 dist 走同一份 React 实例；本模块只管 DOM 环境、挂载生命周期与页面 hook 捕获。
  */
+import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 
 const HOOK_NAMES = ['useLoad', 'useReady', 'useDidShow', 'useDidHide', 'useUnload', 'useShareAppMessage']
@@ -84,6 +85,11 @@ export function fireTaroHook(name, ...args) {
 
 export function taroHookCount(name) {
   return globalThis.__mptkDomTaroHooks?.[name]?.length ?? 0
+}
+
+/** 断言选择器无命中；只把布尔值交给 assert，避免失败时 inspect 带 React fiber 环的 jsdom 节点撑爆内存。 */
+export function assertAbsent(container, selector, message) {
+  assert.equal(container.querySelector(selector) === null, true, message ?? `不应存在 ${selector}`)
 }
 
 /** 在 act 中等一拍：让 setTimeout(0) 延迟清理与 promise 链上的 setState 都落地。 */

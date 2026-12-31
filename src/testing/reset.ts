@@ -90,6 +90,9 @@ export function resetKitForTests(): void {
   deleteSingleton('share')
   deleteSingleton('share-platform')
   deleteSingleton('behaviors')
+  // 频控内存表与锁表都是进程内单例，不复位会把上一个用例的频控记录或锁状态带进下一个。
+  deleteSingleton('frequency-session')
+  deleteSingleton('frequency-locks')
   // 导航栏回首页策略是 app 级全局默认，不复位会把上一个用例的首页带进下一个。
   deleteSingleton('nav-bar-home')
   // 下拉刷新全局默认策略同样挂共享单例，避免跨用例串色或串槽位。

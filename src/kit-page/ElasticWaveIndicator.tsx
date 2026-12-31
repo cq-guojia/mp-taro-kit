@@ -1,6 +1,5 @@
 import { type CSSProperties, type ReactNode } from 'react'
 import { View } from '@tarojs/components'
-import { Icon } from '../icon/Icon.js'
 import type { PullDownRefreshIndicatorState } from './pull-down-refresh.js'
 import {
   resolvePullDownRingColor,
@@ -20,14 +19,21 @@ import { resolveTwoLevelStage, type RefresherNativeStatus } from './second-floor
 // - 二楼阶段到达阈值直切为紧凑向下箭头（common.base:jiantou-xia），进入/关闭二楼期间隐藏波浪头。
 const DEFAULT_RING_SIZE = 28
 const DEFAULT_RING_THICKNESS = 2.6
-const ARROW_SIZE_RATIO = 1.28
 
 const NAV_BG_LIGHT = '#ffffff'
 const NAV_BG_DARK = '#1f2329'
 const NO_NAV_BG_LIGHT = '#e9ecf1'
 const NO_NAV_BG_DARK = '#2d333b'
+export const PAGE_BASE_BG_LIGHT = '#f2f3f5'
+export const PAGE_BASE_BG_DARK = '#15181c'
 const TRIANGLE_MUTED_LIGHT = '#8c96a6'
 const TRIANGLE_MUTED_DARK = '#9ba3af'
+
+/** 二楼反转波浪实色 SVG 背景（规避 Skyline mask-image + background-color 矩形顶边 1px 渗线）。 */
+function buildInvertedWaveBg(color: string): string {
+  const encoded = encodeURIComponent(color)
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 120' preserveAspectRatio='none'%3E%3Cpath fill='${encoded}' d='M0,8 C0,8 220,8 355,72 Q500,144 645,72 C780,8 1000,8 1000,8 L1000,112 L0,112 Z'/%3E%3C/svg%3E")`
+}
 
 function isGradientBackground(bg: PullDownRefreshBackground | undefined): bg is PullDownRefreshWaveGradient {
   return typeof bg === 'object' && bg !== null && bg.type === 'linear' && Array.isArray(bg.stops) && bg.stops.length > 0
@@ -159,6 +165,30 @@ function PureCssRing({
   )
 }
 
+/** 极简细双下尖角（引导与手动二楼共用同一图形，大小与粗细固定，色值与透明度由外层控制）。 */
+function DoubleChevronDown({
+  color,
+  className,
+  style,
+}: {
+  color?: string
+  className?: string
+  style?: CSSProperties
+}) {
+  const chevronStyle: CSSProperties | undefined = color === undefined
+    ? undefined
+    : { borderBottomColor: color, borderRightColor: color }
+  return (
+    <View
+      className={['mptk-kit-second-floor__guide-indicator', className ?? ''].filter(Boolean).join(' ')}
+      style={style}
+    >
+      <View className="mptk-kit-second-floor__guide-chevron" style={chevronStyle} />
+      <View className="mptk-kit-second-floor__guide-chevron" style={chevronStyle} />
+    </View>
+  )
+}
+
 export interface ElasticWaveIndicatorProps {
   state: PullDownRefreshIndicatorState
   dark: boolean
@@ -183,6 +213,10 @@ export interface ElasticWaveIndicatorProps {
   nativeStatus?: RefresherNativeStatus | null
   /** 二楼预览让出上方视口：只留波浪轮廓，隐藏向上铺满的 bleed，透出底层二楼。 */
   hideBleed?: boolean
+  /** 二楼入口引导预览态：沿用同一条反转波浪与底色，在波腹内渲染极小灰标。 */
+  guidePeekActive?: boolean
+  /** 引导波腹内小灰标：undefined 默认极简细双下尖角，false 隐藏，其余自定义节点。 */
+  guideIndicator?: ReactNode | false
 }
 
 /**
@@ -211,6 +245,8 @@ export function ElasticWaveIndicator({
   postRefreshRetract = false,
   nativeStatus = null,
   hideBleed = false,
+  guidePeekActive = false,
+  guideIndicator,
 }: ElasticWaveIndicatorProps) {
   const isSpinning = state.status === 'refreshing' && !twoLevelHidden
   // 回缩平底态以宿主 postRefreshRetract 为唯一真源（无本地滞后 state），杜绝二次下拉首帧闪出 60° 缺口。
@@ -222,12 +258,12 @@ export function ElasticWaveIndicator({
   const ringThickness = typeof ring?.thickness === 'number' && Number.isFinite(ring.thickness) && ring.thickness > 0
     ? ring.thickness
     : DEFAULT_RING_THICKNESS
-  const arrowSize = Math.round(ringSize * ARROW_SIZE_RATIO)
   const strokeColor = resolvePullDownRingColor(ring?.color)
   const useCustomPull = typeof content === 'function' || pulling !== undefined
   const useCustomLoading = typeof content === 'function' || loading !== undefined
 
-  const active = !twoLevelHidden && (state.dy > 0 || state.status === 'refreshing')
+  const guideVisual = !twoLevelHidden && !isSpinning && !stayFlat && guidePeekActive
+  const active = !twoLevelHidden && (state.dy > 0 || state.status === 'refreshing' || guideVisual)
   const restHeight = Math.max(state.threshold, 56)
   const bottomClearance = Math.max(restHeight / 2.0 - ringSize / 2.0, 0)
   const drawRange = Math.max(restHeight - bottomClearance, 1)
@@ -250,7 +286,15 @@ export function ElasticWaveIndicator({
   const showLoadingVisual = isSpinning || stayFlat
 
   let slotNode: ReactNode = null
-  if (!twoLevelHidden && (active || stayFlat)) {
+  if (guideVisual) {
+    if (guideIndicator !== false) {
+      slotNode = guideIndicator !== undefined ? (
+        <View className="mptk-kit-second-floor__guide-indicator">{guideIndicator}</View>
+      ) : (
+        <DoubleChevronDown />
+      )
+    }
+  } else if (!twoLevelHidden && (active || stayFlat)) {
     if (typeof content === 'function') {
       slotNode = content(waveState)
     } else if (showLoadingVisual && loading !== undefined) {
@@ -304,12 +348,10 @@ export function ElasticWaveIndicator({
               />
             ) : null}
             {!arrowHidden && showArrow > 0.01 ? (
-              <Icon
-                name="common.base:jiantou-xia"
-                size={arrowSize}
+              <DoubleChevronDown
+                color={arrowColor}
                 className={['mptk-wave__arrow', arrowFading ? 'mptk-wave__arrow--fade-out' : ''].filter(Boolean).join(' ')}
                 style={{
-                  color: arrowColor,
                   opacity: arrowFading ? 0 : showArrow,
                 }}
               />
@@ -364,7 +406,9 @@ export function ElasticWaveIndicator({
                 ? 'mptk-wave__svg--flatten'
                 : (isSpinning ? 'mptk-wave__svg--spring' : stayFlat ? 'mptk-wave__svg--flat' : ''),
             ].filter(Boolean).join(' ')}
-            style={twoLevelActive ? undefined : bgStyle}
+            style={twoLevelActive
+              ? { backgroundImage: buildInvertedWaveBg(dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT) }
+              : bgStyle}
           />
         </>
       ) : null}

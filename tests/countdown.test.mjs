@@ -2,7 +2,7 @@
  * 倒计时：纯函数拆解 / 目标换算，以及 useCountdown 的真实渲染行为
  * （目标时刻与时长两种输入、每秒 tick、到 0 结束、暂停恢复、重置、卸载清理）。
  */
-import test, { beforeEach, afterEach } from 'node:test'
+import test, { beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -30,14 +30,17 @@ const { splitCountdown, resolveCountdownTarget } = countdownMod.default
 const { useCountdown } = countdownMod
 
 const wait = (ms) => React.act(async () => {
-  await new Promise((resolve) => setTimeout(resolve, ms))
+  mock.timers.tick(ms)
+  await Promise.resolve()
 })
 
 beforeEach(() => {
   installDom()
+  mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1_700_000_000_000 })
 })
 
 afterEach(async () => {
+  mock.timers.reset()
   await cleanupDom()
 })
 

@@ -342,11 +342,37 @@ function MyPage() {
 
 - `onReachBottom`：转发到 `<MotionScroll>` 的 `onReachbottom`（内部 `scroll-view` 的 `bindscrolltolower`），阈值取 `runtime.kitPage.lowerThreshold` 或页面 `scroll.lowerThreshold`。**内部滚动区场景不再使用 Taro `useReachBottom`**（它只监听页面滚动）；页面自行用 loading / done 防重入。
 - `pullDownRefresh`：`{ onRefresh, style?, indicator?, threshold?, maxDistance?, haptic? }`，`onRefresh` 返回 Promise，执行期间由独立的在飞闸门防重复触发；成功或 reject 都自动复位，KitPage 统一告警并记录同步抛错与异步 reject（不留未处理拒绝，业务错误由页面自行 toast）。下拉手势由 `<MotionScroll>` 的 `overscroll` 位移提供（严格 `damping: 1` 1:1 跟手），`style` 保留 `base` / `native-black` / `native-white` 三档类型兼容，统一走内置弹性波浪 + 纯 CSS 圆环底座指示器（跟随明暗主题），不再使用微信原生 refresher；`indicator` 可给节点或 `(state) => ReactNode` 自定义指示器。指示器挂在 `<MotionScroll leading>` 槽随位移层顶部联动，`dy` 帧只喂指示器与二楼局部子树、不触发整页重渲染，非法帧回落 0；松手达阈值由 `activeSnap` 停在 `refreshThreshold`，刷新结束回缩窗口（380ms）保持平底并解除停驻。`maxDistance` 约束指示器位移上限，页面级小于 `threshold` 时开发期告警并按 `threshold` 纠正；默认样式与阈值走 `runtime.kitPage.pullDownRefresh`，页面级同名键覆盖。
-- `secondFloor`：`{ content?, mode?, height?, threshold?, closeThreshold?, scrollEnabled?, closeText?, showCloseButton?, haptic?, onOpen?, onClose? }`，Skyline 与 WebView、`full` 与 `panel` 统一走 `<MotionScroll>` 同一套状态流；`pinned` / `readyText` 仅保留类型兼容。与 `pullDownRefresh` **非互斥**，四态矩阵如下：
+- `secondFloor`：`{ content?, mode?, height?, threshold?, closeThreshold?, scrollEnabled?, closeText?, showCloseButton?, haptic?, onOpen?, onClose?, guide? }`，Skyline 与 WebView、`full` 与 `panel` 统一走 `<MotionScroll>` 同一套状态流；`pinned` / `readyText` 仅保留类型兼容。与 `pullDownRefresh` **非互斥**，四态矩阵如下：
   - 未配置（默认）：`bounces={false}`、`overscrollTopMax={0}`（禁露底）；显式 `scroll={{ bounces: true }}` 可恢复弹性露底；
   - 仅 `pullDownRefresh`：一段阈值（默认 `45px`），`下拉可以刷新` → `松开立即刷新` → 松手停驻 `refreshThreshold` 转圈刷新 → 回缩归零；
   - 仅 `secondFloor`：`thresholds=[secondFloorThreshold]`，未达阈值松手回 `0`，不点亮 Spinner；
-  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（`refreshThreshold` 默认 `45px`，首页 `84px`；二楼预览起点约 `4%` 视口高、暗示段结束约 `22%` 视口高、默认二楼阈值约 `27%` 视口高，上推关闭 `80px`）；`dy > previewStart` 起二楼预览内容在满宽同色底板 `<MotionScroll backdrop>` 内骑于波浪平肩线以上，暗示段（`4% → 22%`）`opacity: 0 → 9%`、`scale(0.74)`，主显段（`22%` 至阈值）`opacity` 有理缓出 `9% → 100%`、`scale` 缓入 `t²` 从 `0.74` 放大至 `1`（`transform-origin: center top`），刷新转圈与回缩期彻底屏蔽二楼预览；达二楼阈值直切 `common.base:jiantou-xia` 箭头、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)`、实底并停驻让位高度（`full` 展开高度按可见区适配：`hideNavBar: false` 为视口 − 顶部区高度、`true` 为整视口，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），`backdropInteractive` 放行二楼点击与滚动，波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`，`closeText` 用 2xs 号字）、`content(state).close()`、`panel` 模式点击下方一楼遮罩；二楼内层滚动区、`panel` 模式一楼遮罩均可上滑 `>= closeThreshold` 关闭（内层内容未发生滚动时生效）；`onOpen({ close })` 支持展开后跳独立页并主动收起；`pullDownRefresh.haptic` 默认 `true`（跨刷新满圆轻震一次），`secondFloor.haptic` 默认 `false`（跨二楼阈值上行边沿轻震一次），两枚哨兵独立、下行复位，关闭按钮永不震动。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
+  - `pullDownRefresh` + `secondFloor`：两段阈值衔接（`refreshThreshold` 默认 `45px`，首页 `84px`；二楼预览起点约 `4%` 视口高、暗示段结束约 `22%` 视口高、默认二楼阈值约 `27%` 视口高，上推关闭 `80px`）；`dy > previewStart` 起二楼预览内容在满宽同色底板 `<MotionScroll backdrop>` 内骑于波浪平肩线以上，暗示段（`4% → 22%`）`opacity: 0 → 9%`、`scale(0.74)`，主显段（`22%` 至阈值）`opacity` 有理缓出 `9% → 100%`、`scale` 缓入 `t²` 从 `0.74` 放大至 `1`（`transform-origin: center top`），刷新转圈与回缩期彻底屏蔽二楼预览；达二楼阈值直切细双下尖角（与引导共用 `14px`/`2px` 图标，变色逻辑不变）、回拉立即切回满圆；松手展开为 `opacity: 1; scale(1)`、实底并停驻让位高度（`full` 展开高度按可见区适配：`hideNavBar: false` 为视口 − 顶部区高度、`true` 为整视口，`panel` 按 `height` 750 稿 rpx 数字或 CSS 长度串折算；默认 `520rpx`），`backdropInteractive` 放行二楼点击与滚动，波浪层随轨道滑出视口后再复位；关闭支持底部水平居中悬浮关闭按钮（`showCloseButton` 默认 `true`，`closeText` 用 2xs 号字）、`content(state).close()`、`panel` 模式点击下方一楼遮罩；二楼内层滚动区、`panel` 模式一楼遮罩均可上滑 `>= closeThreshold` 关闭（内层内容未发生滚动时生效）；`onOpen({ close })` 支持展开后跳独立页并主动收起；`pullDownRefresh.haptic` 默认 `true`（跨刷新满圆轻震一次），`secondFloor.haptic` 默认 `false`（跨二楼阈值上行边沿轻震一次），两枚哨兵独立、下行复位，关闭按钮永不震动。`full` 与 `panel` 二楼内均包禁弹性内层 `<ScrollView bounces={false}>`。
+
+### 二楼入口引导（`secondFloor.guide`）
+
+`secondFloor.guide` 是可选的一次性水滴预览引导：不传（默认 `undefined`）完全关闭，零渲染、零频控读写。类型从 `mp-taro-kit/kit-page` 导出（定义位于独立类型文件，仅类型导出，不增加运行时具名出口）：`KitPageSecondFloorGuideOptions`（`handle` 或非空 `id` 二选一联合类型，扩展 `FrequencyHooks` 的 `shouldShow` / `onShown` / `onComplete` / `onSkip`）与 `KitPageSecondFloorGuideInterruptReason = 'touch' | 'scroll' | 'open' | 'hide' | 'unmount'`。
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `id` | — | 频控唯一标识；与 `handle` 二选一。运行时 `id` 为空且未传 `handle` 会 `console.warn` 并静默跳过引导，不抛错阻断页面渲染 |
+| `rule` | 频控库默认 | `FrequencyRule`，如 `maxCount` / `cooldown` / `windowLimit`；`rule: { scope: 'always' }` 可每次进入页面播放 |
+| `store` | 频控库默认本地存储 | `FrequencyStore` 自定义存储适配器 |
+| `handle` | — | `createFrequency().of(key)` 句柄；与 `id` 二选一，传入时仅透传钩子，不再使用内联 `id` / `rule` / `store` |
+| `delayMs` | `300` | 进页首帧可见后的延迟触发时间（ms）；非法数值（负数 / `NaN` / `Infinity`）回退 `300` |
+| `offset` | `'33%'` | 露出高度：number 按 px，string 支持 rpx / px / 百分比（按滚动视口高度）；非法回退 `'33%'`（约 1/3 屏高） |
+| `duration` | `2000` | 露出停留时长（ms）；非法回退 `2000`；到期后固定用 `SECOND_FLOOR_TRANSITION_MS`（`320ms`）收回 |
+| `indicator` | 不传 | 反转波浪波腹内底部小灰标：不传渲染默认极简细双下尖角（纯 CSS `14px`/`2px` + `var(--mptk-fg-3)`，无字体包依赖）；`false` 隐藏；传 `ReactNode` 自定义并替换默认尖角（不叠加） |
+| `stopOnOpen` | `true` | 用户真正拉进二楼触发 `onOpen` 时是否自动 `markCompleted`；默认 `true` 时无论本次引导是否已经播放过都调用一次 `markCompleted`（单页去重）并取消引导；`false` 不 `markCompleted`，按中断处理 |
+| `onInterrupt` | 不传 | `(reason: KitPageSecondFloorGuideInterruptReason) => void`；引导在 `delay` 后真正展开 / 收回期间被 `touch` / `scroll` / `open` / `hide` 打断时回调；`unmount` 仅清理定时器，不回调 |
+
+行为与视觉：
+
+- 严格时序：首帧可见 → 等 `delayMs` → 期间滚动 / 主动下拉 / 刷新 / 展开 / 隐藏则放弃且不计次 → `frequency.check` → 允许且未被打断 → 真正开始露出时调用 `markShown`（每次播放只调一次）→ 到达 `duration` 后 `activeSnap` 归 `0` 播放收回动画，收回持续 `320ms（SECOND_FLOOR_TRANSITION_MS）` 后恢复空闲；频控不允许时静默不播放。
+- 复用 `<MotionScroll>` 的 `activeSnap` / `snapDuration` 露出，独立于 `twoLevelPhase === 'open'`：不触发 `onOpen`、不触发 `hideNavBar`、不显示关闭按钮、不调 `markCompleted`。`SecondFloorLayer` 区分 `guidePeekActive` 与手动跟手预览态：引导 peek 锁定 `opacity: 0.6`、`transform: scale(1)` 完整宽度/尺寸展示二楼；手动跟手下拉（`rawDy > 0`）仍沿用既有微缩 / 淡入曲线。
+- 底部波浪与小灰标：引导 peek 直接复用 `<MotionScroll leading>` 的 `ElasticWaveIndicator`（`.mptk-wave__svg--inverted`，与手动下拉完全一致的 7 控制点贝塞尔弧线及 `--mptk-surface-base` 一楼同色底），不再使用独立遮罩；默认极简细双下尖角（`14px`、`2px` 描边、`var(--mptk-fg-3)`）居中落于波腹槽内，不遮挡二楼文字内容，并在 `guideVisual` 关闭时同帧消失。
+- 手势与防冲突：只在真正发生滚动 / 下拉手势时通过 `<MotionScroll>` 的 `onMove`（`dy > 0`）/ `onScroll` 处理，页面壳 / stage 不再挂外层 `onTouchStart` 监听，轻点普通按钮不会误废引导。滚动 / 主动下拉打断立即将引导 `snap` 设为 `null` 并回调 `onInterrupt('scroll' | 'touch')`；若正处于收回阶段，用户真实下拉（`dy > 0`）会先清掉收回定时器并立即将 `guideActiveSnap` 归 `null`，控制权完全交还手指，不会继续压 `activeSnap = 0`。下拉刷新中、`twoLevelPhase !== 'idle'`、页面隐藏 / 卸载时不启动；`useDidHide` 在 `delay` 阶段直接放弃且不计次，在展开 / 收回期间取消并回调 `onInterrupt('hide')`；unmount 清理全部 timer 且不回调。
+- 页面进入与重播：挂载周期内 `armGuide()` 只执行一次（首帧 / 首次 `useDidShow` 不重复触发），引导周期结束后从其他页返回再次触发 `useDidShow` 才重新 arm；是否真正播放仍由频控决定（默认 `maxCount=1` 仅首次，`rule: { scope: 'always' }` 每次进入都播放）。
+- 频控钩子（`shouldShow` / `onShown` / `onComplete` / `onSkip`）原样透传；频控抛错统一 `console.warn` 并跳过本次引导。引导状态机、定时器与频控接线全部收敛在独立 hook（`use-second-floor-guide.ts`）中。
 
 ### 浮层隔离与兼容路径
 
@@ -363,7 +389,7 @@ function MyPage() {
 | `scroll` | `runtime.kitPage.scroll`（6.x 库默认 `false`） | `false` 关闭内置滚动壳；`true` 用默认；对象覆盖 `lowerThreshold` / `showScrollbar` / `safeAreaBottom` / `bounces` |
 | `onReachBottom` | 不传 | 内置滚动区触底回调（转发 `onScrollToLower`），不用 Taro `useReachBottom` |
 | `pullDownRefresh` | 不传 | 下拉刷新配置 `{ onRefresh, style?, indicator?, threshold?, maxDistance?, haptic? }`；`haptic` 默认 `true`，可与 `secondFloor` 组合 |
-| `secondFloor` | 不传 | 下拉二楼配置（`<MotionScroll>` 统一状态流，Skyline / WebView 一致）；支持 `full` / `panel`、`hideNavBar`（展开时是否收起顶部固定区，默认 `false`）、`haptic` 与 `onOpen({ close })` |
+| `secondFloor` | 不传 | 下拉二楼配置（`<MotionScroll>` 统一状态流，Skyline / WebView 一致）；支持 `full` / `panel`、`hideNavBar`（展开时是否收起顶部固定区，默认 `false`）、`haptic`、`onOpen({ close })` 与可选入口引导 `guide`（单次水滴预览 + 一次性频控） |
 | `header` | 不传 | 滚动区上方的固定自绘头槽；跟内容滚的头放 children |
 | `overlay` | 不传 | 滚动区外的恒定浮层槽，开合不重建原生 `scroll-view` |
 | `backToTop` | `true` | 默认回顶按钮；`backToTop={false}` 是关它的主口径 |
@@ -628,3 +654,4 @@ import { ContentPopup } from 'mp-taro-kit/content-popup'
 - 2026-12-29：阶段 E 视觉与手感精修——满宽同色底板复用 `resolveWaveBgStyle` 消除左右白边与背景跳色；预览层透明并骑波浪平肩线，刷新转圈/回缩期屏蔽二楼；按视口高度推导预览起点与默认二楼阈值、缓入 `t²` 放慢放大增速；新增 `pullDownRefresh.haptic`（默认 `true`）恢复刷新满圆轻震
 - 2026-12-30：`secondFloor` 新增 `hideNavBar`（布尔，默认 `false`）顶部固定区联动：`navBar` + `header` 包成同一顶部区挂 `<MotionScroll header>` 槽，开启后展开二楼整条收起并原样倒带；统一开合与收起时长 `320ms` 与 `cubic-bezier(0.22, 0.61, 0.36, 1)`；`KitPageSecondFloorState` 补 `hideNavBar` / `navBarCollapsed` / `topAreaHeight` / `statusBarHeight` / `menuButton`；`full` 展开高度按开关适配可见区，局部 `panel` 遮罩点击关闭二楼
 - 2026-12-30：修正二楼预览/阈值文案为实际值（预览起点 `4%`、暗示段结束 `22%`、默认二楼阈值 `27%`；预览 `scale` `0.74 → 1`、`transform-origin: center top`、分段 `opacity` 曲线）
+- 2026-12-30 22:14:57：`secondFloor.guide` 第二期 v2 重构与返修：移除 `steps` / `hint` 交互与样式，改为单次水滴预览（默认 `offset: 76` / `duration: 2000`，收回复用 `SECOND_FLOOR_TRANSITION_MS = 320`）；独立类型文件导出 `KitPageSecondFloorGuideOptions`（`handle` / 非空 `id` 联合）与 `KitPageSecondFloorGuideInterruptReason`，独立 hook `use-second-floor-guide.ts` 承担全部状态机；`offset` 默认 76、`indicator` 替换默认细双下箭头；`guidePeekActive` 锁定 `opacity: 1` / `scale(1)` 并启用静态贝塞尔 SVG 水滴底边 `mask-image`；仅在真正滚动 / 下拉时打断且 `snap` 立即归 `null`、收回期真实下拉清定时器交还控制权；`stopOnOpen` 默认无论是否已播均 `markCompleted`（单页去重）；空 `id` 无 `handle` 改为 `console.warn` 静默跳过；首帧挂载周期只 arm 一次，后续 `useDidShow` 重进重新按频控判定；demo 收敛为单一「引导提示」滑块（关闭/开启，默认开启）并按默认配置接入

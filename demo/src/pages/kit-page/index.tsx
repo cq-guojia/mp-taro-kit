@@ -39,12 +39,20 @@ const NAV_PULL_MODES: { value: NavCollapseMode; label: string }[] = [
   { value: 'collapse', label: '隐藏' },
 ]
 
+type GuideMode = 'off' | 'on'
+
+const GUIDE_MODES: { value: GuideMode; label: string }[] = [
+  { value: 'off', label: '关闭' },
+  { value: 'on', label: '开启' },
+]
+
 /** 与基础能力页同构：标题与说明由 catalog 提供，下拉设置独立成卡。 */
 export default function KitPageDemo() {
   const [bounceMode, setBounceMode] = useState<BounceMode>('locked')
   const [featureMode, setFeatureMode] = useState<FeatureMode>('combo')
   const [floorMode, setFloorMode] = useState<KitPageSecondFloorMode>('full')
   const [navPullMode, setNavPullMode] = useState<NavCollapseMode>('fixed')
+  const [guideMode, setGuideMode] = useState<GuideMode>('on')
 
   const enableRefresh = featureMode === 'refresh' || featureMode === 'combo'
   const enableSecondFloor = featureMode === 'two-level' || featureMode === 'combo'
@@ -88,6 +96,11 @@ export default function KitPageDemo() {
               <Segmented items={FLOOR_MODES} value={floorMode} onChange={setFloorMode} />
             </Cell>
           ) : null}
+          {enableSecondFloor ? (
+            <Cell title="引导提示">
+              <Segmented items={GUIDE_MODES} value={guideMode} onChange={setGuideMode} />
+            </Cell>
+          ) : null}
         </CellGroup>
       )
     }
@@ -116,6 +129,10 @@ export default function KitPageDemo() {
         height: 520,
         hideNavBar: navPullMode === 'collapse',
         closeText: '点击或上滑返回',
+        guide: guideMode === 'on' ? {
+          id: 'demo-kit-page-guide',
+          rule: { scope: 'always' },
+        } : undefined,
         content: (state) => (
           <View className="demo-second-floor">
             <Text className="demo-second-floor__tag">{state.status === 'open' ? '已进入二楼' : '继续下拉进入二楼'}</Text>

@@ -36,7 +36,7 @@ import {
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveState,
 } from './pull-down-policy.js'
-import { ElasticWaveIndicator, resolveWaveBackgroundCss } from './ElasticWaveIndicator.js'
+import { ElasticWaveIndicator, PAGE_BASE_BG_DARK, PAGE_BASE_BG_LIGHT, resolveWaveBackgroundCss } from './ElasticWaveIndicator.js'
 import {
   resolveDefaultSecondFloorThreshold,
   resolveEffectiveMaxDistance,
@@ -47,9 +47,12 @@ import {
   resolveSecondFloorPreview,
   resolveSecondFloorPreviewHintEnd,
   resolveSecondFloorStatus,
+  SECOND_FLOOR_TRANSITION_MS,
   type SecondFloorMode,
   type SecondFloorStatus,
 } from './second-floor.js'
+import type { KitPageSecondFloorGuideOptions } from './second-floor-guide-types.js'
+import { useSecondFloorGuide } from './use-second-floor-guide.js'
 import {
   MotionScroll,
   type MotionScrollMoveDetail,
@@ -59,6 +62,11 @@ import {
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+
+export type {
+  KitPageSecondFloorGuideInterruptReason,
+  KitPageSecondFloorGuideOptions,
+} from './second-floor-guide-types.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
@@ -242,6 +250,8 @@ export interface KitPageSecondFloorOptions {
   onOpen?: (ctx: KitPageSecondFloorOpenContext) => void
   /** 二楼关闭返回一楼后回调。 */
   onClose?: () => void
+  /** 可选：二楼入口单次水滴预览引导（频控 + 露出高度 / 时长 / 底部指示）；不传完全关闭、零渲染零读写。 */
+  guide?: KitPageSecondFloorGuideOptions
 }
 
 /** 下拉刷新配置：可只写要覆盖的单项（其余继承 `withPullDownRefresh` 全局默认），`onRefresh` 不传时自动调本页 `usePageLifecycle.onRefresh`。 */
@@ -436,10 +446,11 @@ function PageLifecycleDriver({
   return null
 }
 
-const PAGE_BASE_BG_LIGHT = '#f2f3f5'
-const PAGE_BASE_BG_DARK = '#15181c'
+/** 引导 peek 手势判定阈值：额外下拉超 8px 交还跟手控制，超 40px 才认定为用户要展开二楼。 */
+const GUIDE_PULL_SLOP_PX = 8
+const GUIDE_PULL_COMMIT_PX = 40
+const GUIDE_PEEK_SWIPE_PX = 30
 /** 二楼开合与顶栏收起共用同一对称时长与缓动，保证一楼 / 二楼 / 顶部区同拍倒带。 */
-const SECOND_FLOOR_TRANSITION_MS = 320
 const SECOND_FLOOR_EASING = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
 const SECOND_FLOOR_WAVE_FLATTEN_MS = 340
 const SECOND_FLOOR_OPEN_RESET_MS = SECOND_FLOOR_TRANSITION_MS + SECOND_FLOOR_WAVE_FLATTEN_MS + 20
@@ -602,6 +613,8 @@ function PullRefreshSlot({
   arrowFading,
   arrowHidden,
   openFlatten,
+  guidePeekActive = false,
+  guideIndicator,
 }: {
   channel: MotionFrameChannel
   hasRefresh: boolean
@@ -623,6 +636,8 @@ function PullRefreshSlot({
   arrowFading?: boolean
   arrowHidden?: boolean
   openFlatten?: boolean
+  guidePeekActive?: boolean
+  guideIndicator?: ReactNode | false
 }): ReactNode {
   const [rawDy, setRawDy] = useState(() => channel.get())
   useEffect(() => channel.subscribe((next) => {
@@ -638,7 +653,7 @@ function PullRefreshSlot({
   }
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
   const restHeight = Math.max(threshold, 56)
-  const active = triggered || postRefreshRetract || state.dy > 0
+  const active = triggered || postRefreshRetract || state.dy > 0 || guidePeekActive
   const slotClasses = [
     'mptk-kit-pull-refresh',
     active ? 'mptk-kit-pull-refresh--active' : '',
@@ -666,6 +681,8 @@ function PullRefreshSlot({
           openFlatten={openFlatten}
           postRefreshRetract={postRefreshRetract}
           hideBleed={twoLevelActive}
+          guidePeekActive={guidePeekActive}
+          guideIndicator={guideIndicator}
         />
       )}
     </View>
@@ -700,6 +717,8 @@ function SecondFloorLayer({
   menuButton,
   content,
   onClose,
+  guidePeekActive = false,
+  guidePeekHeight = 0,
 }: {
   channel: MotionFrameChannel
   phase: TwoLevelPhase
@@ -724,6 +743,8 @@ function SecondFloorLayer({
   menuButton: { top: number; height: number }
   content?: KitPageSecondFloorOptions['content']
   onClose: () => void
+  guidePeekActive?: boolean
+  guidePeekHeight?: number
 }): ReactNode {
   const [rawDy, setRawDy] = useState(() => channel.get())
   useEffect(() => channel.subscribe((next) => {
@@ -758,10 +779,16 @@ function SecondFloorLayer({
   }, [phase, progressCeiling, channel])
 
   // 满宽同色底板从 dy=0 到展开全程恒定；刷新转圈与回缩期间只屏蔽二楼内容，绝不漏出预览残影。
+  // 引导 peek / retract 全程锁定 100% 宽度/缩放、60% 不透明度（不因微抖 rawDy>0 骤降到预览 0.08 闪烁消失）；
+  // 只有用户明确继续下拉（releaseForPull 把 guidePeekActive 置 false）后才切回跟手预览插值。
+  const guideVisual = phase === 'idle' && guidePeekActive && !settling
+  const effectiveRawDy = rawDy > 0 ? rawDy : guidePeekActive ? Math.max(guidePeekHeight, 0) : 0
   const hidePanel = phase === 'idle' && suppressed
-  const preview = resolveSecondFloorPreview(rawDy, previewStart, progressCeiling, hintEnd)
-  const inPreview = rawDy > previewStart
-  const visible = (phase !== 'idle' || inPreview || settling) && !hidePanel
+  const preview = guideVisual
+    ? { progress: 1, opacity: 0.6, scale: 1 }
+    : resolveSecondFloorPreview(effectiveRawDy, previewStart, progressCeiling, hintEnd)
+  const inPreview = effectiveRawDy > previewStart || guideVisual
+  const visible = (phase !== 'idle' || inPreview || settling || guidePeekActive) && !hidePanel
 
   let phaseClass = 'mptk-kit-second-floor--preview'
   let panelStyle: CSSProperties
@@ -774,6 +801,9 @@ function SecondFloorLayer({
   } else if (settling) {
     phaseClass = 'mptk-kit-second-floor--settling'
     panelStyle = { opacity: 0, transform: 'scale(0.74)', pointerEvents: 'none' }
+  } else if (guideVisual) {
+    phaseClass = 'mptk-kit-second-floor--preview'
+    panelStyle = { opacity: 0.6, transform: 'scale(1)', pointerEvents: 'none' }
   } else {
     panelStyle = {
       opacity: Number(preview.opacity.toFixed(4)),
@@ -790,14 +820,14 @@ function SecondFloorLayer({
       ? 'closing'
       : phase === 'open'
         ? 'open'
-        : resolveSecondFloorStatus({ dy: rawDy, threshold, nativeStatus: null, triggered: false }),
-    dy: closing ? 0 : phase === 'open' ? (openSettled ? threshold : Math.round(effectiveOpenDy)) : rawDy,
+        : resolveSecondFloorStatus({ dy: effectiveRawDy, threshold, nativeStatus: null, triggered: false }),
+    dy: closing ? 0 : phase === 'open' ? (openSettled ? threshold : Math.round(effectiveOpenDy)) : effectiveRawDy,
     threshold,
     progress: closing
       ? 0
       : phase === 'open'
         ? (openSettled ? 1 : resolvePullProgress(effectiveOpenDy, progressCeiling))
-        : resolvePullProgress(rawDy, progressCeiling),
+        : resolvePullProgress(effectiveRawDy, progressCeiling),
     close: onClose,
     hideNavBar,
     navBarCollapsed,
@@ -823,7 +853,7 @@ function SecondFloorLayer({
     />
   )
   // 单一承载台始终包住 panel：idle → open → closing 零卸载重挂，松手时 height / scale / opacity 连续过渡。
-  const previewStageHeight = Math.max(Math.round(rawDy), 0)
+  const previewStageHeight = Math.max(Math.round(effectiveRawDy), 0)
   const stageClass = [
     'mptk-kit-second-floor__preview-stage',
     phase === 'open' ? 'mptk-kit-second-floor__preview-stage--open' : '',
@@ -946,6 +976,7 @@ export function KitPage({
   const secondFloorCloseText = secondFloor?.closeText ?? '点击或上滑返回'
   const secondFloorShowCloseButton = secondFloor?.showCloseButton ?? true
   const secondFloorHaptic = secondFloor?.haptic ?? false
+  const guideOption = hasSecondFloor ? secondFloor?.guide : undefined
   const customIndicator = pagePullOptions?.indicator ?? globalPullPolicy?.indicator
   const waveBackground = pagePullOptions?.background ?? globalPullPolicy?.background
   const waveOffsetY = pagePullOptions?.offsetY ?? globalPullPolicy?.offsetY ?? 0
@@ -1001,6 +1032,10 @@ export function KitPage({
   const nodeRef = useRef<{ id: string; node: ScrollNode } | null>(null)
   const internalIdRef = useRef<string>()
   const shieldSwipeStartRef = useRef<number | null>(null)
+  const guidePeekTouchStartRef = useRef<number | null>(null)
+  const guidePeekSwipeHandledRef = useRef(false)
+  const guideGestureRef = useRef<{ startDy: number; released: boolean; fromPhase: 'peek' | 'retract' } | null>(null)
+  const prevGuidePeekActiveRef = useRef(false)
   if (internalIdRef.current === undefined) {
     internalIdRef.current = `mptk-kit-scroll-${String(nextGlobalSeq('scroll-view'))}`
   }
@@ -1082,6 +1117,20 @@ export function KitPage({
   useEffect(() => {
     measureLayout()
   }, [measureLayout, navBarProps === null, header != null])
+
+  const guide = useSecondFloorGuide({
+    guide: guideOption,
+    enabled: hasSecondFloor,
+    viewportHeight,
+    canStart: () => (
+      twoLevelPhaseRef.current === 'idle'
+      && !refreshState.isInFlight()
+      && !refreshState.state.triggered
+      && !preRefreshSettlingRef.current
+      && !refreshRetractingRef.current
+      && lastMoveDyRef.current <= 0
+    ),
+  })
 
   // 官方 DarkMode 按系统主题画首帧；每次页面显示按当前主题重刷窗口色，
   // 覆盖用户自设主题与系统相反时滑入露出的相反色。
@@ -1309,6 +1358,7 @@ export function KitPage({
     }
     twoLevelPhaseRef.current = 'open'
     setTwoLevelPhase('open')
+    guide.notifyOpen()
     // 先保持波浪原弧形随一楼轨道滑到目标位置，到达后再触发压平收没动画，动画结束后复位隐藏。
     clearMotionResetTimer()
     waveFlattenTimerRef.current = setTimeout(() => {
@@ -1349,6 +1399,19 @@ export function KitPage({
     const value = typeof detail.value === 'number' && Number.isFinite(detail.value) && detail.value > 0
       ? detail.value
       : 0
+    if (guide.phase === 'peek' || guide.phase === 'retract') {
+      if (guideGestureRef.current === null) {
+        const startDy = guide.phase === 'peek' ? guide.peekHeight : value
+        guideGestureRef.current = { startDy, released: false, fromPhase: guide.phase }
+      }
+      const gesture = guideGestureRef.current
+      if (!gesture.released && value >= gesture.startDy + GUIDE_PULL_SLOP_PX) {
+        gesture.released = true
+        guide.releaseForPull()
+      }
+    } else if (value > 0) {
+      guide.notifyMove(value)
+    }
     lastMoveDyRef.current = value
     if (settlingRef.current) {
       clearMotionResetTimer()
@@ -1384,10 +1447,27 @@ export function KitPage({
       refreshHapticFiredRef.current = false
       secondFloorHapticFiredRef.current = false
     }
+    const guideGesture = guideGestureRef.current
+    guideGestureRef.current = null
+    if (guideGesture !== null) {
+      const pullDelta = settleDy - guideGesture.startDy
+      if (!detail.cancelled && hasSecondFloor && pullDelta >= GUIDE_PULL_COMMIT_PX && settleDy >= secondFloorThreshold) {
+        openSecondFloor()
+        return
+      }
+      guide.notifySettle()
+      if (guideGesture.released) {
+        beginSettling()
+      } else if (guideGesture.fromPhase === 'peek') {
+        guide.dismiss('touch')
+      }
+      return
+    }
     if (!detail.cancelled && hasSecondFloor && settleDy >= secondFloorThreshold) {
       openSecondFloor()
       return
     }
+    guide.notifySettle()
     if (!detail.cancelled && hasRefresh && settleDy >= refreshThreshold) {
       if (hasSecondFloor && settleDy > secondFloorPreviewStart && !refreshState.isInFlight()) {
         clearMotionResetTimer()
@@ -1428,13 +1508,52 @@ export function KitPage({
   const openSnap = secondFloorMode === 'panel' ? panelOpenSnap : fullOpenSnap
   const contentMinHeightPx = Math.max(0, viewportHeight - topAreaHeight)
   const refreshTriggered = hasRefresh && refreshState.state.triggered
+  const guidePeekHeight = guide.peekHeight
+  const guidePeekActive = guide.peekActive
+  useEffect(() => {
+    const wasActive = prevGuidePeekActiveRef.current
+    prevGuidePeekActiveRef.current = guidePeekActive
+    if (wasActive && !guidePeekActive && twoLevelPhaseRef.current === 'idle' && guideGestureRef.current === null) {
+      resetPullFrame()
+    }
+  }, [guidePeekActive])
+  const handleGuideContentTap = (): void => {
+    if (guide.phase === 'peek') guide.dismiss('touch')
+  }
+  const handleGuidePeekTouchStart = (event: unknown): void => {
+    guidePeekSwipeHandledRef.current = false
+    guidePeekTouchStartRef.current = touchClientY(event, 'touches')
+  }
+  const handleGuidePeekTouchEnd = (event: unknown): void => {
+    const startY = guidePeekTouchStartRef.current
+    guidePeekTouchStartRef.current = null
+    if (guide.phase !== 'peek' || startY === null) return
+    const endY = touchClientY(event, 'changedTouches')
+    if (endY === null) return
+    if (startY - endY >= GUIDE_PEEK_SWIPE_PX) {
+      guidePeekSwipeHandledRef.current = true
+      guide.dismiss('touch')
+      return
+    }
+    if (endY - startY >= GUIDE_PEEK_SWIPE_PX) {
+      guidePeekSwipeHandledRef.current = true
+      openSecondFloor()
+    }
+  }
+  const handleGuidePeekClick = (): void => {
+    if (guidePeekSwipeHandledRef.current) {
+      guidePeekSwipeHandledRef.current = false
+      return
+    }
+    if (guide.phase === 'peek') openSecondFloor()
+  }
   const activeSnap = twoLevelPhase === 'open'
     ? openSnap
     : twoLevelPhase === 'closing'
       ? 0
       : (refreshTriggered || preRefreshSettling)
         ? refreshThreshold
-        : (hasRefresh && refreshRetracting ? 0 : null)
+        : (hasRefresh && refreshRetracting ? 0 : guide.snap)
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
   // navBar 与 header 统一包成顶部固定区，作为 MotionScroll header 槽与一楼/二楼同拍联动。
@@ -1452,7 +1571,9 @@ export function KitPage({
     : { top: secondFloorBoxHeight }
 
   return (
-    <View className={['mptk-page-shell', builtInScroll ? 'mptk-page-shell--scroll' : '', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}>
+    <View
+      className={['mptk-page-shell', builtInScroll ? 'mptk-page-shell--scroll' : '', dark ? 'mptk-dark' : '', className].filter(Boolean).join(' ')}
+    >
       <KitPageScrollContext.Provider value={onScroll}>
         {/*
          * 宿主渲染在 children 之前：React 的 effect 按子组件顺序执行，
@@ -1521,6 +1642,8 @@ export function KitPage({
                       arrowFading={twoLevelPhase === 'open'}
                       arrowHidden={twoLevelPhase === 'closing'}
                       openFlatten={openWaveFlattening}
+                      guidePeekActive={guidePeekActive && twoLevelPhase === 'idle' && !refreshTriggered && !refreshRetracting}
+                      guideIndicator={guide.indicator}
                     />
                   ) : undefined}
                   backdrop={hasSecondFloor ? (
@@ -1538,8 +1661,10 @@ export function KitPage({
                       hintEnd={secondFloorPreviewHintEnd}
                       closeThreshold={secondFloorCloseThreshold}
                       scrollEnabled={secondFloorScrollEnabled}
-                      showCloseButton={secondFloorShowCloseButton}
+                      showCloseButton={secondFloorShowCloseButton && !guidePeekActive}
                       closeText={secondFloorCloseText}
+                      guidePeekActive={guidePeekActive}
+                      guidePeekHeight={guidePeekHeight}
                       panelCornersVisible={panelCornersVisible}
                       hideNavBar={effectiveHideNavBar}
                       navBarCollapsed={headerCollapsed}
@@ -1553,7 +1678,10 @@ export function KitPage({
                   onMove={handleMotionMove}
                   onThreshold={handleMotionThreshold}
                   onSettle={handleMotionSettle}
-                  onScroll={(detail) => onScroll(detail.scrollTop)}
+                  onScroll={(detail) => {
+                    guide.notifyScroll()
+                    onScroll(detail.scrollTop)
+                  }}
                   onReachbottom={() => onReachBottom?.()}
                   onViewport={(detail) => {
                     if (typeof detail.height === 'number' && Number.isFinite(detail.height) && detail.height > 0) {
@@ -1564,11 +1692,25 @@ export function KitPage({
                   <View
                     className={['mptk-kit-page__content', safeAreaBottom ? 'mptk-kit-page__content--safe-bottom' : ''].filter(Boolean).join(' ')}
                     style={contentMinHeight === null ? undefined : { minHeight: `${String(contentMinHeightPx)}px` }}
+                    onClick={handleGuideContentTap}
                   >
                     {renderedChildren}
                   </View>
                 </MotionScroll>
               </View>
+              {hasSecondFloor && guide.phase === 'peek' && twoLevelPhase === 'idle' && !refreshTriggered && !refreshRetracting && guidePeekHeight > 0 ? (
+                <View
+                  className="mptk-kit-page__floor-shield"
+                  style={{ top: `${String(topAreaHeight)}px`, height: `${String(guidePeekHeight)}px` }}
+                  onClick={handleGuidePeekClick}
+                  onTouchStart={handleGuidePeekTouchStart}
+                  onTouchEnd={handleGuidePeekTouchEnd}
+                  onTouchCancel={() => {
+                    guidePeekTouchStartRef.current = null
+                    guidePeekSwipeHandledRef.current = false
+                  }}
+                />
+              ) : null}
               {hasSecondFloor && secondFloorMode === 'panel' && twoLevelPhase === 'open' ? (
                 <View
                   className="mptk-kit-page__floor-shield"

@@ -24,7 +24,7 @@ const requiredExports = [
   './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs', './text',
   './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
   './popup', './image-popup', './content-popup', './floating-action', './drawer',
-  './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './behaviors',
+  './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './frequency', './behaviors',
   './motion-track', './motion-scroll', './motion-scale', './motion-press',
   './config/generated', './plugin', './package.json',
 ]

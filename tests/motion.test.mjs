@@ -5,7 +5,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { Script } from 'node:vm'
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -300,8 +300,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
     'app.js': { type: 'chunk', code: 'import { MotionTrack } from "mp-taro-kit/motion-track";' },
     'pages/index/index.js': { type: 'chunk', code: 'console.log("mptk-motion-track")' },
   }
-  const outDir = mkdtempSync(join(tmpdir(), 'mptk-emit-'))
-  try {
+  {
     const used = plugin.emitMotionAssets(bundle, (asset) => {
       emitted.push(asset)
       return asset
@@ -335,9 +334,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
         assert.deepEqual(asset.source, readFileSync(sourceFile), `${asset.fileName} 必须与源文件一致`)
       }
       if (asset.fileName.endsWith('.js')) {
-        const checkFile = join(outDir, asset.fileName.replace(/\//g, '__'))
-        writeFileSync(checkFile, asset.source)
-        execFileSync(process.execPath, ['--check', checkFile], { stdio: 'pipe' })
+        new Script(String(asset.source), { filename: asset.fileName })
       }
     }
     const appJson = {}
@@ -368,8 +365,6 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       throw new Error('未引用原语不应 emit')
     }, nativeRoot)
     assert.deepEqual(none, [])
-  } finally {
-    rmSync(outDir, { recursive: true, force: true })
   }
 })
 

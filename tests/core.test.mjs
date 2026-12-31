@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import ts from '@typescript/typescript6'
+import { typeDiagnostics } from './helpers/typecheck.mjs'
 import platform from '../dist/platform/index.js'
 const { configure, getFaces } = platform
 import { getKitConfig, setKitConfig } from '../dist/config/kit-config.js'
@@ -14,24 +14,6 @@ import { resetKitForTests } from '../dist/testing/index.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const okResult = (data) => ({ success: true, data, error: { kind: '', message: '' } })
-
-/** 用宿主的 tsconfig 编译一段探针源码，返回诊断文本。 */
-function typeDiagnostics(probe, source, extraOptions = {}) {
-  const config = ts.readConfigFile(resolve(root, 'tsconfig.json'), ts.sys.readFile)
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
-  const options = { ...parsed.options, noEmit: true, ...extraOptions }
-  const host = ts.createCompilerHost(options)
-  const original = host.getSourceFile.bind(host)
-  host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
-    file === probe
-      ? ts.createSourceFile(file, source, languageVersion, true, ts.ScriptKind.TS)
-      : original(file, languageVersion, onError, shouldCreateNewSourceFile)
-  host.fileExists = (file) => file === probe || ts.sys.fileExists(file)
-  host.readFile = (file) => (file === probe ? source : ts.sys.readFile(file))
-  return ts
-    .getPreEmitDiagnostics(ts.createProgram([probe], options, host))
-    .map((item) => ts.flattenDiagnosticMessageText(item.messageText, ' '))
-}
 
 function makeFaces(overrides = {}) {
   const store = new Map()

@@ -283,8 +283,6 @@
  * 形状 1:1 对齐 DGElasticPullToRefresh 七控制点曲线（两侧平肩 + 内凹转折 + 正中波腹），
  * 随 ScrollView 原生 UI 线程滑入/滑出；颜色/渐变/暗黑模式全由 CSS background 原生驱动。 */
 $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,0 L0,0 Z'/%3E%3C/svg%3E");
-/* 二楼模式反转遮罩：填充下方一楼底色两翼，顶部波浪凹槽完全透明，让二楼/导航栏色无缝流进波腹弧线。 */
-$mptk-wave-mask-inverted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,100 L0,100 Z'/%3E%3C/svg%3E");
 
 .mptk-wave {
   bottom: 0;
@@ -331,10 +329,18 @@ $mptk-wave-mask-inverted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
   width: var(--mptk-s-full);
 }
 
-/* 二楼模式：用一楼页面底色向上拱起盖住二楼下缘，彻底消除横向割裂线。 */
+/* 二楼模式反转波浪：不用 mask-image + background-color（Skyline 高分屏会在矩形顶边渗出 1px 细线，
+ * 见 src/close-glyph/style/index.scss）；改由 ElasticWaveIndicator 注入实色填充 SVG background-image。
+ * height: 144px（1.2rpx/viewBox 单位）+ bottom: -10px：让 y=112 实心下沿与内容顶边重合（重叠 0.4rpx 零缝隙），
+ * 波腹圆弧顶点 y=108 高于内容顶边 4.4rpx（完整圆弧不被平切），底端 8 单位透明区落在内容层下方不露缝。 */
 .mptk-wave__svg--inverted {
-  background-color: var(--mptk-surface-base);
-  mask-image: $mptk-wave-mask-inverted;
+  background-color: transparent;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  bottom: -10px;
+  height: 144px;
+  mask-image: none;
 }
 
 .mptk-wave__svg--spring {
@@ -485,4 +491,32 @@ $mptk-wave-mask-inverted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .mptk-wave__arrow--fade-out {
   opacity: 0;
   transition: opacity 150ms ease-out;
+}
+
+/* 二楼引导与手动拉二楼共用的波腹双下尖角：
+ * 之前用 padding-top: 18px 在 flex 居中里只实际下移了一半（9rpx ≈ 4.5px）；
+ * 改用 transform: translateY(26px)（26rpx = 13px，较上一版再下移 8.5px），1:1 精确定位。 */
+.mptk-kit-second-floor__guide-indicator {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+  transform: translateY(26px);
+}
+
+.mptk-kit-second-floor__guide-chevron {
+  border-bottom-color: var(--mptk-fg-3);
+  border-bottom-style: solid;
+  border-bottom-width: 2px;
+  border-right-color: var(--mptk-fg-3);
+  border-right-style: solid;
+  border-right-width: 2px;
+  height: 14px;
+  transform: rotate(45deg);
+  width: 14px;
+}
+
+.mptk-kit-second-floor__guide-chevron + .mptk-kit-second-floor__guide-chevron {
+  margin-top: -8px;
 }

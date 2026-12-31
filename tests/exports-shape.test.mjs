@@ -1,5 +1,5 @@
 /**
- * 出口形态门禁：16 个运行时出口只留默认项对象（default object），运行时具名导出仅限
+ * 出口形态门禁：17 个运行时出口只留默认项对象（default object），运行时具名导出仅限
  * React hooks、组件 / Host、Taro 适配器与四个 withXxx builder。
  * 直接 import dist 产物枚举真实导出键，源码写了什么不算数。
  */
@@ -138,6 +138,15 @@ const CASES = [
     namedKeys: ['useCountdown'],
   },
   {
+    key: './frequency',
+    file: 'dist/frequency/index.js',
+    defaultKeys: [
+      'check', 'tryAcquire', 'markShown', 'markCompleted', 'markDismissed',
+      'getRecord', 'reset', 'createFrequency',
+    ],
+    namedKeys: [],
+  },
+  {
     key: './toast',
     file: 'dist/toast/index.js',
     defaultKeys: [
@@ -186,10 +195,10 @@ for (const item of CASES) {
   })
 }
 
-test('16 个出口的键都在 package.json 中且互不重复；storage 默认对象平铺 27 值', () => {
+test('17 个出口的键都在 package.json 中且互不重复；storage 默认对象平铺 27 值', () => {
   const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  assert.equal(CASES.length, 16, '表驱动门禁必须覆盖 16 个出口')
-  assert.equal(new Set(CASES.map((item) => item.key)).size, 16, '出口键重复')
+  assert.equal(CASES.length, 17, '表驱动门禁必须覆盖 17 个出口')
+  assert.equal(new Set(CASES.map((item) => item.key)).size, 17, '出口键重复')
   assert.equal(STORAGE_MEMBERS.length, 27, 'storage 默认对象必须平铺 27 个运行时值')
   for (const item of CASES) {
     const target = packageJson.exports[item.key]
@@ -200,7 +209,7 @@ test('16 个出口的键都在 package.json 中且互不重复；storage 默认�
   }
 })
 
-test('16 个出口的 CJS 产物与 ESM 默认对象成员、具名例外完全一致', () => {
+test('17 个出口的 CJS 产物与 ESM 默认对象成员、具名例外完全一致', () => {
   const script = `
 const Module = require('node:module')
 const noop = () => {}

@@ -228,6 +228,52 @@ export function resolveSecondFloorHeightPx(
   return 0
 }
 
+/** 二楼开合与引导收回共用的唯一过渡时长（ms）。 */
+export const SECOND_FLOOR_TRANSITION_MS = 320
+
+/** 二楼入口引导默认时序：延迟 300ms 起播、持续 2000ms、默认露出 1/3 屏高（'33%'）；收回复用 SECOND_FLOOR_TRANSITION_MS。 */
+export const SECOND_FLOOR_GUIDE_DEFAULT_DELAY_MS = 300
+export const SECOND_FLOOR_GUIDE_DEFAULT_PEEK_OFFSET = '33%'
+export const SECOND_FLOOR_GUIDE_DEFAULT_STEP_DURATION_MS = 2000
+
+/** 进页首帧稳定后的延迟：非法数值（NaN / 负数 / Infinity）回退默认 300ms。 */
+export function resolveSecondFloorGuideDelayMs(value: number | undefined): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
+  return SECOND_FLOOR_GUIDE_DEFAULT_DELAY_MS
+}
+
+/** 引导持续时长：非法数值（NaN / 负数 / Infinity）回退默认 2000ms。 */
+export function resolveSecondFloorGuideStepDuration(value: number | undefined): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
+  return SECOND_FLOOR_GUIDE_DEFAULT_STEP_DURATION_MS
+}
+
+/**
+ * 解析引导露出高度（px）：number 直接按 px；string 支持 rpx / px / 百分比（按滚动视口高度）；
+ * 非法值回退默认 1/3 屏高（'33%'）。
+ */
+export function resolveSecondFloorGuidePeekOffsetPx(
+  offset: number | string | undefined,
+  viewportHeight: number,
+): number {
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  const fallback = Math.round((safeViewport * 33) / 100)
+  if (typeof offset === 'number') {
+    return Number.isFinite(offset) && offset >= 0 ? offset : fallback
+  }
+  if (typeof offset !== 'string') return fallback
+  const trimmed = offset.trim()
+  if (trimmed === '') return fallback
+  const percent = /^([0-9]+(?:\.[0-9]+)?)%$/.exec(trimmed)
+  if (percent !== null) {
+    const pct = Number(percent[1])
+    if (!Number.isFinite(pct) || pct < 0) return fallback
+    return Math.round((safeViewport * pct) / 100)
+  }
+  const px = resolveLengthPx(trimmed)
+  return px !== null && Number.isFinite(px) && px >= 0 ? px : fallback
+}
+
 /** 淘宝式二楼预览态插值结果：dy 在 refreshThreshold..threshold 之间从 40% 线性放大并渐显。 */
 export interface SecondFloorPreviewMetrics {
   progress: number
