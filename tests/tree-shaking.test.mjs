@@ -274,7 +274,7 @@ test('按钮色派生只连带 color-roles，不带 React / Taro / Button 组件
   }
 })
 
-test('app 默认入口只带 core，四个 withXxx 各自按需带入，互不串入', async () => {
+test('app 默认入口只带 core，各 withXxx 按需带入，互不串入', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const from = join(root, 'dist/app/index.js')
@@ -293,6 +293,7 @@ test('app 默认入口只带 core，四个 withXxx 各自按需带入，互不�
       navBar: { kept: [/setNavBarHomePolicy/], gone: ['setNavBarHomePolicy'] },
       behaviors: { kept: [/setBehaviorRegistry/], gone: ['setBehaviorRegistry'] },
       pullDownRefresh: { kept: [/setPullDownRefreshPolicy/], gone: ['setPullDownRefreshPolicy'] },
+      secondFloor: { kept: [/setSecondFloorPolicy/], gone: ['setSecondFloorPolicy'] },
     }
     const integrations = [
       { builder: 'withHttp', own: 'http' },
@@ -300,6 +301,7 @@ test('app 默认入口只带 core，四个 withXxx 各自按需带入，互不�
       { builder: 'withNavBar', own: 'navBar' },
       { builder: 'withBehaviors', own: 'behaviors' },
       { builder: 'withPullDownRefresh', own: 'pullDownRefresh' },
+      { builder: 'withSecondFloor', own: 'secondFloor' },
     ]
     for (const { builder, own } of integrations) {
       const bundled = await bundleDefault([], dir, from, [builder])

@@ -295,7 +295,7 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 }
 
 .mptk-wave__bleed {
-  bottom: 114px;
+  bottom: calc(var(--mptk-wave-h, 118px) - 4px);
   height: 1600px;
   left: 0;
   pointer-events: none;
@@ -312,12 +312,12 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
 }
 
 .mptk-wave__bleed--flat {
-  transform: translateY(114px);
+  transform: translateY(var(--mptk-wave-shift, 114px));
 }
 
 .mptk-wave__svg {
   bottom: 0;
-  height: 118px;
+  height: var(--mptk-wave-h, 118px);
   left: 0;
   mask-image: $mptk-wave-mask;
   mask-repeat: no-repeat;
@@ -368,16 +368,16 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
     transform: translateY(0);
   }
   35% {
-    transform: translateY(114px);
+    transform: translateY(var(--mptk-wave-shift, 114px));
   }
   58% {
-    transform: translateY(93px);
+    transform: translateY(calc(var(--mptk-wave-shift, 114px) * 0.8158));
   }
   78% {
-    transform: translateY(114px);
+    transform: translateY(var(--mptk-wave-shift, 114px));
   }
   100% {
-    transform: translateY(114px);
+    transform: translateY(var(--mptk-wave-shift, 114px));
   }
 }
 
@@ -482,7 +482,7 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   top: 0;
 }
 
-/* 二楼提示图标（common.base:jiantou-xia 字体箭头）：居中叠加在槽位内，直接随色值与透明度切换。 */
+/* 二楼提示图标（默认 CSS 边框双下尖角，支持自定义槽位）：居中叠加在槽位内，直接随色值与透明度切换。 */
 .mptk-wave__arrow {
   position: absolute;
   transition: opacity 150ms ease-out;

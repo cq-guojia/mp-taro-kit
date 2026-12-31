@@ -14,7 +14,7 @@ interface SecondFloorGuideBaseOptions extends FrequencyHooks {
   delayMs?: number
   /** 引导露出高度：number 按 px，string 支持 rpx / px / 百分比（按视口高度）；默认 '33%'（约 1/3 屏高）。 */
   offset?: number | string
-  /** 持续时长（ms），默认 2000；到期后固定用 SECOND_FLOOR_TRANSITION_MS（320ms）收回。 */
+  /** 持续时长（ms），默认 2000；到期后按 `secondFloor.transition.durationMs`（默认 320ms）收回。 */
   duration?: number
   /** 波浪凹槽内底部小灰标：不传渲染默认极简细双下尖角，false 隐藏，传 ReactNode 自定义（不叠加默认图标）。 */
   indicator?: ReactNode | false

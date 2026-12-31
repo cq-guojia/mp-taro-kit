@@ -145,6 +145,7 @@ const {
   resolveSecondFloorHeightPx,
   resolveSecondFloorPreview,
   resolveSecondFloorPreviewStart,
+  resolveSecondFloorPreviewHintEnd,
   resolveSecondFloorStatus,
   resolveSecondFloorGuideDelayMs,
   resolveSecondFloorGuidePeekOffsetPx,
@@ -246,8 +247,46 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   assert.equal(cfg.showScrollbar, true)
   assert.equal(cfg.safeAreaBottom, true)
   assert.equal(cfg.bounces, false, '默认禁止未配置刷新/二楼时下拉露底')
-  assert.deepEqual(cfg.pullDownRefresh, { style: 'base', threshold: 45, maxDistance: 90 })
-  assert.deepEqual(cfg.secondFloor, { threshold: 150, closeThreshold: 80, scrollEnabled: true, pinned: true })
+  assert.deepEqual(cfg.pullDownRefresh, {
+    style: 'base',
+    threshold: 45,
+    maxDistance: 90,
+    damping: 1,
+    offsetY: 0,
+    haptic: true,
+    backdropBackground: null,
+    background: null,
+    wave: { visible: true, height: 118 },
+    ring: { size: 28, thickness: 2.6, color: 'var(--mptk-business)', startOffset: null, spinDuration: 750 },
+    transition: { settleMs: 240, retractMs: 380 },
+  })
+  assert.deepEqual(cfg.secondFloor, {
+    threshold: null,
+    closeThreshold: 80,
+    scrollEnabled: true,
+    pinned: true,
+    hideNavBar: false,
+    haptic: false,
+    damping: 1,
+    panelRadius: 'var(--mptk-radius-lg)',
+    panelCornerBackground: null,
+    background: null,
+    backdropBackground: null,
+    waveColor: null,
+    indicatorOffsetY: 26,
+    indicatorColor: null,
+    indicatorActiveColor: null,
+    indicatorStartOffset: null,
+    indicatorFadeRange: 40,
+    switchRange: 0,
+    closeButton: { iconSize: 28, bottom: null, text: null },
+    preview: {
+      start: '4%', hintEnd: '22%', minOpacity: 0, hintOpacity: 0.09,
+      maxOpacity: 1, minScale: 0.74, maxScale: 1, guideOpacity: 0.6,
+    },
+    transition: { durationMs: 320, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', waveFlattenMs: 340 },
+    guide: { delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true },
+  })
 
   const mutate = (path, value) => {
     const next = structuredClone(defaults)
@@ -264,9 +303,15 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   assert.throws(() => validateConfig(mutate('runtime.kitPage.lowerThreshold', 0)), /runtime\.kitPage\.lowerThreshold/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.style', 'spin')), /runtime\.kitPage\.pullDownRefresh\.style/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.maxDistance', -1)), /runtime\.kitPage\.pullDownRefresh\.maxDistance/)
+  assert.doesNotThrow(() => validateConfig(mutate('runtime.kitPage.secondFloor.threshold', null)))
+  assert.doesNotThrow(() => validateConfig(mutate('runtime.kitPage.secondFloor.threshold', 150)))
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.threshold', 0)), /runtime\.kitPage\.secondFloor\.threshold/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.closeThreshold', -10)), /runtime\.kitPage\.secondFloor\.closeThreshold/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.pinned', 'yes')), /runtime\.kitPage\.secondFloor\.pinned/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.damping', 0)), /pullDownRefresh\.damping/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.wave.height', 0)), /pullDownRefresh\.wave\.height/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.preview.minScale', -1)), /secondFloor\.preview\.minScale/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.transition.durationMs', 0)), /secondFloor\.transition\.durationMs/)
   assert.throws(() => toCanonicalIR({ runtime: { kitPage: { scrol: true } } }), /未识别的键：runtime\.kitPage\.scrol/)
   assert.throws(() => toCanonicalIR({ runtime: { kitPage: { pullDownRefresh: { styl: 'base' } } } }), /未识别的键：runtime\.kitPage\.pullDownRefresh\.styl/)
   assert.throws(() => toCanonicalIR({ runtime: { kitPage: { secondFloor: { mode: 'full' } } } }), /未识别的键：runtime\.kitPage\.secondFloor\.mode/)
@@ -281,7 +326,7 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   assert.equal(getKitConfig().runtime.kitPage.lowerThreshold, 120)
   assert.equal(getKitConfig().runtime.kitPage.bounces, true)
   assert.equal(getKitConfig().runtime.kitPage.pullDownRefresh.style, 'base', '部分覆盖不能抹掉其它默认键')
-  assert.equal(getKitConfig().runtime.kitPage.secondFloor.threshold, 150, '部分覆盖不能抹掉二楼默认键')
+  assert.equal(getKitConfig().runtime.kitPage.secondFloor.threshold, null, '部分覆盖不能抹掉二楼默认键')
   assert.equal(defaults.runtime.kitPage.scroll, false)
 })
 
@@ -1467,7 +1512,7 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
   assert.equal(resolveWaveBackgroundCss(undefined, true, true), '#1f2329', '暗黑有导航栏时与 NavBar 同色')
   assert.equal(resolveWaveBackgroundCss(undefined, false, true), '#2d333b', '暗黑无导航栏时与波浪同色')
   assert.equal(resolveWaveBackgroundCss('#123456', false, false), '#123456', '自定义纯色背景直通原生 backdrop')
-  assert.equal(resolveWaveBackgroundCss({ type: 'linear', direction: 'vertical', stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#222222' }] }, true, false), '#222222', '非水平渐变取末色停靠')
+  assert.equal(resolveWaveBackgroundCss({ type: 'linear', direction: 'vertical', stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#222222' }] }, true, false), 'linear-gradient(180deg, #111111 0%, #222222 100%)', '垂直渐变生成真正的 180deg 线性渐变')
 })
 
 test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中微缩 + 确定 px 面板高度', () => {
@@ -2511,4 +2556,317 @@ test('secondFloor.guide peek 透明热区：导航栏不被屏蔽，点击 / 下
   React.act(() => { swipeProps.onTouchEnd({ changedTouches: [{ clientY: 140 }] }) })
   assert.deepEqual(swiped, ['open'], '下滑 ≥30px 直接展开二楼')
   swipeEntry.unmount()
+})
+
+test('三层覆盖：页面 > 应用级策略 > runtime，嵌套逐键合并与全量槽位解析', async () => {
+  const {
+    mergePullDownRefreshPolicy,
+    resolveBackgroundCss,
+    resolveThemedColor,
+  } = await import('../dist/kit-page/pull-down-policy.js')
+  const {
+    mergeSecondFloorPolicy,
+    mergeSecondFloorGuideOptions,
+    resolveSecondFloorCloseButton,
+    resolveSecondFloorPanelRadius,
+    resolveSecondFloorPreviewConfig,
+    isZeroSecondFloorRadius,
+  } = await import('../dist/kit-page/second-floor-policy.js')
+  const { resolveTwoLevelStage } = await import('../dist/kit-page/second-floor.js')
+
+  const pull = mergePullDownRefreshPolicy(
+    { wave: { height: 120 }, transition: { retractMs: 400 }, ring: { color: 'page' } },
+    { threshold: 160, wave: { visible: false }, ring: { color: 'global', size: 32 }, transition: { settleMs: 180 } },
+    {
+      threshold: 150,
+      damping: 1.2,
+      wave: { visible: true, height: 100 },
+      ring: { size: 28, thickness: 3, color: 'runtime', startOffset: 12, spinDuration: 600 },
+      transition: { settleMs: 240, retractMs: 380 },
+    },
+  )
+  assert.equal(pull.threshold, 160)
+  assert.equal(pull.damping, 1.2)
+  assert.deepEqual(pull.wave, { visible: false, height: 120 })
+  assert.deepEqual(pull.ring, { size: 32, thickness: 3, color: 'page', startOffset: 12, spinDuration: 600 })
+  assert.deepEqual(pull.transition, { settleMs: 180, retractMs: 400 })
+
+  const floor = mergeSecondFloorPolicy(
+    { preview: { minScale: 1, start: 20 }, closeButton: { text: '页面', iconSize: 30 } },
+    {
+      threshold: 170,
+      preview: { start: 30, hintOpacity: 0.2 },
+      closeButton: { iconSize: 32, bottom: 10 },
+      guide: { delayMs: 200 },
+    },
+    {
+      threshold: 150,
+      preview: { start: 24, hintEnd: '20%', minOpacity: 0.05, maxOpacity: 0.9 },
+      closeButton: { iconSize: 28, bottom: null, text: '运行' },
+      transition: { durationMs: 300 },
+      guide: { delayMs: 300, offset: '30%' },
+    },
+  )
+  assert.equal(floor.threshold, 170)
+  assert.deepEqual(floor.preview, {
+    start: 20, hintEnd: '20%', minOpacity: 0.05, hintOpacity: 0.2,
+    maxOpacity: 0.9, minScale: 1,
+  })
+  assert.deepEqual(floor.closeButton, { iconSize: 30, bottom: 10, text: '页面' })
+  assert.deepEqual(floor.transition, { durationMs: 300 })
+
+  const resolvedPreview = resolveSecondFloorPreviewConfig(
+    { start: '10%', hintEnd: 50, minOpacity: 0.1, hintOpacity: 0.2, maxOpacity: 0.8, minScale: 1, maxScale: 1, guideOpacity: 0.4 },
+    800,
+    200,
+  )
+  assert.deepEqual(resolvedPreview, {
+    previewStart: 80, hintEnd: 50, minOpacity: 0.1, hintOpacity: 0.2,
+    maxOpacity: 0.8, minScale: 1, maxScale: 1, guideOpacity: 0.4,
+  })
+  assert.equal(resolveSecondFloorPreviewStart(84, 200, 750, 50), 50, '显式起点 px 优先')
+  assert.equal(resolveSecondFloorPreviewStart(84, 200, 750, '10%'), 75, '显式起点百分比按视口折算')
+  assert.equal(resolveSecondFloorPreviewHintEnd(750, '30%'), 225)
+  const wide = resolveSecondFloorPreview(200, 50, 200, 120, { minScale: 1, maxScale: 1 })
+  assert.equal(wide.scale, 1, 'minScale=1 时缩放恒为 1（拉开即满宽）')
+  assert.equal(wide.opacity, 1)
+
+  assert.equal(resolveSecondFloorPanelRadius(0), '0rpx')
+  assert.equal(isZeroSecondFloorRadius('0rpx'), true)
+  assert.equal(isZeroSecondFloorRadius('0'), true)
+  assert.equal(isZeroSecondFloorRadius('0px'), true)
+  assert.equal(isZeroSecondFloorRadius('12rpx'), false)
+
+  const close = resolveSecondFloorCloseButton({
+    closeButton: true,
+    showCloseButton: false,
+    closeText: '顶层',
+    runtime: { iconSize: 30, bottom: null, text: '运行' },
+  })
+  assert.equal(close.enabled, true)
+  assert.equal(close.iconSize, 30)
+  assert.equal(close.text, '顶层')
+  assert.equal(resolveSecondFloorCloseButton({ closeButton: false }).enabled, false)
+  const closeObject = resolveSecondFloorCloseButton({
+    closeButton: { iconSize: 36, text: '自定义' },
+    showCloseButton: false,
+  })
+  assert.equal(closeObject.enabled, false)
+  assert.equal(closeObject.iconSize, 36)
+  assert.equal(closeObject.text, '自定义')
+
+  const guide = mergeSecondFloorGuideOptions(
+    { id: 'p', delayMs: 500, rule: { scope: 'always' } },
+    { delayMs: 200, offset: '40%', duration: 1500 },
+    { delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true, rule: { count: 3 } },
+  )
+  assert.equal(guide.id, 'p')
+  assert.equal(guide.delayMs, 500)
+  assert.equal(guide.offset, '40%')
+  assert.equal(guide.stopOnOpen, true)
+  assert.deepEqual(guide.rule, { scope: 'always', count: 3 })
+
+  const stage = resolveTwoLevelStage({ dy: 110, refreshThreshold: 80, twoLevelThreshold: 120, switchRange: 40 })
+  assert.equal(stage.twoLevelReady, false)
+  assert.equal(stage.ringOpacity, 0.25, 'switchRange 内圆环随 dy 渐隐')
+  assert.equal(stage.triangleOpacity, 0.75, 'switchRange 内箭头同步渐显')
+  assert.equal(stage.ringScale, 0.85)
+  assert.equal(stage.triangleScale, 0.95)
+
+  assert.equal(resolveThemedColor({ light: '#111', dark: '#222' }, true, '#fff'), '#222')
+  assert.equal(resolveThemedColor(undefined, false, '#fff'), '#fff')
+  assert.equal(resolveBackgroundCss({ light: '#111', dark: '#222' }, false, '#fff'), '#111')
+  assert.equal(
+    resolveBackgroundCss('linear-gradient(180deg, #111 0%, #222 100%)', false, '#fff'),
+    'linear-gradient(180deg, #111 0%, #222 100%)',
+  )
+})
+
+test('刷新全量槽位：wave 高度变量 / 隐藏形状、环形 startOffset 与 spinDuration、onStateChange 仅相位切换', async () => {
+  const statuses = []
+  let finishRefresh
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    pullDownRefresh: {
+      threshold: 80,
+      wave: { visible: false, height: 96 },
+      ring: { startOffset: 10, spinDuration: 600 },
+      onRefresh: () => new Promise((resolve) => { finishRefresh = resolve }),
+      onStateChange: (state) => statuses.push(state.status),
+    },
+  }, '内容'))
+  const root = entry.container.querySelector('.mptk-wave')
+  assert.equal(root?.style.getPropertyValue('--mptk-wave-h'), '96rpx')
+  assert.equal(root?.style.getPropertyValue('--mptk-wave-shift'), '92rpx')
+
+  moveTo(entry, 5)
+  assert.equal(entry.container.querySelector('.mptk-wave__ring') === null, true, 'dy 未过 ring.startOffset 不画环')
+  moveTo(entry, 30)
+  assert.equal((entry.container.querySelector('.mptk-wave__bleed')) === null, true, 'wave.visible=false 不渲染波浪形状')
+  assert.ok((entry.container.querySelector('.mptk-wave__ring')) !== null, '过 startOffset 后画环')
+  assert.deepEqual(statuses, ['pulling'])
+  moveTo(entry, 40)
+  assert.deepEqual(statuses, ['pulling'], '同相位 dy 变化不重复回调')
+  moveTo(entry, 80)
+  assert.deepEqual(statuses, ['pulling', 'ready'])
+
+  settle(entry)
+  await flush()
+  assert.deepEqual(statuses, ['pulling', 'ready', 'refreshing'])
+  assert.equal(entry.container.querySelector('.mptk-wave__ring--spin')?.style.animationDuration, '600ms')
+
+  await React.act(async () => {
+    finishRefresh()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  entry.unmount()
+})
+
+test('二楼全量槽位：panelRadius=0 跳过补底、preview minScale=1、自定义关闭按钮、transition 与 onStateChange', async () => {
+  const statuses = []
+  const entry = mount(h(KitPage, {
+    scroll: { bounces: true },
+    secondFloor: {
+      mode: 'panel',
+      height: 460,
+      threshold: 140,
+      panelRadius: 0,
+      preview: { minScale: 1, maxScale: 1 },
+      closeButton: {
+        render: (close) => h('span', { id: 'custom-close', onClick: close }, 'X'),
+        iconSize: 34,
+        text: '返回',
+      },
+      transition: { durationMs: 20, waveFlattenMs: 10 },
+      onStateChange: (state) => statuses.push(state.status),
+    },
+  }, '内容'))
+  moveTo(entry, 100)
+  assert.equal(viewPropsByClass('mptk-kit-second-floor--preview').style.transform, 'scale(1)')
+  assert.deepEqual(statuses, ['pulling'])
+  moveTo(entry, 120)
+  assert.deepEqual(statuses, ['pulling'])
+  moveTo(entry, 140)
+  assert.deepEqual(statuses, ['pulling', 'ready'])
+
+  settle(entry)
+  await flush()
+  assert.deepEqual(statuses, ['pulling', 'ready', 'open'])
+  const panelStyle = viewPropsByClass('mptk-kit-second-floor').style
+  assert.equal(panelStyle.borderBottomLeftRadius, '0rpx', 'number 圆角按 750 稿 rpx')
+  assert.equal(panelStyle.borderBottomRightRadius, '0rpx')
+  await wait(30)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__panel-corners') === null, true, '圆角为 0 跳过补底遮挡条')
+  assert.ok((entry.container.querySelector('#custom-close')) !== null, '自定义关闭按钮接管内容')
+  assert.equal((entry.container.querySelector('.mptk-kit-second-floor__close-text')) === null, true, '自定义 render 不再叠默认文案')
+
+  React.act(() => { reactPropsOf(entry.container.querySelector('#custom-close')).onClick() })
+  assert.equal(statuses.at(-1), 'closing')
+  await wait(80)
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor') === null, true)
+  entry.unmount()
+})
+
+test('返修：indicator=false 隐藏默认双下尖角、纯二楼 damping 不被刷新默认遮蔽', async () => {
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { mode: 'full', threshold: 120, indicator: false, content: h('span', null, '二楼') },
+  }, '内容'))
+  moveTo(entry, 120)
+  assert.equal(entry.container.querySelector('.mptk-wave__arrow') === null, true, 'indicator=false 不渲染默认双下尖角')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor__guide-chevron') === null, true)
+  entry.unmount()
+
+  const { setSecondFloorPolicy } = await import('../dist/kit-page/second-floor-policy.js')
+  setKitConfig({ runtime: { kitPage: { secondFloor: { damping: 1.6 } } } })
+  const pureFloor = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { mode: 'full', threshold: 120, content: h('span', null, '二楼') },
+  }, '内容'))
+  assert.equal(motionOf(pureFloor.container).damping, 1.6, '纯二楼页面吃 runtime.kitPage.secondFloor.damping，不回落 pullDownRefresh.damping=1')
+  pureFloor.unmount()
+
+  setSecondFloorPolicy({ damping: 1.3 })
+  const policyFloor = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { mode: 'full', threshold: 120, content: h('span', null, '二楼') },
+  }, '内容'))
+  assert.equal(motionOf(policyFloor.container).damping, 1.3, 'withSecondFloor({ damping }) 生效且优先于运行时默认')
+  policyFloor.unmount()
+
+  const pageFloor = mount(h(KitPage, {
+    scroll: true,
+    secondFloor: { mode: 'full', threshold: 120, damping: 0.8, content: h('span', null, '二楼') },
+  }, '内容'))
+  assert.equal(motionOf(pageFloor.container).damping, 0.8, '页面级 damping 优先于应用级策略与运行时默认')
+  pageFloor.unmount()
+  setSecondFloorPolicy()
+})
+
+test('返修：closeButton 布尔与对象字段分层合并、guide.handle 剔除 rule/id/store', async () => {
+  const {
+    mergeSecondFloorPolicy,
+    resolveSecondFloorCloseButton,
+    mergeSecondFloorGuideOptions,
+  } = await import('../dist/kit-page/second-floor-policy.js')
+  const runtime = { closeButton: { iconSize: 28, bottom: null, text: null } }
+
+  const reopen = mergeSecondFloorPolicy({ showCloseButton: true }, { closeButton: false }, runtime)
+  assert.equal(
+    resolveSecondFloorCloseButton({
+      showCloseButton: reopen.showCloseButton,
+      closeButton: reopen.closeButton,
+    }).enabled,
+    true,
+    '全站 closeButton=false 时单页 showCloseButton=true 可重新开启',
+  )
+  const reopenFromRuntime = mergeSecondFloorPolicy({ showCloseButton: true }, null, { closeButton: false })
+  assert.equal(
+    resolveSecondFloorCloseButton({
+      showCloseButton: reopenFromRuntime.showCloseButton,
+      closeButton: reopenFromRuntime.closeButton,
+    }).enabled,
+    true,
+    'runtime closeButton=false 时单页 showCloseButton=true 可重新开启',
+  )
+
+  const render = () => null
+  const keep = mergeSecondFloorPolicy(
+    { closeButton: true },
+    { closeButton: { render, iconSize: 32, text: '收起', bottom: 12 } },
+    runtime,
+  )
+  const kept = resolveSecondFloorCloseButton({
+    showCloseButton: keep.showCloseButton,
+    closeButton: keep.closeButton,
+  })
+  assert.equal(kept.enabled, true)
+  assert.strictEqual(kept.render, render, '单页 closeButton=true 不丢弃全站对象字段')
+  assert.equal(kept.iconSize, 32)
+  assert.equal(kept.text, '收起')
+  assert.equal(kept.bottom, '12rpx')
+
+  const off = mergeSecondFloorPolicy({ showCloseButton: false }, null, runtime)
+  assert.equal(
+    resolveSecondFloorCloseButton({
+      showCloseButton: off.showCloseButton,
+      closeButton: off.closeButton,
+    }).enabled,
+    false,
+    '单页 showCloseButton=false 可关闭运行时默认对象',
+  )
+
+  const pageHandle = { key: 'h' }
+  const mergedGuide = mergeSecondFloorGuideOptions(
+    { handle: pageHandle, delayMs: 100 },
+    { rule: { maxCount: 2 }, offset: '40%' },
+    { rule: { count: 3 }, delayMs: 300, store: { get: () => null } },
+  )
+  assert.strictEqual(mergedGuide.handle, pageHandle)
+  assert.equal(mergedGuide.delayMs, 100)
+  assert.equal(mergedGuide.offset, '40%')
+  assert.equal(mergedGuide.rule, undefined, 'handle 形态不得混入 rule')
+  assert.equal(mergedGuide.id, undefined)
+  assert.equal(mergedGuide.store, undefined)
 })

@@ -428,6 +428,68 @@ test('runtime.http.dedupe：boolean 校验、生成表与配置页同源、拼�
   assert.match(renderRuntimePatchGenerated(patched), /"dedupe": false/)
 })
 
+test('runtime.kitPage 刷新/二楼全量槽位：嵌套逐键合并、布尔覆盖与校验器拦非法值', () => {
+  const base = structuredClone(defaults)
+  const merged = mergeConfig(base, {
+    runtime: {
+      kitPage: {
+        pullDownRefresh: { wave: { height: 96 }, ring: { spinDuration: 600 }, transition: { retractMs: 300 } },
+        secondFloor: {
+          preview: { start: '6%', minScale: 1 },
+          closeButton: { iconSize: 32, text: '返回' },
+          transition: { durationMs: 280 },
+        },
+      },
+    },
+  })
+  assert.doesNotThrow(() => validateConfig(merged))
+  const pull = merged.runtime.kitPage.pullDownRefresh
+  assert.equal(pull.wave.height, 96)
+  assert.equal(pull.wave.visible, true, '局部覆盖不抹掉同对象其它默认键')
+  assert.equal(pull.ring.spinDuration, 600)
+  assert.equal(pull.ring.size, 28)
+  assert.equal(pull.transition.retractMs, 300)
+  assert.equal(pull.transition.settleMs, 240)
+  const floor = merged.runtime.kitPage.secondFloor
+  assert.equal(floor.preview.start, '6%')
+  assert.equal(floor.preview.minScale, 1)
+  assert.equal(floor.preview.hintEnd, '22%')
+  assert.equal(floor.closeButton.iconSize, 32)
+  assert.equal(floor.closeButton.text, '返回')
+  assert.equal(floor.closeButton.bottom, null)
+  assert.equal(floor.transition.durationMs, 280)
+  assert.equal(floor.transition.easing, defaults.runtime.kitPage.secondFloor.transition.easing)
+
+  const disabled = mergeConfig(base, { runtime: { kitPage: { secondFloor: { closeButton: false } } } })
+  assert.equal(disabled.runtime.kitPage.secondFloor.closeButton, false, 'closeButton 允许布尔覆盖默认对象')
+  assert.doesNotThrow(() => validateConfig(disabled))
+  assert.throws(
+    () => mergeConfig(base, { runtime: { kitPage: { secondFloor: { closeButton: 'no' } } } }),
+    /closeButton/,
+  )
+
+  const mutate = (path, value) => {
+    const config = structuredClone(base)
+    const keys = path.split('.')
+    let node = config
+    for (const key of keys.slice(0, -1)) node = node[key]
+    node[keys.at(-1)] = value
+    return config
+  }
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.ring.color', '')), /ring\.color/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.transition.settleMs', 0)), /transition\.settleMs/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.wave.visible', 'yes')), /wave\.visible/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.background', { type: 'radial' })), /background/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.preview.maxOpacity', 2)), /preview\.maxOpacity/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.closeButton', { iconSize: 0 })), /closeButton\.iconSize/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.transition.easing', ' ')), /transition\.easing/)
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.waveColor', { light: '' })), /waveColor/)
+  assert.throws(
+    () => validateConfig(mutate('runtime.kitPage.secondFloor.background', { light: { light: '#fff', dark: '#000' }, dark: '#111' })),
+    /secondFloor\.background/,
+  )
+})
+
 test('runtime 每个子组的局部覆盖都不抹掉同组其它键（新增子组自动纳管）', async () => {
   const { getKitConfig, setKitConfig, DEFAULT_KIT_CONFIG } = await import(pathToFileURL(path.join(root, 'dist/config/kit-config.js')).href)
   setKitConfig(DEFAULT_KIT_CONFIG)

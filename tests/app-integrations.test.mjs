@@ -84,12 +84,13 @@ const contractCopy = await import('../dist/app/integrations/contract.js?copy=2')
 
 const appEntry = await import('../dist/app/index.js')
 const { createKitApp } = appEntry.default
-const { withHttp, withShare, withNavBar, withBehaviors } = appEntry
+const { withHttp, withShare, withNavBar, withBehaviors, withSecondFloor } = appEntry
 const { getHttp, configureHttp } = (await import('../dist/http/index.js')).default
 const { registerPageShare, dispatchShare } = await import('../dist/share/registry.js')
 const { currentSharePagePath, setShareCurrentPagePathProvider } = await import('../dist/share/platform.js')
 const { getNavBarHomePolicy, resolveNavBarLeft, setNavBarHomePolicy } = await import('../dist/nav-bar/home.js')
 const { getBehaviorRegistry } = await import('../dist/behaviors/registry.js')
+const { getSecondFloorPolicy } = await import('../dist/kit-page/second-floor-policy.js')
 const { getLifecycleStopHandler } = await import('../dist/app/lifecycle-stop.js')
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { getPxPerRpx } = await import('../dist/utils/css-length.js')
@@ -732,6 +733,24 @@ test('withBehaviors：每次重设注册表，缺席清空；onLifecycleStop 每
 
     createKitApp(() => null)
     assert.equal(getBehaviorRegistry().named.size, 0, '不传 behaviors 时清空注册表')
+  } finally {
+    resetKitForTests()
+  }
+})
+
+test('withSecondFloor：每次重设应用级策略，缺席清空，配置对象原样可合并', () => {
+  resetKitForTests()
+  try {
+    createKitApp(() => null, { secondFloor: withSecondFloor({ threshold: 180, preview: { minScale: 1 } }) })
+    assert.equal(getSecondFloorPolicy()?.threshold, 180)
+    assert.equal(getSecondFloorPolicy()?.preview?.minScale, 1)
+
+    createKitApp(() => null, { secondFloor: withSecondFloor({ mode: 'panel' }) })
+    assert.equal(getSecondFloorPolicy()?.mode, 'panel')
+    assert.equal(getSecondFloorPolicy()?.threshold, undefined, '每次重放为最新策略，不残留上次字段')
+
+    createKitApp(() => null)
+    assert.equal(getSecondFloorPolicy(), undefined, '不传 secondFloor 时清理应用级策略')
   } finally {
     resetKitForTests()
   }

@@ -33,8 +33,26 @@ const AUTHOR_SHAPE = {
   componentColor: ['light', 'dark'],
   runtime: ['controlSizeDefault', 'toast', 'buttonColor', 'dialog', 'request', 'router', 'storage', 'http', 'loading', 'kitPage'],
   runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'bounces', 'pullDownRefresh', 'secondFloor'],
-  runtimeKitPagePullDownRefresh: ['style', 'threshold', 'maxDistance'],
-  runtimeKitPageSecondFloor: ['threshold', 'closeThreshold', 'scrollEnabled', 'pinned'],
+  runtimeKitPagePullDownRefresh: [
+    'style', 'threshold', 'maxDistance', 'damping', 'offsetY', 'haptic',
+    'backdropBackground', 'background', 'wave', 'ring', 'transition',
+  ],
+  runtimeKitPagePullDownWave: ['visible', 'height'],
+  runtimeKitPagePullDownRing: ['size', 'thickness', 'color', 'startOffset', 'spinDuration'],
+  runtimeKitPagePullDownTransition: ['settleMs', 'retractMs'],
+  runtimeKitPageSecondFloor: [
+    'threshold', 'closeThreshold', 'scrollEnabled', 'pinned', 'hideNavBar', 'haptic', 'damping',
+    'panelRadius', 'panelCornerBackground', 'background', 'backdropBackground', 'waveColor',
+    'indicatorOffsetY', 'indicatorColor', 'indicatorActiveColor', 'indicatorStartOffset',
+    'indicatorFadeRange', 'switchRange', 'closeButton', 'preview', 'transition', 'guide',
+    'closeText', 'showCloseButton',
+  ],
+  runtimeKitPageSecondFloorCloseButton: ['iconSize', 'bottom', 'text'],
+  runtimeKitPageSecondFloorPreview: [
+    'start', 'hintEnd', 'minOpacity', 'hintOpacity', 'maxOpacity', 'minScale', 'maxScale', 'guideOpacity',
+  ],
+  runtimeKitPageSecondFloorTransition: ['durationMs', 'easing', 'waveFlattenMs'],
+  runtimeKitPageSecondFloorGuide: ['delayMs', 'offset', 'duration', 'stopOnOpen'],
   runtimeButtonColor: ['strategy', 'minTextContrast', 'minNonTextContrast', 'inkOnBrightAccent', 'light', 'dark'],
   runtimeButtonColorMode: ['softContainerTone', 'onSoftContainerTone', 'borderTone'],
   runtimeDialog: ['confirmText', 'cancelText', 'confirm', 'cancel'],
@@ -143,10 +161,33 @@ export function toCanonicalIR(raw) {
   if (runtimeShape.kitPage !== undefined) {
     assertShape(runtimeShape.kitPage, AUTHOR_SHAPE.runtimeKitPage, 'runtime.kitPage')
     if (runtimeShape.kitPage.pullDownRefresh !== undefined) {
-      assertShape(runtimeShape.kitPage.pullDownRefresh, AUTHOR_SHAPE.runtimeKitPagePullDownRefresh, 'runtime.kitPage.pullDownRefresh')
+      const pull = runtimeShape.kitPage.pullDownRefresh
+      assertShape(pull, AUTHOR_SHAPE.runtimeKitPagePullDownRefresh, 'runtime.kitPage.pullDownRefresh')
+      if (pull.wave !== undefined) {
+        assertShape(pull.wave, AUTHOR_SHAPE.runtimeKitPagePullDownWave, 'runtime.kitPage.pullDownRefresh.wave')
+      }
+      if (pull.ring !== undefined) {
+        assertShape(pull.ring, AUTHOR_SHAPE.runtimeKitPagePullDownRing, 'runtime.kitPage.pullDownRefresh.ring')
+      }
+      if (pull.transition !== undefined) {
+        assertShape(pull.transition, AUTHOR_SHAPE.runtimeKitPagePullDownTransition, 'runtime.kitPage.pullDownRefresh.transition')
+      }
     }
     if (runtimeShape.kitPage.secondFloor !== undefined) {
-      assertShape(runtimeShape.kitPage.secondFloor, AUTHOR_SHAPE.runtimeKitPageSecondFloor, 'runtime.kitPage.secondFloor')
+      const floor = runtimeShape.kitPage.secondFloor
+      assertShape(floor, AUTHOR_SHAPE.runtimeKitPageSecondFloor, 'runtime.kitPage.secondFloor')
+      if (floor.closeButton !== undefined && floor.closeButton !== null && typeof floor.closeButton !== 'boolean') {
+        assertShape(floor.closeButton, AUTHOR_SHAPE.runtimeKitPageSecondFloorCloseButton, 'runtime.kitPage.secondFloor.closeButton')
+      }
+      if (floor.preview !== undefined) {
+        assertShape(floor.preview, AUTHOR_SHAPE.runtimeKitPageSecondFloorPreview, 'runtime.kitPage.secondFloor.preview')
+      }
+      if (floor.transition !== undefined) {
+        assertShape(floor.transition, AUTHOR_SHAPE.runtimeKitPageSecondFloorTransition, 'runtime.kitPage.secondFloor.transition')
+      }
+      if (floor.guide !== undefined && floor.guide !== null) {
+        assertShape(floor.guide, AUTHOR_SHAPE.runtimeKitPageSecondFloorGuide, 'runtime.kitPage.secondFloor.guide')
+      }
     }
   }
   if (runtimeShape.request !== undefined) assertShape(runtimeShape.request, AUTHOR_SHAPE.runtimeRequest, 'runtime.request')

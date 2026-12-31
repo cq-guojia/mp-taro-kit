@@ -67,9 +67,9 @@ function bindWindowResize(): void {
   )
 }
 
-/** core 四项选项直接装配；四个集成字段允许显式 undefined；其余键必须带集成品牌。 */
+/** core 四项选项直接装配；六个集成字段允许显式 undefined；其余键必须带集成品牌。 */
 const CORE_OPTION_KEYS: ReadonlySet<string> = new Set(['theme', 'commandHosts', 'startup', 'onLifecycleStop'])
-const INTEGRATION_OPTION_KEYS: ReadonlySet<string> = new Set(['http', 'share', 'navBar', 'behaviors', 'pullDownRefresh'])
+const INTEGRATION_OPTION_KEYS: ReadonlySet<string> = new Set(['http', 'share', 'navBar', 'behaviors', 'pullDownRefresh', 'secondFloor'])
 
 /** 第二个参数运行时校验：null / 数组 / 原始值要给明确契约错误，不落到底层 TypeError。 */
 function assertOptions(options: unknown): CreateKitAppOptions {
@@ -193,7 +193,12 @@ export function createKitApp<P extends { children?: ReactNode }>(
           : 0
       configureSafeArea({
         statusBarHeight: windowInfo.statusBarHeight ?? 0,
-        menuButton: { top: menuButton.top, height: menuButton.height },
+        menuButton: {
+          top: menuButton.top,
+          height: menuButton.height,
+          ...(typeof menuButton.left === 'number' && Number.isFinite(menuButton.left) ? { left: menuButton.left } : {}),
+          ...(typeof menuButton.width === 'number' && Number.isFinite(menuButton.width) ? { width: menuButton.width } : {}),
+        },
         bottomInset,
       })
 

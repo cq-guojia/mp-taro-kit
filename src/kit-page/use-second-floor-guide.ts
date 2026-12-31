@@ -34,6 +34,8 @@ export interface UseSecondFloorGuideOptions {
   enabled: boolean
   /** 当前滚动视口高度（px），用于解析百分比 offset。 */
   viewportHeight: number
+  /** 引导收回动画时长（ms），默认跟随 secondFloor.transition.durationMs / 320。 */
+  retractMs?: number
   /** 启动前的页面状态校验：顶部区未展开、刷新中/回缩中、用户已有手势位移等返回 false。 */
   canStart: () => boolean
 }
@@ -118,6 +120,7 @@ export function useSecondFloorGuide({
   guide,
   enabled,
   viewportHeight,
+  retractMs,
   canStart,
 }: UseSecondFloorGuideOptions): UseSecondFloorGuideResult {
   const missingIdentity = guide !== undefined
@@ -134,6 +137,8 @@ export function useSecondFloorGuide({
   canStartRef.current = canStart
   const viewportRef = useRef(viewportHeight)
   viewportRef.current = viewportHeight
+  const retractMsRef = useRef(retractMs)
+  retractMsRef.current = retractMs
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const runRef = useRef(0)
@@ -199,7 +204,9 @@ export function useSecondFloorGuide({
       if (!mountedRef.current || runRef.current !== runId) return
       runRef.current += 1
       resetToIdle()
-    }, SECOND_FLOOR_TRANSITION_MS)
+    }, typeof retractMsRef.current === 'number' && Number.isFinite(retractMsRef.current) && retractMsRef.current > 0
+      ? retractMsRef.current
+      : SECOND_FLOOR_TRANSITION_MS)
   }
   const dismiss = (reason: KitPageSecondFloorGuideInterruptReason): void => {
     const current = runtimeRef.current

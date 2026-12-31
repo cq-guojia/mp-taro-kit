@@ -65,10 +65,21 @@ export function mergeConfig(defaults, overrides) {
       }
       const current = base[key]
       const path = `${trail}.${key}`
+      // 关闭按钮支持 boolean 关闭或对象配置：默认对象被布尔覆盖时视为合法（字段校验交给 validateConfig）。
+      if (path === 'kit.config.runtime.kitPage.secondFloor.closeButton' && typeof value === 'boolean') {
+        out[key] = value
+        continue
+      }
       if (isPlainObject(current) && isPlainObject(value)) {
         // headers 是整表覆盖：默认表是空对象，不能按默认键逐项校验，否则任意请求头都会被拒。
         out[key] = WHOLE_TABLE_PATHS.has(path) ? { ...value } : walk(current, value, path)
       } else if (typeof current === typeof value || current === null) {
+        out[key] = value
+      } else if (
+        (typeof current === 'string' || typeof current === 'number')
+        && (typeof value === 'string' || typeof value === 'number')
+      ) {
+        // 允许字符串 / 数值互换（如 panelRadius、preview.start），具体取值合法性由 validateConfig 把关。
         out[key] = value
       } else {
         errors.push(`${path} 类型不符：默认 ${typeof current}，给了 ${typeof value}`)
@@ -179,6 +190,53 @@ export function deriveValues(config) {
 }
 
 /** 生成前校验：结构、别名、单位、档位单调递增、运行时取值。 */
+function isPlainConfigObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isLinearGradientConfig(value) {
+  if (!isPlainConfigObject(value)) return false
+  if (value.type !== 'linear') return false
+  if (value.direction !== 'horizontal' && value.direction !== 'vertical') return false
+  if (!Array.isArray(value.stops) || value.stops.length === 0) return false
+  return value.stops.every((stop) => isPlainConfigObject(stop)
+    && Number.isFinite(stop.offset) && stop.offset >= 0 && stop.offset <= 1
+    && typeof stop.color === 'string' && stop.color.trim() !== '')
+}
+
+function isThemedColorValue(value) {
+  if (typeof value === 'string') return value.trim() !== ''
+  return isPlainConfigObject(value)
+    && typeof value.light === 'string' && value.light.trim() !== ''
+    && typeof value.dark === 'string' && value.dark.trim() !== ''
+}
+
+function isPullBackgroundSide(value) {
+  return (typeof value === 'string' && value.trim() !== '') || isLinearGradientConfig(value)
+}
+
+function isPullBackgroundValue(value) {
+  if (typeof value === 'string') return value.trim() !== ''
+  if (isLinearGradientConfig(value)) return true
+  return isPlainConfigObject(value)
+    && isPullBackgroundSide(value.light)
+    && isPullBackgroundSide(value.dark)
+}
+
+function validatePullBackground(value, where, errors) {
+  if (value === null) return
+  if (!isPullBackgroundValue(value)) {
+    errors.push(`${where} 必须是纯色字符串、线性渐变（{ type: 'linear', direction, stops }）或明暗双色 { light, dark }`)
+  }
+}
+
+function validateThemedColor(value, where, errors) {
+  if (value === null) return
+  if (!isThemedColorValue(value)) {
+    errors.push(`${where} 必须是纯色字符串或明暗双色 { light, dark }`)
+  }
+}
+
 export function validateConfig(config) {
   const errors = []
   for (const group of MERGEABLE_GROUPS) {
@@ -374,16 +432,97 @@ export function validateConfig(config) {
     const value = node?.[key]
     if (!(Number.isFinite(value) && value > 0)) errors.push(`runtime.kitPage.${key === 'lowerThreshold' ? 'lowerThreshold' : `pullDownRefresh.${key}`} 必须是 > 0 的数值（px）`)
   }
-  if (!PULL_DOWN_REFRESH_STYLES.includes(kitPage?.pullDownRefresh?.style)) {
+  const pull = kitPage?.pullDownRefresh
+  if (!PULL_DOWN_REFRESH_STYLES.includes(pull?.style)) {
     errors.push(`runtime.kitPage.pullDownRefresh.style 必须是 ${PULL_DOWN_REFRESH_STYLES.join('/')}`)
   }
-  const secondFloor = kitPage?.secondFloor
-  for (const key of ['threshold', 'closeThreshold']) {
-    const value = secondFloor?.[key]
-    if (!(Number.isFinite(value) && value > 0)) errors.push(`runtime.kitPage.secondFloor.${key} 必须是 > 0 的数值（px）`)
+  if (!(Number.isFinite(pull?.damping) && pull.damping > 0)) errors.push('runtime.kitPage.pullDownRefresh.damping 必须是 > 0 的数值')
+  if (!Number.isFinite(pull?.offsetY)) errors.push('runtime.kitPage.pullDownRefresh.offsetY 必须是有限数值（px）')
+  if (typeof pull?.haptic !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.haptic 必须是 boolean')
+  validatePullBackground(pull?.background ?? null, 'runtime.kitPage.pullDownRefresh.background', errors)
+  validatePullBackground(pull?.backdropBackground ?? null, 'runtime.kitPage.pullDownRefresh.backdropBackground', errors)
+  if (typeof pull?.wave?.visible !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.wave.visible 必须是 boolean')
+  if (!(Number.isFinite(pull?.wave?.height) && pull.wave.height > 0)) errors.push('runtime.kitPage.pullDownRefresh.wave.height 必须是 > 0 的数值（750 稿 rpx）')
+  for (const key of ['size', 'thickness', 'spinDuration']) {
+    if (!(Number.isFinite(pull?.ring?.[key]) && pull.ring[key] > 0)) errors.push(`runtime.kitPage.pullDownRefresh.ring.${key} 必须是 > 0 的数值`)
   }
-  for (const key of ['scrollEnabled', 'pinned']) {
+  if (typeof pull?.ring?.color !== 'string' || pull.ring.color.trim() === '') errors.push('runtime.kitPage.pullDownRefresh.ring.color 必须是非空字符串')
+  if (pull?.ring?.startOffset !== null && !(Number.isFinite(pull?.ring?.startOffset) && pull.ring.startOffset >= 0)) {
+    errors.push('runtime.kitPage.pullDownRefresh.ring.startOffset 必须是 null 或 >= 0 的数值（px）')
+  }
+  for (const key of ['settleMs', 'retractMs']) {
+    if (!(Number.isFinite(pull?.transition?.[key]) && pull.transition[key] > 0)) errors.push(`runtime.kitPage.pullDownRefresh.transition.${key} 必须是 > 0 的毫秒数`)
+  }
+  const secondFloor = kitPage?.secondFloor
+  if (secondFloor?.threshold !== null && !(Number.isFinite(secondFloor?.threshold) && secondFloor.threshold > 0)) {
+    errors.push('runtime.kitPage.secondFloor.threshold 必须是 null（按视口动态推导）或 > 0 的数值（px）')
+  }
+  if (!(Number.isFinite(secondFloor?.closeThreshold) && secondFloor.closeThreshold > 0)) errors.push('runtime.kitPage.secondFloor.closeThreshold 必须是 > 0 的数值（px）')
+  for (const key of ['scrollEnabled', 'pinned', 'hideNavBar', 'haptic']) {
     if (typeof secondFloor?.[key] !== 'boolean') errors.push(`runtime.kitPage.secondFloor.${key} 必须是 boolean`)
+  }
+  if (!(Number.isFinite(secondFloor?.damping) && secondFloor.damping > 0)) errors.push('runtime.kitPage.secondFloor.damping 必须是 > 0 的数值')
+  const panelRadius = secondFloor?.panelRadius
+  if (!((typeof panelRadius === 'number' && Number.isFinite(panelRadius) && panelRadius >= 0)
+    || (typeof panelRadius === 'string' && panelRadius.trim() !== ''))) {
+    errors.push('runtime.kitPage.secondFloor.panelRadius 必须是 >= 0 的数值或非空 CSS 长度字符串')
+  }
+  validateThemedColor(secondFloor?.panelCornerBackground ?? null, 'runtime.kitPage.secondFloor.panelCornerBackground', errors)
+  validatePullBackground(secondFloor?.background ?? null, 'runtime.kitPage.secondFloor.background', errors)
+  validatePullBackground(secondFloor?.backdropBackground ?? null, 'runtime.kitPage.secondFloor.backdropBackground', errors)
+  validateThemedColor(secondFloor?.waveColor ?? null, 'runtime.kitPage.secondFloor.waveColor', errors)
+  validateThemedColor(secondFloor?.indicatorColor ?? null, 'runtime.kitPage.secondFloor.indicatorColor', errors)
+  validateThemedColor(secondFloor?.indicatorActiveColor ?? null, 'runtime.kitPage.secondFloor.indicatorActiveColor', errors)
+  if (!Number.isFinite(secondFloor?.indicatorOffsetY)) errors.push('runtime.kitPage.secondFloor.indicatorOffsetY 必须是有限数值（750 稿 rpx）')
+  if (secondFloor?.indicatorStartOffset !== null && !(Number.isFinite(secondFloor?.indicatorStartOffset) && secondFloor.indicatorStartOffset >= 0)) {
+    errors.push('runtime.kitPage.secondFloor.indicatorStartOffset 必须是 null 或 >= 0 的数值（px）')
+  }
+  if (!(Number.isFinite(secondFloor?.indicatorFadeRange) && secondFloor.indicatorFadeRange > 0)) errors.push('runtime.kitPage.secondFloor.indicatorFadeRange 必须是 > 0 的数值（px）')
+  if (!(Number.isFinite(secondFloor?.switchRange) && secondFloor.switchRange >= 0)) errors.push('runtime.kitPage.secondFloor.switchRange 必须是 >= 0 的数值（px）')
+  const closeButton = secondFloor?.closeButton
+  if (typeof closeButton === 'boolean') {
+    // 布尔开关由 resolveSecondFloorCloseButton 消费，与对象配置等价可合并。
+  } else if (closeButton !== null) {
+    if (!isPlainConfigObject(closeButton)) {
+      errors.push('runtime.kitPage.secondFloor.closeButton 必须是 null、boolean 或对象')
+    } else {
+      if (!(Number.isFinite(closeButton.iconSize) && closeButton.iconSize > 0)) errors.push('runtime.kitPage.secondFloor.closeButton.iconSize 必须是 > 0 的数值（px）')
+      if (closeButton.bottom !== null && typeof closeButton.bottom !== 'string'
+        && !(Number.isFinite(closeButton.bottom) && closeButton.bottom >= 0)) {
+        errors.push('runtime.kitPage.secondFloor.closeButton.bottom 必须是 null、CSS 长度字符串或 >= 0 的数值')
+      }
+      if (closeButton.text !== null && typeof closeButton.text !== 'string') errors.push('runtime.kitPage.secondFloor.closeButton.text 必须是 null 或字符串')
+    }
+  }
+  const preview = secondFloor?.preview
+  for (const key of ['start', 'hintEnd']) {
+    const value = preview?.[key]
+    if (!((typeof value === 'number' && Number.isFinite(value) && value >= 0) || (typeof value === 'string' && value.trim() !== ''))) {
+      errors.push(`runtime.kitPage.secondFloor.preview.${key} 必须是 >= 0 的数值（px）或非空长度字符串`)
+    }
+  }
+  for (const key of ['minOpacity', 'hintOpacity', 'maxOpacity', 'guideOpacity']) {
+    const value = preview?.[key]
+    if (!(Number.isFinite(value) && value >= 0 && value <= 1)) errors.push(`runtime.kitPage.secondFloor.preview.${key} 必须在 0~1 之间`)
+  }
+  for (const key of ['minScale', 'maxScale']) {
+    const value = preview?.[key]
+    if (!(Number.isFinite(value) && value >= 0)) errors.push(`runtime.kitPage.secondFloor.preview.${key} 必须是 >= 0 的数值`)
+  }
+  const sfTransition = secondFloor?.transition
+  if (!(Number.isFinite(sfTransition?.durationMs) && sfTransition.durationMs > 0)) errors.push('runtime.kitPage.secondFloor.transition.durationMs 必须是 > 0 的毫秒数')
+  if (!(Number.isFinite(sfTransition?.waveFlattenMs) && sfTransition.waveFlattenMs >= 0)) errors.push('runtime.kitPage.secondFloor.transition.waveFlattenMs 必须是 >= 0 的毫秒数')
+  if (typeof sfTransition?.easing !== 'string' || sfTransition.easing.trim() === '') errors.push('runtime.kitPage.secondFloor.transition.easing 必须是非空字符串')
+  const sfGuide = secondFloor?.guide
+  if (sfGuide !== null && sfGuide !== undefined) {
+    for (const key of ['delayMs', 'duration']) {
+      if (!(Number.isFinite(sfGuide[key]) && sfGuide[key] >= 0)) errors.push(`runtime.kitPage.secondFloor.guide.${key} 必须是 >= 0 的毫秒数`)
+    }
+    const offset = sfGuide.offset
+    if (!((typeof offset === 'number' && Number.isFinite(offset) && offset >= 0) || (typeof offset === 'string' && offset.trim() !== ''))) {
+      errors.push('runtime.kitPage.secondFloor.guide.offset 必须是 >= 0 的数值（px）或非空长度字符串')
+    }
+    if (typeof sfGuide.stopOnOpen !== 'boolean') errors.push('runtime.kitPage.secondFloor.guide.stopOnOpen 必须是 boolean')
   }
   // runtime 会被每种模式序列化成字面量；循环引用在这里拦下，避免某个入口不遍历它就栈溢出。
   const visitRuntime = (node, trail, seen = new Set()) => {
@@ -496,6 +635,9 @@ export function renderDesignGenerated(config) {
 export function renderRuntimeGenerated(config) {
   const runtime = config.runtime
   return GENERATED_HEADER('runtime 层默认表') +
+    `\nexport type KitConfigGradient = { type: 'linear'; direction: 'horizontal' | 'vertical'; stops: readonly { offset: number; color: string }[] }\n` +
+    `export type KitConfigPullBackground = string | KitConfigGradient | { light: string | KitConfigGradient; dark: string | KitConfigGradient }\n` +
+    `export type KitConfigThemedColor = string | { light: string; dark: string }\n` +
     `\nexport interface KitConfigDefaults {\n` +
     `  schemaVersion: number\n` +
     `  runtime: {\n` +
@@ -543,8 +685,43 @@ export function renderRuntimeGenerated(config) {
     `      showScrollbar: boolean\n` +
     `      safeAreaBottom: boolean\n` +
     `      bounces: boolean\n` +
-    `      pullDownRefresh: { style: ${PULL_DOWN_REFRESH_STYLES.map((s) => `'${s}'`).join(' | ')}; threshold: number; maxDistance: number }\n` +
-    `      secondFloor: { threshold: number; closeThreshold: number; scrollEnabled: boolean; pinned: boolean }\n` +
+    `      pullDownRefresh: {\n` +
+    `        style: ${PULL_DOWN_REFRESH_STYLES.map((s) => `'${s}'`).join(' | ')}\n` +
+    `        threshold: number\n` +
+    `        maxDistance: number\n` +
+    `        damping: number\n` +
+    `        offsetY: number\n` +
+    `        haptic: boolean\n` +
+    `        background: KitConfigPullBackground | null\n` +
+    `        backdropBackground: KitConfigPullBackground | null\n` +
+    `        wave: { visible: boolean; height: number }\n` +
+    `        ring: { size: number; thickness: number; color: string; startOffset: number | null; spinDuration: number }\n` +
+    `        transition: { settleMs: number; retractMs: number }\n` +
+    `      }\n` +
+    `      secondFloor: {\n` +
+    `        threshold: number | null\n` +
+    `        closeThreshold: number\n` +
+    `        scrollEnabled: boolean\n` +
+    `        pinned: boolean\n` +
+    `        hideNavBar: boolean\n` +
+    `        haptic: boolean\n` +
+    `        damping: number\n` +
+    `        panelRadius: number | string\n` +
+    `        panelCornerBackground: KitConfigThemedColor | null\n` +
+    `        background: KitConfigPullBackground | null\n` +
+    `        backdropBackground: KitConfigPullBackground | null\n` +
+    `        waveColor: KitConfigThemedColor | null\n` +
+    `        indicatorOffsetY: number\n` +
+    `        indicatorColor: KitConfigThemedColor | null\n` +
+    `        indicatorActiveColor: KitConfigThemedColor | null\n` +
+    `        indicatorStartOffset: number | null\n` +
+    `        indicatorFadeRange: number\n` +
+    `        switchRange: number\n` +
+    `        closeButton: { iconSize: number; bottom: number | string | null; text: string | null } | boolean | null\n` +
+    `        preview: { start: number | string; hintEnd: number | string; minOpacity: number; hintOpacity: number; maxOpacity: number; minScale: number; maxScale: number; guideOpacity: number }\n` +
+    `        transition: { durationMs: number; easing: string; waveFlattenMs: number }\n` +
+    `        guide: { delayMs: number; offset: number | string; duration: number; stopOnOpen: boolean }\n` +
+    `      }\n` +
     `    }\n` +
     `  }\n` +
     `  window: { light: Record<string, string>; dark: Record<string, string> }\n` +

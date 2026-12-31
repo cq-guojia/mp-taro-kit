@@ -147,12 +147,30 @@ export default {
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
-| `secondFloor.threshold` | `150` | 兼容默认（px）；页面未显式传时 `<MotionScroll>` 实际按视口高度推导约 `45%` 屏高，预览起点约 `28%` 屏高 |
+| `pullDownRefresh.damping` | `1` | 下拉跟手阻尼（> 0） |
+| `pullDownRefresh.offsetY` | `0` | 指示器垂直偏移（750 稿 rpx） |
+| `pullDownRefresh.haptic` | `true` | 刷新满圆轻震一次 |
+| `pullDownRefresh.background` / `backdropBackground` | `null` | 波浪 / 底层 backdrop 背景：纯色串、线性渐变 `{ type: 'linear', direction: 'horizontal' \| 'vertical', stops }` 或明暗双色 `{ light, dark }`（两项可为色值或渐变）；`null` 回落内置底色 |
+| `pullDownRefresh.wave` | `{ visible: true, height: 118 }` | 波浪显隐与高度（750 稿 rpx，内联 CSS 变量驱动） |
+| `pullDownRefresh.ring` | `{ size: 28, thickness: 2.6, color: 'var(--mptk-business)', startOffset: null, spinDuration: 750 }` | 圆环尺寸 / 线宽 / 颜色（语义色或色号）/ 起始偏移（`null` 按安全底距动态推导）/ 旋转周期（ms） |
+| `pullDownRefresh.transition` | `{ settleMs: 240, retractMs: 380 }` | 刷新停驻与回缩时长（ms） |
+| `secondFloor.threshold` | `null` | `null` 按视口动态推导（默认约 `27%` 屏高）；显式 > 0 数值（px）优先 |
 | `secondFloor.closeThreshold` | `80` | 二楼内上推关闭的阈值（px，对齐微信默认 `80`） |
 | `secondFloor.scrollEnabled` | `true` | 处于二楼状态时是否允许继续滚动 |
-| `secondFloor.pinned` | `true` | 保留兼容键（`<MotionScroll>` 统一停驻展开，不再映射原生 refresher 属性） |
+| `secondFloor.damping` | `1` | 二楼跟手阻尼（> 0） |
+| `secondFloor.panelRadius` | `'var(--mptk-radius-lg)'` | `panel` 底部圆角：number 按 750 稿 rpx，string 透传；`0` 视为直角并跳过补底遮挡条 |
+| `secondFloor.panelCornerBackground` | `null` | 补底遮挡条底色；`null` 跟 `--mptk-surface-base` |
+| `secondFloor.background` / `backdropBackground` | `null` | 二楼面板底色 / 底层 backdrop 底色；`null` 分别回落 `--mptk-surface-3` / 页面底色 |
+| `secondFloor.waveColor` | `null` | 二楼反转波浪填充色；`null` 跟页面底色 |
+| `secondFloor.indicatorOffsetY` / `indicatorStartOffset` / `indicatorFadeRange` / `switchRange` | `26` / `null` / `40` / `0` | 二楼指示器垂直偏移（750 稿 rpx）/ 起始偏移（`null` 按底距）/ 渐隐区间（px）/ 圆环→箭头过渡段宽度（px，`0` 临界直切） |
+| `secondFloor.indicatorColor` / `indicatorActiveColor` | `null` | 指示器未就绪 / 就绪态颜色（纯色或明暗双色；`null` 分别回落内置灰与圆环色） |
+| `secondFloor.closeButton` | `{ iconSize: 28, bottom: null, text: null }` | 关闭按钮外观：`iconSize`（px）、`bottom`（`null` 用默认 / number 按 750 稿 rpx / string 透传）、`text`（`null` 用顶层 `closeText`）；可写布尔覆盖默认对象 |
+| `secondFloor.preview` | `{ start: '4%', hintEnd: '22%', minOpacity: 0, hintOpacity: 0.09, maxOpacity: 1, minScale: 0.74, maxScale: 1, guideOpacity: 0.6 }` | 二楼预览起点 / 暗示段终点（number 按 px，string 支持 rpx / px / 视口百分比）、透明度区间与缩放区间（`minScale: 1` 即拉开即满宽） |
+| `secondFloor.transition` | `{ durationMs: 320, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', waveFlattenMs: 340 }` | 二楼开合与引导收回时长 / 缓动 / 波浪压平收没时长（ms） |
+| `secondFloor.guide` | `{ delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true }` | 引导通用外观与时序预置（页面 `secondFloor.guide` 的 `id` / `handle` 与字段覆盖它） |
+| `secondFloor.pinned` / `secondFloor.readyText` | `true` / — | 保留兼容键（`<MotionScroll>` 统一停驻展开，二楼阈值由 `threshold` 决定） |
 
-页面级 `KitPage` 的 `scroll` / `pullDownRefresh` / `secondFloor` 同名键覆盖全局；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
+覆盖顺序固定为三层字段级合并：页面级 `KitPage` props > 应用级 `withPullDownRefresh` / `withSecondFloor` 策略 > `runtime.kitPage` > 底座硬编码兜底，嵌套对象（`wave` / `ring` / `transition` / `preview` / `closeButton` / `guide`）逐字段合并、不是整对象替换；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
@@ -276,3 +294,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-28 23:19:16：同步新增 2xs 字号行高令牌后的生成规模
 - 2026-12-29：`runtime.kitPage` 说明同步 `<MotionScroll>` 单轨实现：下拉刷新样式三档统一走底座指示器，`secondFloor.pinned` 改为保留兼容键
 - 2026-12-29：阶段 E 说明补齐——二楼默认触发距离改按视口高度推导，`withPullDownRefresh({ haptic })` 支持刷新满圆轻震（默认 `true`）
+- 2026-12-31：`runtime.kitPage.pullDownRefresh` / `secondFloor` 开放全量槽位（背景 / 渐变、阻尼、偏移、震动、波浪、圆环、预览曲线、圆角与补底、配色、指示器、关闭按钮、时序、引导预置），`secondFloor.threshold` 默认改为 `null` 按视口动态推导；说明页面 > `withXxx` > runtime 三层字段级合并与 `closeButton` 布尔覆盖

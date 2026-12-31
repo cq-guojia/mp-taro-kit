@@ -721,16 +721,76 @@ export default {
       "showScrollbar": true,    // 滚动条显隐（Skyline 不显示，WebView 生效）
       "safeAreaBottom": true,   // 底部安全区是否作为滚动内容尾距，不截短可视区
       "bounces": false,         // 到顶/到底弹性回弹；默认 false（未配置刷新/二楼时不拉出底色），显式 true 恢复
-      "pullDownRefresh": {      // 下拉刷新默认样式与阈值；实际开启由页面传 pullDownRefresh={{ onRefresh }}
-        "style": "base",        // base = 底座统一指示器；native-black / native-white = 微信原生黑 / 白样式
+      "pullDownRefresh": {      // 下拉刷新默认样式、阈值与外观；实际开启由页面传 pullDownRefresh={{ onRefresh }}
+        "style": "base",        // base = 底座统一指示器；native-black / native-white = 兼容键，统一走底座指示器
         "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
         "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
+        "damping": 1,           // 跟手阻尼系数，透传 <MotionScroll damping>
+        "offsetY": 0,           // 指示器垂直微调（px，正数下移、负数上移）
+        "haptic": true,         // 跨过刷新阈值画满圆时是否轻震一次
+        "backdropBackground": null, // 纯刷新拉开露出的页面底色；null = 主题默认底色
+        "background": null,     // 波浪背景（纯色 / 明暗双色 / 线性渐变）；null = 跟随导航栏底色或对比灰
+        "wave": {               // 波浪外观（750 稿 rpx）
+          "visible": true,      // 是否显示波浪与出血底色
+          "height": 118,        // 波浪高度；出血区自动跟随 height - 4
+        },
+        "ring": {               // 默认圆环
+          "size": 28,           // 外径（px）
+          "thickness": 2.6,     // 描边粗细（px）
+          "color": "var(--mptk-business)", // 圆环颜色（支持内置语义名）
+          "startOffset": null,  // 开始绘制的下拉距离（px）；null = restHeight / 2 - size / 2
+          "spinDuration": 750,  // 刷新中旋转周期（ms）
+        },
+        "transition": {         // 下拉刷新时序（ms）
+          "settleMs": 240,      // 未达阈值 / 预刷新收回时长
+          "retractMs": 380,     // 刷新结束回缩窗口时长
+        },
       },
-      "secondFloor": {          // 下拉二楼默认阈值与行为；实际开启由页面传 secondFloor={{ content }}
-        "threshold": 150,       // 触发二楼的下拉距离（px，微信默认 150）
+      "secondFloor": {          // 下拉二楼默认阈值、外观与时序；实际开启由页面传 secondFloor={{ content }}
+        "threshold": null,      // 触发二楼的下拉距离（px）；null = 按视口 27% 动态推导（panel 更矮取面板高）
         "closeThreshold": 80,   // 二楼内上推关闭的阈值（px，微信默认 80）
         "scrollEnabled": true,  // 处于二楼状态时是否允许继续滚动
-        "pinned": true,         // 即将打开二楼时是否定住吸附（refresher-two-level-pinned）
+        "pinned": true,         // 兼容键（<MotionScroll> 统一停驻展开）
+        "hideNavBar": false,    // 展开二楼时是否收起顶部固定区
+        "haptic": false,        // 跨过二楼阈值时是否轻震一次
+        "damping": 1,           // 与刷新同时开启时的跟手阻尼默认值
+        "panelRadius": "var(--mptk-radius-lg)", // panel 模式底部局部圆角（number 走 750 稿 rpx，0 为直角）
+        "panelCornerBackground": null, // panel 补底遮挡条底色；null = var(--mptk-surface-base)
+        "background": null,     // 二楼展开 / 收起态底色；null = var(--mptk-surface-3)
+        "backdropBackground": null, // 拉开下方露出的底层背景；null = 回落刷新背景或主题默认底色
+        "waveColor": null,      // 二楼反转波浪填充色；null = 跟随页面底色
+        "indicatorOffsetY": 26, // 波腹图标下移量（750 稿 rpx）
+        "indicatorColor": null, // 未就绪态图标色；null = 明 #8c96a6 / 暗 #9ba3af
+        "indicatorActiveColor": null, // 就绪态图标色；null = 跟随圆环颜色
+        "indicatorStartOffset": null, // 纯二楼模式箭头开始出现距离（px）；null = 同圆环起点
+        "indicatorFadeRange": 40, // 纯二楼模式箭头渐显行程（px）
+        "switchRange": 0,       // 刷新圆环 → 二楼图标过渡段宽度（px）；0 = 临界点直切
+        "closeButton": {        // 关闭按钮外观（boolean 形态仍可在页面级传 false 关闭）
+          "iconSize": 28,       // 默认关闭小叉尺寸（px）
+          "bottom": null,       // 把手底部位置（number 按 750 稿 rpx）；null = 样式默认
+          "text": null,         // 关闭提示文案；null = '点击或上滑返回'
+        },
+        "preview": {            // 预览时机、宽度与透明度曲线
+          "start": "4%",        // 预览起点（number 按 px；string 支持 rpx / px / 视口 %）
+          "hintEnd": "22%",     // 缓慢暗示段结束点
+          "minOpacity": 0,      // 最小透明度
+          "hintOpacity": 0.09,  // 暗示段透明度
+          "maxOpacity": 1,      // 最大透明度
+          "minScale": 0.74,     // 起始宽度比例（设 1 即拉开即满宽）
+          "maxScale": 1,        // 最大缩放
+          "guideOpacity": 0.6,  // 引导态透明度
+        },
+        "transition": {         // 开合与收起时序
+          "durationMs": 320,    // 二楼开合与引导收回时长（ms）
+          "easing": "cubic-bezier(0.22, 0.61, 0.36, 1)", // 开合缓动
+          "waveFlattenMs": 340, // 展开时波浪压平收没动画时长（ms）
+        },
+        "guide": {              // 引导通用默认（页面级仍需传 id 或 handle）
+          "delayMs": 300,       // 进页后延迟触发（ms）
+          "offset": "33%",      // 引导露出高度（number 按 px；string 支持 rpx / px / %）
+          "duration": 2000,     // 持续时长（ms）
+          "stopOnOpen": true,   // 真正拉进二楼时是否标记完成
+        },
       },
     },
     "buttonColor": {  // 任意品牌色（ButtonProps.color）派生明暗角色的策略；存策略不存结果

@@ -1,6 +1,10 @@
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
+export type KitConfigGradient = { type: 'linear'; direction: 'horizontal' | 'vertical'; stops: readonly { offset: number; color: string }[] }
+export type KitConfigPullBackground = string | KitConfigGradient | { light: string | KitConfigGradient; dark: string | KitConfigGradient }
+export type KitConfigThemedColor = string | { light: string; dark: string }
+
 export interface KitConfigDefaults {
   schemaVersion: number
   runtime: {
@@ -48,8 +52,43 @@ export interface KitConfigDefaults {
       showScrollbar: boolean
       safeAreaBottom: boolean
       bounces: boolean
-      pullDownRefresh: { style: 'base' | 'native-black' | 'native-white'; threshold: number; maxDistance: number }
-      secondFloor: { threshold: number; closeThreshold: number; scrollEnabled: boolean; pinned: boolean }
+      pullDownRefresh: {
+        style: 'base' | 'native-black' | 'native-white'
+        threshold: number
+        maxDistance: number
+        damping: number
+        offsetY: number
+        haptic: boolean
+        background: KitConfigPullBackground | null
+        backdropBackground: KitConfigPullBackground | null
+        wave: { visible: boolean; height: number }
+        ring: { size: number; thickness: number; color: string; startOffset: number | null; spinDuration: number }
+        transition: { settleMs: number; retractMs: number }
+      }
+      secondFloor: {
+        threshold: number | null
+        closeThreshold: number
+        scrollEnabled: boolean
+        pinned: boolean
+        hideNavBar: boolean
+        haptic: boolean
+        damping: number
+        panelRadius: number | string
+        panelCornerBackground: KitConfigThemedColor | null
+        background: KitConfigPullBackground | null
+        backdropBackground: KitConfigPullBackground | null
+        waveColor: KitConfigThemedColor | null
+        indicatorOffsetY: number
+        indicatorColor: KitConfigThemedColor | null
+        indicatorActiveColor: KitConfigThemedColor | null
+        indicatorStartOffset: number | null
+        indicatorFadeRange: number
+        switchRange: number
+        closeButton: { iconSize: number; bottom: number | string | null; text: string | null } | boolean | null
+        preview: { start: number | string; hintEnd: number | string; minOpacity: number; hintOpacity: number; maxOpacity: number; minScale: number; maxScale: number; guideOpacity: number }
+        transition: { durationMs: number; easing: string; waveFlattenMs: number }
+        guide: { delayMs: number; offset: number | string; duration: number; stopOnOpen: boolean }
+      }
     }
   }
   window: { light: Record<string, string>; dark: Record<string, string> }
@@ -131,12 +170,72 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "style": "base",
           "threshold": 45,
           "maxDistance": 90,
+          "damping": 1,
+          "offsetY": 0,
+          "haptic": true,
+          "backdropBackground": null,
+          "background": null,
+          "wave": {
+            "visible": true,
+            "height": 118,
+          },
+          "ring": {
+            "size": 28,
+            "thickness": 2.6,
+            "color": "var(--mptk-business)",
+            "startOffset": null,
+            "spinDuration": 750,
+          },
+          "transition": {
+            "settleMs": 240,
+            "retractMs": 380,
+          },
         },
         "secondFloor": {
-          "threshold": 150,
+          "threshold": null,
           "closeThreshold": 80,
           "scrollEnabled": true,
           "pinned": true,
+          "hideNavBar": false,
+          "haptic": false,
+          "damping": 1,
+          "panelRadius": "var(--mptk-radius-lg)",
+          "panelCornerBackground": null,
+          "background": null,
+          "backdropBackground": null,
+          "waveColor": null,
+          "indicatorOffsetY": 26,
+          "indicatorColor": null,
+          "indicatorActiveColor": null,
+          "indicatorStartOffset": null,
+          "indicatorFadeRange": 40,
+          "switchRange": 0,
+          "closeButton": {
+            "iconSize": 28,
+            "bottom": null,
+            "text": null,
+          },
+          "preview": {
+            "start": "4%",
+            "hintEnd": "22%",
+            "minOpacity": 0,
+            "hintOpacity": 0.09,
+            "maxOpacity": 1,
+            "minScale": 0.74,
+            "maxScale": 1,
+            "guideOpacity": 0.6,
+          },
+          "transition": {
+            "durationMs": 320,
+            "easing": "cubic-bezier(0.22, 0.61, 0.36, 1)",
+            "waveFlattenMs": 340,
+          },
+          "guide": {
+            "delayMs": 300,
+            "offset": "33%",
+            "duration": 2000,
+            "stopOnOpen": true,
+          },
         },
       },
     },

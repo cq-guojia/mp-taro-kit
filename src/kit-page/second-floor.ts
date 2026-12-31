@@ -99,27 +99,59 @@ export interface TwoLevelStageMetrics {
 }
 
 /**
- * 刷新 + 二楼组合下拉的切换状态（临界点直切，无半透明过渡重叠）。
+ * 刷新 + 二楼组合下拉的切换状态：默认在临界点直切；
+ * `switchRange > 0` 时在 `[twoLevelThreshold - switchRange, twoLevelThreshold]` 内线性交叉过渡圆环与箭头。
  * - 原生 `canTwoLevel` 或 `dy >= twoLevelThreshold`：直接切为 100% 二楼图标并着色就绪态（松手进二楼）；
- * - 其余：100% 刷新圆环（松手触发刷新）。
+ * - 其余：按 `switchRange` 过渡（默认 0 即 100% 刷新圆环，松手触发刷新）。
  */
 export function resolveTwoLevelStage(input: {
   dy: number
   refreshThreshold: number
   twoLevelThreshold: number
   nativeStatus?: RefresherNativeStatus | null
+  /** 刷新圆环 → 二楼图标过渡段宽度（px）；默认 0 保持临界点直切。 */
+  switchRange?: number
 }): TwoLevelStageMetrics {
   const { dy, twoLevelThreshold, nativeStatus } = input
   const safeDy = Number.isFinite(dy) && dy > 0 ? dy : 0
   const ready = nativeStatus === 'canTwoLevel' || safeDy >= twoLevelThreshold
+  if (ready) {
+    return {
+      bufferEnd: twoLevelThreshold,
+      switchEnd: twoLevelThreshold,
+      ringOpacity: 0,
+      ringScale: 1,
+      triangleOpacity: 1,
+      triangleScale: 1,
+      twoLevelReady: true,
+    }
+  }
+  const switchRange = typeof input.switchRange === 'number' && Number.isFinite(input.switchRange) && input.switchRange > 0
+    ? input.switchRange
+    : 0
+  if (switchRange > 0) {
+    const start = twoLevelThreshold - switchRange
+    if (safeDy > start) {
+      const t = Math.max(0, Math.min((safeDy - start) / switchRange, 1))
+      return {
+        bufferEnd: twoLevelThreshold,
+        switchEnd: twoLevelThreshold,
+        ringOpacity: Number((1 - t).toFixed(4)),
+        ringScale: Number((1 - 0.2 * t).toFixed(4)),
+        triangleOpacity: Number(t.toFixed(4)),
+        triangleScale: Number((0.8 + 0.2 * t).toFixed(4)),
+        twoLevelReady: false,
+      }
+    }
+  }
   return {
     bufferEnd: twoLevelThreshold,
     switchEnd: twoLevelThreshold,
-    ringOpacity: ready ? 0 : 1,
+    ringOpacity: 1,
     ringScale: 1,
-    triangleOpacity: ready ? 1 : 0,
+    triangleOpacity: 0,
     triangleScale: 1,
-    twoLevelReady: ready,
+    twoLevelReady: false,
   }
 }
 
@@ -144,13 +176,35 @@ export function resolveDefaultSecondFloorThreshold(
 }
 
 /** 二楼预览起点：越过下拉安全区（整屏 4%）即开始极慢渐显暗示；若显式/短面板阈值更小则安全钳位。 */
+/** 解析二楼长度：number 按 px；string 支持 rpx / px / 视口百分比（%）；非法值回落 fallback。 */
+export function resolveSecondFloorLengthPx(
+  value: number | string | undefined,
+  viewportHeight: number,
+  fallback: number,
+): number {
+  const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : fallback
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim()
+  if (trimmed === '') return fallback
+  const percent = /^([0-9]+(?:\.[0-9]+)?)%$/.exec(trimmed)
+  if (percent !== null) {
+    const pct = Number(percent[1])
+    if (!Number.isFinite(pct) || pct < 0) return fallback
+    return Math.round((safeViewport * pct) / 100)
+  }
+  const parsed = resolveLengthPx(trimmed)
+  return parsed !== null && Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
 export function resolveSecondFloorPreviewStart(
   _refreshThreshold: number,
   secondFloorThreshold: number,
   viewportHeight = 750,
+  configuredStart?: number | string,
 ): number {
   const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
-  const target = Math.round(safeViewport * 0.04)
+  const target = resolveSecondFloorLengthPx(configuredStart, safeViewport, Math.round(safeViewport * 0.04))
   if (secondFloorThreshold <= 0) return 0
   const clamped = Math.min(target, secondFloorThreshold - 20)
   return Math.max(0, clamped)
@@ -159,9 +213,10 @@ export function resolveSecondFloorPreviewStart(
 /** 二楼缓慢暗示段结束点（整屏 22%）：4% → 22% 透明度仅从 0% 缓慢升至 9%，过点后恢复快显曲线。 */
 export function resolveSecondFloorPreviewHintEnd(
   viewportHeight = 750,
+  configuredHintEnd?: number | string,
 ): number {
   const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
-  return Math.round(safeViewport * 0.22)
+  return resolveSecondFloorLengthPx(configuredHintEnd, safeViewport, Math.round(safeViewport * 0.22))
 }
 
 /**
@@ -257,24 +312,10 @@ export function resolveSecondFloorGuidePeekOffsetPx(
   viewportHeight: number,
 ): number {
   const safeViewport = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 750
-  const fallback = Math.round((safeViewport * 33) / 100)
-  if (typeof offset === 'number') {
-    return Number.isFinite(offset) && offset >= 0 ? offset : fallback
-  }
-  if (typeof offset !== 'string') return fallback
-  const trimmed = offset.trim()
-  if (trimmed === '') return fallback
-  const percent = /^([0-9]+(?:\.[0-9]+)?)%$/.exec(trimmed)
-  if (percent !== null) {
-    const pct = Number(percent[1])
-    if (!Number.isFinite(pct) || pct < 0) return fallback
-    return Math.round((safeViewport * pct) / 100)
-  }
-  const px = resolveLengthPx(trimmed)
-  return px !== null && Number.isFinite(px) && px >= 0 ? px : fallback
+  return resolveSecondFloorLengthPx(offset, safeViewport, Math.round((safeViewport * 33) / 100))
 }
 
-/** 淘宝式二楼预览态插值结果：dy 在 refreshThreshold..threshold 之间从 40% 线性放大并渐显。 */
+/** 淘宝式二楼预览态插值结果：按 previewStart..threshold 与可选 hintEnd 分段曲线插值透明度与缩放。 */
 export interface SecondFloorPreviewMetrics {
   progress: number
   opacity: number
@@ -287,6 +328,15 @@ export const SECOND_FLOOR_PREVIEW_MAX_OPACITY = 1
 // 左右各留约 100rpx（550/750 ≈ 0.733）起步，保证 H * scale >= dy 全程贴紧波浪不空底，拉满正好 1.0 铺满左右。
 export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 0.74
 export const SECOND_FLOOR_PREVIEW_MAX_SCALE = 1
+
+/** 二楼预览可调曲线参数（未传回落默认常量）。 */
+export interface SecondFloorPreviewCurveOptions {
+  minOpacity?: number
+  hintOpacity?: number
+  maxOpacity?: number
+  minScale?: number
+  maxScale?: number
+}
 
 /**
  * 预览插值（严格跟手、正放反放对称）：
@@ -301,15 +351,31 @@ export function resolveSecondFloorPreview(
   previewStart: number,
   threshold: number,
   hintEnd?: number,
+  curve?: SecondFloorPreviewCurveOptions,
 ): SecondFloorPreviewMetrics {
   const safeDy = Number.isFinite(dy) ? dy : 0
+  const minOpacity = typeof curve?.minOpacity === 'number' && Number.isFinite(curve.minOpacity)
+    ? curve.minOpacity
+    : SECOND_FLOOR_PREVIEW_MIN_OPACITY
+  const hintOpacity = typeof curve?.hintOpacity === 'number' && Number.isFinite(curve.hintOpacity)
+    ? curve.hintOpacity
+    : SECOND_FLOOR_PREVIEW_HINT_OPACITY
+  const maxOpacity = typeof curve?.maxOpacity === 'number' && Number.isFinite(curve.maxOpacity)
+    ? curve.maxOpacity
+    : SECOND_FLOOR_PREVIEW_MAX_OPACITY
+  const minScale = typeof curve?.minScale === 'number' && Number.isFinite(curve.minScale)
+    ? curve.minScale
+    : SECOND_FLOOR_PREVIEW_MIN_SCALE
+  const maxScale = typeof curve?.maxScale === 'number' && Number.isFinite(curve.maxScale)
+    ? curve.maxScale
+    : SECOND_FLOOR_PREVIEW_MAX_SCALE
   const range = threshold - previewStart
   if (safeDy <= previewStart || range <= 0) {
     const done = range <= 0 && safeDy >= threshold
     return {
       progress: done ? 1 : 0,
-      opacity: done ? SECOND_FLOOR_PREVIEW_MAX_OPACITY : SECOND_FLOOR_PREVIEW_MIN_OPACITY,
-      scale: done ? SECOND_FLOOR_PREVIEW_MAX_SCALE : SECOND_FLOOR_PREVIEW_MIN_SCALE,
+      opacity: done ? maxOpacity : minOpacity,
+      scale: done ? maxScale : minScale,
     }
   }
   const progress = Math.min((safeDy - previewStart) / range, 1)
@@ -318,8 +384,8 @@ export function resolveSecondFloorPreview(
       const hintProgress = (safeDy - previewStart) / (hintEnd - previewStart)
       return {
         progress: Number(progress.toFixed(4)),
-        opacity: Number((SECOND_FLOOR_PREVIEW_HINT_OPACITY * hintProgress).toFixed(4)),
-        scale: SECOND_FLOOR_PREVIEW_MIN_SCALE,
+        opacity: Number((hintOpacity * hintProgress).toFixed(4)),
+        scale: minScale,
       }
     }
     const v = Math.min((safeDy - hintEnd) / (threshold - hintEnd), 1)
@@ -327,19 +393,15 @@ export function resolveSecondFloorPreview(
     const scaleEased = v * v
     return {
       progress: Number(progress.toFixed(4)),
-      opacity: Number((SECOND_FLOOR_PREVIEW_HINT_OPACITY
-        + (SECOND_FLOOR_PREVIEW_MAX_OPACITY - SECOND_FLOOR_PREVIEW_HINT_OPACITY) * opacityEased).toFixed(4)),
-      scale: Number((SECOND_FLOOR_PREVIEW_MIN_SCALE
-        + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * scaleEased).toFixed(4)),
+      opacity: Number((hintOpacity + (maxOpacity - hintOpacity) * opacityEased).toFixed(4)),
+      scale: Number((minScale + (maxScale - minScale) * scaleEased).toFixed(4)),
     }
   }
   const opacityEased = (10 * progress) / (9 * progress + 1)
   const scaleEased = progress * progress
   return {
     progress: Number(progress.toFixed(4)),
-    opacity: Number((SECOND_FLOOR_PREVIEW_MIN_OPACITY
-      + (SECOND_FLOOR_PREVIEW_MAX_OPACITY - SECOND_FLOOR_PREVIEW_MIN_OPACITY) * opacityEased).toFixed(4)),
-    scale: Number((SECOND_FLOOR_PREVIEW_MIN_SCALE
-      + (SECOND_FLOOR_PREVIEW_MAX_SCALE - SECOND_FLOOR_PREVIEW_MIN_SCALE) * scaleEased).toFixed(4)),
+    opacity: Number((minOpacity + (maxOpacity - minOpacity) * opacityEased).toFixed(4)),
+    scale: Number((minScale + (maxScale - minScale) * scaleEased).toFixed(4)),
   }
 }

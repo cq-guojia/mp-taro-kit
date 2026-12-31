@@ -36,8 +36,8 @@ pnpm pack --dry-run
 | 文件 | 覆盖 |
 |---|---|
 | `tests/app.test.mjs` | `app` 出口边界、`createKitApp` 指纹 guard 与按需宿主、生成配置先于统一配置读取、启动装配顺序、KitPage 窗口色重刷、页面身份与宿主 scope（首帧身份固定，拿不到不重读执行上下文、不做无效重试）、取消失效（`linkAbort`：中止即取消、任务结束摘监听、已中止立即取消） |
-| `tests/app-integrations.test.mjs` | 可选集成契约与 app 装配语义：`KIT_INTEGRATION` 跨副本品牌、`defineKitIntegration` / `collectIntegrations` 校验 / 排序 / 重名、`fingerprintValue` 对象键排序与 Date / RegExp / Map / Set / BigInt / Symbol / NaN / 循环 / undefined 稳定序列化、`runIntegrationPhase` 四相位与 replay、createKitApp 参数校验 / 相位顺序 / 缺席 cleanup / 抛错不提交指纹，以及 `withHttp` / `withShare` / `withNavBar` / `withBehaviors` / `onLifecycleStop` 的运行时重放与清理 |
-| `tests/exports-shape.test.mjs` | 17 个运行时出口的表驱动形态门禁：直接 import dist 校验默认对象成员集合精确匹配、顶层具名只允许 hook / 组件 / Host / 适配器 / 四个 `withXxx` 例外 |
+| `tests/app-integrations.test.mjs` | 可选集成契约与 app 装配语义：`KIT_INTEGRATION` 跨副本品牌、`defineKitIntegration` / `collectIntegrations` 校验 / 排序 / 重名、`fingerprintValue` 对象键排序与 Date / RegExp / Map / Set / BigInt / Symbol / NaN / 循环 / undefined 稳定序列化、`runIntegrationPhase` 四相位与 replay、createKitApp 参数校验 / 相位顺序 / 缺席 cleanup / 抛错不提交指纹，以及 `withHttp` / `withShare` / `withNavBar` / `withBehaviors` / `withSecondFloor` / `onLifecycleStop` 的运行时重放与清理 |
+| `tests/exports-shape.test.mjs` | 17 个运行时出口的表驱动形态门禁：直接 import dist 校验默认对象成员集合精确匹配、顶层具名只允许 hook / 组件 / Host / 适配器 / 六个集成 builder 例外 |
 | `tests/build-gate.test.mjs` | 产物过期门禁：清单 v2 同时记录源码与产物 sha256，源码漂移、产物被改、新增删除输入都要拦，mtime 变化但内容不变不误报；`check.mjs` 双指纹接线与缓存模块 CJS / 类型出口也有断言 |
 | `tests/card-cell-composition.test.mjs` | Card 顶层块之间的线、数组 / `Fragment` 摊平、CellGroup 相邻行插线、`--mptk-block-*` 通用变量收敛 |
 | `tests/card.test.mjs` | Card 组件级出口 / 样式、形态、颜色、点击与等待态、CardContent 细路径 |
@@ -81,7 +81,7 @@ pnpm pack --dry-run
 | `tests/motion.test.mjs` | A 类 Worklet 原生桥：清单与 8 种官方手势覆盖、Taro `base.wxml` 模板落地、`compileWorklet` 幂等补齐、按需 emit 与 `app.json#usingComponents`、原生 `motion-core.js` / React 侧数学正反对称、WebView 与 Worklet 双路同名同载荷事件、顶部固定区 `header` 槽 / 属性与安全 `Easing` 兜底 |
 | `tests/text.test.mjs` | 内联文本：`Text` 原生 `text` 节点与 `size` 成对档位双端同构、`Span` 按 `Taro.getRenderer()` 分流 Skyline `span` / WebView `inline view`、样式与 `./text` 出口、演示站示例登记 |
 | `tests/theme.test.mjs` | 主题三选一、运行时切换只覆盖颜色键、安全区状态 |
-| `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、存在性断言查实现特征而非模板标识符（`function ...` / 专属类名）、app 默认入口只带 core 且四个 `withXxx` 各自按需带入互不串入、无静默 skip |
+| `tests/tree-shaking.test.mjs` | 按平台解析 esbuild、细粒度出口不串入（含 js-utils 的 delay / result / dayjs 各自独立转发）、存在性断言查实现特征而非模板标识符（`function ...` / 专属类名）、app 默认入口只带 core 且各集成 builder 各自按需带入互不串入、无静默 skip |
 | `tests/ui.test.mjs` | 挂载契约、命令式 API（含 showImagePopup / hideImagePopup）、ESM / CJS 双端、组件 `.d.ts` 真类型零诊断、样式不硬编码颜色、组件级出口与 Cell 状态机、跨组件整体装配边界与样式链、演示站菜单与示例渲染分支、演示站不渲染代码、演示外壳不制造第二档缩进 |
 
 断言全部读取 `dist/` 产物、`kit.config.mjs` 与 `demo/` 源码，期望值取自配置而非写死默认值，无外部服务依赖。
@@ -188,3 +188,4 @@ pnpm pack --dry-run
 - 2026-12-30：测试表同步 `motion.test.mjs` 顶部区属性 / `header` 槽 / 安全 Easing 兜底，`kit-page-scroll.test.mjs` 补 `secondFloor.hideNavBar` 几何、倒带、高度适配与遮罩点击覆盖
 - 2026-12-30 20:35:20：测试表补 `tests/frequency.test.mjs`，exports-shape 运行时出口数同步 17
 - 2026-12-30：测试体系根因治理：分层入口 `scripts/test.mjs` 与 `test:fast` / `test:heavy` / `--only`；同步 `registerHooks` CSS 钩子；共享 `typecheck.mjs` / `catalog.mjs`；esbuild 常驻 JS API、`vm.Script` 与倒计时假时钟
+- 2026-12-31：测试口径同步 `withSecondFloor`、下拉刷新 / 二楼全量槽位（三层合并、背景渐变、圆角补底、关闭按钮、`onStateChange`、`switchRange`）与配置链校验覆盖
