@@ -231,7 +231,7 @@ export default {
 
 消费方**不用**：敲 `gen:config`、在 scripts 里串 `&&`、靠 pre/post 钩子、重启 watch、改构建配置、`src/` 下放任何生成物。一次性动作只有一处：`config/index.js` 的 `plugins: ['mp-taro-kit/plugin']`（`HOST_KIT_CONFIG` 由 `createKitApp` 自动读取注入；主题基础样式与覆盖层均由插件注入 `app-origin` 样式层，无需手写 import 或 `@use './app-theme'`；演示站的 `app.tsx` 与 `app.scss` 已是该形态）。npm 包只发布 `dist` / `plugin` / `README.md`，不附带 `demo/`；只有手动从仓库源码复制配置页 / 色板页时，才需要额外显式跑 `mptk-gen-config --demo-assets`，`--check` 也按这个模式核对两份展示数据。本仓库内的 `pnpm gen:config` 会一次跑完 `--lib` 与 `--demo-assets` 两个入口（宿主三件套不落盘，由演示站构建时插件经 `--host --print` 内存生成），与 `pnpm run build` 的产物一致。
 
-插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `useShare`（例如统一在本地自定义 hook 里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。
+插件对外只有一个用户可选项：`plugins: [['mp-taro-kit/plugin', { sharePages: ['pages/home/index'] }]]`（`root` / `config` 为内部默认值，一般不用传）。`sharePages` 是分享白名单，条目写相对项目根的页面路径（可省扩展名）或路由，大小写不敏感；页面自己没写 `useShare`（例如统一在本地自定义 hook 里声明分享）时靠它显式打开，不写就只能按页面自身源码判定。此外插件还会维护 `project.config.json` 的 `compileWorklet / es6 / enhance` 与 `setting.babelSetting.ignore`（跳过非 `mptk-native/` 产物的二次 Babel 转译与微信侧压缩，详见[Skyline 渲染引擎](../dependencies/skyline-rendering.md#双端能力分流规范-a-类-worklet-原生桥--b-类纯-react)）。
 
 Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.sync`，不扫描 `node_modules`；`@tarojs/plugin-` 前缀只是命名约定，不是自动发现；pnpm 默认不执行依赖安装脚本，所以「装包时自动写这一行」不可靠。项目模板预置、`mptk init` 命令、`postinstall` 写配置都不采用。webpack 编译器的宿主不在本插件的 Vite watch 链路内，`onBuildStart` 仍会生成，但保存配置不会自动重算，需统一要求 `compiler: 'vite'`。
 
@@ -295,3 +295,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-29：`runtime.kitPage` 说明同步 `<MotionScroll>` 单轨实现：下拉刷新样式三档统一走底座指示器，`secondFloor.pinned` 改为保留兼容键
 - 2026-12-29：阶段 E 说明补齐——二楼默认触发距离改按视口高度推导，`withPullDownRefresh({ haptic })` 支持刷新满圆轻震（默认 `true`）
 - 2026-12-31：`runtime.kitPage.pullDownRefresh` / `secondFloor` 开放全量槽位（背景 / 渐变、阻尼、偏移、震动、波浪、圆环、预览曲线、圆角与补底、配色、指示器、关闭按钮、时序、引导预置），`secondFloor.threshold` 默认改为 `null` 按视口动态推导；说明页面 > `withXxx` > runtime 三层字段级合并与 `closeButton` 布尔覆盖
+- 2026-12-31：补充插件自动维护 `compileWorklet / es6 / enhance` 与 `setting.babelSetting.ignore` 的说明并指向 Skyline 渲染引擎文档真源

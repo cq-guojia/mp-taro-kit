@@ -1328,6 +1328,134 @@ function ensureCompileWorklet(projectRoot, logger = console) {
   }
 }
 
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizeIgnorePath(entry) {
+  return String(entry).trim().replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '')
+}
+
+function isNativeWorkletPath(entry) {
+  const normalized = normalizeIgnorePath(entry)
+  return normalized === NATIVE_DIR || normalized.startsWith(`${NATIVE_DIR}/`)
+}
+
+/** 收集 bundle 中所有非 mptk-native/ 的已构建 .js 文件（相对 miniprogramRoot 的 POSIX 路径）。 */
+function collectBabelIgnoreEntries(bundle) {
+  if (!isPlainObject(bundle)) return []
+  const entries = new Set()
+  for (const [name, item] of Object.entries(bundle)) {
+    if (!item || (item.type !== 'chunk' && item.type !== 'asset')) continue
+    const normalized = normalizeIgnorePath(name)
+    if (!normalized.endsWith('.js')) continue
+    if (isNativeWorkletPath(normalized)) continue
+    entries.add(normalized)
+  }
+  return [...entries].sort()
+}
+
+function buildDistProjectConfig(parsed, env = process.env) {
+  const distConfig = { ...parsed }
+  if (env.TARO_APP_ID) distConfig.appid = env.TARO_APP_ID
+  if (distConfig.compileType !== 'plugin') {
+    distConfig.miniprogramRoot = './'
+  }
+  return distConfig
+}
+
+/**
+ * 微信开启 ES5/增强编译（compileWorklet 依赖）时，把非 mptk-native/ 的已构建 .js 增量合并进
+ * setting.babelSetting.ignore，避免二次 Babel 转译导致压缩产物变量提升冲突；文件缺失或只读只告警不中断。
+ * 同时返回同步后的 distConfig 供 generateBundle 刷新 dist/project.config.json（避免落后于 setupImpl 一拍）。
+ */
+function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
+  const logger = options.logger ?? console
+  const env = options.env ?? process.env
+  const infoLog = typeof logger.info === 'function'
+    ? logger.info.bind(logger)
+    : typeof logger.log === 'function'
+      ? logger.log.bind(logger)
+      : console.info.bind(console)
+  const empty = { updated: false, added: [], entries: [], distConfig: null }
+
+  const configFile = path.resolve(projectRoot, 'project.config.json')
+  let raw
+  try {
+    raw = fs.readFileSync(configFile, 'utf8')
+  } catch {
+    logger.warn(`[mp-taro-kit/plugin] 找不到 ${configFile}，已跳过 babelSetting.ignore 自动同步`)
+    return empty
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 解析失败（${error.message}），已跳过 babelSetting.ignore 自动同步`)
+    return empty
+  }
+  if (!isPlainObject(parsed)) {
+    logger.warn(`[mp-taro-kit/plugin] ${configFile} 不是对象，已跳过 babelSetting.ignore 自动同步`)
+    return empty
+  }
+  const setting = isPlainObject(parsed.setting) ? parsed.setting : {}
+  if (setting.es6 !== true || setting.enhance !== true) {
+    return empty
+  }
+
+  const generated = collectBabelIgnoreEntries(bundle)
+  const babelSetting = isPlainObject(setting.babelSetting) ? setting.babelSetting : {}
+  const existing = Array.isArray(babelSetting.ignore)
+    ? babelSetting.ignore.filter((item) => typeof item === 'string' && item.trim() !== '')
+    : []
+  const hostNativeEntries = existing.filter((item) => isNativeWorkletPath(item))
+  if (hostNativeEntries.length > 0) {
+    logger.warn(
+      `[mp-taro-kit/plugin] ${configFile} 的 setting.babelSetting.ignore 包含 ${hostNativeEntries.join(', ')}，`
+      + `可能会跳过 ${NATIVE_DIR}/ 的 worklet 编译，请移除该项`,
+    )
+  }
+
+  const seen = new Set(existing.map((item) => normalizeIgnorePath(item)))
+  const added = []
+  for (const entry of generated) {
+    if (seen.has(entry)) continue
+    seen.add(entry)
+    added.push(entry)
+  }
+  const entries = [...existing, ...added]
+  const nextParsed = {
+    ...parsed,
+    setting: {
+      ...setting,
+      babelSetting: {
+        ...babelSetting,
+        ignore: entries,
+      },
+    },
+  }
+  const distConfig = buildDistProjectConfig(nextParsed, env)
+  if (added.length === 0) {
+    return { updated: false, added: [], entries, distConfig }
+  }
+
+  let updated = false
+  try {
+    fs.writeFileSync(configFile, `${JSON.stringify(nextParsed, null, 2)}\n`)
+    updated = true
+    infoLog(
+      `[mp-taro-kit/plugin] 已更新 ${configFile} 的 setting.babelSetting.ignore`
+      + `（新增 ${added.length} 项，共 ${entries.length} 项，保留 ${NATIVE_DIR}/）`,
+    )
+  } catch (error) {
+    logger.warn(
+      `[mp-taro-kit/plugin] ${configFile} 写入失败（${error.message}），`
+      + `请手工将非 ${NATIVE_DIR}/ 的 JS 产物加入 setting.babelSetting.ignore`,
+    )
+  }
+  return { updated, added, entries, distConfig }
+}
+
 /** Taro 4.3.3 不扫库内 dist/*.js：模板生成前把四原语标签与属性/事件一次性注册进 thirdPartyComponents。 */
 function registerMotionComponents(componentConfig) {
   if (!componentConfig?.thirdPartyComponents) return 0
@@ -1555,6 +1683,17 @@ module.exports = function kitConfigPlugin(ctx, options) {
         const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'))
         applyMotionUsingComponents(json, used)
         appJson.source = JSON.stringify(json, null, 2)
+
+        const babelSync = syncBabelSettingIgnore(projectRoot, bundle)
+        if (babelSync.distConfig && babelSync.added.length > 0) {
+          const distConfigSource = `${JSON.stringify(babelSync.distConfig, null, 2)}\n`
+          const existingDistConfig = bundle['project.config.json']
+          if (existingDistConfig && existingDistConfig.type === 'asset') {
+            existingDistConfig.source = distConfigSource
+          } else {
+            this.emitFile({ type: 'asset', fileName: 'project.config.json', source: distConfigSource })
+          }
+        }
       },
     })
   })
@@ -1569,6 +1708,8 @@ module.exports.normalizeSharePages = normalizeSharePages
 module.exports.matchesSharePages = matchesSharePages
 module.exports.assertInjectRpx = assertInjectRpx
 module.exports.ensureCompileWorklet = ensureCompileWorklet
+module.exports.collectBabelIgnoreEntries = collectBabelIgnoreEntries
+module.exports.syncBabelSettingIgnore = syncBabelSettingIgnore
 module.exports.registerMotionComponents = registerMotionComponents
 module.exports.emitMotionAssets = emitMotionAssets
 module.exports.applyMotionUsingComponents = applyMotionUsingComponents

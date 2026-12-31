@@ -323,6 +323,161 @@ test('消费方零负担：compileWorklet 幂等补齐，缺失或只读只 warn
   }
 })
 
+test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留宿主项、绝不忽略 mptk-native/', () => {
+  const bundle = {
+    'app.js': { type: 'chunk', code: '' },
+    'common.js': { type: 'chunk', code: '' },
+    'vendors.js': { type: 'chunk', code: '' },
+    'taro.js': { type: 'chunk', code: '' },
+    'babelHelpers.js': { type: 'chunk', code: '' },
+    'pages/main/index.js': { type: 'chunk', code: '' },
+    'custom-tab-bar/index.js': { type: 'asset', source: '' },
+    'app.js.map': { type: 'asset', source: '' },
+    'app.json': { type: 'asset', source: '{}' },
+    'pages/main/index.wxml': { type: 'asset', source: '' },
+    'mptk-native/shared/motion-core.js': { type: 'asset', source: '' },
+    'mptk-native/motion-scroll/index.js': { type: 'asset', source: '' },
+    './mptk-native/motion-press/index.js': { type: 'asset', source: '' },
+    'mptk-native\\motion-scale\\index.js': { type: 'asset', source: '' },
+  }
+  assert.deepEqual(plugin.collectBabelIgnoreEntries(bundle), [
+    'app.js',
+    'babelHelpers.js',
+    'common.js',
+    'custom-tab-bar/index.js',
+    'pages/main/index.js',
+    'taro.js',
+    'vendors.js',
+  ])
+
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-babel-ignore-'))
+  try {
+    const configFile = join(dir, 'project.config.json')
+    writeFileSync(configFile, JSON.stringify({
+      miniprogramRoot: './dist',
+      appid: 'wx-origin',
+      setting: {
+        es6: true,
+        enhance: true,
+        compileWorklet: true,
+        babelSetting: {
+          outputPath: '@babel/runtime',
+          disablePlugins: [],
+          ignore: ['utils/sdk.js', './app.js'],
+        },
+      },
+    }, null, 2))
+    const warnings = []
+    const infos = []
+    const logger = { warn: (m) => warnings.push(m), info: (m) => infos.push(m) }
+    const first = plugin.syncBabelSettingIgnore(dir, bundle, { logger, env: { TARO_APP_ID: 'wx-ci' } })
+    assert.equal(first.updated, true)
+    assert.equal(warnings.length, 0)
+    assert.equal(infos.length, 1)
+    assert.match(infos[0], /babelSetting\.ignore/)
+    assert.deepEqual(first.added, [
+      'babelHelpers.js',
+      'common.js',
+      'custom-tab-bar/index.js',
+      'pages/main/index.js',
+      'taro.js',
+      'vendors.js',
+    ])
+    const saved = JSON.parse(readFileSync(configFile, 'utf8'))
+    assert.equal(saved.miniprogramRoot, './dist')
+    assert.equal(saved.appid, 'wx-origin')
+    assert.equal(saved.setting.babelSetting.outputPath, '@babel/runtime')
+    assert.deepEqual(saved.setting.babelSetting.disablePlugins, [])
+    assert.deepEqual(saved.setting.babelSetting.ignore, [
+      'utils/sdk.js',
+      './app.js',
+      'babelHelpers.js',
+      'common.js',
+      'custom-tab-bar/index.js',
+      'pages/main/index.js',
+      'taro.js',
+      'vendors.js',
+    ])
+    for (const item of saved.setting.babelSetting.ignore) {
+      assert.doesNotMatch(item, /mptk-native/, '绝不能将 mptk-native/ 加入 babelSetting.ignore')
+    }
+    assert.equal(first.distConfig.miniprogramRoot, './')
+    assert.equal(first.distConfig.appid, 'wx-ci')
+    assert.deepEqual(first.distConfig.setting.babelSetting.ignore, saved.setting.babelSetting.ignore)
+
+    // 幂等：二次调用不重写文件、不再打日志
+    const second = plugin.syncBabelSettingIgnore(dir, bundle, { logger, env: {} })
+    assert.equal(second.updated, false)
+    assert.deepEqual(second.added, [])
+    assert.equal(infos.length, 1)
+
+    // 宿主误把 mptk-native/ 写进 ignore 时告警，且不静默删宿主配置
+    const nativeWarnDir = join(dir, 'native-warn')
+    mkdirSync(nativeWarnDir)
+    writeFileSync(join(nativeWarnDir, 'project.config.json'), JSON.stringify({
+      setting: {
+        es6: true,
+        enhance: true,
+        babelSetting: { ignore: ['mptk-native/**'] },
+      },
+    }))
+    const nativeWarnings = []
+    const nativeRes = plugin.syncBabelSettingIgnore(nativeWarnDir, bundle, {
+      logger: { warn: (m) => nativeWarnings.push(m), info: () => {} },
+    })
+    assert.equal(nativeRes.updated, true)
+    assert.match(nativeWarnings.join('\n'), /mptk-native/)
+    assert.ok(nativeRes.entries.includes('mptk-native/**'))
+
+    // es6/enhance 未同时开启时跳过
+    const offDir = join(dir, 'off')
+    mkdirSync(offDir)
+    writeFileSync(join(offDir, 'project.config.json'), JSON.stringify({
+      setting: { es6: false, enhance: false },
+    }))
+    const offRes = plugin.syncBabelSettingIgnore(offDir, bundle, {
+      logger: { warn: () => {}, info: () => {} },
+    })
+    assert.equal(offRes.updated, false)
+    assert.equal(offRes.distConfig, null)
+
+    // 只读文件：warn 不中断，但仍产出 distConfig 供 dist/project.config.json 写入
+    const roDir = join(dir, 'ro')
+    mkdirSync(roDir)
+    const roFile = join(roDir, 'project.config.json')
+    writeFileSync(roFile, JSON.stringify({
+      miniprogramRoot: './dist',
+      compileType: 'plugin',
+      setting: { es6: true, enhance: true },
+    }))
+    chmodSync(roFile, 0o444)
+    const roWarnings = []
+    const roRes = plugin.syncBabelSettingIgnore(roDir, bundle, {
+      logger: { warn: (m) => roWarnings.push(m), info: () => {} },
+    })
+    assert.equal(roRes.updated, false)
+    assert.ok(roRes.added.length > 0)
+    assert.match(roWarnings.join('\n'), /写入失败/)
+    assert.equal(roRes.distConfig.miniprogramRoot, './dist', 'plugin 类型不改写 miniprogramRoot')
+    assert.deepEqual(roRes.distConfig.setting.babelSetting.ignore, roRes.added)
+    chmodSync(roFile, 0o644)
+
+    // 文件缺失：warn 不中断
+    const emptyDir = join(dir, 'empty')
+    mkdirSync(emptyDir)
+    const missWarnings = []
+    const missRes = plugin.syncBabelSettingIgnore(emptyDir, bundle, {
+      logger: { warn: (m) => missWarnings.push(m), info: () => {} },
+    })
+    assert.equal(missRes.updated, false)
+    assert.equal(missRes.distConfig, null)
+    assert.match(missWarnings.join('\n'), /找不到/)
+  } finally {
+    chmodSync(join(dir, 'project.config.json'), 0o644)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('按需打包零冗余：只 emit 被引用原语的四件套与共享核心，并注册 app.json', () => {
   const emitted = []
   const bundle = {
