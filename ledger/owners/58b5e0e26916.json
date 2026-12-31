@@ -2,7 +2,7 @@
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
     "20261231-0723-fb6d-避免-es5-二次转译与压缩产物冲突": {"category": "缺陷修复", "created": "2026-12-31 07:23:28", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-31 07:23:28", "status": "doing", "tags": ["worklet", "ES5", "Skyline", "构建插件", "压缩冲突"], "title": "避免 ES5 二次转译与压缩产物冲突", "updated": "2026-12-31 07:55:06", "worklog": "worklog/202612/31-0723-fb6d-避免-es5-二次转译与压缩产物冲突.md"},
-    "20261231-0937-2bfc-调整下拉刷新相关缺陷": {"category": "缺陷修复", "created": "2026-12-31 09:37:02", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-31 09:37:02", "status": "doing", "tags": ["下拉刷新", "KitPage", "MotionScroll"], "title": "调整下拉刷新相关缺陷", "updated": "2026-12-31 09:37:02", "worklog": "worklog/202612/31-0937-2bfc-调整下拉刷新相关缺陷.md"}
+    "20261231-0937-2bfc-调整下拉刷新相关缺陷": {"category": "缺陷修复", "created": "2026-12-31 09:37:02", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-31 09:37:02", "status": "doing", "tags": ["下拉刷新", "KitPage", "MotionScroll"], "title": "调整下拉刷新相关缺陷", "updated": "2026-12-31 09:41:23", "worklog": "worklog/202612/31-0937-2bfc-调整下拉刷新相关缺陷.md"}
   },
   "version": "20261022000000"
 }
