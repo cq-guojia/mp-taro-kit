@@ -59,7 +59,7 @@ export function resolveWaveBackgroundCss(
   )
 }
 
-/** 反转波浪唇边填充色：显式 waveColor > 背景渐变末色 > 语义页面底色。 */
+/** 反转波浪唇边填充色：显式 waveColor > 语义页面底色（不再跟随 background 渐变末色）。 */
 export function resolveWaveLipColor(
   background: PullBackground | undefined,
   hasNavBar: boolean,
@@ -68,7 +68,6 @@ export function resolveWaveLipColor(
 ): string {
   return resolvePullBackdrop({
     background: background ?? null,
-    backdropBackground: null,
     waveColor: waveColor ?? null,
     hasNavBar,
     dark,
@@ -305,6 +304,7 @@ export function ElasticWaveIndicator({
   const useCustomLoading = typeof content === 'function' || loading !== undefined
 
   const guideVisual = !twoLevelHidden && !isSpinning && !stayFlat && guidePeekActive
+  const pulled = (state.rawDy ?? state.dy) > 0
   const active = !twoLevelHidden && (state.dy > 0 || state.status === 'refreshing' || guideVisual)
   const restHeight = Math.max(state.threshold, 56)
   const bottomClearance = Math.max(restHeight / 2.0 - ringSize / 2.0, 0)
@@ -472,7 +472,7 @@ export function ElasticWaveIndicator({
     transform: 'translateY(0px)',
   }
 
-  const showShape = !twoLevelHidden && (active || stayFlat)
+  const showShape = !twoLevelHidden && (pulled || isSpinning || guideVisual || stayFlat)
 
   return (
     <View className="mptk-wave" style={waveStyle}>

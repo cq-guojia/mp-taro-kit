@@ -1,4 +1,4 @@
-// @mptk-inputs:727958dc6c72
+// @mptk-inputs:e7eca844ac1c
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -64,6 +64,7 @@ export interface KitConfigDefaults {
         haptic: boolean
         background: KitConfigPullBackground | null
         backdropBackground: KitConfigPullBackground | null
+        waveColor: KitConfigThemedColor | null
         wave: { visible: boolean; height: number }
         ring: { size: number; thickness: number; color: string; startOffset: number | null; spinDuration: number }
         transition: { settleMs: number; retractMs: number }
@@ -180,6 +181,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "haptic": true,
           "backdropBackground": null,
           "background": null,
+          "waveColor": null,
           "wave": {
             "visible": true,
             "height": 118,

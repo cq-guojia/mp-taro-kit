@@ -318,10 +318,15 @@ export function resolveSecondFloorBackgroundCss(
   return resolveBackgroundCss(background, dark, SECOND_FLOOR_DEFAULT_BACKGROUND)
 }
 
-/** 解析 panel 补底遮挡条底色。 */
-export function resolveSecondFloorPanelCornerColor(panelCornerBackground: ThemedColor | null | undefined, dark: boolean): string {
-  return resolveThemedColor(panelCornerBackground, dark, SECOND_FLOOR_DEFAULT_PANEL_CORNER_BG)
+/** 解析 panel 补底遮挡条底色：显式 panelCornerBackground > fallbackColor（通常为波浪唇边色）> 语义页面底色。 */
+export function resolveSecondFloorPanelCornerColor(
+  panelCornerBackground: ThemedColor | null | undefined,
+  dark: boolean,
+  fallbackColor?: ThemedColor | null,
+): string {
+  const fallback = resolveThemedColor(fallbackColor, dark, SECOND_FLOOR_DEFAULT_PANEL_CORNER_BG)
     ?? SECOND_FLOOR_DEFAULT_PANEL_CORNER_BG
+  return resolveThemedColor(panelCornerBackground, dark, fallback) ?? fallback
 }
 
 /** 解析二楼反转波浪 SVG 填充色（默认跟随页面底色）。 */

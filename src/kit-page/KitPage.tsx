@@ -757,7 +757,7 @@ function PullRefreshSlot({
   }, [status, state.dy, threshold])
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
   const restHeight = Math.max(threshold, 56)
-  const active = triggered || postRefreshRetract || state.dy > 0 || guidePeekActive
+  const active = triggered || postRefreshRetract || rawDy > 0 || guidePeekActive
   const slotClasses = [
     'mptk-kit-pull-refresh',
     active ? 'mptk-kit-pull-refresh--active' : '',
@@ -1300,6 +1300,24 @@ export function KitPage({
     ? topAreaHeight
     : (isCustomNavigation ? Math.max(0, safeArea.statusBar - topAreaHeight) : 0)
   const effectiveRefreshSnap = leadingSafeTop + refreshThreshold
+  const gradientHeight = resolvePositiveNumber(
+    mergedPull.backgroundHeight,
+    effectiveRefreshSnap,
+    'pullDownRefresh.backgroundHeight',
+  )
+  // 两层正交：background 只管露出区底板（二楼模式保留 backdropBackground 兼容覆盖）；waveColor 只管波浪唇边与 panel 二楼下两角。
+  const effectiveBackdropBackground = hasSecondFloor
+    ? (mergedSecondFloor.backdropBackground ?? mergedPull.backdropBackground)
+    : null
+  const secondFloorWaveColor = hasSecondFloor ? mergedSecondFloor.waveColor : undefined
+  const effectiveWaveColor = secondFloorWaveColor ?? mergedPull.waveColor
+  const pullBackdrop = resolvePullBackdrop({
+    background: waveBackground ?? effectiveBackdropBackground,
+    waveColor: effectiveWaveColor ?? null,
+    hasNavBar: waveHasNavBar,
+    dark,
+    gradientHeight,
+  })
   const panelHeightForThreshold = secondFloorMode === 'panel'
     ? resolveSecondFloorHeightPx('panel', mergedSecondFloor.height, viewportHeight)
     : null
@@ -1327,7 +1345,11 @@ export function KitPage({
   const secondFloorTransition = resolveSecondFloorTransition(mergedSecondFloor.transition)
   const secondFloorPanelRadius = resolveSecondFloorPanelRadius(mergedSecondFloor.panelRadius)
   const secondFloorPanelCornersEnabled = !isZeroSecondFloorRadius(secondFloorPanelRadius)
-  const secondFloorPanelCornerColor = resolveSecondFloorPanelCornerColor(mergedSecondFloor.panelCornerBackground, dark)
+  const secondFloorPanelCornerColor = resolveSecondFloorPanelCornerColor(
+    mergedSecondFloor.panelCornerBackground,
+    dark,
+    effectiveWaveColor,
+  )
   const secondFloorBackgroundCss = resolveSecondFloorBackgroundCss(mergedSecondFloor.background, dark)
   const secondFloorCloseButton = resolveSecondFloorCloseButton({
     showCloseButton: mergedSecondFloor.showCloseButton,
@@ -1364,7 +1386,7 @@ export function KitPage({
   const panelReach = secondFloorMode === 'panel' && panelHeightForThreshold
     ? Math.min(panelHeightForThreshold, viewportHeight)
     : viewportHeight
-  const defaultRefreshOverscroll = Math.max(leadingSafeTop + configuredMaxDistance, Math.round(viewportHeight * 0.32))
+  const defaultRefreshOverscroll = effectiveRefreshSnap + Math.max(Math.round(viewportHeight * 0.45), 320)
   const explicitMaxOverscroll = mergedPull.maxOverscroll === undefined
     ? undefined
     : resolvePositiveNumber(mergedPull.maxOverscroll, defaultRefreshOverscroll, 'pullDownRefresh.maxOverscroll')
@@ -1380,22 +1402,6 @@ export function KitPage({
   const motionThresholds: number[] = []
   if (hasRefresh) motionThresholds.push(effectiveRefreshSnap)
   if (hasSecondFloor) motionThresholds.push(effectiveSecondFloorThreshold)
-  const gradientHeight = resolvePositiveNumber(
-    mergedPull.backgroundHeight,
-    effectiveRefreshSnap,
-    'pullDownRefresh.backgroundHeight',
-  )
-  const effectiveBackdropBackground = hasSecondFloor
-    ? (mergedSecondFloor.backdropBackground ?? mergedPull.backdropBackground)
-    : mergedPull.backdropBackground
-  const pullBackdrop = resolvePullBackdrop({
-    background: waveBackground,
-    backdropBackground: effectiveBackdropBackground,
-    waveColor: hasSecondFloor ? mergedSecondFloor.waveColor : null,
-    hasNavBar: waveHasNavBar,
-    dark,
-    gradientHeight,
-  })
   const measureLayout = useCallback((): void => {
     if (!builtInScroll) return
     Taro.createSelectorQuery()

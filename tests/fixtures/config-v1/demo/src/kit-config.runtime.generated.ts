@@ -84,6 +84,7 @@ export const HOST_KIT_CONFIG = {
         "haptic": true,
         "backdropBackground": null,
         "background": null,
+        "waveColor": null,
         "wave": {
           "visible": true,
           "height": 118,

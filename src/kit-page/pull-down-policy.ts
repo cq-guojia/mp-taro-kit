@@ -84,16 +84,18 @@ export interface PullDownRefreshPolicy {
   threshold?: number
   /** 自定义指示器位移上限（px），只约束指示器绘制 / 局部坐标系位移。 */
   maxDistance?: number
-  /** 整页越界物理上限（px）；不传时纯刷新按安全区 + maxDistance / 视口 32% 自动推导。 */
+  /** 整页越界物理上限（px）；不传时纯刷新按刷新停驻点 + max(45% 视口高, 320) 自动推导。 */
   maxOverscroll?: number
   /** 纵向渐变 / 露出画布的显式高度（px）；不传时对齐刷新停驻点（leadingSafeTop + threshold）。 */
   backgroundHeight?: number
   /** 跟手阻尼系数，默认 1（透传 `<MotionScroll damping>`）。 */
   damping?: number
-  /** 波浪与顶部出血区背景；不传时有导航栏自动跟随导航栏底色，无导航栏用对比灰。 */
+  /** 露出区底板背景（纯色 / 明暗双色 / 线性渐变）；不传时有导航栏回落 `--mptk-surface-1`、无导航栏回落 `--mptk-surface-base`。 */
   background?: PullBackground
-  /** 纯刷新模式下拉开露出的页面底色；不传时回落主题默认底色。 */
+  /** 兼容字段：仅作二楼底层容器的显式覆盖，不再顶替露出区底板 `background` 或波浪唇边 `waveColor`。 */
   backdropBackground?: PullBackground
+  /** 下层波浪唇边（及 `panel` 二楼左下/右下补底小圆角）填充色；不传回落 `--mptk-surface-base`。 */
+  waveColor?: ThemedColor
   /** 中间指示器相对固定居中位置的垂直微调（px，正数下移、负数上移），默认 0。 */
   offsetY?: number
   /** 波浪外观（显隐与高度）。 */
@@ -128,6 +130,7 @@ export interface PullDownRefreshRuntimeDefaults {
   haptic?: boolean
   background?: PullBackground | null
   backdropBackground?: PullBackground | null
+  waveColor?: ThemedColor | null
   wave?: PullDownRefreshWaveOptions
   ring?: (Omit<PullDownRefreshRingOptions, 'startOffset'> & { startOffset?: number | null }) | null
   transition?: PullDownRefreshTransitionOptions
@@ -304,18 +307,6 @@ export function resolveGradientEndColor(background: PullBackground | undefined |
   return resolveConcreteColor(last.color, dark)
 }
 
-/** 取背景（纯色 / 渐变 / 明暗）对应的单个具体色值（渐变取末色）。 */
-function resolveBackgroundConcreteColor(background: PullBackground, dark: boolean): string | undefined {
-  const picked = pickBackground(background, dark)
-  if (picked === undefined) return undefined
-  if (typeof picked === 'string') {
-    if (isGradientCss(picked)) return parseCssGradient(picked, dark)?.endColor
-    return resolveConcreteColor(picked, dark)
-  }
-  const last = picked.stops[picked.stops.length - 1]
-  return last === undefined ? undefined : resolveConcreteColor(last.color, dark)
-}
-
 export function isCssLinearGradient(value: string): boolean {
   return value.includes('linear-gradient(')
 }
@@ -418,6 +409,7 @@ export function mergePullDownRefreshPolicy(
     damping: pickNumber(page?.damping, global?.damping, runtime?.damping),
     background: pick(page?.background, global?.background, runtime?.background),
     backdropBackground: pick(page?.backdropBackground, global?.backdropBackground, runtime?.backdropBackground),
+    waveColor: pick(page?.waveColor, global?.waveColor, runtime?.waveColor),
     offsetY: pickNumber(page?.offsetY, global?.offsetY, runtime?.offsetY),
     wave,
     ring,
@@ -462,11 +454,9 @@ export interface PullBackdropResolution {
 }
 
 export interface ResolvePullBackdropInput {
-  /** 下拉露出区背景（pullDownRefresh.background）。 */
+  /** 露出区底板背景（pullDownRefresh.background，二楼模式可带 二楼底层容器 兼容覆盖）。 */
   background?: PullBackground | null
-  /** 露出区 / 波浪唇边显式背景（pullDownRefresh.backdropBackground 或二楼同名项）。 */
-  backdropBackground?: PullBackground | null
-  /** 显式波浪填充色（secondFloor.waveColor，优先级最高）。 */
+  /** 显式波浪唇边色（secondFloor.waveColor > pullDownRefresh.waveColor，优先级最高）。 */
   waveColor?: ThemedColor | null
   hasNavBar: boolean
   dark: boolean
@@ -474,31 +464,30 @@ export interface ResolvePullBackdropInput {
   gradientHeight: number
 }
 
-/** 解析二楼下拉 / 纯刷新共用的底色与波浪唇边色：单一入口，不做模式分叉。 */
+/** 解析二楼下拉 / 纯刷新共用的底色与波浪唇边色：两层正交，露出区底板与唇边互不劫持。 */
 export function resolvePullBackdrop(input: ResolvePullBackdropInput): PullBackdropResolution {
-  const { background, backdropBackground, dark } = input
+  const { background, dark } = input
   const surfaceBase = resolveSurfaceColor('--mptk-surface-base', dark)
-  const exposed = background ?? backdropBackground
   let backdropCss: string
   let backgroundSize = ''
   let fallbackColor = ''
-  if (exposed === undefined || exposed === null) {
+  if (background === undefined || background === null) {
     backdropCss = input.hasNavBar ? SURFACE_TOKEN_CSS.surface1 : SURFACE_TOKEN_CSS.base
   } else {
-    backdropCss = resolveBackgroundCss(exposed, dark)
-    const isCssGradient = typeof exposed === 'string' && isCssLinearGradient(exposed)
-    const objectGradient = typeof exposed !== 'string' && isLinearGradient(pickBackground(exposed, dark) ?? undefined)
-    const picked = pickBackground(exposed, dark)
+    backdropCss = resolveBackgroundCss(background, dark)
+    const isCssGradient = typeof background === 'string' && isCssLinearGradient(background)
+    const objectGradient = typeof background !== 'string' && isLinearGradient(pickBackground(background, dark) ?? undefined)
+    const picked = pickBackground(background, dark)
     const isGradient = isCssGradient || objectGradient || (typeof picked === 'string' && isCssLinearGradient(picked))
     if (isGradient) {
       const vertical = isCssGradient
-        ? (parseCssGradient(exposed as string, dark)?.vertical ?? true)
+        ? (parseCssGradient(background as string, dark)?.vertical ?? true)
         : (typeof picked === 'string'
             ? (parseCssGradient(picked, dark)?.vertical ?? true)
             : (isLinearGradient(picked) ? picked.direction === 'vertical' : true))
       if (vertical) {
         backgroundSize = `100% ${String(Math.max(0, Math.round(input.gradientHeight)))}px`
-        fallbackColor = resolveGradientEndColor(exposed, dark) ?? surfaceBase
+        fallbackColor = resolveGradientEndColor(background, dark) ?? surfaceBase
       } else {
         backgroundSize = '100% 100%'
       }
@@ -510,15 +499,5 @@ export function resolvePullBackdrop(input: ResolvePullBackdropInput): PullBackdr
         typeof input.waveColor === 'string' ? input.waveColor : (dark ? input.waveColor.dark : input.waveColor.light),
         dark,
       )
-  let waveColor: string
-  if (explicit !== undefined) {
-    waveColor = explicit
-  } else if (backdropBackground !== undefined && backdropBackground !== null) {
-    waveColor = resolveBackgroundConcreteColor(backdropBackground, dark) ?? surfaceBase
-  } else if (background !== undefined && background !== null) {
-    waveColor = resolveGradientEndColor(background, dark) ?? surfaceBase
-  } else {
-    waveColor = surfaceBase
-  }
-  return { background: backdropCss, backgroundSize, fallbackColor, waveColor }
+  return { background: backdropCss, backgroundSize, fallbackColor, waveColor: explicit ?? surfaceBase }
 }

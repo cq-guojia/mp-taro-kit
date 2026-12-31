@@ -725,13 +725,14 @@ export default {
         "style": "base",        // base = 底座统一指示器；native-black / native-white = 兼容键，统一走底座指示器
         "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
         "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
-        "maxOverscroll": null,  // 整页越界物理上限（px）；null = 自动推导（安全区 + maxDistance / 视口 32%）
+        "maxOverscroll": null,  // 整页越界物理上限（px）；null = 自动推导（刷新停驻点 + max(45% 视口高, 320)）
         "backgroundHeight": null, // 纵向渐变可见高度 / 露出画布高度（px）；null = 对齐刷新停驻点
         "damping": 1,           // 跟手阻尼系数，透传 <MotionScroll damping>
         "offsetY": 0,           // 指示器垂直微调（px，正数下移、负数上移）
         "haptic": true,         // 跨过刷新阈值画满圆时是否轻震一次
-        "backdropBackground": null, // 纯刷新拉开露出的页面底色；null = 主题默认底色
-        "background": null,     // 波浪背景（纯色 / 明暗双色 / 线性渐变）；null = 跟随导航栏底色或对比灰
+        "backdropBackground": null, // 兼容字段：仅二楼底层容器的显式覆盖；null = 回落 background / 主题默认底色
+        "background": null,     // 露出区底板背景（纯色 / 明暗双色 / 线性渐变）；null = 有导航栏 surface-1、无导航栏 surface-base
+        "waveColor": null,      // 波浪唇边（及 panel 二楼下两角）填充色；null = surface-base
         "wave": {               // 波浪外观（750 稿 rpx）
           "visible": true,      // 是否显示波浪与出血底色
           "height": 118,        // 波浪高度；出血区自动跟随 height - 4

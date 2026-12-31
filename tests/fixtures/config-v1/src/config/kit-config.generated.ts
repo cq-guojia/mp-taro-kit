@@ -63,6 +63,7 @@ export interface KitConfigDefaults {
         haptic: boolean
         background: KitConfigPullBackground | null
         backdropBackground: KitConfigPullBackground | null
+        waveColor: KitConfigThemedColor | null
         wave: { visible: boolean; height: number }
         ring: { size: number; thickness: number; color: string; startOffset: number | null; spinDuration: number }
         transition: { settleMs: number; retractMs: number }
@@ -179,6 +180,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "haptic": true,
           "backdropBackground": null,
           "background": null,
+          "waveColor": null,
           "wave": {
             "visible": true,
             "height": 118,

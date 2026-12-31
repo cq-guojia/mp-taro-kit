@@ -168,3 +168,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-31：返修同步 `app.md`（`damping` 纯二楼链、`closeButton` 布尔/对象合并、`guide.handle` 互斥与类型改名 `SecondFloorStateSnapshot`）
 - 2026-12-31：`skyline-rendering.md` 补 worklet 编译后 `applyAnimatedStyle` 回调不得依赖组件 `this` 的约束与修复说明（7.1.8）
 - 2026-12-31：`app.md`/`config.md`/`exports.md`/`skyline-rendering.md` 同步下拉刷新几何、单层露出画布与二楼安全区治本修复，新增 `maxOverscroll`/`backgroundHeight` 配置与 `softMax` 阻尼口径（7.1.10）
+- 2026-12-31：`app.md` / `config.md` 同步二期下拉治本（默认物理上限余量与 `maxDistance` 解耦、`pullDownRefresh.waveColor` 与 `background` / `panelCornerBackground` 正交解耦）

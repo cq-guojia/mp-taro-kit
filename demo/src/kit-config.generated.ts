@@ -1,4 +1,4 @@
-// @mptk-inputs:8ab76378a5b0
+// @mptk-inputs:2f0558d05e08
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4943,6 +4943,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "kitPage.pullDownRefresh.background",
+    },
+    {
+      "key": "runtime.kitPage.pullDownRefresh.waveColor",
+      "label": "运行时默认 · kitPage.pullDownRefresh.waveColor",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "null",
+      "alias": "",
+      "unit": "",
+      "note": "kitPage.pullDownRefresh.waveColor",
     },
     {
       "key": "runtime.kitPage.pullDownRefresh.wave.visible",

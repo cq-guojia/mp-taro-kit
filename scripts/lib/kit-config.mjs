@@ -447,6 +447,7 @@ export function validateConfig(config) {
   if (typeof pull?.haptic !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.haptic 必须是 boolean')
   validatePullBackground(pull?.background ?? null, 'runtime.kitPage.pullDownRefresh.background', errors)
   validatePullBackground(pull?.backdropBackground ?? null, 'runtime.kitPage.pullDownRefresh.backdropBackground', errors)
+  validateThemedColor(pull?.waveColor ?? null, 'runtime.kitPage.pullDownRefresh.waveColor', errors)
   if (typeof pull?.wave?.visible !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.wave.visible 必须是 boolean')
   if (!(Number.isFinite(pull?.wave?.height) && pull.wave.height > 0)) errors.push('runtime.kitPage.pullDownRefresh.wave.height 必须是 > 0 的数值（750 稿 rpx）')
   for (const key of ['size', 'thickness', 'spinDuration']) {
@@ -702,6 +703,7 @@ export function renderRuntimeGenerated(config) {
     `        haptic: boolean\n` +
     `        background: KitConfigPullBackground | null\n` +
     `        backdropBackground: KitConfigPullBackground | null\n` +
+    `        waveColor: KitConfigThemedColor | null\n` +
     `        wave: { visible: boolean; height: number }\n` +
     `        ring: { size: number; thickness: number; color: string; startOffset: number | null; spinDuration: number }\n` +
     `        transition: { settleMs: number; retractMs: number }\n` +

@@ -35,7 +35,7 @@ const AUTHOR_SHAPE = {
   runtimeKitPage: ['scroll', 'lowerThreshold', 'showScrollbar', 'safeAreaBottom', 'bounces', 'pullDownRefresh', 'secondFloor'],
   runtimeKitPagePullDownRefresh: [
     'style', 'threshold', 'maxDistance', 'maxOverscroll', 'backgroundHeight', 'damping', 'offsetY', 'haptic',
-    'backdropBackground', 'background', 'wave', 'ring', 'transition',
+    'backdropBackground', 'background', 'waveColor', 'wave', 'ring', 'transition',
   ],
   runtimeKitPagePullDownWave: ['visible', 'height'],
   runtimeKitPagePullDownRing: ['size', 'thickness', 'color', 'startOffset', 'spinDuration'],

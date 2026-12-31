@@ -446,6 +446,7 @@ test('runtime.kitPage 刷新/二楼全量槽位：嵌套逐键合并、布尔覆
   const pull = merged.runtime.kitPage.pullDownRefresh
   assert.equal(pull.maxOverscroll, null, 'maxOverscroll 默认 null 交给运行时自动推导')
   assert.equal(pull.backgroundHeight, null, 'backgroundHeight 默认 null 对齐刷新停驻点')
+  assert.equal(pull.waveColor, null, 'waveColor 默认 null 回落语义页面底色')
   assert.equal(pull.wave.height, 96)
   assert.equal(pull.wave.visible, true, '局部覆盖不抹掉同对象其它默认键')
   assert.equal(pull.ring.spinDuration, 600)
@@ -488,6 +489,9 @@ test('runtime.kitPage 刷新/二楼全量槽位：嵌套逐键合并、布尔覆
   assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.maxOverscroll', '120')), /maxOverscroll/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.backgroundHeight', -1)), /backgroundHeight/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.backgroundHeight', 'auto')), /backgroundHeight/)
+  assert.doesNotThrow(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.waveColor', '#F6C96F')))
+  assert.doesNotThrow(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.waveColor', { light: '#F6C96F', dark: '#333333' })))
+  assert.throws(() => validateConfig(mutate('runtime.kitPage.pullDownRefresh.waveColor', { light: '' })), /pullDownRefresh\.waveColor/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.preview.maxOpacity', 2)), /preview\.maxOpacity/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.closeButton', { iconSize: 0 })), /closeButton\.iconSize/)
   assert.throws(() => validateConfig(mutate('runtime.kitPage.secondFloor.transition.easing', ' ')), /transition\.easing/)

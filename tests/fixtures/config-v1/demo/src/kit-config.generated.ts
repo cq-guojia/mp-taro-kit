@@ -4944,6 +4944,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "kitPage.pullDownRefresh.background",
     },
     {
+      "key": "runtime.kitPage.pullDownRefresh.waveColor",
+      "label": "运行时默认 · kitPage.pullDownRefresh.waveColor",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "null",
+      "alias": "",
+      "unit": "",
+      "note": "kitPage.pullDownRefresh.waveColor",
+    },
+    {
       "key": "runtime.kitPage.pullDownRefresh.wave.visible",
       "label": "运行时默认 · kitPage.pullDownRefresh.wave.visible",
       "group": "runtime",
