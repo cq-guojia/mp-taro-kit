@@ -16,6 +16,7 @@ export const UNREPORTED_VALUE = -Number.MAX_SAFE_INTEGER
 export interface TrackOptions {
   min?: number
   max?: number
+  softMax?: number | null
   damping?: number
   snapPoints?: readonly number[] | string
   thresholds?: readonly number[] | string
@@ -89,13 +90,38 @@ export function progressOf(value: number, min: number, max: number): number {
   return high === low ? 0 : (finiteNumber(value, low) - low) / (high - low)
 }
 
-/** 单步位移：阻尼只缩放增量，正推与反退使用同一公式，保证数学对称。 */
+/** 可选软上限：阈值内 1:1 跟手，越界后双曲线橡胶衰减（与 motion-core.js 同公式）。 */
+export function softClamp(raw: number, min: number, max: number, softMax?: number | null): number {
+  const hard = clamp(raw, min, max)
+  if (softMax === null || softMax === undefined) return hard
+  const knee = finiteNumber(softMax, max)
+  if (!(knee > min && knee < max)) return hard
+  if (raw <= knee) return Math.max(raw, min)
+  const ceiling = max - knee
+  const excess = raw - knee
+  return clamp(knee + (ceiling * excess) / (ceiling + excess), min, max)
+}
+
+/** softClamp 的逆函数：把已压缩位移还原成未压缩行程，供拖拽期按原始位移累积。 */
+export function softUnclamp(value: number, min: number, max: number, softMax?: number | null): number {
+  const current = clamp(value, min, max)
+  if (softMax === null || softMax === undefined) return current
+  const knee = finiteNumber(softMax, max)
+  if (!(knee > min && knee < max)) return current
+  if (current <= knee) return current
+  const ceiling = max - knee
+  const above = Math.min(current - knee, ceiling - 1e-6)
+  return knee + (ceiling * above) / (ceiling - above)
+}
+
+/** 单步位移：先把已压缩位移反解回原始行程，加增量后只做一次压缩，保证步长无关与回拉单调。 */
 export function stepTrack(current: number, delta: number, options: TrackOptions = {}): TrackStep {
   const min = finiteNumber(options.min, 0)
   const max = finiteNumber(options.max, 0)
   const damping = normalizeDamping(options.damping)
-  const raw = finiteNumber(current, 0) + finiteNumber(delta, 0) / damping
-  const value = clamp(raw, min, max)
+  const base = softUnclamp(finiteNumber(current, 0), min, max, options.softMax)
+  const raw = base + finiteNumber(delta, 0) / damping
+  const value = softClamp(raw, min, max, options.softMax)
   return { raw, value, progress: progressOf(value, min, max) }
 }
 

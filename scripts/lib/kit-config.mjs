@@ -436,6 +436,12 @@ export function validateConfig(config) {
   if (!PULL_DOWN_REFRESH_STYLES.includes(pull?.style)) {
     errors.push(`runtime.kitPage.pullDownRefresh.style 必须是 ${PULL_DOWN_REFRESH_STYLES.join('/')}`)
   }
+  for (const key of ['maxOverscroll', 'backgroundHeight']) {
+    const value = pull?.[key]
+    if (value !== null && !(Number.isFinite(value) && value > 0)) {
+      errors.push(`runtime.kitPage.pullDownRefresh.${key} 必须是 null 或 > 0 的数值（px）`)
+    }
+  }
   if (!(Number.isFinite(pull?.damping) && pull.damping > 0)) errors.push('runtime.kitPage.pullDownRefresh.damping 必须是 > 0 的数值')
   if (!Number.isFinite(pull?.offsetY)) errors.push('runtime.kitPage.pullDownRefresh.offsetY 必须是有限数值（px）')
   if (typeof pull?.haptic !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.haptic 必须是 boolean')
@@ -689,6 +695,8 @@ export function renderRuntimeGenerated(config) {
     `        style: ${PULL_DOWN_REFRESH_STYLES.map((s) => `'${s}'`).join(' | ')}\n` +
     `        threshold: number\n` +
     `        maxDistance: number\n` +
+    `        maxOverscroll: number | null\n` +
+    `        backgroundHeight: number | null\n` +
     `        damping: number\n` +
     `        offsetY: number\n` +
     `        haptic: boolean\n` +

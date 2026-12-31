@@ -35,6 +35,7 @@ Component({
     lowerThreshold: { type: null, value: 50 },
     overscrollTopMax: { type: null, value: 0 },
     overscrollBottomMax: { type: null, value: 0 },
+    softMax: { type: null, value: null },
     damping: { type: null, value: 1 },
     snapPoints: { type: null, value: [] },
     activeSnap: { type: null, value: null },
@@ -46,6 +47,8 @@ Component({
     disabled: { type: Boolean, value: false },
     backdropInteractive: { type: Boolean, value: false },
     backdropBackground: { type: String, value: '' },
+    backdropBackgroundSize: { type: String, value: '' },
+    backdropFallbackColor: { type: String, value: '' },
     headerOffsetMode: { type: String, value: 'none' },
     headerHeight: { type: null, value: 0 },
     headerCollapsed: { type: Boolean, value: false },
@@ -60,6 +63,7 @@ Component({
   },
   data: {
     _worklet: false,
+    _backdropStyle: '',
     _surfaceStyle: '',
     _leadingStyle: '',
     _contentStyle: '',
@@ -75,8 +79,11 @@ Component({
   },
   // 微信 observers 只匹配 properties 里的 camelCase 属性名，写 kebab 会静默失效。
   observers: {
-    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, snapEasing, thresholds, progressMax, disabled, headerOffsetMode, headerHeight, headerCollapsed, headerOverlay, headerFadeEnabled, headerFadeStart, headerFadeEnd, headerFadeMode, headerBgColor, headerBorderColor': function () {
+    'overscrollTopMax, overscrollBottomMax, softMax, damping, snapPoints, activeSnap, snapDuration, snapEasing, thresholds, progressMax, disabled, headerOffsetMode, headerHeight, headerCollapsed, headerOverlay, headerFadeEnabled, headerFadeStart, headerFadeEnd, headerFadeMode, headerBgColor, headerBorderColor': function () {
       this._syncConfig()
+    },
+    'backdropBackground, backdropBackgroundSize, backdropFallbackColor': function () {
+      this._syncBackdropStyle()
     },
     scrollToTopToken: function (token) {
       if (token !== null && token !== undefined && token !== '') this._scrollToTop()
@@ -111,6 +118,7 @@ Component({
         this._sharedHeaderPointer = wx.worklet.shared(0)
       }
       this._applyConfig(false)
+      this._syncBackdropStyle()
       this._syncHeaderFade(0, true)
       if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
       const bindAnimatedStyle = () => {
@@ -171,6 +179,7 @@ Component({
       return {
         min: -core.finiteNumber(data.overscrollBottomMax, 0),
         max: core.finiteNumber(data.overscrollTopMax, 0),
+        softMax: data.softMax === null || data.softMax === undefined ? null : core.finiteNumber(data.softMax, 0),
         damping: core.normalizeDamping(data.damping),
         snapPoints: core.parseNumberList(data.snapPoints),
         thresholds: core.parseNumberList(data.thresholds),
@@ -320,6 +329,24 @@ Component({
         this._headerScrolledValue = nextScrolled
         this._emitHeaderStateChange(nextScrolled === 1)
       }
+    },
+    _syncBackdropStyle() {
+      const bg = typeof this.data.backdropBackground === 'string' ? this.data.backdropBackground.trim() : ''
+      const size = typeof this.data.backdropBackgroundSize === 'string' ? this.data.backdropBackgroundSize.trim() : ''
+      const fallback = typeof this.data.backdropFallbackColor === 'string' ? this.data.backdropFallbackColor.trim() : ''
+      let style = ''
+      if (bg !== '') {
+        if (bg.includes('gradient(')) {
+          style += `background-image: ${bg}; background-repeat: no-repeat; background-position: center top;`
+          if (size !== '') style += ` background-size: ${size};`
+        } else {
+          style += `background-color: ${bg};`
+        }
+      }
+      if (fallback !== '' && (bg === '' || bg.includes('gradient('))) {
+        style += ` background-color: ${fallback};`
+      }
+      this.setData({ _backdropStyle: style })
     },
     _applyConfig(animate) {
       // UI 线程只认 SharedValue，普通 this._cfg 的后续修改不会跨线程（_syncConfig 同步过来）。
@@ -565,10 +592,27 @@ Component({
         const canStartTop = cfg.max > 0 && this._sharedScrollTop.value <= 0 && delta > 0
         const canStartBottom = cfg.min < 0 && delta < 0
         if (previous === 0 && !canStartTop && !canStartBottom) return
-        const raw = previous + delta / cfg.damping
+        // 与 motion-core.stepTrack 同源：先把已压缩位移反解回原始行程，加增量后只做一次压缩。
+        const knee = cfg.softMax === null || cfg.softMax === undefined ? cfg.max : cfg.softMax
+        const hasSoft = knee > cfg.min && knee < cfg.max
+        let base = previous
+        if (hasSoft && previous > knee) {
+          const ceiling = cfg.max - knee
+          const above = Math.min(previous - knee, ceiling - 1e-6)
+          base = knee + (ceiling * above) / (ceiling - above)
+        }
+        const raw = base + delta / cfg.damping
         // 顶部回拉归零后继续上滑（deltaY < 0）时夹到 0，确保精确交还 scroll-view。
         const lower = previous > 0 && delta < 0 ? 0 : cfg.min
-        const next = raw < lower ? lower : raw > cfg.max ? cfg.max : raw
+        let next
+        if (hasSoft && raw > knee) {
+          const ceiling = cfg.max - knee
+          const excess = raw - knee
+          next = knee + (ceiling * excess) / (ceiling + excess)
+        } else {
+          next = raw > cfg.max ? cfg.max : raw
+        }
+        if (next < lower) next = lower
         this._sharedOffset.value = next
         if (next === previous) return
         // 按 1px 量化上报：1px 步进对小位移画圆弧足够细腻，Math.round 保证正反完全对称。

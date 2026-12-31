@@ -888,8 +888,8 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.match(read('dist/motion-scroll/index.js'), /Slot/)
   const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
   for (const prop of [
-    'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
-    'header-height', 'header-collapsed', 'snap-easing',
+    'soft-max', 'backdrop-interactive', 'backdrop-background', 'backdrop-background-size', 'backdrop-fallback-color',
+    'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
     'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
     'header-fade-mode', 'header-bg-color', 'header-border-color',
   ]) {
@@ -899,6 +899,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'])
   const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
   assert.match(nativeJs, /backdropBackground:\s*\{\s*type:\s*String/)
+  assert.match(nativeJs, /softMax:\s*\{\s*type:\s*null/)
   assert.match(nativeJs, /headerOffsetMode:\s*\{\s*type:\s*String/)
   assert.match(nativeJs, /headerCollapsed:\s*\{\s*type:\s*Boolean/)
   assert.match(nativeJs, /applyAnimatedStyle\('#mptk-header'/)
@@ -906,15 +907,15 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.match(nativeJs, /Easing\.bezier\(bezier\[0\], bezier\[1\], bezier\[2\], bezier\[3\]\)/)
   assert.match(nativeJs, /wx\.worklet\s*&&\s*wx\.worklet\.Easing/)
   const nativeWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
-  assert.match(nativeWxml, /style="\{\{backdropBackground \? 'background: ' \+ backdropBackground \+ ';' : ''\}\}"/)
+  assert.match(nativeWxml, /class="mptk-motion-scroll__backdrop" style="\{\{_backdropStyle\}\}"/)
   assert.match(nativeWxml, /id="mptk-header" class="mptk-motion-scroll__header/)
   assert.match(nativeWxml, /<slot name="header" \/>/)
   assert.match(nativeWxml, /mptk-motion-scroll__content/)
   assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__header\s*\{[^}]*z-index:\s*2/)
   const generated = read('demo/dist/base.wxml')
   for (const prop of [
-    'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
-    'header-height', 'header-collapsed', 'snap-easing',
+    'soft-max', 'backdrop-interactive', 'backdrop-background', 'backdrop-background-size', 'backdrop-fallback-color',
+    'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
     'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
     'header-fade-mode', 'header-bg-color', 'header-border-color',
   ]) {
@@ -1278,4 +1279,151 @@ test('MotionScroll 渐显刷新：_scrollToTop 归零与 _syncConfig 改阈值�
     assert.equal(instance.data._headerBaseHit, false, 'crossfade 过半后 JS class 关掉 base 点击')
     assert.equal(instance.data._headerScrolledHit, true, 'crossfade 过半后 scrolled 层 class 放开点击')
   })
+})
+
+
+test('软上限橡胶阻尼：阈值内 1:1 跟手，越界渐进永不死撞，回拉单调归零且双端同源', () => {
+  const options = { min: 0, max: 300, damping: 1, softMax: 100 }
+  let forward = 0
+  for (let i = 0; i < 10; i += 1) forward = core.stepTrack(forward, 10, options).value
+  assert.equal(forward, 100, '软上限内严格 1:1 跟手')
+
+  const beyond = core.stepTrack(forward, 60, options).value
+  assert.ok(beyond > 100 && beyond < 300, '越界后继续跟手但受阻尼，不硬停在软上限')
+  const firstStep = beyond - forward
+  const second = core.stepTrack(beyond, 60, options).value
+  assert.ok(second > beyond, '越拉越深仍保持单调递增')
+  assert.ok(second - beyond < firstStep, '越界后阻力递增（增量递减）')
+
+  let deep = second
+  for (let i = 0; i < 200; i += 1) deep = core.stepTrack(deep, 500, options).value
+  assert.ok(deep > second && deep < 300, '物理上限永不硬撞死，渐近逼近但严格小于 max')
+
+  let back = deep
+  let prev = deep
+  while (back > 0) {
+    back = core.stepTrack(back, -10, options).value
+    assert.ok(back <= prev, '回拉单调不增')
+    prev = back
+  }
+  assert.equal(back, 0, '回拉精确归零交还 scroll-view')
+  assert.equal(core.stepTrack(0, -10, options).value, 0, '负向保持下限夹取')
+
+  for (const [current, delta] of [[0, 30], [80, 60], [200, -70], [299, 10]]) {
+    const native = core.stepTrack(current, delta, options)
+    const ts = motion.stepTrack(current, delta, options)
+    assert.equal(native.value, ts.value, `双端同公式 current=${current} delta=${delta}`)
+  }
+  assert.equal(core.softClamp(90, 0, 300, undefined), 90, '不传 softMax 退化为线性')
+  assert.equal(core.softClamp(500, 0, 300, undefined), 300, '不传 softMax 仍硬夹')
+})
+
+test('回退 WebView 软上限：onTouchMove 与 Worklet 使用同一橡胶公式', () => {
+  const fallback = loadNative('motion-scroll', false)
+  fallback.instance.data.overscrollTopMax = 300
+  fallback.instance.data.softMax = 100
+  fallback.instance._syncConfig()
+  fallback.instance.onTouchStart({ changedTouches: [{ clientY: 100 }] })
+  fallback.instance.onTouchMove({ changedTouches: [{ clientY: 200 }] })
+  assert.equal(fallback.instance._offset, 100, '软上限内 1:1')
+  fallback.instance.onTouchMove({ changedTouches: [{ clientY: 320 }] })
+  const expected = core.stepTrack(100, 120, { min: -0, max: 300, softMax: 100, damping: 1 }).value
+  assert.equal(fallback.instance._offset, expected, '越界与 core 同公式')
+  assert.ok(fallback.instance._offset > 100 && fallback.instance._offset < 300)
+
+  withWorklet(() => {
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 300
+    scroll.instance.data.softMax = 100
+    scroll.instance._syncConfig()
+    scroll.instance.onDragWorklet({ state: 1 })
+    for (let i = 0; i < 10; i += 1) scroll.instance.onDragWorklet({ state: 2, deltaY: 10 })
+    assert.equal(scroll.instance._sharedOffset.value, 100)
+    scroll.instance.onDragWorklet({ state: 2, deltaY: 120 })
+    assert.equal(scroll.instance._sharedOffset.value, expected, 'Skyline Worklet 与 WebView 同公式')
+  })
+})
+
+test('软上限步长无关与回拉单调：反解原始行程后单次压缩，慢拉不卡死不倒退', () => {
+  const pure = { min: 0, max: 240, damping: 1, softMax: 45 }
+  const drag = (step, count) => {
+    let value = 0
+    for (let i = 0; i < count; i += 1) value = core.stepTrack(value, step, pure).value
+    return value
+  }
+  const slow = drag(4, 60)
+  const fast = drag(20, 12)
+  assert.ok(slow > 45 && slow < 240, '240px 行程越过软上限并受阻尼')
+  assert.ok(Math.abs(slow - fast) < 1e-6, '同总位移不同步长终值一致（步长无关）')
+  assert.ok(Math.abs(core.softUnclamp(core.softClamp(180, 0, 240, 45), 0, 240, 45) - 180) < 1e-6, 'softUnclamp 与 softClamp 互逆')
+
+  let ts = 0
+  for (let i = 0; i < 60; i += 1) ts = motion.stepTrack(ts, 4, pure).value
+  assert.ok(Math.abs(ts - slow) < 1e-6, 'TS stepTrack 与 core 同结果')
+
+  let decel = slow
+  for (let i = 0; i < 20; i += 1) {
+    const next = core.stepTrack(decel, 1, pure).value
+    assert.ok(next > decel, `慢拉继续加深必须严格递增（第 ${String(i)} 帧）`)
+    decel = next
+  }
+
+  const sf = { min: 0, max: 750, damping: 1, softMax: 202 }
+  let deep = 0
+  for (let i = 0; i < 200; i += 1) deep = core.stepTrack(deep, 4, sf).value
+  assert.ok(deep > 247 && deep < 750, '二楼慢拉 800px 远超旧卡死值且渐近逼近上限')
+  assert.ok(Math.abs(deep - core.softClamp(800, 0, 750, 202)) < 1e-6, '二楼慢拉终值与一次拉到 800px 一致')
+
+  let back = deep
+  while (back > 0) {
+    const next = core.stepTrack(back, -10, sf).value
+    assert.ok(next <= back, '回拉单调不增')
+    back = next
+  }
+  assert.equal(back, 0, '回拉精确归零')
+})
+
+test('软上限 WebView / Worklet 步长无关：4px/帧 × 60 与 core 终值一致', () => {
+  const options = { min: 0, max: 240, damping: 1, softMax: 45 }
+  let expected = 0
+  for (let i = 0; i < 60; i += 1) expected = core.stepTrack(expected, 4, options).value
+
+  const fallback = loadNative('motion-scroll', false)
+  fallback.instance.data.overscrollTopMax = 240
+  fallback.instance.data.softMax = 45
+  fallback.instance._syncConfig()
+  fallback.instance.onTouchStart({ changedTouches: [{ clientY: 100 }] })
+  for (let i = 1; i <= 60; i += 1) {
+    fallback.instance.onTouchMove({ changedTouches: [{ clientY: 100 + i * 4 }] })
+  }
+  assert.ok(Math.abs(fallback.instance._offset - expected) < 1e-9, 'WebView 慢拉终值与 core 一致且不卡死')
+
+  withWorklet(() => {
+    const scroll = loadNative('motion-scroll', true)
+    scroll.instance.data.overscrollTopMax = 240
+    scroll.instance.data.softMax = 45
+    scroll.instance._syncConfig()
+    scroll.instance.onDragWorklet({ state: 1 })
+    for (let i = 0; i < 60; i += 1) scroll.instance.onDragWorklet({ state: 2, deltaY: 4 })
+    assert.ok(Math.abs(scroll.instance._sharedOffset.value - expected) < 1e-9, 'Skyline Worklet 慢拉终值与 core 一致且不卡死')
+  })
+})
+
+test('MotionScroll backdrop 样式：支持 top-anchored 渐变 + background-size + 末色兜底', () => {
+  const fallback = loadNative('motion-scroll', false)
+  fallback.instance.data.backdropBackground = 'linear-gradient(180deg, #111111 0%, #222222 100%)'
+  fallback.instance.data.backdropBackgroundSize = '100% 59px'
+  fallback.instance.data.backdropFallbackColor = '#222222'
+  fallback.instance._syncBackdropStyle()
+  const style = fallback.instance.data._backdropStyle
+  assert.match(style, /background-image: linear-gradient\(180deg, #111111 0%, #222222 100%\)/)
+  assert.match(style, /background-repeat: no-repeat/)
+  assert.match(style, /background-position: center top/)
+  assert.match(style, /background-size: 100% 59px/)
+  assert.match(style, /background-color: #222222/)
+  fallback.instance.data.backdropBackground = 'var(--mptk-surface-base)'
+  fallback.instance.data.backdropBackgroundSize = ''
+  fallback.instance.data.backdropFallbackColor = ''
+  fallback.instance._syncBackdropStyle()
+  assert.equal(fallback.instance.data._backdropStyle, 'background-color: var(--mptk-surface-base);')
 })

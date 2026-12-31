@@ -77,6 +77,8 @@ export const HOST_KIT_CONFIG = {
         "style": "base",
         "threshold": 45,
         "maxDistance": 90,
+        "maxOverscroll": null,
+        "backgroundHeight": null,
         "damping": 1,
         "offsetY": 0,
         "haptic": true,

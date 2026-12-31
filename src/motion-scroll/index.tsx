@@ -43,6 +43,8 @@ export interface MotionScrollProps {
   lowerThreshold?: number
   overscrollTopMax?: number
   overscrollBottomMax?: number
+  /** 软上限（px）：阈值内 1:1 跟手，越界后橡胶阻尼渐近逼近 overscrollTopMax。 */
+  softMax?: number | null
   damping?: number
   snapPoints?: number[] | string
   activeSnap?: number | null
@@ -56,6 +58,10 @@ export interface MotionScrollProps {
   backdropInteractive?: boolean
   /** 直接铺在原生 backdrop 容器上的 CSS background，避免 Taro slot 包装层塌高。 */
   backdropBackground?: string
+  /** 渐变图层的 background-size（如 `100% 59px`），纯色忽略。 */
+  backdropBackgroundSize?: string
+  /** 渐变未覆盖区域的兜底 background-color（纵向渐变末色）。 */
+  backdropFallbackColor?: string
   /** 顶部固定区联动方式：none 不动 / collapse 进二楼时整条收起。 */
   headerOffsetMode?: 'none' | 'collapse'
   /** 顶部固定区实测高度（px），决定 leading 锚点与内容顶距。 */

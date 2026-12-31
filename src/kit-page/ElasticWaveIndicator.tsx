@@ -3,10 +3,9 @@ import { View } from '@tarojs/components'
 import { cssLength } from '../utils/css-length.js'
 import type { PullDownRefreshIndicatorState } from './pull-down-refresh.js'
 import {
-  PAGE_BASE_BG_DARK,
-  PAGE_BASE_BG_LIGHT,
+  SURFACE_TOKEN_CSS,
   resolveBackgroundCss,
-  resolveBackgroundStyle,
+  resolvePullBackdrop,
   resolvePullDownRingColor,
   resolveThemedColor,
   type PullBackground,
@@ -41,40 +40,40 @@ const DEFAULT_WAVE_HEIGHT = 118
 const DEFAULT_INDICATOR_OFFSET_Y = 26
 const DEFAULT_INDICATOR_FADE_RANGE = 40
 
-const NAV_BG_LIGHT = '#ffffff'
-const NAV_BG_DARK = '#1f2329'
-const NO_NAV_BG_LIGHT = '#e9ecf1'
-const NO_NAV_BG_DARK = '#2d333b'
-
-export { PAGE_BASE_BG_LIGHT, PAGE_BASE_BG_DARK }
-
 /** 二楼反转波浪实色 SVG 背景（规避 Skyline mask-image + background-color 矩形顶边 1px 渗线）。 */
 function buildInvertedWaveBg(color: string): string {
   const encoded = encodeURIComponent(color)
   return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 120' preserveAspectRatio='none'%3E%3Cpath fill='${encoded}' d='M0,8 C0,8 220,8 355,72 Q500,144 645,72 C780,8 1000,8 1000,8 L1000,112 L0,112 Z'/%3E%3C/svg%3E")`
 }
 
-function defaultSolidColor(hasNavBar: boolean, dark: boolean): string {
-  return hasNavBar
-    ? (dark ? NAV_BG_DARK : NAV_BG_LIGHT)
-    : (dark ? NO_NAV_BG_DARK : NO_NAV_BG_LIGHT)
-}
-
-/** 波浪与原生 backdrop 共用的 CSS background 值（纯色 / 水平或垂直渐变 / 明暗双色 / CSS 渐变串）。 */
+/** 波浪与原生 backdrop 共用的默认背景（语义 token：有导航栏 surface-1、无导航栏 surface-base）。 */
 export function resolveWaveBackgroundCss(
   background: PullBackground | undefined,
   hasNavBar: boolean,
   dark: boolean,
 ): string {
-  return resolveBackgroundCss(background, dark, defaultSolidColor(hasNavBar, dark))
+  return resolveBackgroundCss(
+    background,
+    dark,
+    hasNavBar ? SURFACE_TOKEN_CSS.surface1 : SURFACE_TOKEN_CSS.base,
+  )
 }
 
-export function resolveWaveBgStyle(
+/** 反转波浪唇边填充色：显式 waveColor > 背景渐变末色 > 语义页面底色。 */
+export function resolveWaveLipColor(
   background: PullBackground | undefined,
   hasNavBar: boolean,
   dark: boolean,
-): CSSProperties {
-  return resolveBackgroundStyle(resolveWaveBackgroundCss(background, hasNavBar, dark))
+  waveColor?: ThemedColor,
+): string {
+  return resolvePullBackdrop({
+    background: background ?? null,
+    backdropBackground: null,
+    waveColor: waveColor ?? null,
+    hasNavBar,
+    dark,
+    gradientHeight: 0,
+  }).waveColor
 }
 
 /**
@@ -218,8 +217,6 @@ export interface ElasticWaveIndicatorProps {
   openFlatten?: boolean
   postRefreshRetract?: boolean
   nativeStatus?: RefresherNativeStatus | null
-  /** 二楼预览让出上方视口：只留波浪轮廓，隐藏向上铺满的 bleed，透出底层二楼。 */
-  hideBleed?: boolean
   /** 二楼入口引导预览态：沿用同一条反转波浪与底色，在波腹内渲染极小灰标。 */
   guidePeekActive?: boolean
   /** 引导波腹内小灰标：undefined 默认极简细双下尖角，false 隐藏，其余自定义节点。 */
@@ -272,7 +269,6 @@ export function ElasticWaveIndicator({
   openFlatten = false,
   postRefreshRetract = false,
   nativeStatus = null,
-  hideBleed = false,
   guidePeekActive = false,
   guideIndicator,
   waveColor,
@@ -335,23 +331,17 @@ export function ElasticWaveIndicator({
     threshold: state.threshold,
     progress,
   }
-  const bgStyle = resolveWaveBgStyle(background, hasNavBar, dark)
   const showLoadingVisual = isSpinning || stayFlat
   const waveVisible = wave?.visible !== false
   const waveHeightDesign = typeof wave?.height === 'number' && Number.isFinite(wave.height) && wave.height > 0
     ? wave.height
     : DEFAULT_WAVE_HEIGHT
   const waveHeightCss = cssLength(waveHeightDesign)
-  const waveShiftCss = cssLength(Math.max(waveHeightDesign - 4, 0))
   const indicatorOffsetCss = cssLength(
     typeof indicatorOffsetY === 'number' && Number.isFinite(indicatorOffsetY) ? indicatorOffsetY : DEFAULT_INDICATOR_OFFSET_Y,
   )
   const indicatorOffsetStyle: CSSProperties = { transform: `translateY(${indicatorOffsetCss})` }
-  const resolvedWaveColor = resolveThemedColor(
-    waveColor,
-    dark,
-    dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT,
-  ) ?? (dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT)
+  const resolvedWaveColor = resolveWaveLipColor(background, hasNavBar, dark, waveColor)
 
   let slotNode: ReactNode = null
   if (guideVisual) {
@@ -476,7 +466,6 @@ export function ElasticWaveIndicator({
   // 始终显式写入 opacity / transform / pointerEvents，避免 Skyline 过渡后残留隐藏态。
   const waveStyle: CSSProperties & Record<string, string | number> = {
     '--mptk-wave-h': waveHeightCss,
-    '--mptk-wave-shift': waveShiftCss,
     height: `${String(restHeight)}px`,
     opacity: twoLevelHidden ? 0 : 1,
     pointerEvents: 'none',
@@ -488,32 +477,21 @@ export function ElasticWaveIndicator({
   return (
     <View className="mptk-wave" style={waveStyle}>
       {showShape && waveVisible ? (
-        <>
-          {!hideBleed ? (
-            <View
-              className={[
-                'mptk-wave__bleed',
-                isSpinning ? 'mptk-wave__bleed--spring' : stayFlat ? 'mptk-wave__bleed--flat' : '',
-              ].filter(Boolean).join(' ')}
-              style={bgStyle}
-            />
-          ) : null}
-          <View
-            className={[
-              'mptk-wave__svg',
-              twoLevelActive ? 'mptk-wave__svg--inverted' : '',
-              openFlatten
-                ? 'mptk-wave__svg--flatten'
-                : (isSpinning ? 'mptk-wave__svg--spring' : stayFlat ? 'mptk-wave__svg--flat' : ''),
-            ].filter(Boolean).join(' ')}
-            style={{
-              ...(twoLevelActive ? { backgroundImage: buildInvertedWaveBg(resolvedWaveColor) } : bgStyle),
-              ...(openFlatten && typeof waveFlattenMs === 'number' && Number.isFinite(waveFlattenMs) && waveFlattenMs > 0
-                ? { animationDuration: `${String(waveFlattenMs)}ms` }
-                : {}),
-            }}
-          />
-        </>
+        <View
+          className={[
+            'mptk-wave__svg',
+            'mptk-wave__svg--inverted',
+            openFlatten
+              ? 'mptk-wave__svg--flatten'
+              : (isSpinning ? 'mptk-wave__svg--spring' : stayFlat ? 'mptk-wave__svg--flat' : ''),
+          ].filter(Boolean).join(' ')}
+          style={{
+            backgroundImage: buildInvertedWaveBg(resolvedWaveColor),
+            ...(openFlatten && typeof waveFlattenMs === 'number' && Number.isFinite(waveFlattenMs) && waveFlattenMs > 0
+              ? { animationDuration: `${String(waveFlattenMs)}ms` }
+              : {}),
+          }}
+        />
       ) : null}
       {slotNode !== null ? (
         <View

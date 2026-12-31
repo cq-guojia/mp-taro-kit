@@ -82,8 +82,12 @@ export interface PullDownRefreshPolicy {
   style?: PullDownRefreshStyle
   /** 触发刷新的下拉距离（px）。 */
   threshold?: number
-  /** 自定义指示器位移上限（px）。 */
+  /** 自定义指示器位移上限（px），只约束指示器绘制 / 局部坐标系位移。 */
   maxDistance?: number
+  /** 整页越界物理上限（px）；不传时纯刷新按安全区 + maxDistance / 视口 32% 自动推导。 */
+  maxOverscroll?: number
+  /** 纵向渐变 / 露出画布的显式高度（px）；不传时对齐刷新停驻点（leadingSafeTop + threshold）。 */
+  backgroundHeight?: number
   /** 跟手阻尼系数，默认 1（透传 `<MotionScroll damping>`）。 */
   damping?: number
   /** 波浪与顶部出血区背景；不传时有导航栏自动跟随导航栏底色，无导航栏用对比灰。 */
@@ -117,6 +121,8 @@ export interface PullDownRefreshRuntimeDefaults {
   style?: PullDownRefreshStyle
   threshold?: number
   maxDistance?: number
+  maxOverscroll?: number | null
+  backgroundHeight?: number | null
   damping?: number
   offsetY?: number
   haptic?: boolean
@@ -148,9 +154,171 @@ export function resolvePullDownRingColor(color?: string): string {
   return NAMED_RING_COLORS[trimmed.toLowerCase()] ?? trimmed
 }
 
-/** 页面底座默认底色（刷新泄露底色 / 二楼反转波浪默认填充）。 */
-export const PAGE_BASE_BG_LIGHT = '#f2f3f5'
-export const PAGE_BASE_BG_DARK = '#15181c'
+/** 语义面 token 的明暗具体色值：与 kit.config.mjs semantic.role 严格同源（SVG fill 不识别 CSS var）。 */
+export const SURFACE_TOKEN_COLORS = {
+  light: {
+    '--mptk-surface-base': '#f2f3f5',
+    '--mptk-surface-1': '#fff',
+    '--mptk-surface-3': '#e9ecf1',
+  },
+  dark: {
+    '--mptk-surface-base': '#15181c',
+    '--mptk-surface-1': '#1f2329',
+    '--mptk-surface-3': '#2d333b',
+  },
+} as const
+
+export type SurfaceTokenColor = keyof typeof SURFACE_TOKEN_COLORS.light
+
+/** 语义面 token 的默认 CSS 表达式（供 backdrop 等 CSS 原生消费）。 */
+export const SURFACE_TOKEN_CSS = {
+  base: 'var(--mptk-surface-base)',
+  surface1: 'var(--mptk-surface-1)',
+  surface3: 'var(--mptk-surface-3)',
+} as const
+
+/** 把语义 token 解析成具体色值（SVG fill/background-color 等不识别 var() 的场景）。 */
+export function resolveSurfaceColor(token: SurfaceTokenColor, dark: boolean): string {
+  const table = dark ? SURFACE_TOKEN_COLORS.dark : SURFACE_TOKEN_COLORS.light
+  return table[token] ?? table['--mptk-surface-base']
+}
+
+function resolveCssColorToken(color: string, dark: boolean): string | undefined {
+  const trimmed = color.trim()
+  const match = /^var\(\s*(--mptk-surface-(?:base|1|3))\s*\)$/.exec(trimmed)
+  if (match === null) return undefined
+  return resolveSurfaceColor(match[1] as SurfaceTokenColor, dark)
+}
+
+/** 取 CSS 颜色串的具体色值：支持语义 token var(--mptk-surface-*) 与直传色号。 */
+export function resolveConcreteColor(color: string, dark: boolean): string | undefined {
+  const trimmed = color.trim()
+  if (trimmed === '') return undefined
+  const token = resolveCssColorToken(trimmed, dark)
+  if (token !== undefined) return token
+  if (/var\(/.test(trimmed)) return undefined
+  return trimmed
+}
+
+function pickBackground(background: PullBackground, dark: boolean): string | LinearGradient | undefined {
+  if (isThemedMap(background)) {
+    return dark ? background.dark : background.light
+  }
+  return background
+}
+
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]
+    if (ch === '(') depth += 1
+    else if (ch === ')') depth = Math.max(0, depth - 1)
+    else if (ch === ',' && depth === 0) {
+      parts.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  parts.push(text.slice(start))
+  return parts
+}
+
+function stripStopPosition(stop: string): string {
+  let value = stop.trim()
+  for (let i = 0; i < 2; i += 1) {
+    value = value.replace(/\s+-?(?:\d*\.\d+|\d+)(?:%|px|rpx|em|rem|deg)?$/i, '').trim()
+  }
+  return value
+}
+
+/** 把 CSS 渐变方向解析为角度（deg）：支持 `to top/right/bottom/left` 与 deg/rad/turn/grad；非法方向返回 null。 */
+function parseGradientAngle(angle: string): number | null {
+  const value = angle.trim().toLowerCase()
+  const dir = /^to\s+(top|right|bottom|left)$/.exec(value)
+  if (dir !== null) {
+    const map: Record<string, number> = { top: 0, right: 90, bottom: 180, left: 270 }
+    return map[dir[1]]
+  }
+  const numeric = /^([+-]?(?:\d*\.\d+|\d+))(deg|rad|turn|grad)$/.exec(value)
+  if (numeric === null) return null
+  const amount = Number(numeric[1])
+  if (!Number.isFinite(amount)) return null
+  const unit = numeric[2]
+  if (unit === 'deg') return amount
+  if (unit === 'rad') return (amount * 180) / Math.PI
+  if (unit === 'turn') return amount * 360
+  return amount * 0.9
+}
+
+/** 仅正交纵向（0° / 180°）视为纵向渐变；其余角度（含 45° 对角与 190° 这类近似角）按全幅铺满处理。 */
+function isVerticalAngle(deg: number): boolean {
+  const normalized = ((deg % 360) + 360) % 360
+  return Math.abs(normalized) < 1e-6 || Math.abs(normalized - 180) < 1e-6 || Math.abs(normalized - 360) < 1e-6
+}
+
+/** 解析 CSS linear-gradient 字符串：返回是否纵向与最后一个色标的具体色值。 */
+export function parseCssGradient(value: string, dark: boolean): { vertical: boolean; endColor?: string } | undefined {
+  const start = value.indexOf('linear-gradient(')
+  if (start < 0) return undefined
+  const open = value.indexOf('(', start)
+  let depth = 0
+  let end = -1
+  for (let i = open; i < value.length; i += 1) {
+    if (value[i] === '(') depth += 1
+    else if (value[i] === ')') {
+      depth -= 1
+      if (depth === 0) {
+        end = i
+        break
+      }
+    }
+  }
+  if (end < 0) return undefined
+  const segments = splitTopLevel(value.slice(open + 1, end)).map((item) => item.trim()).filter(Boolean)
+  if (segments.length === 0) return undefined
+  const first = segments[0]
+  const hasDirection = /^(?:to\s+|[+-]?(?:\d*\.\d+|\d+)(?:deg|rad|turn|grad))/.test(first)
+  const stops = hasDirection ? segments.slice(1) : segments
+  if (stops.length === 0) return undefined
+  const angleDeg = hasDirection ? parseGradientAngle(first) : 180
+  const vertical = angleDeg !== null && isVerticalAngle(angleDeg)
+  const rawEnd = stripStopPosition(stops[stops.length - 1])
+  const resolved = resolveConcreteColor(rawEnd, dark)
+  return { vertical, ...(resolved === undefined ? {} : { endColor: resolved }) }
+}
+
+/** 取明暗 / 渐变 / 纯色背景的「末色」：纵向渐变用于兜底色与波浪唇边，其它方向返回 undefined。 */
+export function resolveGradientEndColor(background: PullBackground | undefined | null, dark: boolean): string | undefined {
+  if (background === undefined || background === null) return undefined
+  const picked = pickBackground(background, dark)
+  if (picked === undefined) return undefined
+  if (typeof picked === 'string') {
+    if (!isGradientCss(picked)) return undefined
+    const parsed = parseCssGradient(picked, dark)
+    return parsed?.vertical ? parsed.endColor : undefined
+  }
+  if (picked.direction !== 'vertical') return undefined
+  const last = picked.stops[picked.stops.length - 1]
+  if (last === undefined) return undefined
+  return resolveConcreteColor(last.color, dark)
+}
+
+/** 取背景（纯色 / 渐变 / 明暗）对应的单个具体色值（渐变取末色）。 */
+function resolveBackgroundConcreteColor(background: PullBackground, dark: boolean): string | undefined {
+  const picked = pickBackground(background, dark)
+  if (picked === undefined) return undefined
+  if (typeof picked === 'string') {
+    if (isGradientCss(picked)) return parseCssGradient(picked, dark)?.endColor
+    return resolveConcreteColor(picked, dark)
+  }
+  const last = picked.stops[picked.stops.length - 1]
+  return last === undefined ? undefined : resolveConcreteColor(last.color, dark)
+}
+
+export function isCssLinearGradient(value: string): boolean {
+  return value.includes('linear-gradient(')
+}
 
 export function isLinearGradient(value: unknown): value is LinearGradient {
   return isRecord(value) && value.type === 'linear' && Array.isArray(value.stops) && value.stops.length > 0
@@ -245,6 +413,8 @@ export function mergePullDownRefreshPolicy(
     style: pick(page?.style, global?.style, runtime?.style),
     threshold: pickNumber(page?.threshold, global?.threshold, runtime?.threshold),
     maxDistance: pickNumber(page?.maxDistance, global?.maxDistance, runtime?.maxDistance),
+    maxOverscroll: pickNumber(page?.maxOverscroll, global?.maxOverscroll, runtime?.maxOverscroll),
+    backgroundHeight: pickNumber(page?.backgroundHeight, global?.backgroundHeight, runtime?.backgroundHeight),
     damping: pickNumber(page?.damping, global?.damping, runtime?.damping),
     background: pick(page?.background, global?.background, runtime?.background),
     backdropBackground: pick(page?.backdropBackground, global?.backdropBackground, runtime?.backdropBackground),
@@ -277,4 +447,78 @@ export function setPullDownRefreshPolicy(policy?: PullDownRefreshPolicy): void {
 /** 读取当前应用级下拉刷新默认策略。 */
 export function getPullDownRefreshPolicy(): PullDownRefreshPolicy | undefined {
   return policySlot().value
+}
+
+/** 统一背景解析结果：纯刷新与二楼共用同一条「露出区底板 + 波浪唇边」规则。 */
+export interface PullBackdropResolution {
+  /** 写入 #mptk-backdrop 的 CSS background（纯色 / 渐变 / 语义 token）。 */
+  background: string
+  /** 纵向渐变的 background-size（横向 / 纯色为空串）。 */
+  backgroundSize: string
+  /** 纵向渐变超出画布后的兜底 background-color（末色）。 */
+  fallbackColor: string
+  /** 反转波浪唇边 SVG 的具体填充色（SVG 不识别 CSS var）。 */
+  waveColor: string
+}
+
+export interface ResolvePullBackdropInput {
+  /** 下拉露出区背景（pullDownRefresh.background）。 */
+  background?: PullBackground | null
+  /** 露出区 / 波浪唇边显式背景（pullDownRefresh.backdropBackground 或二楼同名项）。 */
+  backdropBackground?: PullBackground | null
+  /** 显式波浪填充色（secondFloor.waveColor，优先级最高）。 */
+  waveColor?: ThemedColor | null
+  hasNavBar: boolean
+  dark: boolean
+  /** 纵向渐变的可见高度（px）。 */
+  gradientHeight: number
+}
+
+/** 解析二楼下拉 / 纯刷新共用的底色与波浪唇边色：单一入口，不做模式分叉。 */
+export function resolvePullBackdrop(input: ResolvePullBackdropInput): PullBackdropResolution {
+  const { background, backdropBackground, dark } = input
+  const surfaceBase = resolveSurfaceColor('--mptk-surface-base', dark)
+  const exposed = background ?? backdropBackground
+  let backdropCss: string
+  let backgroundSize = ''
+  let fallbackColor = ''
+  if (exposed === undefined || exposed === null) {
+    backdropCss = input.hasNavBar ? SURFACE_TOKEN_CSS.surface1 : SURFACE_TOKEN_CSS.base
+  } else {
+    backdropCss = resolveBackgroundCss(exposed, dark)
+    const isCssGradient = typeof exposed === 'string' && isCssLinearGradient(exposed)
+    const objectGradient = typeof exposed !== 'string' && isLinearGradient(pickBackground(exposed, dark) ?? undefined)
+    const picked = pickBackground(exposed, dark)
+    const isGradient = isCssGradient || objectGradient || (typeof picked === 'string' && isCssLinearGradient(picked))
+    if (isGradient) {
+      const vertical = isCssGradient
+        ? (parseCssGradient(exposed as string, dark)?.vertical ?? true)
+        : (typeof picked === 'string'
+            ? (parseCssGradient(picked, dark)?.vertical ?? true)
+            : (isLinearGradient(picked) ? picked.direction === 'vertical' : true))
+      if (vertical) {
+        backgroundSize = `100% ${String(Math.max(0, Math.round(input.gradientHeight)))}px`
+        fallbackColor = resolveGradientEndColor(exposed, dark) ?? surfaceBase
+      } else {
+        backgroundSize = '100% 100%'
+      }
+    }
+  }
+  const explicit = input.waveColor === undefined || input.waveColor === null
+    ? undefined
+    : resolveConcreteColor(
+        typeof input.waveColor === 'string' ? input.waveColor : (dark ? input.waveColor.dark : input.waveColor.light),
+        dark,
+      )
+  let waveColor: string
+  if (explicit !== undefined) {
+    waveColor = explicit
+  } else if (backdropBackground !== undefined && backdropBackground !== null) {
+    waveColor = resolveBackgroundConcreteColor(backdropBackground, dark) ?? surfaceBase
+  } else if (background !== undefined && background !== null) {
+    waveColor = resolveGradientEndColor(background, dark) ?? surfaceBase
+  } else {
+    waveColor = surfaceBase
+  }
+  return { background: backdropCss, backgroundSize, fallbackColor, waveColor }
 }

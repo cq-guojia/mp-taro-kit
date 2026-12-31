@@ -56,6 +56,8 @@ export interface KitConfigDefaults {
         style: 'base' | 'native-black' | 'native-white'
         threshold: number
         maxDistance: number
+        maxOverscroll: number | null
+        backgroundHeight: number | null
         damping: number
         offsetY: number
         haptic: boolean
@@ -170,6 +172,8 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "style": "base",
           "threshold": 45,
           "maxDistance": 90,
+          "maxOverscroll": null,
+          "backgroundHeight": null,
           "damping": 1,
           "offsetY": 0,
           "haptic": true,

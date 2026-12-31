@@ -725,6 +725,8 @@ export default {
         "style": "base",        // base = 底座统一指示器；native-black / native-white = 兼容键，统一走底座指示器
         "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
         "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
+        "maxOverscroll": null,  // 整页越界物理上限（px）；null = 自动推导（安全区 + maxDistance / 视口 32%）
+        "backgroundHeight": null, // 纵向渐变可见高度 / 露出画布高度（px）；null = 对齐刷新停驻点
         "damping": 1,           // 跟手阻尼系数，透传 <MotionScroll damping>
         "offsetY": 0,           // 指示器垂直微调（px，正数下移、负数上移）
         "haptic": true,         // 跨过刷新阈值画满圆时是否轻震一次

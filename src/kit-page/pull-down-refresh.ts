@@ -6,9 +6,13 @@ export type PullDownRefreshStatus = 'idle' | 'pulling' | 'ready' | 'refreshing'
 
 export interface PullDownRefreshIndicatorState {
   status: PullDownRefreshStatus
-  /** 当前下拉位移（px，已按 maxDistance 截断）。 */
+  /** 当前下拉位移（px，局部坐标系：已扣除顶部安全起点并按 maxDistance 截断）。 */
   dy: number
   threshold: number
+  /** 顶部安全起点（px，只读），dy = max(0, rawDy - insetTop)。 */
+  readonly insetTop?: number
+  /** 整页原始越界位移（px，只读）。 */
+  readonly rawDy?: number
 }
 
 export interface PullDownRefreshOptions {

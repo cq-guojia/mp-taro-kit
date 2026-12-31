@@ -167,3 +167,4 @@ docs/                                               # 项目文档库入口
 - 2026-12-31：索引同步 `app.md` 新增 `withSecondFloor` 与下拉刷新 / 二楼全量槽位（三层字段级合并、配置项与兼容键口径）；`config.md` 补 `runtime.kitPage` 全量表；`exports.md` 集成 builder 数改六个
 - 2026-12-31：返修同步 `app.md`（`damping` 纯二楼链、`closeButton` 布尔/对象合并、`guide.handle` 互斥与类型改名 `SecondFloorStateSnapshot`）
 - 2026-12-31：`skyline-rendering.md` 补 worklet 编译后 `applyAnimatedStyle` 回调不得依赖组件 `this` 的约束与修复说明（7.1.8）
+- 2026-12-31：`app.md`/`config.md`/`exports.md`/`skyline-rendering.md` 同步下拉刷新几何、单层露出画布与二楼安全区治本修复，新增 `maxOverscroll`/`backgroundHeight` 配置与 `softMax` 阻尼口径（7.1.10）

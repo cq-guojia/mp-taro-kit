@@ -16,10 +16,10 @@ import type {
   KitPageSecondFloorGuideOptions,
 } from './second-floor-guide-types.js'
 import {
-  PAGE_BASE_BG_DARK,
-  PAGE_BASE_BG_LIGHT,
   resolveBackgroundCss,
+  resolveConcreteColor,
   resolvePullDownRingColor,
+  resolveSurfaceColor,
   resolveThemedColor,
   type PullBackground,
   type ThemedColor,
@@ -326,8 +326,9 @@ export function resolveSecondFloorPanelCornerColor(panelCornerBackground: Themed
 
 /** 解析二楼反转波浪 SVG 填充色（默认跟随页面底色）。 */
 export function resolveSecondFloorWaveColor(waveColor: ThemedColor | null | undefined, dark: boolean): string {
-  return resolveThemedColor(waveColor, dark, dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT)
-    ?? (dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT)
+  const fallback = resolveSurfaceColor('--mptk-surface-base', dark)
+  const resolved = resolveThemedColor(waveColor, dark, fallback) ?? fallback
+  return resolveConcreteColor(resolved, dark) ?? fallback
 }
 
 function mergeDefined<T extends object>(...sources: readonly (T | null | undefined)[]): T {

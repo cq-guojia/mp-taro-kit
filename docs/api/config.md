@@ -146,12 +146,14 @@ export default {
 | `bounces` | `false` | 到顶/到底弹性回弹；默认 `false`（未配置刷新/二楼时不拉出底色），显式 `true` 恢复弹性 |
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
-| `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制 |
+| `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制（按 `leadingSafeTop + maxDistance` 生效） |
+| `pullDownRefresh.maxOverscroll` | `null` | 整页物理越界上限（px）；`null` 由运行时自动推导：纯刷新 `max(leadingSafeTop + maxDistance, 32% 视口高)`，二楼满足阈值蓄力与面板高度；显式 > 0 数值优先 |
+| `pullDownRefresh.backgroundHeight` | `null` | 纵向渐变 / 露出画布的显式高度（px）；`null` 对齐 `effectiveRefreshSnap`（`leadingSafeTop + threshold`）；显式 > 0 数值覆盖 |
 | `pullDownRefresh.damping` | `1` | 下拉跟手阻尼（> 0） |
 | `pullDownRefresh.offsetY` | `0` | 指示器垂直偏移（750 稿 rpx） |
 | `pullDownRefresh.haptic` | `true` | 刷新满圆轻震一次 |
-| `pullDownRefresh.background` / `backdropBackground` | `null` | 波浪 / 底层 backdrop 背景：纯色串、线性渐变 `{ type: 'linear', direction: 'horizontal' \| 'vertical', stops }` 或明暗双色 `{ light, dark }`（两项可为色值或渐变）；`null` 回落内置底色 |
-| `pullDownRefresh.wave` | `{ visible: true, height: 118 }` | 波浪显隐与高度（750 稿 rpx，内联 CSS 变量驱动） |
+| `pullDownRefresh.background` / `backdropBackground` | `null` | 波浪 / 底层 backdrop 背景：纯色串、线性渐变 `{ type: 'linear', direction: 'horizontal' \| 'vertical', stops }` 或明暗双色 `{ light, dark }`（两项可为色值或渐变）；`null` 回落语义 token（有导航栏 `--mptk-surface-1`、无导航栏 `--mptk-surface-base`）；纵向渐变按 `backgroundHeight`（默认 `effectiveRefreshSnap`）设 `background-size` 并以末色兜底，波浪唇边取 `backdropBackground` 具体色或 `background` 纵向渐变末色 |
+| `pullDownRefresh.wave` | `{ visible: true, height: 118 }` | 波浪显隐与高度（750 稿 rpx，内联 `--mptk-wave-h` 驱动；单层反转实色 SVG，无 bleed） |
 | `pullDownRefresh.ring` | `{ size: 28, thickness: 2.6, color: 'var(--mptk-business)', startOffset: null, spinDuration: 750 }` | 圆环尺寸 / 线宽 / 颜色（语义色或色号）/ 起始偏移（`null` 按安全底距动态推导）/ 旋转周期（ms） |
 | `pullDownRefresh.transition` | `{ settleMs: 240, retractMs: 380 }` | 刷新停驻与回缩时长（ms） |
 | `secondFloor.threshold` | `null` | `null` 按视口动态推导（默认约 `27%` 屏高）；显式 > 0 数值（px）优先 |
@@ -170,7 +172,7 @@ export default {
 | `secondFloor.guide` | `{ delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true }` | 引导通用外观与时序预置（页面 `secondFloor.guide` 的 `id` / `handle` 与字段覆盖它） |
 | `secondFloor.pinned` / `secondFloor.readyText` | `true` / — | 保留兼容键（`<MotionScroll>` 统一停驻展开，二楼阈值由 `threshold` 决定） |
 
-覆盖顺序固定为三层字段级合并：页面级 `KitPage` props > 应用级 `withPullDownRefresh` / `withSecondFloor` 策略 > `runtime.kitPage` > 底座硬编码兜底，嵌套对象（`wave` / `ring` / `transition` / `preview` / `closeButton` / `guide`）逐字段合并、不是整对象替换；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
+`maxOverscroll` / `backgroundHeight` 为 `null` 时由运行时按视口与 `leadingSafeTop + threshold` 自动推导；默认背景色统一收口到语义 token，纵向渐变按可见刷新高度对齐并以末色兜底，不再硬编码明暗色值。覆盖顺序固定为三层字段级合并：页面级 `KitPage` props > 应用级 `withPullDownRefresh` / `withSecondFloor` 策略 > `runtime.kitPage` > 底座硬编码兜底，嵌套对象（`wave` / `ring` / `transition` / `preview` / `closeButton` / `guide`）逐字段合并、不是整对象替换；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
@@ -296,3 +298,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-29：阶段 E 说明补齐——二楼默认触发距离改按视口高度推导，`withPullDownRefresh({ haptic })` 支持刷新满圆轻震（默认 `true`）
 - 2026-12-31：`runtime.kitPage.pullDownRefresh` / `secondFloor` 开放全量槽位（背景 / 渐变、阻尼、偏移、震动、波浪、圆环、预览曲线、圆角与补底、配色、指示器、关闭按钮、时序、引导预置），`secondFloor.threshold` 默认改为 `null` 按视口动态推导；说明页面 > `withXxx` > runtime 三层字段级合并与 `closeButton` 布尔覆盖
 - 2026-12-31：补充插件自动维护 `compileWorklet / es6 / enhance` 与 `setting.babelSetting.ignore` 的说明并指向 Skyline 渲染引擎文档真源
+- 2026-12-31：`runtime.kitPage.pullDownRefresh` 新增 `maxOverscroll`（默认 `null`，纯刷新按 `max(leadingSafeTop + maxDistance, 32% 视口高)` 推导）与 `backgroundHeight`（默认 `null`，对齐 `effectiveRefreshSnap`）；背景默认值收口到语义 token，纵向渐变按高度对齐并以末色兜底（任务 20261231-0937-2bfc）

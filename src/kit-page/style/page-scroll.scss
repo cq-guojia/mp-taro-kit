@@ -279,11 +279,8 @@
   line-height: var(--mptk-line-2xs);
 }
 
-/* 内置居中波浪刷新头（零 Canvas + 单张静态 SVG 贝塞尔 mask-image）：
- * 形状 1:1 对齐 DGElasticPullToRefresh 七控制点曲线（两侧平肩 + 内凹转折 + 正中波腹），
- * 随 ScrollView 原生 UI 线程滑入/滑出；颜色/渐变/暗黑模式全由 CSS background 原生驱动。 */
-$mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 C0,0 220,0 355,64 Q500,136 645,64 C780,0 1000,0 1000,0 L1000,0 L0,0 Z'/%3E%3C/svg%3E");
-
+/* 内置居中波浪刷新头：单一连续露出画布（底色由原生 #mptk-backdrop 承载），
+ * 波浪统一为单层反转实色 SVG 唇边（贴内容顶边），规避 Skyline mask-image 渗线与双层渐变断层。 */
 .mptk-wave {
   bottom: 0;
   left: 0;
@@ -294,34 +291,10 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   z-index: 3;
 }
 
-.mptk-wave__bleed {
-  bottom: calc(var(--mptk-wave-h, 118px) - 4px);
-  height: 1600px;
-  left: 0;
-  pointer-events: none;
-  position: absolute;
-  right: 0;
-  width: var(--mptk-s-full);
-}
-
-.mptk-wave__bleed--spring {
-  animation-duration: 560ms;
-  animation-fill-mode: forwards;
-  animation-name: mptk-wave-bleed-spring;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.mptk-wave__bleed--flat {
-  transform: translateY(var(--mptk-wave-shift, 114px));
-}
-
 .mptk-wave__svg {
   bottom: 0;
-  height: var(--mptk-wave-h, 118px);
+  height: var(--mptk-wave-h);
   left: 0;
-  mask-image: $mptk-wave-mask;
-  mask-repeat: no-repeat;
-  mask-size: 100% 100%;
   pointer-events: none;
   position: absolute;
   right: 0;
@@ -329,8 +302,7 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   width: var(--mptk-s-full);
 }
 
-/* 二楼模式反转波浪：不用 mask-image + background-color（Skyline 高分屏会在矩形顶边渗出 1px 细线，
- * 见 src/close-glyph/style/index.scss）；改由 ElasticWaveIndicator 注入实色填充 SVG background-image。
+/* 反转波浪：实色 SVG 填充（ElasticWaveIndicator 注入 backgroundImage）。
  * height: 144px（1.2rpx/viewBox 单位）+ bottom: -10px：让 y=112 实心下沿与内容顶边重合（重叠 0.4rpx 零缝隙），
  * 波腹圆弧顶点 y=108 高于内容顶边 4.4rpx（完整圆弧不被平切），底端 8 单位透明区落在内容层下方不露缝。 */
 .mptk-wave__svg--inverted {
@@ -340,7 +312,6 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   background-size: 100% 100%;
   bottom: -10px;
   height: 144px;
-  mask-image: none;
 }
 
 .mptk-wave__svg--spring {
@@ -359,26 +330,6 @@ $mptk-wave-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/sv
   animation-fill-mode: forwards;
   animation-name: mptk-wave-spring;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* 刷新中两侧波肩向下压平到内容顶边：统一走 Taro 小写 px（750 稿自动转 rpx），
- * 压平末帧 translateY(114px) 精确抵消 .mptk-wave__bleed 的 bottom: 114px，消除 4rpx(≈2px) 白条溢出。 */
-@keyframes mptk-wave-bleed-spring {
-  0% {
-    transform: translateY(0);
-  }
-  35% {
-    transform: translateY(var(--mptk-wave-shift, 114px));
-  }
-  58% {
-    transform: translateY(calc(var(--mptk-wave-shift, 114px) * 0.8158));
-  }
-  78% {
-    transform: translateY(var(--mptk-wave-shift, 114px));
-  }
-  100% {
-    transform: translateY(var(--mptk-wave-shift, 114px));
-  }
 }
 
 @keyframes mptk-wave-spring {

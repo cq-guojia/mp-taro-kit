@@ -189,6 +189,47 @@ function applyDisableScroll(bundle, appJson) {
 }
 
 
+/**
+ * 汇总页面实际导航栏样式（页面自身 navigationStyle 优先，其次 app.json#window.navigationStyle）。
+ * 供运行时 KitPage 判定是否自定义导航栏，进而推导顶部安全起点 leadingSafeTop。
+ */
+function collectNavigationStyles(bundle, appJson) {
+  const windowStyle = appJson?.window?.navigationStyle === 'custom' ? 'custom' : 'default'
+  const pageNames = collectPageJsonNames(appJson || {})
+  const styles = {}
+  for (const [name, asset] of Object.entries(bundle || {})) {
+    if (!pageNames.has(name) || asset.type !== 'asset') continue
+    const source = typeof asset.source === 'string'
+      ? asset.source
+      : Buffer.from(asset.source).toString('utf8')
+    let pageJson
+    try {
+      pageJson = JSON.parse(source)
+    } catch {
+      continue
+    }
+    const style = pageJson.navigationStyle === 'custom' || pageJson.navigationStyle === 'default'
+      ? pageJson.navigationStyle
+      : windowStyle
+    styles[name.replace(/\.json$/, '')] = style
+  }
+  return styles
+}
+
+/** 把导航栏样式映射注入 app.js（全局只读元数据），运行时不依赖任何额外文件或三方 API。 */
+function applyNavigationStyleMeta(bundle, appJson) {
+  const styles = collectNavigationStyles(bundle, appJson)
+  const appKey = Object.keys(bundle || {}).find((name) => name === 'app.js' && bundle[name] && bundle[name].type === 'chunk')
+    || Object.keys(bundle || {}).find((name) => /(?:^|\/)app\.js$/.test(name) && bundle[name] && bundle[name].type === 'chunk')
+  if (!appKey) return styles
+  const chunk = bundle[appKey]
+  const code = typeof chunk.code === 'string' ? chunk.code : ''
+  if (!code.includes('__MPTK_PAGE_NAVIGATION_STYLES__')) {
+    chunk.code = `globalThis.__MPTK_PAGE_NAVIGATION_STYLES__=${JSON.stringify(styles)};\n${code}`
+  }
+  return styles
+}
+
 function isFile(file) {
   try {
     return fs.statSync(file).isFile()
@@ -1677,6 +1718,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
           throw new Error(`[mp-taro-kit/plugin] app.json 解析失败：${error.message}`)
         }
         if (opts.disableScroll !== false) applyDisableScroll(bundle, json)
+        applyNavigationStyleMeta(bundle, json)
         if (applyWindowTheme(json)) {
           this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
         }
@@ -1702,6 +1744,8 @@ module.exports = function kitConfigPlugin(ctx, options) {
 // 纯函数单独暴露给回归测试；插件默认导出不变。
 module.exports.applyWindowTheme = applyWindowTheme
 module.exports.applyDisableScroll = applyDisableScroll
+module.exports.collectNavigationStyles = collectNavigationStyles
+module.exports.applyNavigationStyleMeta = applyNavigationStyleMeta
 module.exports.analyzePageShare = analyzePageShare
 module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
 module.exports.normalizeSharePages = normalizeSharePages

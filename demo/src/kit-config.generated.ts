@@ -1,4 +1,4 @@
-// @mptk-inputs:de6ce692124b
+// @mptk-inputs:8ab76378a5b0
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4873,6 +4873,26 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "alias": "",
       "unit": "",
       "note": "kitPage.pullDownRefresh.maxDistance",
+    },
+    {
+      "key": "runtime.kitPage.pullDownRefresh.maxOverscroll",
+      "label": "运行时默认 · kitPage.pullDownRefresh.maxOverscroll",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "null",
+      "alias": "",
+      "unit": "",
+      "note": "kitPage.pullDownRefresh.maxOverscroll",
+    },
+    {
+      "key": "runtime.kitPage.pullDownRefresh.backgroundHeight",
+      "label": "运行时默认 · kitPage.pullDownRefresh.backgroundHeight",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "null",
+      "alias": "",
+      "unit": "",
+      "note": "kitPage.pullDownRefresh.backgroundHeight",
     },
     {
       "key": "runtime.kitPage.pullDownRefresh.damping",

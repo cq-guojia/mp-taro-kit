@@ -54,13 +54,41 @@ function progressOf(value, min, max) {
   return high === low ? 0 : (finiteNumber(value, low) - low) / (high - low)
 }
 
-/** 单步位移：阻尼只缩放增量，正推与反退使用同一公式，保证数学对称。 */
+/**
+ * 可选软上限：阈值内 1:1 跟手，越界后双曲线橡胶衰减（越拉越大但永不硬撞死在 max）。
+ * softMax 缺失 / 等于 max 时退化为普通硬夹，保证既有调用零行为变化。
+ */
+function softClamp(raw, min, max, softMax) {
+  const hard = clamp(raw, min, max)
+  if (softMax === null || softMax === undefined) return hard
+  const knee = finiteNumber(softMax, max)
+  if (!(knee > min && knee < max)) return hard
+  if (raw <= knee) return Math.max(raw, min)
+  const ceiling = max - knee
+  const excess = raw - knee
+  return clamp(knee + (ceiling * excess) / (ceiling + excess), min, max)
+}
+
+/** softClamp 的逆函数：把已压缩位移还原成未压缩行程，供拖拽期按原始位移累积。 */
+function softUnclamp(value, min, max, softMax) {
+  const current = clamp(value, min, max)
+  if (softMax === null || softMax === undefined) return current
+  const knee = finiteNumber(softMax, max)
+  if (!(knee > min && knee < max)) return current
+  if (current <= knee) return current
+  const ceiling = max - knee
+  const above = Math.min(current - knee, ceiling - 1e-6)
+  return knee + (ceiling * above) / (ceiling - above)
+}
+
+/** 单步位移：先把已压缩位移反解回原始行程，加增量后只做一次压缩，保证步长无关与回拉单调。 */
 function stepTrack(current, delta, options = {}) {
   const min = finiteNumber(options.min, 0)
   const max = finiteNumber(options.max, 0)
   const damping = normalizeDamping(options.damping)
-  const raw = finiteNumber(current, 0) + finiteNumber(delta, 0) / damping
-  const value = clamp(raw, min, max)
+  const base = softUnclamp(finiteNumber(current, 0), min, max, options.softMax)
+  const raw = base + finiteNumber(delta, 0) / damping
+  const value = softClamp(raw, min, max, options.softMax)
   return { raw, value, progress: progressOf(value, min, max) }
 }
 
@@ -167,6 +195,8 @@ module.exports = {
   normalizeDamping,
   parseNumberList,
   progressOf,
+  softClamp,
+  softUnclamp,
   stepTrack,
   nearestSnap,
   settleValue,

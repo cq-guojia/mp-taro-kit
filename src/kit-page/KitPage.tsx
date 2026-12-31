@@ -30,8 +30,8 @@ import {
 import {
   getPullDownRefreshPolicy,
   mergePullDownRefreshPolicy,
-  resolveBackgroundCss,
   resolveBackgroundStyle,
+  resolvePullBackdrop,
   resolveThemedColor,
   type LinearGradient,
   type PullBackground,
@@ -47,9 +47,6 @@ import {
 } from './pull-down-policy.js'
 import {
   ElasticWaveIndicator,
-  PAGE_BASE_BG_DARK,
-  PAGE_BASE_BG_LIGHT,
-  resolveWaveBackgroundCss,
   type ElasticWaveIndicatorProps,
 } from './ElasticWaveIndicator.js'
 import {
@@ -75,7 +72,6 @@ import {
   resolveSecondFloorPanelRadius,
   resolveSecondFloorPreviewConfig,
   resolveSecondFloorTransition,
-  resolveSecondFloorWaveColor,
   SECOND_FLOOR_DEFAULT_INDICATOR_FADE_RANGE,
   SECOND_FLOOR_DEFAULT_INDICATOR_OFFSET_Y,
   type SecondFloorCloseButtonOptions,
@@ -99,12 +95,13 @@ import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getNavBarPresets, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
+import { getPageNavigationStyle } from '../utils/navigation-style.js'
 
 export type {
   KitPageSecondFloorGuideInterruptReason,
   KitPageSecondFloorGuideOptions,
 } from './second-floor-guide-types.js'
-import { currentPageKey } from '../utils/page-route.js'
+import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
 import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js'
@@ -675,6 +672,7 @@ function PullRefreshSlot({
   postRefreshRetract,
   threshold,
   maxDistance,
+  insetTop,
   indicator,
   dark,
   hasNavBar,
@@ -704,6 +702,8 @@ function PullRefreshSlot({
   postRefreshRetract: boolean
   threshold: number
   maxDistance: number
+  /** 顶部安全起点（px）：局部下拉位移 localDy = max(0, rawDy - insetTop)。 */
+  insetTop: number
   indicator?: KitPagePullDownRefreshOptions['indicator']
   dark: boolean
   hasNavBar: boolean
@@ -732,12 +732,15 @@ function PullRefreshSlot({
     setRawDy((prev) => (prev === next ? prev : next))
   }), [channel])
 
-  const dy = clampPullDistance(rawDy, maxDistance)
+  const localDy = Math.max(0, rawDy - insetTop)
+  const dy = clampPullDistance(localDy, maxDistance)
   const status: PullDownRefreshStatus = triggered ? 'refreshing' : dy === 0 ? 'idle' : resolvePullStatus(dy, threshold)
   const state: KitPagePullDownRefreshState = {
     status,
     dy: triggered ? Math.max(dy, threshold) : dy,
     threshold,
+    insetTop,
+    rawDy,
   }
   const lastStatusRef = useRef(status)
   const onStateChangeRef = useRef(onStateChange)
@@ -782,7 +785,6 @@ function PullRefreshSlot({
           arrowHidden={arrowHidden}
           openFlatten={openFlatten}
           postRefreshRetract={postRefreshRetract}
-          hideBleed={twoLevelActive}
           guidePeekActive={guidePeekActive}
           guideIndicator={guideIndicator}
           waveColor={waveColor}
@@ -1244,12 +1246,12 @@ export function KitPage({
   }
   const { visible, onScroll } = useBackToTop({ visibilityHeight })
   const dark = useThemeDark()
-  const waveBackdropCss = resolveBackgroundCss(
-    mergedPull.backdropBackground,
-    dark,
-    dark ? PAGE_BASE_BG_DARK : PAGE_BASE_BG_LIGHT,
-  )
-  const secondFloorWaveColorCss = resolveSecondFloorWaveColor(mergedSecondFloor.waveColor, dark)
+  const pageRouteRef = useRef('')
+  if (pageRouteRef.current === '') {
+    const resolvedRoute = currentPageRoute()
+    if (resolvedRoute !== '') pageRouteRef.current = resolvedRoute
+  }
+  const pageRoute = pageRouteRef.current
   const safeArea = getSafeAreaSnapshot()
   const navBarProps = buildKitPageNavBarProps(navBar)
   const hasTopArea = navBarProps !== null || (header !== null && header !== undefined)
@@ -1291,6 +1293,13 @@ export function KitPage({
     : (measuredTopAreaHeight ?? (navBarProps !== null && header == null ? safeArea.top : 0))
   const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
   const waveHasNavBar = navBarProps !== null
+  // 顶部安全起点：自定义导航栏下让出状态栏/导航栏，原生导航栏为 0；业务零配置，插件元数据自动判定。
+  const navigationStyleMeta = getPageNavigationStyle(pageRoute)
+  const isCustomNavigation = navigationStyleMeta !== undefined ? navigationStyleMeta === 'custom' : navBarProps !== null
+  const leadingSafeTop = headerOverlay
+    ? topAreaHeight
+    : (isCustomNavigation ? Math.max(0, safeArea.statusBar - topAreaHeight) : 0)
+  const effectiveRefreshSnap = leadingSafeTop + refreshThreshold
   const panelHeightForThreshold = secondFloorMode === 'panel'
     ? resolveSecondFloorHeightPx('panel', mergedSecondFloor.height, viewportHeight)
     : null
@@ -1305,12 +1314,15 @@ export function KitPage({
     defaultSecondFloorThreshold,
     'secondFloor.threshold',
   )
+  const effectiveSecondFloorThreshold = hasSecondFloor
+    ? Math.max(secondFloorThreshold, effectiveRefreshSnap + 48)
+    : secondFloorThreshold
   const secondFloorPreview = resolveSecondFloorPreviewConfig(
     mergedSecondFloor.preview,
     viewportHeight,
-    secondFloorThreshold,
+    effectiveSecondFloorThreshold,
   )
-  const secondFloorPreviewStart = secondFloorPreview.previewStart
+  const secondFloorPreviewStart = Math.max(secondFloorPreview.previewStart, leadingSafeTop)
   const secondFloorPreviewHintEnd = secondFloorPreview.hintEnd
   const secondFloorTransition = resolveSecondFloorTransition(mergedSecondFloor.transition)
   const secondFloorPanelRadius = resolveSecondFloorPanelRadius(mergedSecondFloor.panelRadius)
@@ -1346,16 +1358,44 @@ export function KitPage({
   const effectiveMaxDistance = resolveEffectiveMaxDistance(
     refreshMaxDistance,
     hasSecondFloor,
-    secondFloorThreshold,
+    effectiveSecondFloorThreshold,
     viewportHeight,
   )
+  const panelReach = secondFloorMode === 'panel' && panelHeightForThreshold
+    ? Math.min(panelHeightForThreshold, viewportHeight)
+    : viewportHeight
+  const defaultRefreshOverscroll = Math.max(leadingSafeTop + configuredMaxDistance, Math.round(viewportHeight * 0.32))
+  const explicitMaxOverscroll = mergedPull.maxOverscroll === undefined
+    ? undefined
+    : resolvePositiveNumber(mergedPull.maxOverscroll, defaultRefreshOverscroll, 'pullDownRefresh.maxOverscroll')
+  const refreshOverscrollTopMax = Math.max(explicitMaxOverscroll ?? defaultRefreshOverscroll, effectiveRefreshSnap)
   // 二楼开启时允许一直拉到目标展开高度（full = 整屏滚动视口；panel = 面板高度或蓄力上限），不再卡在 59% 屏高。
   const overscrollTopMax = hasSecondFloor
-    ? Math.max(effectiveMaxDistance, secondFloorMode === 'panel' && panelHeightForThreshold ? Math.min(panelHeightForThreshold, viewportHeight) : viewportHeight)
-    : (hasRefresh ? refreshMaxDistance : 0)
+    ? Math.max(effectiveMaxDistance, panelReach, explicitMaxOverscroll ?? 0)
+    : (hasRefresh ? refreshOverscrollTopMax : 0)
+  // 软上限：阈值内 1:1 跟手，超过后双曲线橡胶阻尼（纯刷新为刷新停驻点，二楼为二楼阈值）。
+  const softMax = hasSecondFloor
+    ? effectiveSecondFloorThreshold
+    : (hasRefresh ? effectiveRefreshSnap : null)
   const motionThresholds: number[] = []
-  if (hasRefresh) motionThresholds.push(refreshThreshold)
-  if (hasSecondFloor) motionThresholds.push(secondFloorThreshold)
+  if (hasRefresh) motionThresholds.push(effectiveRefreshSnap)
+  if (hasSecondFloor) motionThresholds.push(effectiveSecondFloorThreshold)
+  const gradientHeight = resolvePositiveNumber(
+    mergedPull.backgroundHeight,
+    effectiveRefreshSnap,
+    'pullDownRefresh.backgroundHeight',
+  )
+  const effectiveBackdropBackground = hasSecondFloor
+    ? (mergedSecondFloor.backdropBackground ?? mergedPull.backdropBackground)
+    : mergedPull.backdropBackground
+  const pullBackdrop = resolvePullBackdrop({
+    background: waveBackground,
+    backdropBackground: effectiveBackdropBackground,
+    waveColor: hasSecondFloor ? mergedSecondFloor.waveColor : null,
+    hasNavBar: waveHasNavBar,
+    dark,
+    gradientHeight,
+  })
   const measureLayout = useCallback((): void => {
     if (!builtInScroll) return
     Taro.createSelectorQuery()
@@ -1692,7 +1732,7 @@ export function KitPage({
     channel.emit(value)
   }
   const handleMotionThreshold = (detail: MotionScrollThresholdDetail): void => {
-    if (hasRefresh && detail.threshold === refreshThreshold) {
+    if (hasRefresh && detail.threshold === effectiveRefreshSnap) {
       if (detail.direction === 'down') {
         refreshHapticFiredRef.current = false
         return
@@ -1702,7 +1742,7 @@ export function KitPage({
       vibrateLight()
       return
     }
-    if (!hasSecondFloor || detail.threshold !== secondFloorThreshold) return
+    if (!hasSecondFloor || detail.threshold !== effectiveSecondFloorThreshold) return
     if (detail.direction === 'down') {
       secondFloorHapticFiredRef.current = false
       return
@@ -1721,7 +1761,7 @@ export function KitPage({
     guideGestureRef.current = null
     if (guideGesture !== null) {
       const pullDelta = settleDy - guideGesture.startDy
-      if (!detail.cancelled && hasSecondFloor && pullDelta >= GUIDE_PULL_COMMIT_PX && settleDy >= secondFloorThreshold) {
+      if (!detail.cancelled && hasSecondFloor && pullDelta >= GUIDE_PULL_COMMIT_PX && settleDy >= effectiveSecondFloorThreshold) {
         openSecondFloor()
         return
       }
@@ -1733,12 +1773,12 @@ export function KitPage({
       }
       return
     }
-    if (!detail.cancelled && hasSecondFloor && settleDy >= secondFloorThreshold) {
+    if (!detail.cancelled && hasSecondFloor && settleDy >= effectiveSecondFloorThreshold) {
       openSecondFloor()
       return
     }
     guide.notifySettle()
-    if (!detail.cancelled && hasRefresh && settleDy >= refreshThreshold) {
+    if (!detail.cancelled && hasRefresh && settleDy >= effectiveRefreshSnap) {
       if (hasSecondFloor && settleDy > secondFloorPreviewStart && !refreshState.isInFlight()) {
         clearMotionResetTimer()
         preRefreshSettlingRef.current = true
@@ -1822,7 +1862,7 @@ export function KitPage({
     : twoLevelPhase === 'closing'
       ? 0
       : (refreshTriggered || preRefreshSettling)
-        ? refreshThreshold
+        ? effectiveRefreshSnap
         : (hasRefresh && refreshRetracting ? 0 : guide.snap)
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
@@ -1872,11 +1912,7 @@ export function KitPage({
             : null}
           {builtInScroll ? (
             <View className="mptk-kit-page__stage">
-              <View
-                id={internalIdRef.current}
-                className="mptk-kit-page__scroll"
-                style={hasRefresher && !hasSecondFloor ? resolveBackgroundStyle(waveBackdropCss) : undefined}
-              >
+              <View id={internalIdRef.current} className="mptk-kit-page__scroll">
                 <MotionScroll
                   scrollY
                   bounces={bounces}
@@ -1884,6 +1920,7 @@ export function KitPage({
                   lowerThreshold={lowerThreshold}
                   overscrollTopMax={overscrollTopMax}
                   overscrollBottomMax={0}
+                  softMax={softMax}
                   damping={refreshDamping}
                   snapPoints={[0]}
                   activeSnap={activeSnap}
@@ -1894,13 +1931,9 @@ export function KitPage({
                   scrollDuration={duration}
                   disabled={motionDisabled}
                   backdropInteractive={twoLevelPhase === 'open'}
-                  backdropBackground={hasSecondFloor
-                    ? resolveBackgroundCss(
-                        mergedSecondFloor.backdropBackground,
-                        dark,
-                        resolveWaveBackgroundCss(waveBackground, waveHasNavBar, dark),
-                      )
-                    : undefined}
+                  backdropBackground={hasRefresher ? pullBackdrop.background : undefined}
+                  backdropBackgroundSize={hasRefresher && pullBackdrop.backgroundSize !== '' ? pullBackdrop.backgroundSize : undefined}
+                  backdropFallbackColor={hasRefresher && pullBackdrop.fallbackColor !== '' ? pullBackdrop.fallbackColor : undefined}
                   headerOffsetMode={motionHeaderOffsetMode}
                   headerHeight={topAreaHeight}
                   headerCollapsed={headerCollapsed}
@@ -1922,6 +1955,7 @@ export function KitPage({
                       postRefreshRetract={refreshRetracting}
                       threshold={refreshThreshold}
                       maxDistance={effectiveMaxDistance}
+                      insetTop={leadingSafeTop}
                       indicator={customIndicator}
                       dark={dark}
                       hasNavBar={waveHasNavBar}
@@ -1933,13 +1967,13 @@ export function KitPage({
                       loading={waveLoading}
                       content={waveContent}
                       twoLevelActive={hasSecondFloor}
-                      twoLevelThreshold={secondFloorThreshold}
+                      twoLevelThreshold={Math.max(effectiveSecondFloorThreshold - leadingSafeTop, 0)}
                       arrowFading={twoLevelPhase === 'open'}
                       arrowHidden={twoLevelPhase === 'closing'}
                       openFlatten={openWaveFlattening}
                       guidePeekActive={guidePeekActive && twoLevelPhase === 'idle' && !refreshTriggered && !refreshRetracting}
                       guideIndicator={guide.indicator}
-                      waveColor={secondFloorWaveColorCss}
+                      waveColor={pullBackdrop.waveColor}
                       twoLevelIndicator={{
                         content: mergedSecondFloor.indicator,
                         offsetY: secondFloorIndicatorOffsetY,
@@ -1958,11 +1992,11 @@ export function KitPage({
                       channel={channel}
                       phase={twoLevelPhase}
                       settling={settling || preRefreshSettling}
-                      settlingTargetHeight={preRefreshSettling ? refreshThreshold : 0}
+                      settlingTargetHeight={preRefreshSettling ? effectiveRefreshSnap : 0}
                       suppressed={refreshTriggered || refreshRetracting}
                       mode={secondFloorMode}
                       resolvedHeight={secondFloorBoxHeight}
-                      threshold={secondFloorThreshold}
+                      threshold={effectiveSecondFloorThreshold}
                       revealHeight={secondFloorRevealHeight}
                       previewStart={secondFloorPreviewStart}
                       hintEnd={secondFloorPreviewHintEnd}

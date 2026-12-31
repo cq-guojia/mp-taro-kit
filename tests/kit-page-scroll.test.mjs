@@ -153,7 +153,11 @@ const {
 } = await import('../dist/kit-page/second-floor.js')
 const { validateConfig, renderRuntimeGenerated, resolveConfig } = await import('../scripts/lib/kit-config.mjs')
 const { toCanonicalIR } = await import('../scripts/lib/kit-config-shape.mjs')
-const { applyDisableScroll } = await import(pathToFileURL(`${root}/scripts/plugin/index.cjs`).href)
+const {
+  applyDisableScroll,
+  collectNavigationStyles,
+  applyNavigationStyleMeta,
+} = await import(pathToFileURL(`${root}/scripts/plugin/index.cjs`).href)
 const authorConfig = (await import(pathToFileURL(`${root}/kit.config.mjs`).href)).default
 const defaults = resolveConfig(authorConfig)
 
@@ -251,6 +255,8 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
     style: 'base',
     threshold: 45,
     maxDistance: 90,
+    maxOverscroll: null,
+    backgroundHeight: null,
     damping: 1,
     offsetY: 0,
     haptic: true,
@@ -402,7 +408,7 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
   assert.equal(motion.bounces, false, '默认禁止露底')
   assert.equal(motion.showScrollbar, true)
   assert.equal(motion.lowerThreshold, 50)
-  assert.equal(motion.overscrollTopMax, 90, '仅刷新时上限取 maxDistance')
+  assert.equal(motion.overscrollTopMax, 240, '纯刷新默认按 视口 32% 提升物理上限，不再锁死 maxDistance')
   assert.equal(motion.overscrollBottomMax, 0)
   assert.equal(motion.damping, 1)
   assert.deepEqual(motion.snapPoints, [0])
@@ -417,7 +423,8 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
 
   const wrapper = entry.container.querySelector('.mptk-kit-page__scroll')
   assert.equal(viewPropsByClass('mptk-kit-page__scroll').id?.startsWith('mptk-kit-scroll-'), true)
-  assert.notEqual(wrapper?.style.backgroundColor, '', '有刷新/二楼时滚动壳铺页面底色')
+  assert.equal(wrapper?.style.backgroundColor ?? '', '', '底色统一由原生 backdrop 承载，滚动壳不再单独铺底')
+  assert.equal(motion.backdropBackground, 'var(--mptk-surface-1)', '有导航栏默认露出区走语义导航栏底色')
   const shell = entry.container.querySelector('.mptk-page-shell--scroll')
   assert.ok(shell != null, '根容器带内置滚动标记类')
   const nav = entry.container.querySelector('mptk-view.mptk-navbar')
@@ -490,7 +497,7 @@ test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截�
   const motion = motionOf(entry.container)
   assert.equal(motion.lowerThreshold, 80)
   assert.equal(motion.showScrollbar, false)
-  assert.equal(motion.overscrollTopMax, 100)
+  assert.equal(motion.overscrollTopMax, 240, '纯刷新默认按视口 32% 提升物理上限，不再锁死 maxDistance')
   assert.deepEqual(motion.thresholds, [60])
   assert.equal((entry.container.querySelector('.mptk-kit-page__content--safe-bottom')) === null, true, 'safeAreaBottom: false 不加底部 padding')
   moveTo(entry, 180)
@@ -620,8 +627,8 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.doesNotMatch(demoJs, /name:"refresher"/, '产物不得再有 refresher slot')
 
   const nativeWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
-  assert.match(nativeWxml, /<view class="mptk-motion-scroll__backdrop" style="\{\{backdropBackground \? 'background: ' \+ backdropBackground \+ ';' : ''\}\}"><slot name="backdrop" \/><\/view>/)
-  assert.match(read('demo/dist/mptk-native/motion-scroll/index.wxml'), /backdropBackground \? 'background: ' \+ backdropBackground/)
+  assert.match(nativeWxml, /<view class="mptk-motion-scroll__backdrop" style="\{\{_backdropStyle\}\}"><slot name="backdrop" \/><\/view>/)
+  assert.match(read('demo/dist/mptk-native/motion-scroll/index.wxml'), /_backdropStyle/)
   assert.ok(nativeWxml.indexOf('name="backdrop"') < nativeWxml.indexOf('<scroll-view'), 'backdrop 必须在滚动视口之前')
   assert.match(nativeWxml, /<slot name="leading" \/>/)
   assert.match(nativeWxml, /<slot name="overlay" \/>/)
@@ -805,9 +812,9 @@ test('问题 8：maxDistance < threshold 时仍能进入 ready 并告警纠正�
     console.warn = original
   }
   assert.ok(warnings.some((item) => item.includes('maxDistance') && item.includes('threshold')), '非法上限必须告警')
-  assert.equal(motionOf(entry.container).overscrollTopMax, 60, '上限纠正为 threshold')
+  assert.equal(motionOf(entry.container).overscrollTopMax, 240, '物理上限按视口 32% 推导，不被 maxDistance 锁死')
   moveTo(entry, 80)
-  assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60', '上限纠正为 threshold')
+  assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:60', '指示器位移仍按纠正后的 threshold 截断')
 })
 
 test('第三轮问题 1/4：安全区计入内容盒，窗口 resize 重算并清理监听', () => {
@@ -862,7 +869,7 @@ test('刷新停驻与回缩：activeSnap 停在 threshold、锁手势、回缩�
   assert.equal(motion.disabled, true, '回缩窗口保持锁定')
   assert.ok((entry.container.querySelector('.mptk-kit-pull-refresh--active')) !== null, '回缩期指示器槽保持激活')
   assert.ok((entry.container.querySelector('.mptk-wave__svg--flat')) !== null, '回缩期波浪保持平底')
-  assert.ok((entry.container.querySelector('.mptk-wave__bleed--flat')) !== null, '回缩期背景保持平底')
+  assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '不再渲染 1600px bleed 双层画布')
   assert.ok((entry.container.querySelector('.mptk-wave__ring--spin')) !== null, '回缩期保留转圈圆环随轨道收回')
 
   moveTo(entry, 20)
@@ -1112,7 +1119,7 @@ test('能力组装矩阵：默认禁露底 / 显式 bounces / 仅刷新 / 仅二
   assert.equal(motion.overscrollTopMax, 245, 'panel 显式 threshold=140 时上限为 140 + 14% 屏高余量')
   assert.deepEqual(motion.thresholds, [140])
   assert.equal(motion.backdropInteractive, false)
-  assert.equal(motion.backdropBackground, '#e9ecf1', '无导航栏时原生 backdrop 底色与波浪同色')
+  assert.equal(motion.backdropBackground, 'var(--mptk-surface-base)', '无导航栏时原生 backdrop 走语义页面底色 token')
   assert.equal(entry.container.querySelector('.mptk-kit-page__scroll')?.style.backgroundColor, '', '二楼模式外层不铺底盖住 backdrop')
   assert.ok((entry.container.querySelector('[slot="leading"] .mptk-kit-pull-refresh')) !== null)
   assert.ok((entry.container.querySelector('[slot="backdrop"]')) !== null, '二楼层挂在 backdrop 槽')
@@ -1506,12 +1513,12 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
     navBar: { title: '标题' },
     secondFloor: { threshold: 350, content: h('span', null, '二楼') },
   }, '内容'))
-  assert.equal(motionOf(darkEntry.container).backdropBackground, '#ffffff', '有导航栏时原生 backdrop 与 NavBar 同色')
+  assert.equal(motionOf(darkEntry.container).backdropBackground, 'var(--mptk-surface-1)', '有导航栏时原生 backdrop 走语义导航栏底色 token')
   darkEntry.unmount()
 
   const { resolveWaveBackgroundCss } = await import('../dist/kit-page/ElasticWaveIndicator.js')
-  assert.equal(resolveWaveBackgroundCss(undefined, true, true), '#1f2329', '暗黑有导航栏时与 NavBar 同色')
-  assert.equal(resolveWaveBackgroundCss(undefined, false, true), '#2d333b', '暗黑无导航栏时与波浪同色')
+  assert.equal(resolveWaveBackgroundCss(undefined, true, true), 'var(--mptk-surface-1)', '有导航栏回落语义 token')
+  assert.equal(resolveWaveBackgroundCss(undefined, false, true), 'var(--mptk-surface-base)', '无导航栏回落语义 token')
   assert.equal(resolveWaveBackgroundCss('#123456', false, false), '#123456', '自定义纯色背景直通原生 backdrop')
   assert.equal(resolveWaveBackgroundCss({ type: 'linear', direction: 'vertical', stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#222222' }] }, true, false), 'linear-gradient(180deg, #111111 0%, #222222 100%)', '垂直渐变生成真正的 180deg 线性渐变')
 })
@@ -1540,7 +1547,9 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + 默认满宽不缩放
 
   assert.match(read('src/kit-page/ElasticWaveIndicator.tsx'), /function buildInvertedWaveBg\(color: string\)[\s\S]*?viewBox='0 0 1000 120'[\s\S]*?fill='\$\{encoded\}'[\s\S]*?L1000,112 L0,112 Z/, '反转波浪由实色 SVG 注入，不再依赖 mask-image + background-color')
   const pageScss = read('src/kit-page/style/page-scroll.scss')
-  assert.match(pageScss, /\.mptk-wave__svg--inverted\s*\{[^}]*background-color:\s*transparent[^}]*bottom:\s*-10px[^}]*height:\s*144px[^}]*mask-image:\s*none/)
+  assert.match(pageScss, /\.mptk-wave__svg--inverted\s*\{[^}]*background-color:\s*transparent[^}]*bottom:\s*-10px[^}]*height:\s*144px/)
+  assert.doesNotMatch(pageScss, /\.mptk-wave__bleed/, '不再保留 1600px bleed 双层画布')
+  assert.doesNotMatch(pageScss, /mask-image:/, '不再依赖 mask-image 波浪')
   assert.doesNotMatch(read('demo/src/pages/kit-page/index.tsx'), /threshold:\s*140/, '演示页不再硬编码 140 阈值')
 
   const full = mount(h(KitPage, {
@@ -1653,7 +1662,8 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
 
   // 安全底边距内（restHeight=64, size=30 => bottomClearance=17）不挂圆环
   moveTo(entry, 12)
-  assert.ok((entry.container.querySelector('.mptk-wave__bleed')) !== null)
+  assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '不再渲染 1600px bleed 双层画布')
+  assert.equal(motionOf(entry.container).backdropBackground, 'var(--mptk-surface-base)', '默认露出区走语义页面底色 token')
   assert.ok((entry.container.querySelector('.mptk-wave__svg')) !== null)
   assert.equal((entry.container.querySelector('.mptk-wave__backing')) === null, true, '纯刷新不渲染二楼专用波浪垫底')
   assert.equal((entry.container.querySelector('.mptk-wave__ring')) === null, true)
@@ -1688,8 +1698,9 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
     },
   }, '内容'))
   moveTo(entry2, 64)
-  const bleed = entry2.container.querySelector('.mptk-wave__bleed')
-  assert.match(bleed?.style.backgroundImage ?? '', /linear-gradient\(90deg/)
+  assert.match(motionOf(entry2.container).backdropBackground, /^linear-gradient\(90deg, #2b5876 0%, #4e4376 100%\)$/)
+  assert.equal(motionOf(entry2.container).backdropBackgroundSize, '100% 100%', '横向渐变铺满露出区')
+  assert.match(entry2.container.querySelector('.mptk-wave__svg--inverted')?.style.backgroundImage ?? '', /%23f2f3f5/, '横向渐变不取末色作唇边，回落语义页面底色')
   assert.ok((entry2.container.querySelector('#global-pulling')) !== null, '单页覆写 background 后仍继承全局 pulling 槽位')
   assert.equal(entry2.container.querySelector('.mptk-wave__slot')?.style.bottom, '-6px')
   entry2.unmount()
@@ -1717,10 +1728,9 @@ test('内置弹性波浪 + 全局策略 + 单项覆盖 + 生命周期 onRefresh'
   moveTo(entry4, 84)
   settle(entry4)
   assert.ok((entry4.container.querySelector('.mptk-wave__svg--spring')) !== null, '刷新中播放压平关键帧')
-  assert.ok((entry4.container.querySelector('.mptk-wave__bleed--spring')) !== null, '刷新中背景同步压平')
+  assert.equal(entry4.container.querySelector('.mptk-wave__bleed'), null, '刷新中不再渲染 bleed')
   await React.act(async () => { finishRefresh(); await Promise.resolve(); await Promise.resolve() })
   assert.ok((entry4.container.querySelector('.mptk-wave__svg--flat')) !== null, '刷新结束回缩期间保持平底')
-  assert.ok((entry4.container.querySelector('.mptk-wave__bleed--flat')) !== null, '刷新结束回缩期间背景保持平底')
   assert.ok((entry4.container.querySelector('.mptk-kit-pull-refresh--active')) !== null, '回缩期指示器槽保持激活')
   assert.ok((entry4.container.querySelector('.mptk-wave__ring--spin')) !== null, '回缩期间保留圆环随色块与页面一起上滑收回')
   await wait(420)
@@ -1806,7 +1816,7 @@ test('secondFloor.hideNavBar 开关：默认 false 不收起、仅刷新生效�
   assert.equal(motionOf(entry.container).headerOffsetMode, 'none')
   assert.equal(motionOf(entry.container).headerHeight, 80)
   assert.equal(motionOf(entry.container).headerCollapsed, false)
-  assert.equal(motionOf(entry.container).backdropBackground, '#ffffff', 'fixed 下拉上方有导航栏，波浪取导航栏底色')
+  assert.equal(motionOf(entry.container).backdropBackground, 'var(--mptk-surface-1)', 'fixed 下拉上方有导航栏，波浪取导航栏底色')
   moveTo(entry, 40)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px')
   entry.unmount()
@@ -1822,7 +1832,8 @@ test('secondFloor.hideNavBar 开关：默认 false 不收起、仅刷新生效�
   settle(entry)
   await flush()
   assert.equal(motionOf(entry.container).headerCollapsed, false)
-  assert.equal(entry.container.querySelector('.mptk-wave__svg')?.style.backgroundColor, 'rgb(255, 255, 255)', '下拉阶段上方有导航栏，波浪取导航栏底色')
+  assert.equal(motionOf(entry.container).backdropBackground, 'var(--mptk-surface-1)', '下拉阶段上方有导航栏，露出区取导航栏底色')
+  assert.match(entry.container.querySelector('.mptk-wave__svg--inverted')?.style.backgroundImage ?? '', /%23f2f3f5/, '波浪唇边色回落语义页面底色')
   entry.unmount()
 
   // 2b) secondFloor.hideNavBar + 仅触发普通刷新：未进二楼绝不收起顶部区。
@@ -1908,7 +1919,7 @@ test('secondFloor.hideNavBar: true 进二楼整条收起顶部区、背景过渡
   assert.equal(motionOf(entry.container).headerOffsetMode, 'collapse')
   assert.equal(motionOf(entry.container).headerHeight, 80)
   assert.equal(motionOf(entry.container).headerCollapsed, false)
-  assert.equal(motionOf(entry.container).backdropBackground, '#ffffff', 'collapse 下拉阶段上方仍有导航栏')
+  assert.equal(motionOf(entry.container).backdropBackground, 'var(--mptk-surface-1)', 'collapse 下拉阶段上方仍有导航栏')
 
   moveTo(entry, 40)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.top, '80px', '下拉阶段同 fixed，从顶部区下沿拉出')
@@ -2698,7 +2709,7 @@ test('刷新全量槽位：wave 高度变量 / 隐藏形状、环形 startOffset
   }, '内容'))
   const root = entry.container.querySelector('.mptk-wave')
   assert.equal(root?.style.getPropertyValue('--mptk-wave-h'), '96rpx')
-  assert.equal(root?.style.getPropertyValue('--mptk-wave-shift'), '92rpx')
+  assert.equal(root?.style.getPropertyValue('--mptk-wave-shift'), '', '已移除 bleed 位移变量')
 
   moveTo(entry, 5)
   assert.equal(entry.container.querySelector('.mptk-wave__ring') === null, true, 'dy 未过 ring.startOffset 不画环')
@@ -3065,4 +3076,270 @@ test('KitPage 滚动渐显 + header 槽：分层容器与 header 分离，默认
   const wxss = read('scripts/plugin/native/components/motion-scroll/index.wxss')
   assert.match(wxss, /\.mptk-motion-scroll__header-fade-box\s*\{[^}]*position:\s*relative/)
   assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*background-color:\s*var\(--mptk-surface-1\)/)
+})
+
+test('插件导航样式元数据：页面覆盖 app.json#window，写入 app.js 全局只读映射', () => {
+  const asset = (json) => ({ type: 'asset', source: JSON.stringify(json) })
+  const bundle = {
+    'app.json': asset({
+      window: { navigationStyle: 'custom' },
+      pages: ['pages/a/index', 'pages/b/index', 'sub/c/index'],
+      subPackages: [{ root: 'sub', pages: ['c/index'] }],
+    }),
+    'pages/a/index.json': asset({}),
+    'pages/b/index.json': asset({ navigationStyle: 'default' }),
+    'sub/c/index.json': asset({}),
+    'app.js': { type: 'chunk', code: 'App({})' },
+  }
+  const appJson = JSON.parse(bundle['app.json'].source)
+  assert.deepEqual(collectNavigationStyles(bundle, appJson), {
+    'pages/a/index': 'custom',
+    'pages/b/index': 'default',
+    'sub/c/index': 'custom',
+  }, '页面自身 navigationStyle 优先，未写的继承 window')
+  const styles = applyNavigationStyleMeta(bundle, appJson)
+  assert.equal(styles['pages/b/index'], 'default')
+  assert.match(bundle['app.js'].code, /^globalThis\.__MPTK_PAGE_NAVIGATION_STYLES__=\{"pages\/a\/index":"custom","pages\/b\/index":"default","sub\/c\/index":"custom"\};/)
+  applyNavigationStyleMeta(bundle, appJson)
+  assert.equal((bundle['app.js'].code.match(/__MPTK_PAGE_NAVIGATION_STYLES__/g) ?? []).length, 1, '重复注入幂等')
+
+  const noApp = { 'app.json': asset({ pages: ['pages/a/index'] }), 'pages/a/index.json': asset({}) }
+  assert.deepEqual(collectNavigationStyles(noApp, JSON.parse(noApp['app.json'].source)), { 'pages/a/index': 'default' })
+  assert.equal(applyNavigationStyleMeta(noApp, JSON.parse(noApp['app.json'].source))['pages/a/index'], 'default')
+})
+
+test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、headerOverlay 取顶部区', async () => {
+  const { setPageRouteProvider } = await import('../dist/utils/page-route.js')
+  const { resolvePullBackdrop, resolveGradientEndColor, SURFACE_TOKEN_COLORS } = await import('../dist/kit-page/pull-down-policy.js')
+  const meta = {
+    'pages/custom/index': 'custom',
+    'pages/default/index': 'default',
+    'pages/overlay/index': 'default',
+  }
+  const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+  globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = meta
+  configureSafeArea({ statusBarHeight: 59, menuButton: { top: 63, height: 32, left: 300, width: 87 } })
+  try {
+    // 1) 无导航栏 + custom：状态栏高度成为安全起点，局部坐标零位移不显环
+    setPageRouteProvider(() => 'pages/custom/index')
+    const captured = []
+    let entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: {
+        threshold: 80,
+        indicator: (state) => {
+          captured.push(state)
+          return h('span', { id: 'geo-ind' }, `${state.status}:${state.dy}`)
+        },
+        onRefresh: () => new Promise(() => {}),
+      },
+    }, '内容'))
+    let motion = motionOf(entry.container)
+    assert.deepEqual(motion.thresholds, [139], 'effectiveRefreshSnap = leadingSafeTop 59 + threshold 80')
+    moveTo(entry, 59)
+    assert.equal(entry.container.querySelector('#geo-ind')?.textContent, 'idle:0', '状态栏内 localDy=0')
+    const state = captured.at(-1)
+    assert.equal(state.dy, 0)
+    assert.equal(state.rawDy, 59)
+    assert.equal(state.insetTop, 59)
+    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, '状态栏内不显现圆环')
+    moveTo(entry, 139)
+    settle(entry)
+    await flush()
+    motion = motionOf(entry.container)
+    assert.equal(motion.activeSnap, 139, '刷新停驻点 = 59 + threshold')
+    entry.unmount()
+
+    // 2) navigationStyle: default：不误加状态栏偏移
+    setPageRouteProvider(() => 'pages/default/index')
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 80, onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    motion = motionOf(entry.container)
+    assert.deepEqual(motion.thresholds, [80], 'default 导航栏 leadingSafeTop = 0')
+    moveTo(entry, 80)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 80)
+    entry.unmount()
+
+    // 3) headerOverlay：沉浸式导航栏从顶部区下沿起算（safeArea.top = 状态栏 20 + 导航区 40）
+    setPageRouteProvider(() => 'pages/overlay/index')
+    configureSafeArea({ statusBarHeight: 20, menuButton: { top: 24, height: 32 } })
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: '沉浸页', immersed: true, scrollFade: true },
+      pullDownRefresh: { threshold: 80, onRefresh: () => {} },
+    }, '内容'))
+    assert.equal(motionOf(entry.container).headerOverlay, true)
+    assert.deepEqual(motionOf(entry.container).thresholds, [140], 'leadingSafeTop = topAreaHeight(60)')
+    entry.unmount()
+
+    // 4) 无导航栏 + custom + 二楼：下拉让出状态栏、阈值保底 gap、full 展开仍真全屏且透传刘海信息
+    setPageRouteProvider(() => 'pages/custom/index')
+    configureSafeArea({ statusBarHeight: 59, menuButton: { top: 63, height: 32, left: 300, width: 87 } })
+    let sfState = null
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 45, onRefresh: () => {} },
+      secondFloor: {
+        mode: 'full',
+        threshold: 60,
+        content: (s) => {
+          sfState = s
+          return h('span', { id: 'sf' }, s.status)
+        },
+      },
+    }, '内容'))
+    viewport(entry, 640)
+    motion = motionOf(entry.container)
+    assert.deepEqual(motion.thresholds, [104, 152], 'refresh 59+45=104；二楼 ≥ 104+48=152')
+    assert.ok(152 >= 104 + 48, '二楼阈值保留 minGap')
+    assert.equal(motion.softMax, 152, '二楼软上限取二楼阈值')
+    moveTo(entry, 59)
+    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, '状态栏内不显环')
+    assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.opacity ?? '0', '0', '预览不早于状态栏起算')
+    moveTo(entry, 152)
+    settle(entry)
+    await flush()
+    const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
+    assert.equal(viewPropsByClass('mptk-kit-second-floor').style.height, '640px', 'full 展开高度等于视口高度')
+    assert.equal(stage?.style.top ?? '', '', 'full 展开 top = 0')
+    assert.equal(sfState?.statusBarHeight, 59, '透传状态栏高度')
+    assert.deepEqual(sfState?.menuButton, { top: 63, height: 32, left: 300, width: 87 }, '透传胶囊按钮位置')
+    entry.unmount()
+
+    // 5) 背景/渐变解析：纵向渐变末色作唇边、size 对齐停驻点、末色兜底、均未传不撞色
+    const baseLight = SURFACE_TOKEN_COLORS.light['--mptk-surface-base']
+    assert.equal(resolvePullBackdrop({ hasNavBar: false, dark: false, gradientHeight: 84 }).background, 'var(--mptk-surface-base)')
+    assert.equal(resolvePullBackdrop({ hasNavBar: false, dark: false, gradientHeight: 84 }).waveColor, baseLight, '均未传时露出区与唇边同源')
+    assert.equal(resolvePullBackdrop({ hasNavBar: true, dark: false, gradientHeight: 84 }).background, 'var(--mptk-surface-1)')
+    assert.equal(resolvePullBackdrop({ hasNavBar: true, dark: false, gradientHeight: 84 }).waveColor, baseLight)
+    const vertical = { type: 'linear', direction: 'vertical', stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#222222' }] }
+    assert.equal(resolveGradientEndColor(vertical, false), '#222222')
+    assert.equal(resolveGradientEndColor('linear-gradient(180deg, #111111 0%, #222222 100%)', false), '#222222')
+    const verticalResolved = resolvePullBackdrop({
+      background: vertical,
+      hasNavBar: false,
+      dark: false,
+      gradientHeight: 139,
+    })
+    assert.equal(verticalResolved.background, 'linear-gradient(180deg, #111111 0%, #222222 100%)')
+    assert.equal(verticalResolved.backgroundSize, '100% 139px')
+    assert.equal(verticalResolved.fallbackColor, '#222222')
+    assert.equal(verticalResolved.waveColor, '#222222', '只传 background 的纵向渐变末色作波浪唇边')
+    const both = resolvePullBackdrop({
+      background: vertical,
+      backdropBackground: '#abcdef',
+      hasNavBar: false,
+      dark: false,
+      gradientHeight: 84,
+    })
+    assert.equal(both.background, 'linear-gradient(180deg, #111111 0%, #222222 100%)')
+    assert.equal(both.waveColor, '#abcdef', '显式 backdropBackground 优先作唇边色')
+    assert.equal(
+      resolvePullBackdrop({ background: vertical, waveColor: '#fedcba', hasNavBar: false, dark: false, gradientHeight: 84 }).waveColor,
+      '#fedcba',
+      '显式 waveColor 优先级最高',
+    )
+
+    // 6) 页面实挂：纵向渐变只挂 backdrop 一次，size/兜底/唇边同源；maxOverscroll 可显式覆盖
+    setPageRouteProvider(() => 'pages/custom/index')
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: {
+        threshold: 80,
+        background: vertical,
+        maxOverscroll: 400,
+        onRefresh: () => {},
+      },
+    }, '内容'))
+    motion = motionOf(entry.container)
+    assert.equal(motion.backdropBackground, 'linear-gradient(180deg, #111111 0%, #222222 100%)')
+    assert.equal(motion.backdropBackgroundSize, '100% 139px', '渐变高度对齐 effectiveRefreshSnap')
+    assert.equal(motion.backdropFallbackColor, '#222222', '超拉区域用末色兜底')
+    assert.equal(motion.softMax, 139)
+    assert.equal(motion.overscrollTopMax, 400, '显式 maxOverscroll 覆盖自动推导')
+    moveTo(entry, 79)
+    assert.equal(entry.container.querySelector('.mptk-wave__bleed'), null, '不再渲染 bleed 双层画布')
+    assert.match(
+      entry.container.querySelector('.mptk-wave__svg--inverted')?.style.backgroundImage ?? '',
+      /%23222222/,
+      '波浪唇边取纵向渐变末色',
+    )
+    assert.doesNotMatch(
+      entry.container.querySelector('.mptk-wave__svg--inverted')?.style.backgroundImage ?? '',
+      /linear-gradient/,
+      '波浪层不再重复绘制渐变',
+    )
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 80, background: vertical, backgroundHeight: 200, onRefresh: () => {} },
+    }, '内容'))
+    motion = motionOf(entry.container)
+    assert.equal(motion.backdropBackgroundSize, '100% 200px', '显式 backgroundHeight 覆盖渐变对齐高度')
+    entry.unmount()
+  } finally {
+    globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
+    if (prevMeta === undefined) delete globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+    setPageRouteProvider(() => '')
+  }
+})
+
+
+test('parseCssGradient 角度严格解析：近似角不误判为横向或纵向', async () => {
+  const { parseCssGradient, resolvePullBackdrop } = await import('../dist/kit-page/pull-down-policy.js')
+  assert.equal(parseCssGradient('linear-gradient(190deg, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(290deg, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(390deg, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(45deg, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(90deg, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(180deg, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(0deg, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(-180deg, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(to bottom, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(to top, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(to right, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(0.5turn, #111, #222)', false)?.vertical, true)
+  assert.equal(parseCssGradient('linear-gradient(0.25turn, #111, #222)', false)?.vertical, false)
+  assert.equal(parseCssGradient('linear-gradient(#111, #222)', false)?.vertical, true)
+
+  const resolved = resolvePullBackdrop({
+    background: 'linear-gradient(190deg, #111111 0%, #222222 100%)',
+    hasNavBar: false,
+    dark: false,
+    gradientHeight: 84,
+  })
+  assert.equal(resolved.backgroundSize, '100% 100%', '非正交角不按纵向渐变拉伸')
+  assert.equal(resolved.fallbackColor, '')
+  assert.equal(resolved.waveColor, '#f2f3f5', '非纵向渐变唇边回落页面底色')
+})
+
+test('KitPage 路由快照：隐藏页重渲染不随栈顶路由串页', async () => {
+  const { setPageRouteProvider } = await import('../dist/utils/page-route.js')
+  const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+  globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = {
+    'pages/custom/index': 'custom',
+    'pages/default/index': 'default',
+  }
+  configureSafeArea({ statusBarHeight: 59, menuButton: { top: 63, height: 32 } })
+  try {
+    setPageRouteProvider(() => 'pages/custom/index')
+    const entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 80, onRefresh: () => {} },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [139], '首帧按页面 A（custom）算几何')
+    setPageRouteProvider(() => 'pages/default/index')
+    viewport(entry, 640)
+    assert.deepEqual(motionOf(entry.container).thresholds, [139], 'A 重渲染仍锁定 A 的导航样式，不读栈顶 B')
+    entry.unmount()
+  } finally {
+    globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
+    if (prevMeta === undefined) delete globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+    setPageRouteProvider(() => '')
+  }
 })
