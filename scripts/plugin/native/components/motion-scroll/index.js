@@ -23,6 +23,7 @@ const SCROLL_EVENTS = {
   onScroll: 'scroll',
   onReachbottom: 'reachbottom',
   onViewport: 'viewport',
+  onHeaderstatechange: 'headerstatechange',
 }
 
 Component({
@@ -49,6 +50,13 @@ Component({
     headerHeight: { type: null, value: 0 },
     headerCollapsed: { type: Boolean, value: false },
     snapEasing: { type: String, value: DEFAULT_SNAP_EASING },
+    headerOverlay: { type: Boolean, value: false },
+    headerFadeEnabled: { type: Boolean, value: false },
+    headerFadeStart: { type: null, value: 0 },
+    headerFadeEnd: { type: null, value: 0 },
+    headerFadeMode: { type: String, value: 'overlay' },
+    headerBgColor: { type: String, value: '' },
+    headerBorderColor: { type: String, value: '' },
   },
   data: {
     _worklet: false,
@@ -56,13 +64,18 @@ Component({
     _leadingStyle: '',
     _contentStyle: '',
     _headerStyle: '',
+    _headerBgStyle: '',
+    _headerBaseStyle: '',
+    _headerScrolledStyle: '',
+    _headerBaseHit: true,
+    _headerScrolledHit: false,
     _scrollTop: 0,
     _scrollAnimating: false,
     _fallbackFrozen: false,
   },
   // 微信 observers 只匹配 properties 里的 camelCase 属性名，写 kebab 会静默失效。
   observers: {
-    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, snapEasing, thresholds, progressMax, disabled, headerOffsetMode, headerHeight, headerCollapsed': function () {
+    'overscrollTopMax, overscrollBottomMax, damping, snapPoints, activeSnap, snapDuration, snapEasing, thresholds, progressMax, disabled, headerOffsetMode, headerHeight, headerCollapsed, headerOverlay, headerFadeEnabled, headerFadeStart, headerFadeEnd, headerFadeMode, headerBgColor, headerBorderColor': function () {
       this._syncConfig()
     },
     scrollToTopToken: function (token) {
@@ -80,6 +93,10 @@ Component({
       this._jsEmitMove = this._emitMove.bind(this)
       this._jsEmitThresholdHits = this._emitThresholdHits.bind(this)
       this._jsEmitSettle = this._emitSettle.bind(this)
+      this._jsEmitHeaderStateChange = this._emitHeaderStateChange.bind(this)
+      this._jsEmitHeaderPointer = this._syncHeaderPointer.bind(this)
+      this._headerFadeValue = -1
+      this._headerScrolledValue = 0
       this._cfg = this._readConfig()
       this._activeSnapApplied = this._cfg.activeSnap
       if (this._worklet) {
@@ -89,8 +106,12 @@ Component({
         this._sharedScrollLast = wx.worklet.shared(core.UNREPORTED_VALUE)
         this._sharedCfg = wx.worklet.shared(this._cfg)
         this._sharedHeaderCollapsedOffset = wx.worklet.shared(0)
+        this._sharedHeaderFade = wx.worklet.shared(0)
+        this._sharedHeaderScrolled = wx.worklet.shared(0)
+        this._sharedHeaderPointer = wx.worklet.shared(0)
       }
       this._applyConfig(false)
+      this._syncHeaderFade(0, true)
       if (this._cfg.activeSnap !== null) this._snapTo(this._cfg.activeSnap, false)
       const bindAnimatedStyle = () => {
         if (!this._worklet || !this._sharedOffset) return
@@ -101,6 +122,30 @@ Component({
         this.applyAnimatedStyle('#mptk-header', () => {
           'worklet'
           return { transform: `translate3d(0px, ${this._sharedHeaderCollapsedOffset.value}px, 0px)` }
+        })
+        this.applyAnimatedStyle('#mptk-header-bg', () => {
+          'worklet'
+          const cfg = this._sharedCfg.value
+          return { opacity: cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0 }
+        })
+        this.applyAnimatedStyle('#mptk-header-base', () => {
+          'worklet'
+          const cfg = this._sharedCfg.value
+          const fade = cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0
+          const crossfade = cfg.headerFadeMode === 'crossfade'
+          return {
+            opacity: crossfade ? 1 - fade : 1,
+            pointerEvents: crossfade && fade >= 0.5 ? 'none' : 'auto',
+          }
+        })
+        this.applyAnimatedStyle('#mptk-header-scrolled', () => {
+          'worklet'
+          const cfg = this._sharedCfg.value
+          const fade = cfg.headerFadeEnabled ? this._sharedHeaderFade.value : 0
+          return {
+            opacity: fade,
+            pointerEvents: fade <= 0.5 ? 'none' : 'auto',
+          }
         })
       }
       // _worklet 初始为 false（走 wx:else 分支）；必须在 setData 切到 wx:if 新节点渲染后再绑定，
@@ -133,6 +178,13 @@ Component({
         headerOffsetMode: data.headerOffsetMode === 'collapse' ? 'collapse' : 'none',
         headerHeight: Math.max(0, core.finiteNumber(data.headerHeight, 0)),
         headerCollapsed: Boolean(data.headerCollapsed),
+        headerOverlay: Boolean(data.headerOverlay),
+        headerFadeEnabled: Boolean(data.headerFadeEnabled),
+        headerFadeStart: core.finiteNumber(data.headerFadeStart, 0),
+        headerFadeEnd: core.finiteNumber(data.headerFadeEnd, 0),
+        headerFadeMode: data.headerFadeMode === 'crossfade' ? 'crossfade' : 'overlay',
+        headerBgColor: typeof data.headerBgColor === 'string' ? data.headerBgColor : '',
+        headerBorderColor: typeof data.headerBorderColor === 'string' ? data.headerBorderColor : '',
       }
     },
     _timingOptions(duration) {
@@ -184,16 +236,109 @@ Component({
       }
       if (modeChanged) this._applyHeaderStyle(0, false)
     },
+    _headerFadeStyles(fade) {
+      const cfg = this._cfg || {}
+      const value = Math.min(1, Math.max(0, typeof fade === 'number' && Number.isFinite(fade) ? fade : 0))
+      if (!cfg.headerFadeEnabled) {
+        return {
+          _headerBgStyle: 'opacity: 0;',
+          _headerBaseStyle: 'opacity: 1;',
+          _headerScrolledStyle: 'opacity: 0; pointer-events: none;',
+          _headerBaseHit: true,
+          _headerScrolledHit: false,
+        }
+      }
+      let bg = `opacity: ${value};`
+      if (cfg.headerBgColor) bg += ` background-color: ${cfg.headerBgColor};`
+      if (cfg.headerBorderColor) {
+        bg += ` border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: ${cfg.headerBorderColor};`
+      }
+      const crossfade = cfg.headerFadeMode === 'crossfade'
+      return {
+        _headerBgStyle: bg,
+        _headerBaseStyle: `opacity: ${crossfade ? 1 - value : 1}; pointer-events: ${crossfade && value >= 0.5 ? 'none' : 'auto'};`,
+        _headerScrolledStyle: `opacity: ${value}; pointer-events: ${value <= 0.5 ? 'none' : 'auto'};`,
+        _headerBaseHit: !(crossfade && value >= 0.5),
+        _headerScrolledHit: value > 0.5,
+      }
+    },
+    _fadeProgress(scrollTop) {
+      const cfg = this._cfg || {}
+      const span = cfg.headerFadeEnd > cfg.headerFadeStart ? cfg.headerFadeEnd - cfg.headerFadeStart : 1
+      return Math.min(1, Math.max(0, (scrollTop - cfg.headerFadeStart) / span))
+    },
+    _pointerMask(value) {
+      const cfg = this._cfg || {}
+      if (!cfg.headerFadeEnabled) return 0
+      return (cfg.headerFadeMode === 'crossfade' && value >= 0.5 ? 1 : 0) | (value > 0.5 ? 2 : 0)
+    },
+    _syncHeaderPointer(mask) {
+      this.setData({
+        _headerBaseHit: (mask & 1) === 0,
+        _headerScrolledHit: (mask & 2) !== 0,
+      })
+    },
+    _syncHeaderFade(scrollTop, force) {
+      const cfg = this._cfg || {}
+      const value = cfg.headerFadeEnabled ? this._fadeProgress(scrollTop) : 0
+      if (this._worklet) {
+        if (!this._sharedHeaderFade) return
+        this._sharedHeaderFade.value = value
+        const mask = this._pointerMask(value)
+        if (this._sharedHeaderPointer && this._sharedHeaderPointer.value !== mask) {
+          this._sharedHeaderPointer.value = mask
+          this._syncHeaderPointer(mask)
+        }
+        const nextScrolled = cfg.headerFadeEnabled && value >= 1 ? 1 : 0
+        if (this._sharedHeaderScrolled && this._sharedHeaderScrolled.value !== nextScrolled) {
+          this._sharedHeaderScrolled.value = nextScrolled
+          if (this._mounted) this._emitHeaderStateChange(nextScrolled === 1)
+        }
+        return
+      }
+      if (!cfg.headerFadeEnabled) {
+        this._headerFadeValue = 0
+        const nextScrolled = 0
+        if (this._mounted && nextScrolled !== this._headerScrolledValue) {
+          this._headerScrolledValue = nextScrolled
+          this._emitHeaderStateChange(false)
+        }
+        return
+      }
+      const previous = this._headerFadeValue >= 0 ? this._headerFadeValue : 0
+      const boundary = (value === 0 || value === 1) && value !== previous
+      if (!force && !boundary && Math.abs(value - previous) < 0.02) return
+      this._headerFadeValue = value
+      this.setData(this._headerFadeStyles(value))
+      const nextScrolled = cfg.headerFadeEnabled && value >= 1 ? 1 : 0
+      if (this._mounted && nextScrolled !== this._headerScrolledValue) {
+        this._headerScrolledValue = nextScrolled
+        this._emitHeaderStateChange(nextScrolled === 1)
+      }
+    },
     _applyConfig(animate) {
       // UI 线程只认 SharedValue，普通 this._cfg 的后续修改不会跨线程（_syncConfig 同步过来）。
       if (this._sharedCfg) this._sharedCfg.value = this._cfg
       const headerHeight = this._cfg.headerHeight
-      if (this._appliedHeaderHeight !== headerHeight) {
-        this._appliedHeaderHeight = headerHeight
+      const headerOverlay = this._cfg.headerOverlay
+      const layoutKey = `${headerOverlay ? 1 : 0}:${headerHeight}`
+      if (this._appliedHeaderLayout !== layoutKey) {
+        this._appliedHeaderLayout = layoutKey
+        const leadingTop = headerOverlay ? 0 : headerHeight
         this.setData({
-          _leadingStyle: headerHeight <= 0 ? 'top: 0px;' : `top: ${headerHeight}px;`,
-          _contentStyle: headerHeight > 0 ? `padding-top: ${headerHeight}px;` : '',
+          _leadingStyle: leadingTop <= 0 ? 'top: 0px;' : `top: ${leadingTop}px;`,
+          _contentStyle: headerOverlay || headerHeight <= 0 ? '' : `padding-top: ${headerHeight}px;`,
         })
+      }
+      const fadeKey = [
+        this._cfg.headerFadeEnabled ? 1 : 0,
+        this._cfg.headerFadeMode,
+        this._cfg.headerBgColor,
+        this._cfg.headerBorderColor,
+      ].join('|')
+      if (this._appliedFadeKey !== fadeKey) {
+        this._appliedFadeKey = fadeKey
+        this.setData(this._headerFadeStyles(this._headerFadeValue >= 0 ? this._headerFadeValue : 0))
       }
       this._syncHeaderCollapse(Boolean(animate))
     },
@@ -204,6 +349,12 @@ Component({
         this._sharedScrollLast.value = core.UNREPORTED_VALUE
       }
       this._applyConfig(true)
+      this._syncHeaderFade(
+        this._worklet
+          ? (this._sharedScrollTop ? this._sharedScrollTop.value : 0)
+          : this._scrollTopValue,
+        true,
+      )
       // activeSnap 动态更新：仅目标值变化时驱动轨道停驻/归零（展开、刷新停驻、收起共用一条通路）。
       if (
         this._mounted
@@ -250,6 +401,7 @@ Component({
         this.setData({ _scrollTop: 0, _scrollAnimating: animate })
       })
       this._offset = 0
+      this._scrollTopValue = 0
       if (this._worklet) {
         this._sharedOffset.value = 0
         this._sharedDragLast.value = core.UNREPORTED_VALUE
@@ -257,6 +409,7 @@ Component({
       } else {
         this._applyFallback(0, true)
       }
+      this._syncHeaderFade(0, true)
     },
     _applyFallback(value, animate) {
       const cfg = this._cfg || {}
@@ -282,6 +435,9 @@ Component({
     _emitSettle(value, progress, cancelled) {
       this._emit('onSettle', { value, progress, cancelled: Boolean(cancelled) })
     },
+    _emitHeaderStateChange(scrolled) {
+      this._emit('onHeaderstatechange', { scrolled: Boolean(scrolled) })
+    },
     onScroll(evt) {
       const detail = evt.detail || {}
       this._scrollTopValue = core.finiteNumber(detail.scrollTop, this._scrollTopValue)
@@ -291,6 +447,7 @@ Component({
         scrollHeight: core.finiteNumber(detail.scrollHeight, 0),
         scrollWidth: core.finiteNumber(detail.scrollWidth, 0),
       })
+      this._syncHeaderFade(this._scrollTopValue, false)
     },
     onReachbottom(evt) {
       this._emit('onReachbottom', { direction: evt.detail?.direction || 'bottom' })
@@ -364,6 +521,22 @@ Component({
       const detail = evt?.detail ?? {}
       const scrollTop = detail.scrollTop || 0
       this._sharedScrollTop.value = scrollTop
+      if (cfg.headerFadeEnabled) {
+        const span = cfg.headerFadeEnd > cfg.headerFadeStart ? cfg.headerFadeEnd - cfg.headerFadeStart : 1
+        const p = Math.min(1, Math.max(0, (scrollTop - cfg.headerFadeStart) / span))
+        this._sharedHeaderFade.value = p
+        const nextScrolled = p >= 1 ? 1 : 0
+        if (nextScrolled !== this._sharedHeaderScrolled.value) {
+          this._sharedHeaderScrolled.value = nextScrolled
+          wx.worklet.runOnJS(this._jsEmitHeaderStateChange)(nextScrolled === 1)
+        }
+        // Skyline 部分版本 applyAnimatedStyle 忽略 pointerEvents，贴边沿用预绑定 runOnJS 补一层 class 兜底。
+        const mask = (cfg.headerFadeMode === 'crossfade' && p >= 0.5 ? 1 : 0) | (p > 0.5 ? 2 : 0)
+        if (mask !== this._sharedHeaderPointer.value) {
+          this._sharedHeaderPointer.value = mask
+          wx.worklet.runOnJS(this._jsEmitHeaderPointer)(mask)
+        }
+      }
       if (cfg.progressMax > 0) {
         // 按 1px 量化上报：连续进度细腻且正放反放完全对称。
         const reported = Math.round(scrollTop)

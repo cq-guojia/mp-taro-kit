@@ -1,4 +1,4 @@
-// @mptk-inputs:e4f338f0cbcc
+// @mptk-inputs:9753243f7f5f
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -222,7 +222,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
             "minOpacity": 0,
             "hintOpacity": 0.09,
             "maxOpacity": 1,
-            "minScale": 0.74,
+            "minScale": 1,
             "maxScale": 1,
             "guideOpacity": 0.6,
           },

@@ -41,6 +41,15 @@
     </view>
   </scroll-view>
   <view id="mptk-header" class="mptk-motion-scroll__header" style="{{_headerStyle}}">
+    <view class="mptk-motion-scroll__header-fade-box">
+      <view id="mptk-header-bg" class="mptk-motion-scroll__header-bg" style="{{_headerBgStyle}}" />
+      <view id="mptk-header-base" class="mptk-motion-scroll__header-layer {{_headerBaseHit ? '' : 'mptk-motion-scroll__passive'}}" style="{{_headerBaseStyle}}">
+        <slot name="header-base" />
+      </view>
+      <view id="mptk-header-scrolled" class="mptk-motion-scroll__header-layer mptk-motion-scroll__header-layer--overlay {{_headerScrolledHit ? '' : 'mptk-motion-scroll__passive'}}" style="{{_headerScrolledStyle}}">
+        <slot name="header-scrolled" />
+      </view>
+    </view>
     <slot name="header" />
   </view>
   <view class="mptk-motion-scroll__overlay"><slot name="overlay" /></view>

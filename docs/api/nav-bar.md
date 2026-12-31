@@ -6,6 +6,8 @@
 
 同出口另导出 `setNavBarHomePolicy` / `getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 及 `NavBarHomeTarget` / `NavBarHomePayload` / `NavBarHomeOptions` / `NavBarHomePolicy` / `NavBarLeftResolution` 类型，供非 React 场景复用同一判定。
 
+命名档案同出口另导出 `setNavBarPresets` / `getNavBarPresets` / `resolveNavBarProps` / `NAV_BAR_SCROLL_FADE_DEFAULTS` 与 `NavBarPreset` / `NavBarPresetName` / `NavBarPresetMap` / `NavBarScrollFadeMode` / `NavBarScrollFadeOptions` / `NavBarSlot` / `NavBarSlotContext` 类型；`withNavBar({ presets })` 也会把它们写入同一个跨分包单例。
+
 ### 参数 / 输入
 
 `NavBarProps` 全量参数如下。标「透传」的五项在 `KitPage navBar` 上同名可用，完整判定规则见[应用级接入](app.md#导航栏左侧按钮与回首页)，这里不重复。
@@ -14,7 +16,7 @@
 |---|---|---|---|---|
 | `statusBarHeight` | number | 是 | 非负数 | 状态栏高度（px）；`KitPage navBar` 不传，由宿主注入的真值补齐 |
 | `menuButton` | `{ top: number; height: number }` | 是 | 胶囊顶部与高度（px） | 胶囊几何；同上，`KitPage navBar` 不传 |
-| `title` | string | 否 | — | 标题文本 |
+| `title` | ReactNode | 否 | — | 标题内容（兼容原有字符串） |
 | `titleIcon` | ReactNode | 否 | — | 标题前的内容，通常是项目 logo |
 | `showBack` | boolean | 否 | `undefined` / `true` / `false` | 三态：不传按栈自动判定，`true` 强制返回，`false` 不渲染；显式传值时不读页面栈、不跑 `isRoot` / `resolveHome` |
 | `backIcon` | ReactNode | 否 | — | 返回键内容，默认 `common.base:move-left` 图标（`size="md"`）；根页要返回请用 `onBack`，`router.back()` 在栈深 1 会自行取消 |
@@ -24,6 +26,33 @@
 | `isRoot` | `(route: string, stack: readonly string[]) => boolean \| undefined` | 否 | `undefined` = 不接管 | 透传：本页是否根页；`true` 不出左键，`false` 显式要首页键 |
 | `resolveHome` | `(route: string) => string \| NavBarHomeTarget \| null \| undefined` | 否 | `null` / `undefined` = 继续下一级 | 透传：按路由解析本页首页目标 |
 | `onHome` | `(payload: NavBarHomePayload) => void \| Promise<void>` | 否 | — | 透传：点击首页键的动作，整体接管默认的 `router.reLaunch` |
+| `preset` | `NavBarPresetName` | 否 | 未注册名告警并降级直出 | 先展开档案链再按本 props 覆盖 |
+| `align` | `'center' \| 'left' \| 'right'` | 否 | 默认 `center` | 标题与开放槽位的水平对齐 |
+| `left` / `center` / `right` | `NavBarSlot` | 否 | 节点或 `(ctx) => ReactNode` | 开放槽位；`left` 覆盖自动返回 / 首页键，`center` 覆盖 `titleIcon + title`，`right` 落在胶囊左侧安全区；`left: null` / `right: null` 表示干净隐藏（不回退自动键、不渲染空容器），`center: null` 清除档案 `center` 并回退默认标题 |
+| `scrolledTitle` / `scrolledLeft` / `scrolledCenter` / `scrolledRight` | 同上 | 否 | 未传回落基础态字段（`overlay` 只显式给 `scrolled*`） | 滚过阈值后的双态层内容 |
+| `immersed` | boolean | 否 | 默认 `false` | 沉浸态：透明无底色；`KitPage` 据此开启 `headerOverlay`（内容从 y=0 排布） |
+| `scrollFade` | `boolean \| NavBarScrollFadeOptions` | 否 | `true` 走默认；`false` 关闭 | 滚动渐显配置（仅 `KitPage` 内置滚动壳生效） |
+| `onScrollStateChange` | `(scrolled: boolean) => void` | 否 | 仅阈值边沿翻转触发 | 与 `scrollFade.onStateChange` 同槽收敛，后层替换前层，不双执行 |
+| `variant` | `'single' \| 'base' \| 'scrolled'` | 否 | 默认 `single` | 分层渲染视图，供 `KitPage` 的 `header-base` / `header-scrolled` 槽使用；`KitPage` 另传 `managedBg` 让 `base` / `scrolled` 两层都透明且不画底线，背景与 hairline 统一由原生 `#mptk-header-bg` 承担，独立 `<NavBar variant="scrolled" />` 仍保持不透明实底与自身底线 |
+
+### 开放槽位上下文
+
+`NavBarSlotContext` 含 `statusBarHeight` / `navbarHeight` / `totalHeight` / `menuButton` / `availableWidth` / `route` / `stack` / `leftAction`（`'back' \| 'home' \| 'none'`）/ `scrolled`。`availableWidth` 在 `menuButton.left` 为有限正数时取 `Math.max(0, left)`，否则按 `windowWidth - 104` 保守兜底（屏宽不可得时 `0`，交由 CSS flex 收缩）。槽位渲染函数同步抛错只 `console.warn` 并渲染空节点。
+
+胶囊避让：`align: 'center'` 时 `__center` 左右都按胶囊安全区留白，`align: 'left' / 'right'` 在未传 `right` 槽时保留右留白；缺 `windowWidth` 但 `menuButton.width` 可得时按 `width + 16` 兜底（否则 `104`）。标题文本溢出省略号（`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`）；`title` 为非字符串节点（如 `<Image />`）时直接渲染节点，不包原生 `<Text>`。
+
+### 命名档案
+
+档案是一组 `NavBarPreset` 字段（样式、开放槽位、`scrollFade` 起止阈值与默认回调），通过 `withNavBar({ presets })` 或 `setNavBarPresets({...})` 注册，页面用 `navBar={{ preset: '名字', ...覆盖 }}` 或独立 `<NavBar preset="名字" />` 引用：
+
+- `extends` 沿链继承，循环引用 / 未注册名告警但不抛错；
+- 配置对象字段级合并（`scrollFade`：`false` 关闭、`true` 重置为默认、对象只覆盖给出的字段）；
+- 回调函数（含 `onBack` / `onHome` / `onScrollStateChange` / `scrollFade.onStateChange`）后层直接替换前层，统一收敛到顶层 `onScrollStateChange`，不隐式双执行；
+- 类型补全：消费方可 `declare module 'mp-taro-kit/nav-bar' { interface NavBarPresetMap { 'immersed-fade': true } }` 收窄 `NavBarPresetName`——未声明时可传任意 `string`，声明后获得 IDE 补全与非法名报错。
+
+页面 props 的 `className` 整体替换档案 `className`（不做拼接）。
+
+`scrollFade` 默认值 `NAV_BAR_SCROLL_FADE_DEFAULTS = { start: 80, end: 280, mode: 'overlay' }`（750 设计稿口径）；`KitPage` 折算为设备逻辑 px 后驱动 `<MotionScroll>` 的原生渐显通道：`start` 为开始渐显、`end` 为完全不透明遮盖，`mode: 'overlay'` 保持 base 层不透明并渐显背景与 scrolled 层（base 层默认隐藏 `title` / `titleIcon`，由 scrolled 层承接渐显标题；显式传 `scrolledTitle` 时 base 仍显示 `title` 并切到 `scrolledTitle`；`scrolledLeft` / `scrolledRight` 仅在显式给出时渲染于 scrolled 层），`mode: 'crossfade'` 让 base 淡出、背景与 scrolled 淡入。`background` 为 `{ light, dark }` 时按当前主题取色，未传时走 `var(--mptk-surface-1)`；`borderBottom: true` 在完全覆盖时显示底部 hairline，颜色走 `var(--mptk-border)`，粗细由原生层统一 `1px`；托管模式下 NavBar 自身不铺背景、不叠画底线。
 
 `NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `app.createKitApp(App, { navBar: withNavBar(options?) })` 注入；两项支持函数形式，在页面渲染时懒读。未配 `withNavBar` 或两项未传时，解析阶段经 `app.createKitApp` 注入的 app 配置读取器懒读 `entryPagePath ?? pages[0]` 与 `tabBar.list`。
 
@@ -75,3 +104,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-23 12:46:53：全局导航栏策略改 withNavBar 注册
 - 2026-12-23 13:19:06：补 `app.createKitApp` 写法与未配 withNavBar 时经共享 app 配置槽懒读注册首页 / tabBar 清单
 - 2026-12-25：默认返回图标由文字字符改为 `common.base:move-left` 图标字体（`size="md"`），`backIcon` 覆盖能力不变；对齐微信原生：标题字号 30px、字重 400、左键内距收至 `--mptk-space-3`
+- 2026-12-31：补命名档案（`presets` / `extends` / `NavBarPresetMap`）、开放槽位（`left` / `center` / `right` / `scrolled*` / `align` / `availableWidth`）与滚动渐显 `immersed` + `scrollFade`（`headerBase` / `headerScrolled` 分层）；返修托管背景透明、`overlay` 首屏隐藏默认标题、节点标题不包 `Text`、`null` 槽位语义、`center` 优先级与胶囊避让

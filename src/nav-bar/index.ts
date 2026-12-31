@@ -12,3 +12,16 @@ export {
   type NavBarHomeTarget,
   type NavBarLeftResolution,
 } from './home.js'
+export {
+  NAV_BAR_SCROLL_FADE_DEFAULTS,
+  getNavBarPresets,
+  resolveNavBarProps,
+  setNavBarPresets,
+  type NavBarPreset,
+  type NavBarPresetMap,
+  type NavBarPresetName,
+  type NavBarScrollFadeMode,
+  type NavBarScrollFadeOptions,
+  type NavBarSlot,
+  type NavBarSlotContext,
+} from './preset.js'

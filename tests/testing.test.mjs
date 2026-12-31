@@ -9,6 +9,7 @@ import { setKitConfig, getKitConfig, DEFAULT_KIT_CONFIG } from '../dist/config/k
 import { setPageKeyProvider, currentPageKey } from '../dist/utils/page-route.js'
 import { setKitHosts, kitHosts } from '../dist/app/kit-hosts.js'
 import { setWindowBackgroundSync } from '../dist/app/kit-window-background.js'
+import { getNavBarPresets, setNavBarPresets } from '../dist/nav-bar/preset.js'
 
 test('resetKitForTests：清掉持有旧 store 的单例，消除 split-brain', () => {
   resetKitForTests()
@@ -85,4 +86,11 @@ test('testing 出口只暴露整包复位，storage 出口不带任何复位钩�
     const mod = await import(specifier)
     assert.equal('resetHttpForTests' in mod, false, `${specifier} 不该暴露 resetHttpForTests`)
   }
+})
+
+test('resetKitForTests 清空导航栏档案单例：跨用例不串 preset', () => {
+  setNavBarPresets({ demo: { immersed: true } })
+  assert.deepEqual(Object.keys(getNavBarPresets()), ['demo'])
+  resetKitForTests()
+  assert.deepEqual(getNavBarPresets(), {}, '档案单例必须随复位清空')
 })

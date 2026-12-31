@@ -283,6 +283,7 @@ test('app 默认入口只带 core，各 withXxx 按需带入，互不串入', as
     for (const gone of [
       'KitPage', 'mptk-fab', 'floating-action', 'configureHttp', 'createHttp',
       'pickAuthorization', 'setGlobalShare', 'setBehaviorRegistry', 'setNavBarHomePolicy',
+      'setNavBarPresets', 'getNavBarPresets', 'resolveNavBarProps', 'nav-bar-presets',
     ]) {
       assert.doesNotMatch(output, forbiddenPattern(gone), `只引 app.createKitApp 却带进了 ${gone}`)
     }
@@ -290,7 +291,7 @@ test('app 默认入口只带 core，各 withXxx 按需带入，互不串入', as
     const domains = {
       http: { kept: [/function createHttp\(/, /pickAuthorization/], gone: ['configureHttp', 'createHttp', 'pickAuthorization'] },
       share: { kept: [/setGlobalShare/], gone: ['setGlobalShare'] },
-      navBar: { kept: [/setNavBarHomePolicy/], gone: ['setNavBarHomePolicy'] },
+      navBar: { kept: [/setNavBarHomePolicy/, /setNavBarPresets/], gone: ['setNavBarHomePolicy'] },
       behaviors: { kept: [/setBehaviorRegistry/], gone: ['setBehaviorRegistry'] },
       pullDownRefresh: { kept: [/setPullDownRefreshPolicy/], gone: ['setPullDownRefreshPolicy'] },
       secondFloor: { kept: [/setSecondFloorPolicy/], gone: ['setSecondFloorPolicy'] },

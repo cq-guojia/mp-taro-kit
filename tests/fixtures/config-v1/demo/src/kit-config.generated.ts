@@ -5278,7 +5278,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "运行时默认 · kitPage.secondFloor.preview.minScale",
       "group": "runtime",
       "groupLabel": "运行时默认",
-      "value": "0.74",
+      "value": "1",
       "alias": "",
       "unit": "",
       "note": "kitPage.secondFloor.preview.minScale",

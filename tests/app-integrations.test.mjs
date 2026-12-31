@@ -89,6 +89,7 @@ const { getHttp, configureHttp } = (await import('../dist/http/index.js')).defau
 const { registerPageShare, dispatchShare } = await import('../dist/share/registry.js')
 const { currentSharePagePath, setShareCurrentPagePathProvider } = await import('../dist/share/platform.js')
 const { getNavBarHomePolicy, resolveNavBarLeft, setNavBarHomePolicy } = await import('../dist/nav-bar/home.js')
+const { getNavBarPresets } = await import('../dist/nav-bar/preset.js')
 const { getBehaviorRegistry } = await import('../dist/behaviors/registry.js')
 const { getSecondFloorPolicy } = await import('../dist/kit-page/second-floor-policy.js')
 const { getLifecycleStopHandler } = await import('../dist/app/lifecycle-stop.js')
@@ -665,13 +666,17 @@ test('withNavBar：显式策略每次重设，缺席清空，默认未配时懒�
         tabBar: { list: [{ pagePath: 'pages/mine/index' }] },
       },
     }
-    createKitApp(() => null, { navBar: withNavBar({ home: '/pages/custom/index' }) })
+    const presets = { 'immersed-fade': { immersed: true, scrollFade: true } }
+    createKitApp(() => null, { navBar: withNavBar({ home: '/pages/custom/index', presets }) })
     assert.equal(getNavBarHomePolicy().home, '/pages/custom/index')
+    assert.equal('presets' in getNavBarHomePolicy(), false, 'presets 不混进回首页策略对象')
+    assert.equal(getNavBarPresets()['immersed-fade'], presets['immersed-fade'], '导航栏命名档案随 withNavBar 注入')
     const explicit = resolveNavBarLeft({ route: 'pages/detail/index', stack: ['pages/detail/index'] })
     assert.equal(explicit.target?.path, 'pages/custom/index')
 
     createKitApp(() => null)
     assert.deepEqual(getNavBarHomePolicy(), {}, '不传 navBar 时清空旧策略')
+    assert.deepEqual(getNavBarPresets(), {}, '不传 navBar 时清空旧档案')
     const fallback = resolveNavBarLeft({ route: 'pages/detail/index', stack: ['pages/detail/index'] })
     assert.equal(fallback.target?.path, 'pages/entry/index', '未配 navBar 时懒读 app 配置 entryPagePath')
 
@@ -686,6 +691,7 @@ test('withNavBar：显式策略每次重设，缺席清空，默认未配时懒�
     delete globalThis.__mptkTestApp
     setNavBarHomePolicy()
     resetKitForTests()
+    assert.deepEqual(getNavBarPresets(), {}, 'resetKitForTests 清空档案单例')
   }
 })
 

@@ -32,6 +32,10 @@ export interface MotionScrollViewportDetail {
   height: number
 }
 
+export interface MotionScrollHeaderStateDetail {
+  scrolled: boolean
+}
+
 export interface MotionScrollProps {
   scrollY?: boolean
   bounces?: boolean
@@ -60,6 +64,20 @@ export interface MotionScrollProps {
   headerCollapsed?: boolean
   /** 轨道停驻与顶栏收起的统一缓动（CSS cubic-bezier）。 */
   snapEasing?: string
+  /** 顶部固定区浮于内容之上：内容从 y=0 起排布、不写 padding-top。 */
+  headerOverlay?: boolean
+  /** 顶部固定区滚动渐显通道（背景 + base / scrolled 双层）。 */
+  headerFadeEnabled?: boolean
+  /** 开始渐显的滚动距离（px）。 */
+  headerFadeStart?: number
+  /** 完全不透明遮盖内容的滚动距离（px）。 */
+  headerFadeEnd?: number
+  /** overlay：base 保持 1；crossfade：base 淡出，scrolled 淡入。 */
+  headerFadeMode?: 'overlay' | 'crossfade'
+  /** 渐显背景色（由上层按明暗解析为具体色串）。 */
+  headerBgColor?: string
+  /** 渐显完全覆盖时的底部 hairline 色。 */
+  headerBorderColor?: string
   className?: string
   style?: string | Record<string, string | number>
   id?: string
@@ -69,6 +87,10 @@ export interface MotionScrollProps {
   leading?: ReactNode
   /** 脱离滚动流的顶部固定区，由 UI 线程统一驱动位移。 */
   header?: ReactNode
+  /** 顶部固定区的透明初始态层。 */
+  headerBase?: ReactNode
+  /** 顶部固定区的实底滚动态层。 */
+  headerScrolled?: ReactNode
   overlay?: ReactNode
   onMove?: (detail: MotionScrollMoveDetail) => void
   onThreshold?: (detail: MotionScrollThresholdDetail) => void
@@ -76,6 +98,7 @@ export interface MotionScrollProps {
   onScroll?: (detail: MotionScrollDetail) => void
   onReachbottom?: (detail: { direction: string }) => void
   onViewport?: (detail: MotionScrollViewportDetail) => void
+  onHeaderstatechange?: (detail: MotionScrollHeaderStateDetail) => void
 }
 
 /**
@@ -89,9 +112,12 @@ export function MotionScroll({
   onScroll,
   onReachbottom,
   onViewport,
+  onHeaderstatechange,
   backdrop,
   leading,
   header,
+  headerBase,
+  headerScrolled,
   overlay,
   children,
   ...props
@@ -106,9 +132,14 @@ export function MotionScroll({
       onScroll: onScroll ? (event: unknown) => onScroll(motionEventDetail<MotionScrollDetail>(event)) : undefined,
       onReachbottom: onReachbottom ? (event: unknown) => onReachbottom(motionEventDetail<{ direction: string }>(event)) : undefined,
       onViewport: onViewport ? (event: unknown) => onViewport(motionEventDetail<MotionScrollViewportDetail>(event)) : undefined,
+      onHeaderstatechange: onHeaderstatechange
+        ? (event: unknown) => onHeaderstatechange(motionEventDetail<MotionScrollHeaderStateDetail>(event))
+        : undefined,
     },
     backdrop === undefined ? null : createElement(Slot, { name: 'backdrop' }, backdrop),
     leading === undefined ? null : createElement(Slot, { name: 'leading' }, leading),
+    headerBase === undefined ? null : createElement(Slot, { name: 'header-base' }, headerBase),
+    headerScrolled === undefined ? null : createElement(Slot, { name: 'header-scrolled' }, headerScrolled),
     header === undefined ? null : createElement(Slot, { name: 'header' }, header),
     children,
     overlay === undefined ? null : createElement(Slot, { name: 'overlay' }, overlay),

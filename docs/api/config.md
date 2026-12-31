@@ -165,7 +165,7 @@ export default {
 | `secondFloor.indicatorOffsetY` / `indicatorStartOffset` / `indicatorFadeRange` / `switchRange` | `26` / `null` / `40` / `0` | 二楼指示器垂直偏移（750 稿 rpx）/ 起始偏移（`null` 按底距）/ 渐隐区间（px）/ 圆环→箭头过渡段宽度（px，`0` 临界直切） |
 | `secondFloor.indicatorColor` / `indicatorActiveColor` | `null` | 指示器未就绪 / 就绪态颜色（纯色或明暗双色；`null` 分别回落内置灰与圆环色） |
 | `secondFloor.closeButton` | `{ iconSize: 28, bottom: null, text: null }` | 关闭按钮外观：`iconSize`（px）、`bottom`（`null` 用默认 / number 按 750 稿 rpx / string 透传）、`text`（`null` 用顶层 `closeText`）；可写布尔覆盖默认对象 |
-| `secondFloor.preview` | `{ start: '4%', hintEnd: '22%', minOpacity: 0, hintOpacity: 0.09, maxOpacity: 1, minScale: 0.74, maxScale: 1, guideOpacity: 0.6 }` | 二楼预览起点 / 暗示段终点（number 按 px，string 支持 rpx / px / 视口百分比）、透明度区间与缩放区间（`minScale: 1` 即拉开即满宽） |
+| `secondFloor.preview` | `{ start: '4%', hintEnd: '22%', minOpacity: 0, hintOpacity: 0.09, maxOpacity: 1, minScale: 1, maxScale: 1, guideOpacity: 0.6 }` | 二楼预览起点 / 暗示段终点（number 按 px，string 支持 rpx / px / 视口百分比）、透明度区间与缩放区间（默认 `minScale: 1` 拉开即满宽；需放大进入可配 `0.74` 等 `>= 0` 数值） |
 | `secondFloor.transition` | `{ durationMs: 320, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', waveFlattenMs: 340 }` | 二楼开合与引导收回时长 / 缓动 / 波浪压平收没时长（ms） |
 | `secondFloor.guide` | `{ delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true }` | 引导通用外观与时序预置（页面 `secondFloor.guide` 的 `id` / `handle` 与字段覆盖它） |
 | `secondFloor.pinned` / `secondFloor.readyText` | `true` / — | 保留兼容键（`<MotionScroll>` 统一停驻展开，二楼阈值由 `threshold` 决定） |

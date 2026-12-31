@@ -32,6 +32,7 @@ import {
   mergePullDownRefreshPolicy,
   resolveBackgroundCss,
   resolveBackgroundStyle,
+  resolveThemedColor,
   type LinearGradient,
   type PullBackground,
   type PullDownRefreshBackground,
@@ -95,7 +96,9 @@ import {
 } from '../motion-scroll/index.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
+import { getNavBarPresets, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { resolveLengthPx } from '../utils/css-length.js'
 
 export type {
   KitPageSecondFloorGuideInterruptReason,
@@ -152,10 +155,31 @@ function createMotionFrameChannel(): MotionFrameChannel {
 }
 
 /** 把页面壳的导航配置补成 NavBar 完整入参；几何只读注入真值，不在页面壳里另算一套。 */
-function resolveNavBarProps(navBar: KitPageNavBarProps | false | undefined): NavBarProps | null {
+function buildKitPageNavBarProps(navBar: KitPageNavBarProps | false | undefined): NavBarProps | null {
   if (!navBar) return null
   const safeArea = getSafeAreaSnapshot()
-  return { statusBarHeight: safeArea.statusBar, menuButton: safeArea.menuButton, ...navBar }
+  return resolveNavBarPresetProps(
+    { statusBarHeight: safeArea.statusBar, menuButton: safeArea.menuButton, ...navBar },
+    getNavBarPresets(),
+  )
+}
+
+/** 渐显阈值折算：750 稿数字 / 'Npx' / 'Nrpx' / 'N%'（百分比按视口高）→ 设备逻辑 px；非法值告警回默认。 */
+function resolveScrollFadeLength(
+  value: number | string | undefined,
+  fallbackPx: number,
+  viewportHeight: number,
+  label: string,
+): number {
+  if (value === undefined) return fallbackPx
+  if (typeof value === 'string' && value.trim().endsWith('%')) {
+    const percent = Number(value.trim().slice(0, -1))
+    if (Number.isFinite(percent)) return Math.max(0, (viewportHeight * percent) / 100)
+  }
+  const px = resolveLengthPx(value)
+  if (px !== null) return Math.max(0, px)
+  console.warn(`[mp-taro-kit/kit-page] scrollFade.${label} 长度非法：${String(value)}，已回落默认值`)
+  return fallbackPx
 }
 
 /** 页面级数值覆盖只接受有限正数，非法值开发期告警并回落全局默认。 */
@@ -1227,19 +1251,46 @@ export function KitPage({
   )
   const secondFloorWaveColorCss = resolveSecondFloorWaveColor(mergedSecondFloor.waveColor, dark)
   const safeArea = getSafeAreaSnapshot()
-  const navBarProps = resolveNavBarProps(navBar)
+  const navBarProps = buildKitPageNavBarProps(navBar)
   const hasTopArea = navBarProps !== null || (header !== null && header !== undefined)
   const effectiveHideNavBar = builtInScroll && hasTopArea && mergedSecondFloor.hideNavBar === true
   const motionHeaderOffsetMode = effectiveHideNavBar ? 'collapse' : 'none'
   // 首帧量测前仅导航栏时可用安全区真值兜底，避免内容顶距闪烁；有 header 时量测后修正。
   const [measuredTopAreaHeight, setMeasuredTopAreaHeight] = useState<number | null>(null)
-  const topAreaHeight = measuredTopAreaHeight
-    ?? (navBarProps !== null && header == null ? safeArea.top : 0)
-  const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
-  const waveHasNavBar = navBarProps !== null
   // Skyline 不支持 scroll-view 子节点的百分比高度，量整舞台实高给内容与全屏二楼确定 px 高度。
   const [contentMinHeight, setContentMinHeight] = useState<number | null>(null)
   const viewportHeight = contentMinHeight ?? readInitialViewportHeight()
+  if (
+    !builtInScroll
+    && navBarProps !== null
+    && (navBarProps.immersed === true || (navBarProps.scrollFade !== undefined && navBarProps.scrollFade !== false))
+  ) {
+    console.warn('[mp-taro-kit/kit-page] scroll={false} 时 navBar 的 immersed / scrollFade 不会生效；请开启内置滚动壳')
+  }
+  const resolvedScrollFade = navBarProps?.scrollFade
+  const scrollFadeEnabled = builtInScroll && navBarProps !== null
+    && resolvedScrollFade !== undefined && resolvedScrollFade !== false
+  const fadeDefaultStart = resolveLengthPx(80) ?? 40
+  const fadeDefaultEnd = resolveLengthPx(280) ?? 140
+  const fadeOptions = scrollFadeEnabled && typeof resolvedScrollFade === 'object' ? resolvedScrollFade : {}
+  const fadeStartRaw = resolveScrollFadeLength(fadeOptions.start, fadeDefaultStart, viewportHeight, 'start')
+  const fadeStart = Math.max(0, fadeStartRaw)
+  let fadeEnd = resolveScrollFadeLength(fadeOptions.end, fadeDefaultEnd, viewportHeight, 'end')
+  if (fadeEnd < fadeStart + 1) {
+    console.warn(`[mp-taro-kit/kit-page] scrollFade.end (${String(fadeEnd)}) 必须大于 start (${String(fadeStart)})，已纠正为 start + 1`)
+    fadeEnd = fadeStart + 1
+  }
+  const fadeMode = fadeOptions.mode === 'crossfade' ? 'crossfade' : 'overlay'
+  const fadeDefaultBg = 'var(--mptk-surface-1)'
+  const fadeBgColor = resolveThemedColor(fadeOptions.background, dark, fadeDefaultBg) ?? fadeDefaultBg
+  const fadeBorderColor = scrollFadeEnabled && fadeOptions.borderBottom === true ? 'var(--mptk-border)' : ''
+  const headerOverlay = navBarProps !== null
+    && (navBarProps.immersed === true || (scrollFadeEnabled && navBarProps.immersed !== false))
+  const topAreaHeight = scrollFadeEnabled
+    ? safeArea.top + (header != null ? (measuredTopAreaHeight ?? 0) : 0)
+    : (measuredTopAreaHeight ?? (navBarProps !== null && header == null ? safeArea.top : 0))
+  const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
+  const waveHasNavBar = navBarProps !== null
   const panelHeightForThreshold = secondFloorMode === 'panel'
     ? resolveSecondFloorHeightPx('panel', mergedSecondFloor.height, viewportHeight)
     : null
@@ -1725,7 +1776,7 @@ export function KitPage({
     ? Math.max(0, secondFloorHeightPx - topAreaHeight)
     : secondFloorHeightPx
   const openSnap = secondFloorMode === 'panel' ? panelOpenSnap : fullOpenSnap
-  const contentMinHeightPx = Math.max(0, viewportHeight - topAreaHeight)
+  const contentMinHeightPx = headerOverlay ? viewportHeight : Math.max(0, viewportHeight - topAreaHeight)
   const refreshTriggered = hasRefresh && refreshState.state.triggered
   const guidePeekHeight = guide.peekHeight
   const guidePeekActive = guide.peekActive
@@ -1776,12 +1827,21 @@ export function KitPage({
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
   // navBar 与 header 统一包成顶部固定区，作为 MotionScroll header 槽与一楼/二楼同拍联动。
+  // 开启滚动渐显时导航栏拆成 base / scrolled 两个具名槽，header 仍独立挂在 NavBar 下方。
+  const headerNode = header !== null && header !== undefined ? header : null
   const topAreaNode = hasTopArea ? (
     <View id={`${internalIdRef.current}-top-area`} className="mptk-kit-page__top-area">
-      {navBarProps === null ? null : <NavBar {...navBarProps} />}
-      {header !== null && header !== undefined ? header : null}
+      {scrollFadeEnabled || navBarProps === null ? null : <NavBar {...navBarProps} />}
+      {headerNode}
     </View>
   ) : undefined
+  const fadeHeaderBase = scrollFadeEnabled && navBarProps !== null
+    ? <NavBar {...navBarProps} variant="base" managedBg />
+    : undefined
+  const fadeHeaderScrolled = scrollFadeEnabled && navBarProps !== null
+    ? <NavBar {...navBarProps} variant="scrolled" managedBg />
+    : undefined
+  const motionHeader = scrollFadeEnabled ? (headerNode === null ? undefined : topAreaNode) : topAreaNode
   // 局部 panel 遮罩：盖在面板下方一楼之上并拦截点击，点它即关闭二楼返回一楼。
   // 直接挂在 stage 内且层级高于 MotionScroll 内部槽，避免 slot 层 pointer-events / 叠层差异吞点击；高度按视口给确定 px。
   const shieldTop = effectiveHideNavBar ? secondFloorHeightPx : topAreaHeight + secondFloorHeightPx
@@ -1844,7 +1904,16 @@ export function KitPage({
                   headerOffsetMode={motionHeaderOffsetMode}
                   headerHeight={topAreaHeight}
                   headerCollapsed={headerCollapsed}
-                  header={topAreaNode}
+                  headerOverlay={headerOverlay}
+                  headerFadeEnabled={scrollFadeEnabled}
+                  headerFadeStart={fadeStart}
+                  headerFadeEnd={fadeEnd}
+                  headerFadeMode={fadeMode}
+                  headerBgColor={fadeBgColor}
+                  headerBorderColor={fadeBorderColor}
+                  headerBase={fadeHeaderBase}
+                  headerScrolled={fadeHeaderScrolled}
+                  header={motionHeader}
                   leading={hasRefresher ? (
                     <PullRefreshSlot
                       channel={channel}
@@ -1932,6 +2001,15 @@ export function KitPage({
                   onMove={handleMotionMove}
                   onThreshold={handleMotionThreshold}
                   onSettle={handleMotionSettle}
+                  onHeaderstatechange={scrollFadeEnabled && navBarProps?.onScrollStateChange !== undefined
+                    ? (detail) => {
+                        try {
+                          navBarProps.onScrollStateChange?.(detail.scrolled)
+                        } catch (error) {
+                          console.warn('[mp-taro-kit/kit-page] navBar.onScrollStateChange 回调抛错：', error)
+                        }
+                      }
+                    : undefined}
                   onScroll={(detail) => {
                     guide.notifyScroll()
                     onScroll(detail.scrollTop)

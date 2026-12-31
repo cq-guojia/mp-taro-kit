@@ -25,9 +25,11 @@ const COMPONENTS = [
       'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
       'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
       'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
+      'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
+      'header-fade-mode', 'header-bg-color', 'header-border-color',
     ],
-    events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport'],
-    slots: ['backdrop', 'leading', 'overlay', 'header'],
+    events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange'],
+    slots: ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'],
   },
   {
     name: 'motion-scale',

@@ -776,7 +776,7 @@ export default {
           "minOpacity": 0,      // 最小透明度
           "hintOpacity": 0.09,  // 暗示段透明度
           "maxOpacity": 1,      // 最大透明度
-          "minScale": 0.74,     // 起始宽度比例（设 1 即拉开即满宽）
+          "minScale": 1,        // 起始宽度比例（默认 1 即拉开即满宽；传 0.01~1 可做放大进入）
           "maxScale": 1,        // 最大缩放
           "guideOpacity": 0.6,  // 引导态透明度
         },

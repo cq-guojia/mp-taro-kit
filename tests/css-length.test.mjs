@@ -235,3 +235,17 @@ test('setCssLengthResizeDispose：重注册先退旧、resetKitForTests 自动�
   resetKitForTests()
   assert.deepEqual(calls, ['first', 'second'], 'resetKitForTests 必须执行当前退订句柄')
 })
+
+test('configureSafeArea：menuButton 可选透传 left / width，未传时保持 { top, height }', async () => {
+  const { getSafeAreaSnapshot } = await import('../dist/utils/safe-area.js')
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 44, menuButton: { top: 48, height: 32 } })
+  assert.deepEqual(getSafeAreaSnapshot().menuButton, { top: 48, height: 32 })
+
+  configureSafeArea({ statusBarHeight: 44, menuButton: { top: 48, height: 32, left: 280, width: 87 } })
+  assert.deepEqual(getSafeAreaSnapshot().menuButton, { top: 48, height: 32, left: 280, width: 87 })
+
+  configureSafeArea({ statusBarHeight: 44, menuButton: { top: 48, height: 32, left: Number.NaN, width: Number.POSITIVE_INFINITY } })
+  assert.deepEqual(getSafeAreaSnapshot().menuButton, { top: 48, height: 32 })
+  resetKitForTests()
+})

@@ -1,22 +1,37 @@
 import { View, Text } from '@tarojs/components'
-import { useDidShow } from '@tarojs/taro'
-import { useReducer, type ReactNode } from 'react'
+import Taro, { useDidShow } from '@tarojs/taro'
+import { useReducer, type CSSProperties, type ReactNode } from 'react'
 import router from '../router/index.js'
 import { Icon } from '../icon/Icon.js'
-import { getNavBarHomePolicy, resolveNavBarLeft, type NavBarHomeOptions } from './home.js'
+import { getNavBarHomePolicy, resolveNavBarLeft } from './home.js'
+import {
+  getNavBarPresets,
+  resolveNavBarProps as resolvePresetNavBarProps,
+  type NavBarPreset,
+  type NavBarPresetName,
+  type NavBarScrollFadeMode,
+  type NavBarSlot,
+  type NavBarSlotContext,
+} from './preset.js'
 
 export interface NavBarMenuButton {
   /** 胶囊按钮顶部相对屏幕顶部的距离（px） */
   top: number
   /** 胶囊按钮高度（px） */
   height: number
+  /** 胶囊按钮左侧相对屏幕左边的距离（px），平台提供时透传 */
+  left?: number
+  /** 胶囊按钮宽度（px），平台提供时透传 */
+  width?: number
 }
 
-export interface NavBarProps extends NavBarHomeOptions {
-  title?: string
-  /** 标题前的内容（通常是项目 logo），由调用方注入 */
-  titleIcon?: ReactNode
-  /** 状态栏高度（px），由调用方从平台取 */
+export interface NavBarProps extends Omit<NavBarPreset, 'extends'> {
+  /** 档案名；先展开档案再按本 props 覆盖（KitPage 已解析过的产物不再携带） */
+  preset?: NavBarPresetName
+  /** 分层渲染视图：single 独立使用；base / scrolled 供滚动渐显双态层使用 */
+  variant?: 'single' | 'base' | 'scrolled'
+  /** 渐显托管模式：背景与底线统一由原生 #mptk-header-bg 承担，NavBar 自身透明且不画底线 */
+  managedBg?: boolean
   statusBarHeight: number
   /** 右上胶囊按钮几何信息，由调用方从平台取 */
   menuButton: NavBarMenuButton
@@ -27,13 +42,11 @@ export interface NavBarProps extends NavBarHomeOptions {
    * 自动返回且没给 `onBack` 时走 `router.back()`。
    */
   showBack?: boolean
-  /** 返回按钮内容，默认是 `common.base:move-left` 图标（`size="md"`）；调用方可换成其他节点 */
-  backIcon?: ReactNode
-  onBack?: () => void
-  className?: string
 }
 
 const EMPTY_STACK: readonly string[] = []
+const CAPSULE_FALLBACK_INSET = 104
+const CAPSULE_FALLBACK_MARGIN = 16
 
 /** 栈读不到（未 configure / 非页面环境）按空栈处理，交给判定降级为不渲染。 */
 function readStack(): readonly string[] {
@@ -41,6 +54,15 @@ function readStack(): readonly string[] {
     return router.stack()
   } catch {
     return EMPTY_STACK
+  }
+}
+
+function readWindowWidth(): number {
+  try {
+    const width = Taro.getWindowInfo?.()?.windowWidth
+    return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : 0
+  } catch {
+    return 0
   }
 }
 
@@ -70,6 +92,26 @@ function reportNavFailure(action: string, result: Awaited<ReturnType<typeof rout
   console.warn(`[mp-taro-kit/nav-bar] ${action}失败：`, result.error.cause ?? result.error.message)
 }
 
+function renderSlot(slot: NavBarSlot, ctx: NavBarSlotContext): ReactNode {
+  if (typeof slot !== 'function') return slot
+  try {
+    return slot(ctx)
+  } catch (error) {
+    console.warn('[mp-taro-kit/nav-bar] 槽位渲染函数抛错：', error)
+    return null
+  }
+}
+
+function noop(): void {}
+
+function renderTitle(title: ReactNode): ReactNode {
+  if (title === undefined || title === null) return null
+  if (typeof title === 'string' || typeof title === 'number') {
+    return <Text className="mptk-navbar__title">{title}</Text>
+  }
+  return title
+}
+
 /**
  * 自定义导航栏：Skyline 页面 `navigationStyle: custom` 时替代原生导航条。
  * 尺寸对齐微信原生（内容区 44px、标题 17px），内容区高度 = 胶囊高 + 上下对称留白。
@@ -77,31 +119,73 @@ function reportNavFailure(action: string, result: Awaited<ReturnType<typeof rout
  * 策略默认值来自 createKitApp 的 `navBar`，页面级同名 props 覆盖；页面重新显示时重算。
  * 不使用 Skyline 命中不可靠的 fixed。
  */
-export function NavBar({
-  title,
-  titleIcon,
-  statusBarHeight,
-  menuButton,
-  showBack,
-  backIcon,
-  onBack,
-  className,
-  home,
-  isRoot,
-  resolveHome,
-  onHome,
-  homeIcon,
-}: NavBarProps) {
+export function NavBar(inputProps: NavBarProps) {
+  const props = inputProps.preset !== undefined
+    ? resolvePresetNavBarProps(inputProps, getNavBarPresets())
+    : inputProps
+  const {
+    title,
+    titleIcon,
+    align = 'center',
+    left,
+    center,
+    right,
+    scrolledTitle,
+    scrolledLeft,
+    scrolledCenter,
+    scrolledRight,
+    immersed,
+    scrollFade,
+    variant = 'single',
+    managedBg,
+    statusBarHeight,
+    menuButton,
+    showBack,
+    backIcon,
+    onBack,
+    className,
+    home,
+    isRoot,
+    resolveHome,
+    onHome,
+    homeIcon,
+  } = props
   const gap = Math.max(menuButton.top - statusBarHeight, 0)
   const contentHeight = menuButton.height + gap * 2
-  const names = ['mptk-navbar', className].filter(Boolean)
+  const totalHeight = statusBarHeight + contentHeight
+  const isScrolled = variant === 'scrolled'
+  const fadeMode: NavBarScrollFadeMode | undefined = typeof scrollFade === 'object' && scrollFade !== null
+    ? (scrollFade.mode ?? 'overlay')
+    : scrollFade === true
+      ? 'overlay'
+      : undefined
+  const overlayScrolled = isScrolled && fadeMode === 'overlay'
+  const transparent = managedBg === true || variant === 'base' || (variant === 'single' && immersed === true)
+  const border = managedBg !== true
+    && variant !== 'base'
+    && typeof scrollFade === 'object'
+    && scrollFade !== null
+    && scrollFade.borderBottom === true
+  const names = [
+    'mptk-navbar',
+    `mptk-navbar--align-${align}`,
+    transparent ? 'mptk-navbar--transparent' : '',
+    border ? 'mptk-navbar--border' : '',
+    className,
+  ].filter(Boolean)
+
+  // overlay 的 scrolled 层只渲染显式 scrolled* 槽与标题，没有槽位消费上下文时不读栈、不跑首页判定。
+  const skipAuto = overlayScrolled
+    && scrolledLeft === undefined
+    && scrolledRight === undefined
+    && scrolledCenter === undefined
 
   // 页面栈是全局视图：隐藏页重渲染会读到别的栈顶，重新显示时必须再算一次。
   const [, refreshOnShow] = useReducer((tick: number) => tick + 1, 0)
-  useDidShow(refreshOnShow)
+  useDidShow(skipAuto ? noop : refreshOnShow)
 
   // 显式 showBack 时不跑自动判定：不读页面栈、不触发 isRoot / resolveHome 回调。
-  const auto = showBack === undefined
+  const auto = showBack === undefined && !skipAuto
     ? (() => {
         const stack = readStack()
         const route = stack.length === 0 ? '' : stack[stack.length - 1] ?? ''
@@ -124,6 +208,65 @@ export function NavBar({
   const target = auto?.target ?? null
   const homeHandler = onHome ?? policy.onHome
   const homeNode = homeIcon ?? policy.homeIcon ?? <Icon name="common.base:home" size="md" />
+  const windowWidth = readWindowWidth()
+  const capsuleLeft = typeof menuButton.left === 'number' && Number.isFinite(menuButton.left) && menuButton.left > 0
+    ? menuButton.left
+    : 0
+  const capsuleWidth = typeof menuButton.width === 'number' && Number.isFinite(menuButton.width) && menuButton.width > 0
+    ? menuButton.width
+    : 0
+  const capsuleInset = windowWidth > 0 && capsuleLeft > 0
+    ? windowWidth - capsuleLeft
+    : capsuleWidth > 0
+      ? capsuleWidth + CAPSULE_FALLBACK_MARGIN
+      : CAPSULE_FALLBACK_INSET
+  const availableWidth = capsuleLeft > 0
+    ? Math.max(0, capsuleLeft)
+    : windowWidth > 0
+      ? Math.max(0, windowWidth - CAPSULE_FALLBACK_INSET)
+      : 0
+  const slotCtx: NavBarSlotContext = {
+    statusBarHeight,
+    navbarHeight: contentHeight,
+    totalHeight,
+    menuButton,
+    availableWidth,
+    route,
+    stack,
+    leftAction: action,
+    scrolled: isScrolled,
+  }
+  const effectiveLeft = isScrolled
+    ? (scrolledLeft !== undefined ? scrolledLeft : overlayScrolled ? null : left)
+    : left
+  const effectiveCenter = isScrolled
+    ? (scrolledCenter !== undefined ? scrolledCenter : overlayScrolled ? undefined : center)
+    : center
+  const effectiveRight = isScrolled
+    ? (scrolledRight !== undefined ? scrolledRight : overlayScrolled ? null : right)
+    : right
+  const effectiveTitle = isScrolled && scrolledTitle !== undefined
+    ? scrolledTitle
+    : overlayScrolled && center !== undefined && center !== null
+      ? undefined
+      : title
+  const effectiveTitleIcon = isScrolled && scrolledTitle !== undefined
+    ? undefined
+    : overlayScrolled && center !== undefined && center !== null
+      ? undefined
+      : titleIcon
+  const hideBaseDefaultTitle = variant === 'base' && fadeMode === 'overlay' && scrolledTitle === undefined
+  const hasRight = effectiveRight !== undefined && effectiveRight !== null
+  const rightStyle: CSSProperties | undefined = !hasRight
+    ? undefined
+    : align === 'center'
+      ? { right: `${String(capsuleInset)}px` }
+      : { paddingRight: `${String(capsuleInset)}px` }
+  const centerStyle: CSSProperties = align === 'center'
+    ? { marginLeft: `${String(capsuleInset)}px`, marginRight: `${String(capsuleInset)}px` }
+    : hasRight
+      ? {}
+      : { paddingRight: `${String(capsuleInset)}px` }
 
   const handleLeft = (): void => {
     if (action === 'back') {
@@ -146,18 +289,39 @@ export function NavBar({
     invokeCallback('onHome', () => homeHandler({ route, stack, target }))
   }
 
+  const leftNode = effectiveLeft === null
+    ? null
+    : effectiveLeft !== undefined
+      ? <View className="mptk-navbar__left">{renderSlot(effectiveLeft, slotCtx)}</View>
+      : action === 'none'
+        ? null
+        : (
+            <View className="mptk-navbar__back" onClick={handleLeft}>
+              {action === 'back'
+                ? backIcon ?? <Icon name="common.base:move-left" size="md" />
+                : <View className="mptk-navbar__back-icon">{homeNode}</View>}
+            </View>
+          )
+
   return (
     <View className={names.join(' ')} style={{ paddingTop: `${statusBarHeight}px` }}>
       <View className="mptk-navbar__content" style={{ height: `${contentHeight}px` }}>
-        {action === 'none' ? null : (
-          <View className="mptk-navbar__back" onClick={handleLeft}>
-            {action === 'back'
-              ? backIcon ?? <Icon name="common.base:move-left" size="md" />
-              : <View className="mptk-navbar__back-icon">{homeNode}</View>}
-          </View>
-        )}
-        {titleIcon === undefined ? null : <View className="mptk-navbar__icon">{titleIcon}</View>}
-        {title === undefined ? null : <Text className="mptk-navbar__title">{title}</Text>}
+        {leftNode}
+        <View className="mptk-navbar__center" style={centerStyle}>
+          {effectiveCenter !== undefined && effectiveCenter !== null
+            ? renderSlot(effectiveCenter, slotCtx)
+            : hideBaseDefaultTitle
+              ? null
+              : (
+                  <>
+                    {effectiveTitleIcon === undefined ? null : <View className="mptk-navbar__icon">{effectiveTitleIcon}</View>}
+                    {renderTitle(effectiveTitle)}
+                  </>
+                )}
+        </View>
+        {hasRight ? (
+          <View className="mptk-navbar__right" style={rightStyle}>{renderSlot(effectiveRight, slotCtx)}</View>
+        ) : null}
       </View>
     </View>
   )

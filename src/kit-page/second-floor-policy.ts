@@ -37,7 +37,7 @@ export interface SecondFloorPreviewOptions {
   hintOpacity?: number
   /** 预览最大透明度 0..1，默认 1。 */
   maxOpacity?: number
-  /** 预览起始缩放（宽度比例），默认 0.74；设 1 即拉开即满宽不缩放。 */
+  /** 预览起始缩放（宽度比例），默认 1（拉开即满宽不缩放）；消费端可传 0~1（如 0.74）实现放大进入。 */
   minScale?: number
   /** 预览最大缩放，默认 1。 */
   maxScale?: number
@@ -175,7 +175,7 @@ export const SECOND_FLOOR_PREVIEW_DEFAULTS = {
   minOpacity: 0,
   hintOpacity: 0.09,
   maxOpacity: 1,
-  minScale: 0.74,
+  minScale: 1,
   maxScale: 1,
   guideOpacity: 0.6,
 } as const

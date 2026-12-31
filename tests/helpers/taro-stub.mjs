@@ -5,7 +5,7 @@
 export const TARO_COMMON_API = `
   onWindowResize: noop,
   offWindowResize: noop,
-  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, safeArea: { bottom: 780 } }),
+  getWindowInfo: () => ({ statusBarHeight: 20, screenHeight: 800, windowWidth: 375, safeArea: { bottom: 780 } }),
   getMenuButtonBoundingClientRect: () => ({ top: 30, height: 32 }),
   getAppBaseInfo: () => ({ theme: 'light' }),
   getRenderer: () => 'webview',

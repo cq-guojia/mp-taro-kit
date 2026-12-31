@@ -325,8 +325,8 @@ export interface SecondFloorPreviewMetrics {
 export const SECOND_FLOOR_PREVIEW_MIN_OPACITY = 0
 export const SECOND_FLOOR_PREVIEW_HINT_OPACITY = 0.09
 export const SECOND_FLOOR_PREVIEW_MAX_OPACITY = 1
-// 左右各留约 100rpx（550/750 ≈ 0.733）起步，保证 H * scale >= dy 全程贴紧波浪不空底，拉满正好 1.0 铺满左右。
-export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 0.74
+// 默认满宽（1）起步，避免下拉预览先缩后放；消费端需要缩放进入效果时自行传 preview.minScale（如 0.74）。
+export const SECOND_FLOOR_PREVIEW_MIN_SCALE = 1
 export const SECOND_FLOOR_PREVIEW_MAX_SCALE = 1
 
 /** 二楼预览可调曲线参数（未传回落默认常量）。 */

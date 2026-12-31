@@ -13,7 +13,12 @@ export interface SafeAreaFaces {
   /** 状态栏高度（px）；取自 Taro.getWindowInfo().statusBarHeight。 */
   readonly statusBarHeight?: number
   /** 右上胶囊几何（px）；取自 Taro.getMenuButtonBoundingClientRect()。 */
-  readonly menuButton?: { readonly top: number; readonly height: number }
+  readonly menuButton?: {
+    readonly top: number
+    readonly height: number
+    readonly left?: number
+    readonly width?: number
+  }
   /**
    * 底部横条安全区高度（px）= screenHeight - safeArea.bottom。
    * 取自 Taro.getWindowInfo()，Skyline 下 env(safe-area-inset-bottom) 不可靠，必须注入真值。
@@ -31,8 +36,13 @@ export interface SafeAreaSnapshot {
   readonly top: number
   /** 底部横条安全区高度；未注入为 0，由 CSS env() 兜底 */
   readonly bottom: number
-  /** 右上胶囊原始几何；自定义导航栏按同一份真值排版，未注入为 0 */
-  readonly menuButton: { readonly top: number; readonly height: number }
+  /** 右上胶囊原始几何；自定义导航栏按同一份真值排版，未注入为 0；left/width 在平台提供时原样透传 */
+  readonly menuButton: {
+    readonly top: number
+    readonly height: number
+    readonly left?: number
+    readonly width?: number
+  }
   readonly configured: boolean
 }
 
@@ -64,7 +74,12 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
     configure: (faces) => {
       const statusBar = faces.statusBarHeight ?? 0
       const menu = faces.menuButton
-      const menuButton = { top: menu?.top ?? 0, height: menu?.height ?? 0 }
+      const menuButton = {
+        top: menu?.top ?? 0,
+        height: menu?.height ?? 0,
+        ...(typeof menu?.left === 'number' && Number.isFinite(menu.left) ? { left: menu.left } : {}),
+        ...(typeof menu?.width === 'number' && Number.isFinite(menu.width) ? { width: menu.width } : {}),
+      }
       // 与 NavBar.tsx 完全同口径：内容高 = 胶囊高 + 上下对称留白（胶囊 top 距状态栏底 = gap）。
       // 不要写成 (top - statusBar + height) * 2——那会把胶囊高也乘进去，算出的高度偏大。
       const navbar =

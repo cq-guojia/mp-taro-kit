@@ -696,16 +696,23 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.match(source, /headerOffsetMode\?: 'none' \| 'collapse'/)
   assert.match(source, /headerHeight\?: number/)
   assert.match(source, /headerCollapsed\?: boolean/)
+  assert.match(source, /headerOverlay\?: boolean/)
+  assert.match(source, /headerFadeEnabled\?: boolean/)
+  assert.match(source, /headerBase\?: ReactNode/)
+  assert.match(source, /headerScrolled\?: ReactNode/)
   assert.match(source, /snapEasing\?: string/)
   assert.match(read('dist/motion-scroll/index.js'), /Slot/)
   const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
   for (const prop of [
     'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
     'header-height', 'header-collapsed', 'snap-easing',
+    'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
+    'header-fade-mode', 'header-bg-color', 'header-border-color',
   ]) {
     assert.ok(scrollComponent.props.includes(prop), `清单缺 ${prop}`)
   }
-  assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay', 'header'])
+  assert.ok(scrollComponent.events.includes('onHeaderstatechange'), '清单缺 onHeaderstatechange 事件')
+  assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'])
   const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
   assert.match(nativeJs, /backdropBackground:\s*\{\s*type:\s*String/)
   assert.match(nativeJs, /headerOffsetMode:\s*\{\s*type:\s*String/)
@@ -724,6 +731,8 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   for (const prop of [
     'backdrop-interactive', 'backdrop-background', 'header-offset-mode',
     'header-height', 'header-collapsed', 'snap-easing',
+    'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
+    'header-fade-mode', 'header-bg-color', 'header-border-color',
   ]) {
     assert.match(generated, new RegExp(`${prop}="\\{\\{i\\.${prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}\\}\\}"`), `base.wxml 缺 ${prop}`)
   }
@@ -775,7 +784,11 @@ test('MotionScroll 顶部区两模式：leading 锚点、内容顶距、双 appl
       ...definition.methods,
     }
     for (const fn of Object.values(definition.lifetimes)) fn.call(instance)
-    assert.deepEqual(bound, ['#mptk-surface', '#mptk-header'], '一楼与顶部区都走 UI 线程 applyAnimatedStyle')
+    assert.deepEqual(
+      bound,
+      ['#mptk-surface', '#mptk-header', '#mptk-header-bg', '#mptk-header-base', '#mptk-header-scrolled'],
+      '一楼、顶部区与滚动渐显三层都走 UI 线程 applyAnimatedStyle',
+    )
 
     instance.data.headerOffsetMode = 'collapse'
     instance.data.headerHeight = 64
@@ -831,5 +844,254 @@ test('MotionScroll：wx.worklet 缺失与自定义 snapEasing 双端一致', () 
     scroll.instance.onDragWorklet({ state: 2, deltaY: 30 })
     scroll.instance.onDragWorklet({ state: 3 })
     assert.deepEqual(bezierCalls.at(-1), [0.1, 0.2, 0.3, 0.4], 'Worklet 停驻消费同一组解析后的缓动数值')
+  })
+})
+
+test('滚动渐显通道：清单 / WXML 分层结构 / React 槽位与事件包装齐全', () => {
+  const scrollComponent = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
+  for (const prop of [
+    'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
+    'header-fade-mode', 'header-bg-color', 'header-border-color',
+  ]) {
+    assert.ok(scrollComponent.props.includes(prop), `清单缺 ${prop}`)
+  }
+  assert.ok(scrollComponent.events.includes('onHeaderstatechange'), '清单缺 onHeaderstatechange')
+  assert.ok(scrollComponent.slots.includes('header-base'))
+  assert.ok(scrollComponent.slots.includes('header-scrolled'))
+  const wrapper = read('src/motion-scroll/index.tsx')
+  assert.match(wrapper, /createElement\(Slot, \{ name: 'header-base' \}, headerBase\)/)
+  assert.match(wrapper, /createElement\(Slot, \{ name: 'header-scrolled' \}, headerScrolled\)/)
+  assert.match(wrapper, /onHeaderstatechange/)
+  const wxml = nativeRead('components/motion-scroll/index.wxml')
+  assert.match(wxml, /class="mptk-motion-scroll__header-fade-box"/)
+  assert.match(wxml, /id="mptk-header-bg" class="mptk-motion-scroll__header-bg" style="\{\{_headerBgStyle\}\}"/)
+  assert.match(wxml, /id="mptk-header-base" class="mptk-motion-scroll__header-layer \{\{_headerBaseHit \? '' : 'mptk-motion-scroll__passive'\}\}" style="\{\{_headerBaseStyle\}\}"/)
+  assert.match(wxml, /id="mptk-header-scrolled" class="mptk-motion-scroll__header-layer mptk-motion-scroll__header-layer--overlay \{\{_headerScrolledHit \? '' : 'mptk-motion-scroll__passive'\}\}" style="\{\{_headerScrolledStyle\}\}"/)
+  assert.match(wxml, /<slot name="header-base" \/>/)
+  assert.match(wxml, /<slot name="header-scrolled" \/>/)
+  assert.match(wxml, /<\/view>\s*<slot name="header" \/>/, 'header 槽在 fade-box 下方正常文档流')
+  const wxss = nativeRead('components/motion-scroll/index.wxss')
+  assert.match(wxss, /\.mptk-motion-scroll__header-fade-box\s*\{[^}]*position:\s*relative/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*background-color:\s*var\(--mptk-surface-1\)/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*pointer-events:\s*none/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*z-index:\s*0/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-layer\s*\{[^}]*position:\s*relative/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-layer--overlay\s*\{[^}]*position:\s*absolute/)
+  const generated = read('demo/dist/base.wxml')
+  assert.match(generated, /bindheaderstatechange="eh"/, 'base.wxml 触发事件绑定缺失')
+})
+
+test('MotionScroll WebView 降级：headerOverlay 去掉内容顶距、渐显量化与边沿事件、pointer-events 切换', () => {
+  const fallback = loadNative('motion-scroll', false)
+  fallback.instance.data.headerOverlay = true
+  fallback.instance.data.headerHeight = 64
+  fallback.instance._syncConfig()
+  assert.equal(fallback.instance.data._leadingStyle, 'top: 0px;', 'overlay 下 leading 锚在 y=0')
+  assert.equal(fallback.instance.data._contentStyle, '', 'overlay 下内容不再写 padding-top')
+  // 外层收起与 headerOverlay 正交：collapse 位移仍写 _headerStyle。
+  fallback.instance.data.headerOffsetMode = 'collapse'
+  fallback.instance.data.headerCollapsed = true
+  fallback.instance._syncConfig()
+  assert.match(fallback.instance.data._headerStyle, /translate3d\(0px, -64px, 0px\)/)
+  fallback.instance.data.headerCollapsed = false
+  fallback.instance.data.headerOffsetMode = 'none'
+  fallback.instance.data.headerOverlay = true
+  fallback.instance.data.headerFadeEnabled = true
+  fallback.instance.data.headerFadeStart = 100
+  fallback.instance.data.headerFadeEnd = 200
+  fallback.instance.data.headerFadeMode = 'overlay'
+  fallback.instance.data.headerBgColor = '#ffffff'
+  fallback.instance.data.headerBorderColor = 'rgba(0, 0, 0, 0.10)'
+  fallback.instance._syncConfig()
+  assert.match(fallback.instance.data._headerBgStyle, /background-color: #ffffff/)
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 0/)
+  assert.match(fallback.instance.data._headerBgStyle, /border-bottom-color: rgba\(0, 0, 0, 0\.10\)/)
+  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 1/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0; pointer-events: none/)
+
+  fallback.events.length = 0
+  fallback.setDataCalls.length = 0
+  fallback.instance.onScroll({ detail: { scrollTop: 150 } })
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 0\.5/)
+  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 1; pointer-events: auto/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.5; pointer-events: none/)
+  assert.equal(fallback.events.filter((item) => item.name === 'headerstatechange').length, 0, '未到终点不触发边沿')
+  fallback.setDataCalls.length = 0
+  fallback.instance.onScroll({ detail: { scrollTop: 151 } })
+  assert.equal(fallback.setDataCalls.filter((call) => '_headerBgStyle' in call).length, 0, '变化不足 0.02 不重复 setData')
+  fallback.instance.onScroll({ detail: { scrollTop: 200 } })
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 1/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 1; pointer-events: auto/)
+  let edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: true }])
+  fallback.instance.onScroll({ detail: { scrollTop: 240 } })
+  edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.equal(edges.length, 1, '滚动态内继续滚动不重复触发边沿')
+  fallback.instance.onScroll({ detail: { scrollTop: 0 } })
+  edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: true }, { scrolled: false }])
+
+  // crossfade：base 淡出并在过半后关 pointer-events；scrolled 淡入过半后才放开点击。
+  fallback.instance.data.headerFadeMode = 'crossfade'
+  fallback.instance._syncConfig()
+  fallback.instance.onScroll({ detail: { scrollTop: 125 } })
+  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 0\.75; pointer-events: auto/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.25; pointer-events: none/)
+  fallback.instance.onScroll({ detail: { scrollTop: 175 } })
+  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 0\.25; pointer-events: none/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.75; pointer-events: auto/)
+})
+
+test('MotionScroll Skyline Worklet：SharedValue 驱动三层渐显、边沿 runOnJS 预绑定与 overlay / crossfade 样式', () => {
+  withWorklet(() => {
+    const boundCallbacks = {}
+    const events = []
+    const definition = loadDefinition('motion-scroll')
+    const instance = {
+      renderer: 'skyline',
+      data: {
+        ...(definition.data || {}),
+        ...Object.fromEntries(Object.entries(definition.properties).map(([key, prop]) => [key, prop.value])),
+      },
+      setData(patch, callback) { Object.assign(this.data, patch); if (typeof callback === 'function') callback() },
+      triggerEvent(eventName, detail) { events.push({ name: eventName, detail }) },
+      applyAnimatedStyle(selector, callback) { boundCallbacks[selector] = callback },
+      createSelectorQuery() {
+        const query = { select: () => ({ boundingClientRect: () => query, exec: () => {} }), exec: () => {} }
+        return query
+      },
+      ...definition.methods,
+    }
+    for (const fn of Object.values(definition.lifetimes)) fn.call(instance)
+    instance.data.headerOverlay = true
+    instance.data.headerHeight = 64
+    instance.data.headerFadeEnabled = true
+    instance.data.headerFadeStart = 100
+    instance.data.headerFadeEnd = 200
+    instance.data.headerFadeMode = 'overlay'
+    instance._syncConfig()
+    assert.equal(instance.data._contentStyle, '', 'overlay 下内容从 y=0 起排布')
+    assert.equal(instance.data._leadingStyle, 'top: 0px;')
+    assert.ok(instance._sharedHeaderFade && instance._sharedHeaderScrolled, '渐显进度与边沿状态存 SharedValue')
+
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 150 } })
+    assert.equal(instance._sharedHeaderFade.value, 0.5)
+    assert.equal(instance._sharedHeaderScrolled.value, 0)
+    assert.deepEqual(boundCallbacks['#mptk-header-bg'](), { opacity: 0.5 })
+    assert.deepEqual(boundCallbacks['#mptk-header-base'](), { opacity: 1, pointerEvents: 'auto' })
+    assert.deepEqual(boundCallbacks['#mptk-header-scrolled'](), { opacity: 0.5, pointerEvents: 'none' })
+    assert.equal(events.filter((item) => item.name === 'headerstatechange').length, 0)
+
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 200 } })
+    assert.equal(instance._sharedHeaderFade.value, 1)
+    assert.equal(instance._sharedHeaderScrolled.value, 1)
+    assert.deepEqual(
+      events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail),
+      [{ scrolled: true }],
+      '到达终点通过预绑定 runOnJS 触发一次边沿',
+    )
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 260 } })
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 0 } })
+    assert.deepEqual(
+      events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail),
+      [{ scrolled: true }, { scrolled: false }],
+      '带内与回顶边沿各只翻转一次',
+    )
+
+    instance.data.headerFadeMode = 'crossfade'
+    instance._syncConfig()
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 175 } })
+    assert.deepEqual(boundCallbacks['#mptk-header-base'](), { opacity: 0.25, pointerEvents: 'none' })
+    assert.deepEqual(boundCallbacks['#mptk-header-scrolled'](), { opacity: 0.75, pointerEvents: 'auto' })
+    assert.deepEqual(events.filter((item) => item.name === 'headerstatechange').at(-1).detail, { scrolled: false }, '未达终点仍是未滚动边沿')
+
+    // 非渐显场景：bg 与 scrolled 隐藏、base 保持可见，不占布局。
+    instance.data.headerFadeEnabled = false
+    instance._syncConfig()
+    assert.deepEqual(boundCallbacks['#mptk-header-bg'](), { opacity: 0 })
+    assert.deepEqual(boundCallbacks['#mptk-header-base'](), { opacity: 1, pointerEvents: 'auto' })
+    assert.deepEqual(boundCallbacks['#mptk-header-scrolled'](), { opacity: 0, pointerEvents: 'none' })
+    assert.match(instance.data._headerBgStyle, /opacity: 0/)
+  })
+})
+
+test('MotionScroll 渐显刷新：_scrollToTop 归零与 _syncConfig 改阈值后状态同步、边沿回调与 pointer 兜底 class', () => {
+  // WebView 降级
+  const fallback = loadNative('motion-scroll', false)
+  fallback.instance.data.headerOverlay = true
+  fallback.instance.data.headerFadeEnabled = true
+  fallback.instance.data.headerFadeStart = 100
+  fallback.instance.data.headerFadeEnd = 200
+  fallback.instance.data.headerFadeMode = 'overlay'
+  fallback.instance.data.headerBgColor = '#ffffff'
+  fallback.instance._syncConfig()
+  fallback.instance.onScroll({ detail: { scrollTop: 200 } })
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 1/)
+  assert.equal(fallback.instance.data._headerScrolledHit, true)
+  assert.equal(fallback.instance.data._headerBaseHit, true, 'overlay 下 base 层始终可点')
+  let edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: true }])
+
+  fallback.events.length = 0
+  fallback.instance._scrollToTop()
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 0/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0; pointer-events: none/)
+  assert.equal(fallback.instance.data._headerScrolledHit, false, '回顶后 scrolled 层 class 兜底关点击')
+  assert.equal(fallback.instance.data._headerBaseHit, true)
+  edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: false }], '程序回顶也要派发边沿 false')
+
+  fallback.instance.onScroll({ detail: { scrollTop: 220 } })
+  fallback.events.length = 0
+  fallback.instance.data.headerFadeStart = 200
+  fallback.instance.data.headerFadeEnd = 300
+  fallback.instance._syncConfig()
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 0\.2/, '改阈值后按当前 scrollTop 重算进度')
+  assert.equal(fallback.instance.data._headerScrolledHit, false)
+  edges = fallback.events.filter((item) => item.name === 'headerstatechange')
+  assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: false }], '阈值变化触发边沿翻转')
+
+  // Skyline Worklet
+  withWorklet(() => {
+    const worklet = loadNative('motion-scroll', true)
+    const { instance, events } = worklet
+    instance.data.headerOverlay = true
+    instance.data.headerFadeEnabled = true
+    instance.data.headerFadeStart = 100
+    instance.data.headerFadeEnd = 200
+    instance.data.headerFadeMode = 'overlay'
+    instance._syncConfig()
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 200 } })
+    assert.equal(instance._sharedHeaderFade.value, 1)
+    assert.equal(instance._sharedHeaderScrolled.value, 1)
+    assert.equal(instance.data._headerScrolledHit, true)
+    assert.deepEqual(events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail), [{ scrolled: true }])
+
+    events.length = 0
+    instance._scrollToTop()
+    assert.equal(instance._sharedHeaderFade.value, 0, '回顶同步清空 SharedValue 进度')
+    assert.equal(instance._sharedHeaderScrolled.value, 0)
+    assert.equal(instance.data._headerScrolledHit, false, '回顶同步 pointer 兜底 class')
+    assert.deepEqual(events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail), [{ scrolled: false }])
+
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 120 } })
+    events.length = 0
+    instance.data.headerFadeStart = 100
+    instance.data.headerFadeEnd = 150
+    instance._syncConfig()
+    assert.equal(instance._sharedHeaderFade.value, 0.4, '改阈值后按共享 scrollTop 重算')
+    assert.equal(instance._sharedHeaderScrolled.value, 0)
+    instance.data.headerFadeEnd = 110
+    instance._syncConfig()
+    assert.equal(instance._sharedHeaderFade.value, 1)
+    assert.equal(instance._sharedHeaderScrolled.value, 1)
+    assert.deepEqual(events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail), [{ scrolled: true }], '阈值跨越派发边沿 true')
+
+    instance.data.headerFadeMode = 'crossfade'
+    instance.data.headerFadeEnd = 200
+    instance._syncConfig()
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 175 } })
+    assert.equal(instance.data._headerBaseHit, false, 'crossfade 过半后 JS class 关掉 base 点击')
+    assert.equal(instance.data._headerScrolledHit, true, 'crossfade 过半后 scrolled 层 class 放开点击')
   })
 })

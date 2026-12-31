@@ -128,7 +128,7 @@ export const HOST_KIT_CONFIG = {
           "minOpacity": 0,
           "hintOpacity": 0.09,
           "maxOpacity": 1,
-          "minScale": 0.74,
+          "minScale": 1,
           "maxScale": 1,
           "guideOpacity": 0.6,
         },

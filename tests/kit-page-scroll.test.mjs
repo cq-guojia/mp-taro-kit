@@ -282,7 +282,7 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
     closeButton: { iconSize: 28, bottom: null, text: null },
     preview: {
       start: '4%', hintEnd: '22%', minOpacity: 0, hintOpacity: 0.09,
-      maxOpacity: 1, minScale: 0.74, maxScale: 1, guideOpacity: 0.6,
+      maxOpacity: 1, minScale: 1, maxScale: 1, guideOpacity: 0.6,
     },
     transition: { durationMs: 320, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', waveFlattenMs: 340 },
     guide: { delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true },
@@ -1053,27 +1053,28 @@ test('secondFloor 纯函数：状态机、进度、位移上限、高度解析�
     }
   }
 
-  assert.deepEqual(resolveSecondFloorPreview(0, 210, 350), { progress: 0, opacity: 0, scale: 0.74 })
-  assert.deepEqual(resolveSecondFloorPreview(210, 210, 350), { progress: 0, opacity: 0, scale: 0.74 })
+  assert.deepEqual(resolveSecondFloorPreview(0, 210, 350), { progress: 0, opacity: 0, scale: 1 })
+  assert.deepEqual(resolveSecondFloorPreview(210, 210, 350), { progress: 0, opacity: 0, scale: 1 })
   const early = resolveSecondFloorPreview(238, 210, 350)
   assert.equal(Number(early.progress.toFixed(2)), 0.2)
   assert.equal(early.opacity, 0.7143, '单段模式 20% 行程迅速升至约 71%')
   const mid = resolveSecondFloorPreview(280, 210, 350)
   assert.equal(mid.progress, 0.5)
   assert.equal(mid.opacity, 0.9091, '50% 行程透明度约 91%')
-  assert.equal(mid.scale, 0.805)
+  assert.equal(mid.scale, 1)
+  assert.equal(resolveSecondFloorPreview(280, 210, 350, undefined, { minScale: 0.74 }).scale, 0.805, '显式 minScale=0.74 时保留缓入放大')
   const late = resolveSecondFloorPreview(322, 210, 350)
   assert.equal(Number(late.progress.toFixed(2)), 0.8)
   assert.equal(late.opacity, 0.9756, '80% 行程柔和收尾至约 98%')
   assert.deepEqual(resolveSecondFloorPreview(350, 210, 350), { progress: 1, opacity: 1, scale: 1 })
   assert.deepEqual(resolveSecondFloorPreview(500, 210, 350), { progress: 1, opacity: 1, scale: 1 })
-  // 两段模式：4%(30) → 22%(165) 极慢暗示 0% → 9%，缩放保持 74%；过 22% 后恢复快显。
+  // 两段模式：4%(30) → 22%(165) 极慢暗示 0% → 9%，默认缩放保持 100%；显式 minScale=0.74 时从 74% 起步放大。
   assert.equal(resolveSecondFloorPreview(30, 30, 750, 165).opacity, 0)
-  assert.deepEqual(resolveSecondFloorPreview(97.5, 30, 750, 165), { progress: 0.0938, opacity: 0.045, scale: 0.74 })
+  assert.deepEqual(resolveSecondFloorPreview(97.5, 30, 750, 165), { progress: 0.0938, opacity: 0.045, scale: 1 })
   assert.equal(resolveSecondFloorPreview(165, 30, 750, 165).opacity, 0.09, '22% 转折点恰好 9%')
-  assert.equal(resolveSecondFloorPreview(165, 30, 750, 165).scale, 0.74)
+  assert.equal(resolveSecondFloorPreview(165, 30, 750, 165).scale, 1)
   assert.equal(resolveSecondFloorPreview(282, 30, 750, 165).opacity, 0.74, '过 22% 后主显段 20% 迅速升至 74%')
-  assert.equal(resolveSecondFloorPreview(282, 30, 750, 165).scale, 0.7504)
+  assert.equal(resolveSecondFloorPreview(282, 30, 750, 165, { minScale: 0.74 }).scale, 0.7504)
   assert.deepEqual(resolveSecondFloorPreview(750, 30, 750, 165), { progress: 1, opacity: 1, scale: 1 })
   const forward = [210, 245, 280, 315, 350].map((dy) => resolveSecondFloorPreview(dy, 210, 350))
   const reverse = [350, 315, 280, 245, 210].map((dy) => resolveSecondFloorPreview(dy, 210, 350))
@@ -1125,7 +1126,7 @@ test('能力组装矩阵：默认禁露底 / 显式 bounces / 仅刷新 / 仅二
   const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
   assert.equal(stage?.style.height, '130px', '预览层直接延伸至 dy，由反转波浪遮罩自然裁切')
   assert.equal(viewPropsByClass('mptk-kit-second-floor--preview').style.opacity, 0.0667, 'panel 暗示段 4%→22% 极慢渐显')
-  assert.equal(viewPropsByClass('mptk-kit-second-floor--preview').style.transform, 'scale(0.74)')
+  assert.equal(viewPropsByClass('mptk-kit-second-floor--preview').style.transform, 'scale(1)')
   entry.unmount()
 
   // 4) 刷新 + 二楼：两段阈值按能力依次组装，上限取两者更大值
@@ -1174,7 +1175,7 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   assert.ok(panel?.classList.contains('mptk-kit-second-floor--full'))
   assert.equal(panel.style.pointerEvents, 'none', '预览态不拦截点击')
   assert.equal(panel.style.opacity, '0.0814', 'full 暗示段 4%→22% 极慢渐显至 9% 以内')
-  assert.equal(panel.style.transform, 'scale(0.74)', '暗示段缩放保持 74%')
+  assert.equal(panel.style.transform, 'scale(1)', '默认缩放保持 100%')
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '130px')
   assert.equal(captured?.status, 'pulling')
   assert.equal(captured?.dy, 130)
@@ -1185,7 +1186,7 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   panel = entry.container.querySelector('.mptk-kit-second-floor')
   assert.equal(captured?.status, 'ready', '过 threshold 即进入可进二楼 ready')
   assert.equal(Math.abs(captured.progress - 140 / 640) < 1e-9, true, '进度按整屏高 640 计算，未满整屏不得 100%')
-  assert.ok(Number(panel.style.opacity) < 1 && panel.style.transform === 'scale(0.74)')
+  assert.ok(Number(panel.style.opacity) < 1 && panel.style.transform === 'scale(1)')
 
   moveTo(entry, 640)
   panel = entry.container.querySelector('.mptk-kit-second-floor')
@@ -1248,7 +1249,7 @@ test('二楼 full：预览半透明微缩、松手展开停驻、波浪滑出后
   panel = entry.container.querySelector('.mptk-kit-second-floor')
   assert.ok(panel?.classList.contains('mptk-kit-second-floor--closing'))
   assert.equal(panel.style.opacity, '0')
-  assert.equal(panel.style.transform, 'scale(0.74)')
+  assert.equal(panel.style.transform, 'scale(1)')
   const closingHandle = viewPropsByClass('mptk-kit-second-floor__handle')
   assert.ok(hasToken(closingHandle.className, 'mptk-kit-second-floor__handle--closing'))
   assert.equal(closingHandle.onClick, undefined, '关闭动画期把手不可再点')
@@ -1515,7 +1516,7 @@ test('E-1/E-2 满宽同色底板与刷新态屏蔽：零左右白边、不漏灰
   assert.equal(resolveWaveBackgroundCss({ type: 'linear', direction: 'vertical', stops: [{ offset: 0, color: '#111111' }, { offset: 1, color: '#222222' }] }, true, false), 'linear-gradient(180deg, #111111 0%, #222222 100%)', '垂直渐变生成真正的 180deg 线性渐变')
 })
 
-test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中微缩 + 确定 px 面板高度', () => {
+test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + 默认满宽不缩放 + 确定 px 面板高度', () => {
   const entry = mount(h(KitPage, {
     scroll: true,
     pullDownRefresh: { threshold: 84, onRefresh: () => {} },
@@ -1525,14 +1526,14 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + center center 居中�
   moveTo(entry, 280)
   const stage = entry.container.querySelector('.mptk-kit-second-floor__preview-stage')
   assert.equal(stage?.style.height, '280px', 'dy=280 时预览层延伸至 dy，由反转波浪遮罩裁切')
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(0.75)')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(1)', '默认 minScale=1 拉开即满宽不缩放')
   const invertedWave = entry.container.querySelector('.mptk-wave__svg--inverted')
   assert.ok(invertedWave !== null, '二楼下拉态使用反转波浪遮罩，一楼底色向上拱起盖二楼')
   assert.match(invertedWave.style.backgroundImage, /viewBox='0 0 1000 120'.*fill='%23f2f3f5'.*L1000,112 L0,112 Z/, '反转波浪注入一楼同色实色 SVG，规避 mask-image 顶边渗线')
   assert.equal((entry.container.querySelector('.mptk-wave__backing')) === null, true, '反转遮罩无需额外垫底条')
   moveTo(entry, 350)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor__preview-stage')?.style.height, '350px')
-  assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(0.766)')
+  assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(1)', '默认 minScale=1 全程保持满宽')
   moveTo(entry, 750)
   assert.equal(entry.container.querySelector('.mptk-kit-second-floor--preview')?.style.transform, 'scale(1)')
   entry.unmount()
@@ -1588,7 +1589,7 @@ test('正反对称：下拉与回拉的圆环 / 箭头 / 二楼预览快照逐�
   assert.equal(forward.get(56).left, 'rotate(0deg)')
   assert.equal(forward.get(56).arrow, false)
   assert.equal(forward.get(56).panel.opacity, '0.0173', '过 4% 安全区即开始极慢暗示渐显')
-  assert.equal(forward.get(56).panel.transform, 'scale(0.74)')
+  assert.equal(forward.get(56).panel.transform, 'scale(1)')
   assert.equal(forward.get(84).right, 'rotate(0deg)', '满圆 360°')
   assert.equal(forward.get(84).arrow, false)
   assert.equal(forward.get(84).panel.opacity, '0.036')
@@ -1598,12 +1599,12 @@ test('正反对称：下拉与回拉的圆环 / 箭头 / 二楼预览快照逐�
   assert.equal(forward.get(139).right, 'rotate(0deg)')
   assert.equal(forward.get(139).arrow, false, '未达二楼阈值保持满圆')
   assert.equal(forward.get(139).panel.opacity, '0.0727')
-  assert.equal(forward.get(139).panel.transform, 'scale(0.74)')
+  assert.equal(forward.get(139).panel.transform, 'scale(1)')
   assert.equal(forward.get(140).ring, false, '达二楼阈值直切箭头、圆环立即退场')
   assert.equal(forward.get(140).arrow, true)
   assert.equal(forward.get(140).right, null)
   assert.equal(forward.get(140).panel.opacity, '0.0733')
-  assert.equal(forward.get(140).panel.transform, 'scale(0.74)')
+  assert.equal(forward.get(140).panel.transform, 'scale(1)')
   const arrowNode = entry.container.querySelector('.mptk-wave__arrow')
   assert.equal(arrowNode?.querySelectorAll('.mptk-kit-second-floor__guide-chevron').length, 2, '手动下拉与引导共用细双下尖角')
 
@@ -2869,4 +2870,199 @@ test('返修：closeButton 布尔与对象字段分层合并、guide.handle 剔�
   assert.equal(mergedGuide.rule, undefined, 'handle 形态不得混入 rule')
   assert.equal(mergedGuide.id, undefined)
   assert.equal(mergedGuide.store, undefined)
+})
+
+test('KitPage 滚动渐显：immersed 不写内容顶距、分层槽位与阈值事件透传，header 仍独立挂 NavBar 下方', () => {
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32, left: 300, width: 87 } })
+  const states = []
+  const entry = mount(h(
+    KitPage,
+    {
+      scroll: true,
+      navBar: {
+        title: '星巴克用星说',
+        immersed: true,
+        scrollFade: { start: 80, end: 280, mode: 'overlay', background: '#123456', borderBottom: true },
+        onScrollStateChange: (scrolled) => { states.push(scrolled) },
+      },
+      header: h('div', { id: 'fixed-header' }, '固定头'),
+    },
+    h('div', { id: 'body' }, '内容'),
+  ))
+  const motion = motionOf(entry.container)
+  assert.equal(motion.headerOverlay, true, 'scrollFade 默认开启 headerOverlay（内容从 y=0 排布）')
+  assert.equal(motion.headerFadeEnabled, true)
+  assert.equal(motion.headerFadeStart, 40, '750 稿 80 在默认 375 屏宽折算为 40px')
+  assert.equal(motion.headerFadeEnd, 140, '750 稿 280 在默认 375 屏宽折算为 140px')
+  assert.equal(motion.headerFadeMode, 'overlay')
+  assert.equal(motion.headerBgColor, '#123456')
+  assert.equal(motion.headerBorderColor, 'var(--mptk-border)', '默认分割线走主题 CSS 变量')
+  assert.equal(motion.headerHeight, 72, '无 header 量测前顶部区高度按 NavBar 真值 20 + 32 + 10*2 计')
+
+  const baseSlot = entry.container.querySelector('[slot="header-base"]')
+  const scrolledSlot = entry.container.querySelector('[slot="header-scrolled"]')
+  assert.ok(baseSlot?.querySelector('.mptk-navbar--transparent') != null, 'base 层挂透明导航栏')
+  const scrolledNav = scrolledSlot?.querySelector('.mptk-navbar')
+  assert.ok(scrolledNav?.classList.contains('mptk-navbar--transparent') === true, '托管背景：scrolled 层也透明，不盖死自定义背景')
+  assert.equal(scrolledNav?.classList.contains('mptk-navbar--border'), false, '托管背景：NavBar 不叠画第二根底线')
+  assert.equal(baseSlot?.textContent?.includes('星巴克用星说'), false, 'overlay 首屏 base 层默认不显标题')
+  assert.equal(scrolledSlot?.textContent?.includes('星巴克用星说'), true, 'scrolled 层承接渐显标题')
+  const headerSlot = entry.container.querySelector('[slot="header"]')
+  assert.ok(headerSlot != null, '页面 header 仍走独立 header 槽')
+  assert.ok(headerSlot.contains(entry.container.querySelector('#fixed-header')) === true, 'header 不被放进 header-base 淡出层')
+  const fixedHeader = entry.container.querySelector('#fixed-header')
+  assert.equal(baseSlot?.contains(fixedHeader), false, 'header 不在 base 层')
+
+  viewport(entry, 640)
+  assert.equal(
+    entry.container.querySelector('.mptk-kit-page__content')?.style.minHeight,
+    '640px',
+    'overlay 态内容最小高度占满视口，不扣顶部区',
+  )
+
+  fireMotion(entry, 'onHeaderstatechange', { scrolled: true })
+  fireMotion(entry, 'onHeaderstatechange', { scrolled: false })
+  assert.deepEqual(states, [true, false], 'onHeaderstatechange 边沿触发 onScrollStateChange')
+})
+
+test('KitPage 滚动渐显：单位折算 / 百分比随视口、倒置与非法值保护、暗色背景与 scroll=false 告警', () => {
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  const originalWarn = console.warn
+  const warnings = []
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    const pxEntry = mount(h(KitPage, {
+      scroll: true,
+      navBar: {
+        title: 'T',
+        scrollFade: { start: '40px', end: '160rpx', mode: 'crossfade', background: { light: '#fafafa', dark: '#101010' } },
+      },
+    }, '内容'))
+    const pxMotion = motionOf(pxEntry.container)
+    assert.equal(pxMotion.headerFadeStart, 40, "'40px' 按设备逻辑 px 直出")
+    assert.equal(pxMotion.headerFadeEnd, 80, "'160rpx' 折算逻辑 px")
+    assert.equal(pxMotion.headerFadeMode, 'crossfade')
+    assert.equal(pxMotion.headerBgColor, '#fafafa', '明暗双色按当前主题取亮色')
+    assert.equal(pxMotion.headerBorderColor, '', '未开 borderBottom 不传分割线色')
+
+    const percentEntry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: 'P', scrollFade: { start: '10%', end: '20%' } },
+    }, '内容'))
+    viewport(percentEntry, 640)
+    const percentMotion = motionOf(percentEntry.container)
+    assert.equal(percentMotion.headerFadeStart, 64, '百分比按视口高 640 * 10% 折算')
+    assert.equal(percentMotion.headerFadeEnd, 128, '百分比按视口高 640 * 20% 折算')
+
+    const badEntry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: 'B', scrollFade: { start: 'abc', end: 20 } },
+    }, '内容'))
+    const badMotion = motionOf(badEntry.container)
+    assert.equal(badMotion.headerFadeStart, 40, '非法 start 回落默认 750 稿 80 → 40px')
+    assert.equal(badMotion.headerFadeEnd, 41, 'end < start + 1 纠正为 start + 1')
+    assert.match(warnings.join('\n'), /scrollFade\.start 长度非法/)
+    assert.match(warnings.join('\n'), /scrollFade\.end .*必须大于 start/)
+
+    const staticEntry = mount(h(KitPage, {
+      scroll: false,
+      navBar: { title: 'S', immersed: true, scrollFade: true },
+    }, '内容'))
+    assert.equal(staticEntry.container.querySelectorAll('mptk-motion-scroll').length, 0, 'scroll={false} 不挂 MotionScroll')
+    assert.match(warnings.join('\n'), /scroll=\{false\} 时 navBar 的 immersed \/ scrollFade 不会生效/)
+  } finally {
+    console.warn = originalWarn
+  }
+})
+
+test('KitPage 导航栏档案：页面局部覆盖起止阈值、槽位与回调，未覆盖字段继承档案', async () => {
+  const { setNavBarPresets } = await import('../dist/nav-bar/preset.js')
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  const presetStates = []
+  setNavBarPresets({
+    'home-switch': {
+      immersed: true,
+      scrollFade: { start: 120, end: 320, mode: 'crossfade', background: '#f7f7f7' },
+      left: (ctx) => h('text', { className: 'promo-pill' }, `promo:${ctx.availableWidth}`),
+      scrolledLeft: () => h('text', { className: 'quick-tabs' }, '到店取餐'),
+      onScrollStateChange: (s) => presetStates.push(s),
+    },
+  })
+  const pageStates = []
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    navBar: {
+      preset: 'home-switch',
+      scrollFade: { end: 360 },
+      onScrollStateChange: (s) => pageStates.push(s),
+    },
+  }, '内容'))
+  const motion = motionOf(entry.container)
+  assert.equal(motion.headerFadeStart, 60, '档案 start 120 保留（750 稿 → 60px）')
+  assert.equal(motion.headerFadeEnd, 180, '页面只覆盖 end=360（→ 180px）')
+  assert.equal(motion.headerFadeMode, 'crossfade', '档案 mode 保留')
+  assert.equal(motion.headerBgColor, '#f7f7f7', '档案 background 保留')
+  assert.ok(entry.container.querySelector('[slot="header-base"] .promo-pill') != null, '档案 left 槽位生效')
+  assert.ok(entry.container.querySelector('[slot="header-scrolled"] .quick-tabs') != null, '档案 scrolledLeft 槽位生效')
+  fireMotion(entry, 'onHeaderstatechange', { scrolled: true })
+  assert.deepEqual(pageStates, [true], '页面回调替换档案回调')
+  assert.deepEqual(presetStates, [], '档案回调不隐式双执行')
+  resetKitForTests()
+})
+
+test('KitPage 滚动渐显暗色主题：background 明暗双色取暗色，未传 background 回落 surface-1 暗色', async () => {
+  const theme = (await import('../dist/theme/index.js')).default
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32 } })
+  theme.setThemeMode('dark')
+  try {
+    const explicit = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: 'D', scrollFade: { background: { light: '#fafafa', dark: '#101010' }, borderBottom: true } },
+    }, '内容'))
+    const motion = motionOf(explicit.container)
+    assert.equal(motion.headerBgColor, '#101010', '明暗双色暗色取 dark 值')
+    assert.equal(motion.headerBorderColor, 'var(--mptk-border)', '分割线统一走主题 CSS 变量')
+
+    const fallback = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: 'D2', scrollFade: true },
+    }, '内容'))
+    assert.equal(motionOf(fallback.container).headerBgColor, 'var(--mptk-surface-1)', '未传 background 走主题 CSS 变量，不硬编码明暗色')
+  } finally {
+    resetKitForTests()
+  }
+})
+
+test('KitPage 滚动渐显 + header 槽：分层容器与 header 分离，默认色走主题变量，managed 背景不被覆盖', () => {
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32, left: 300, width: 87 } })
+  const entry = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: '页面标题', immersed: true, scrollFade: { borderBottom: true } },
+    header: h('div', { id: 'fixed-header' }, '固定头'),
+  }, h('div', { id: 'body' }, '内容')))
+  const motion = motionOf(entry.container)
+  assert.equal(motion.headerBgColor, 'var(--mptk-surface-1)', '默认背景走 CSS 变量')
+  assert.equal(motion.headerBorderColor, 'var(--mptk-border)', '默认底线走 CSS 变量')
+  assert.equal(motion.headerOverlay, true)
+
+  const baseNav = entry.container.querySelector('[slot="header-base"] .mptk-navbar')
+  const scrolledNav = entry.container.querySelector('[slot="header-scrolled"] .mptk-navbar')
+  assert.ok(baseNav?.classList.contains('mptk-navbar--transparent'))
+  assert.ok(scrolledNav?.classList.contains('mptk-navbar--transparent'))
+  assert.equal(scrolledNav?.classList.contains('mptk-navbar--border'), false)
+  const headerSlot = entry.container.querySelector('[slot="header"]')
+  assert.ok(headerSlot?.contains(entry.container.querySelector('#fixed-header')) === true)
+  assert.equal(baseNav?.textContent?.includes('页面标题'), false, 'overlay base 不显默认标题')
+  assert.equal(scrolledNav?.textContent?.includes('页面标题'), true, 'overlay scrolled 显标题')
+
+  // 原生模板：fade-box 只包导航栏高度，header 槽在其下方文档流；wxss 默认背景走主题变量。
+  const wxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
+  assert.match(wxml, /class="mptk-motion-scroll__header-fade-box"[\s\S]*id="mptk-header-bg"[\s\S]*id="mptk-header-base"[\s\S]*id="mptk-header-scrolled"[\s\S]*<\/view>[\s\S]*<slot name="header" \/>/)
+  const wxss = read('scripts/plugin/native/components/motion-scroll/index.wxss')
+  assert.match(wxss, /\.mptk-motion-scroll__header-fade-box\s*\{[^}]*position:\s*relative/)
+  assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*background-color:\s*var\(--mptk-surface-1\)/)
 })
