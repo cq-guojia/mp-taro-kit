@@ -1,5 +1,6 @@
 {
   "tasks": {
+    "20261231-0723-fb6d-避免-es5-二次转译与压缩产物冲突": {"category": "缺陷修复", "created": "2026-12-31 07:23:28", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": null, "owner_name": null, "started": "2026-12-31 07:23:28", "status": "open", "tags": ["worklet", "ES5", "Skyline", "构建插件", "压缩冲突"], "title": "避免 ES5 二次转译与压缩产物冲突", "updated": "2026-12-31 07:25:53", "worklog": "worklog/202612/31-0723-fb6d-避免-es5-二次转译与压缩产物冲突.md"}
   },
   "version": "20261022000000"
 }
