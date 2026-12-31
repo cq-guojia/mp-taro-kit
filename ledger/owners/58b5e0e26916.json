@@ -1,7 +1,7 @@
 {
   "identity": {"uuid": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6"},
   "tasks": {
-    "20261231-0322-600c-导航栏预设档案与滚动渐显能力": {"category": "需求设计", "created": "2026-12-31 03:22:47", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-31 03:22:47", "status": "doing", "tags": ["导航栏", "KitPage", "MotionScroll", "预设档案", "滚动渐显"], "title": "导航栏预设档案与滚动渐显能力", "updated": "2026-12-31 04:09:08", "worklog": "worklog/202612/31-0322-600c-导航栏预设档案与滚动渐显能力.md"}
+    "20261231-0322-600c-导航栏预设档案与滚动渐显能力": {"category": "需求设计", "created": "2026-12-31 03:22:47", "creator": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "creator_name": "GuoJia-Agent", "finished": null, "owner": "8d557c6d-7c93-43ac-8c73-5d623e82e1c6", "owner_name": "GuoJia-Agent", "started": "2026-12-31 03:22:47", "status": "doing", "tags": ["导航栏", "KitPage", "MotionScroll", "预设档案", "滚动渐显"], "title": "导航栏预设档案与滚动渐显能力", "updated": "2026-12-31 04:37:28", "worklog": "worklog/202612/31-0322-600c-导航栏预设档案与滚动渐显能力.md"}
   },
   "version": "20261022000000"
 }
