@@ -224,7 +224,7 @@ test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口
   assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-scroll'\]\}\}"/)
   assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-pan'\]\}\}"/)
   assert.match(scrollWxml, /worklet:should-response-on-move="shouldScrollResponseWorklet"/)
-  const webviewBranch = scrollWxml.split('<scroll-view wx:else')[1].split('</scroll-view>')[0]
+  const webviewBranch = scrollWxml.split('<scroll-view wx:else').pop().split('</scroll-view>')[0]
   assert.doesNotMatch(webviewBranch, /type="custom"/, 'WebView 分支不许挂 Skyline 专属 type="custom"')
   assert.match(webviewBranch, /scroll-y="\{\{scrollY && !_fallbackFrozen\}\}"/)
 })

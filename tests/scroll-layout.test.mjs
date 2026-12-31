@@ -145,6 +145,8 @@ test('motion-scroll 原生结构：manifest 注册 scroll-mode、custom 分支�
   assert.match(customBlocks, /type="custom" enhanced/)
   assert.match(customBlocks, /<scroll-view[^>]*>\s*<slot \/>\s*<\/scroll-view>/, 'custom 分支 scroll-view 内必须零中间 view')
   assert.match(customBlocks, /id="mptk-surface-track"[^>]*>[\s\S]*?<slot name="leading" \/>[\s\S]*?<scroll-view/, 'track 包裹 leading 与 scroll-view')
+  assert.ok(customBlocks.indexOf('id="mptk-surface-track"') < customBlocks.indexOf('native-view="scroll-view"'), 'track 必须在手势 handler 外层，不得插在 handler 与 scroll-view 之间')
+  assert.match(customBlocks, /native-view="scroll-view"[^>]*>\s*<scroll-view\b/, 'native-view="scroll-view" 手势的直接子节点必须是 scroll-view')
   assert.doesNotMatch(customBlocks, /mptk-motion-scroll__content/, 'custom 分支不得再包内容层')
   assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__track\s*\{[^}]*box-sizing:\s*border-box/)
   assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__viewport--custom\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)

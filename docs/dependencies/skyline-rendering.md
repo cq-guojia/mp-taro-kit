@@ -16,9 +16,9 @@
 ## 限制 / 坑
 
 - 字体图标控件的字形节点只留图标类 + 字号，不要在同一节点上写 `display` / `color` / `animation`。要旋转或定尺寸，一律套外层 `View`，字形保持裸 inline —— 这是第 4、5 条的直接推论。`Loader` 的 `ring` 已改为自绘圆环（`Spinner`），不再受这两条约束；真正承载 `::before` 字形的图标（如演示站导航 logo）仍按此办理。
-- **`custom` 滚动模式的真机约束（Phase 0 待真机核实项）**：`MotionScroll` 的 `scroll-mode` 已在 `manifest.cjs` 登记并由 Taro `base.wxml` 透传（`demo/dist/base.wxml` 产物已核对 `scroll-mode="{{i.scrollMode}}"`）；`custom` 分支把位移层外移到包裹 `leading` + `<scroll-view>` 的 `#mptk-surface-track`，由 `applyAnimatedStyle('#mptk-surface-track')` 驱动，`#mptk-scroll-view` 直接放 `<slot />`。以下 5 项必须用微信开发者工具 + 真机在交付前核实，本仓库当前环境无真机 / 开发者工具，以下均**未实测**：
+- **`custom` 滚动模式的真机约束（Phase 0 待真机核实项）**：`MotionScroll` 的 `scroll-mode` 已在 `manifest.cjs` 登记并由 Taro `base.wxml` 透传（`demo/dist/base.wxml` 产物已核对 `scroll-mode="{{i.scrollMode}}"`）；`custom` 分支把位移层外移到包裹 `leading` + 手势组件 + `<scroll-view>` 的 `#mptk-surface-track`，由 `applyAnimatedStyle('#mptk-surface-track')` 驱动，`#mptk-scroll-view` 直接放 `<slot />`。`2026-12-31` 排查消费端整页 `#C3C3C3` 灰屏时确认一处违规结构并已修正：官方《手势系统》要求「手势组件仅能含有一个直接子节点」，`native-view="scroll-view"` 示例中 `<scroll-view>` 是手势组件的直接子节点；此前 `#mptk-surface-track` 插在手势组件与 `<scroll-view>` 之间，已提到手势组件外层，`native-view="scroll-view"` 手势的直接子节点恢复为 `<scroll-view>`。以下 5 项必须用微信开发者工具 + 真机在交付前核实，本仓库当前环境无真机 / 开发者工具，以下均**未实测**：
   1. `<Slot>` 透传的 `ScrollSection` / `GridView` / `ListView`（含 Fragment 平铺）是 Skyline 认可的 `<scroll-view type="custom">` 直接子节点，WebView 下 `<grid-view type="masonry">` 兼容实现与 `ScrollSection` 混排正常；
-  2. `#mptk-surface-track` 多一层容器后 `vertical-drag-gesture-handler(native-view="scroll-view")` 仍绑定惯性滚动，下拉刷新跟手 / 回弹无 2 倍速、二楼展开收起与点击命中无回归；
+  2. `#mptk-surface-track` 作为外层容器（不再夹在手势组件与 `<scroll-view>` 之间）时 `vertical-drag-gesture-handler(native-view="scroll-view")` 仍绑定惯性滚动，下拉刷新跟手 / 回弹无 2 倍速、二楼展开收起与点击命中无回归；
   3. `headerOverlay: false / true` 双态下页面底色完整遮住 `#mptk-backdrop`、反转波浪唇边叠压 `<scroll-view>` 顶边无平切 / 异常横带，二楼 `fullOpenSnap` 与 `panel` 模式 `shieldTop` 对齐无偏移；
   4. `scrollToTopToken`、`onReachBottom`、点击一楼内容区冒泡到 `.mptk-kit-page__scroll` 收起引导均正常；
   5. WebView `wx:else` 的 `_fallbackFrozen` 切 `scroll-y` 不重置滚动位置、不触发 `<grid-view type="masonry">` 重排；基础库 `< 3.0.0` 下 `<grid-view>` `padding` 行为确认（当前实现已统一降级 CSS，`>= 3.0.0` 才走原生 WebView 兼容）。
@@ -85,3 +85,4 @@ A 类通道由底座消化全部微信原生/Worklet 差异，消费端业务页
 - 2026-12-31：同步插件自动补齐 `compileWorklet / es6 / enhance = true` 与 `setting.babelSetting.ignore` 增量排除非 `mptk-native/` JS 产物的机制与边界（跳过微信侧二次转译与压缩，生产包依赖 Taro 压缩）（7.1.9）
 - 2026-12-31：下拉刷新/二楼统一 `leadingSafeTop` 与单层露出画布：移除 `1600px` `.mptk-wave__bleed` 与 `mask-image` 正向波浪（改单层反转实色 SVG），原生 `#mptk-backdrop` 支持 top-anchored 纵向渐变 `background-size` + 末色兜底，越界采用 `softMax` 双曲线橡胶阻尼（Worklet / WebView / core 同公式），插件注入页面 `navigationStyle` 元数据
 - 2026-12-31 23:35:24：补 custom 滚动模式结构、直接子节点生态与 Phase 0 待真机核实清单
+- 2027-01-01 00:52:15：排查消费端整页 #C3C3C3 灰屏：移出夹在手势组件与 scroll-view 之间的 #mptk-surface-track（违反 native-view 手势直接子节点约定），native-view 直接子节点恢复为 scroll-view
