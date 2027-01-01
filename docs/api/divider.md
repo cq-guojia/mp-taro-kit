@@ -43,7 +43,7 @@
 | `--mptk-c-divider-font` | `var(--mptk-font-xs)` | 文字字号（`fontSize` prop 的落点） |
 | `--mptk-c-divider-inset` | `0` | 两侧收进（`inset` prop 的落点，根节点 `padding-inline`） |
 
-不带文字时根节点自己画线，`background-clip: content-box` 让收进真实缩短线体；行高跟随 `--mptk-c-divider-font`（默认档与 `--mptk-line-xs` 同值）。`fade` 档给两段线加向边缘淡出的渐变，渐变终点同线色。
+不带文字时根节点自己画线，`background-clip: content-box` 让收进真实缩短线体；行高跟随 `--mptk-c-divider-font`（默认档与 `--mptk-line-xs` 同值）。`fade` 档线体只用 `background` 画渐变（顶掉实色底），端点真透明，渐变终点同线色。
 
 ## 用途
 
@@ -57,3 +57,4 @@
 - 2026-12-05：用途段同步现状（没有页面再用带文字形态做分组标题）；补「线属于内容之间、首尾不画线」的演示口径
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2027-01-01：开放外观可配：`lineColor` / `textColor` / `fontSize` / `inset` / `fade` 五个 prop，走组件局部 CSS 变量 + prop 内联覆盖；行高改跟随字号
+- 2027-01-01：修 fade 端点不透：线体改用 `background` 只画渐变，顶掉实色底

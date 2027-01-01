@@ -43,14 +43,14 @@
 }
 
 
-/* fade：两段线各自向容器边缘淡出到透明。 */
+/* fade：线体只画渐变，端点真透明；background 简写顶掉默认实色底，不留叠层。 */
 .mptk-divider--fade .mptk-divider__line:first-child {
-  background-image: linear-gradient(to right, transparent, var(--mptk-c-divider-line));
+  background: linear-gradient(to right, transparent, var(--mptk-c-divider-line));
 }
 
 
 .mptk-divider--fade .mptk-divider__line:last-child {
-  background-image: linear-gradient(to left, transparent, var(--mptk-c-divider-line));
+  background: linear-gradient(to left, transparent, var(--mptk-c-divider-line));
 }
 
 
