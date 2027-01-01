@@ -1,7 +1,7 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 14:56:49 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-01 15:16:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,14 +17,14 @@
 
 ## To Do
 
-- ~~【回审待修 · Bug 1 / Bug 2 / 测试与格式】~~ 已完成（详见 Process §7；其中 `1b)` `rawDy = 100` 描述与实际 diff 不一致项见 Process §8 #9）。
+- ~~【回审待修 · Bug 1 / Bug 2 / 测试与格式】~~ 已完成（详见 Process §7 与 §9）。
 - ~~【新增需求】导航栏双击回顶（自定义 + 原生导航栏、可关、不新增文件）~~ 已完成并按 Process §8 全部收口（详见 Process §9）。
-- 【提交范围提醒】`git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时勿混入同一 commit。
-- 【真机验收 & 提交】做真机验收（含原生 `enable-back-to-top` 仅 WebView 生效、Skyline 暂不支持、自定义导航栏顶部 `statusBarHeight` 区域可能被系统接管收不到 `tap`），再按用户指令 `commit` + `push`（不自动 pull / rebase）。
+- ~~【提交与发版】~~ 本次按用户指令将工作区全部改动（含 `divider` 外观可配改动）一并提交并升版 `7.1.18`（tag `v7.1.18`）推送触发发版流水线。
+- 无剩余开发待办；真机体验观察（原生 `enable-back-to-top` 仅 WebView 生效、顶部 `statusBarHeight` 区域系统接管、默认 `'auto'` 停驻白区目测）如后续发现偏差另开任务跟进。
 
 ## Next
 
-- 底座 Agent 按 Process §8 逐项收口（含 3 个必改项 + 7 个小坑），重跑 `pnpm run build` / `pnpm test` / `pnpm --filter mp-taro-kit-demo build:weapp` 后交回终审；通过后再进入真机验收与提交（剥离无关 `divider` 改动，不自动 pull / rebase）。
+- 无（已按用户指令结案，随 `7.1.18` 发版）。
 
 ## Process
 
@@ -251,7 +251,7 @@
 
 ## Conclusion
 
-下拉几何治本（`resolvePullLeadingGeometry` 四量解耦 + `safeTop` 默认 `'auto'`）、回审 2 个边界 bug 修复、导航栏双击回顶主体及 Process §8 二次审核收口（移除 `backToTop` 槽位、`scrollFade` 共享计时 ref、`<300ms` 对齐、边界文档与告警文案）均已完成。全量门禁通过：`--fast` 808/808、`--heavy` 333/333、demo 编译核实、`codelint` 六层全过；文档 4 篇同步。未 commit、未 close，待用户真机验收与提交指令（提交时拆分无关 `divider` 改动）。
+已完成并结案：① 下拉 loading 几何治本（`resolvePullLeadingGeometry` 四量解耦 + `safeTop` 默认 `'auto'` + 圆环进度按触发阈值），并修复回审 2 个边界 bug 与测试/格式小项；② 新增导航栏双击回顶（自定义导航栏 `NavBar` `<300ms` 双击、`scrollFade` 共享计时 ref、按钮/槽位冒泡排除、`KitPage` 自动注入；原生导航栏走 `MotionScroll` → `scroll-view` `enable-back-to-top`）并按二次审核 §8 完成全部收口（移除 `NavBar.backToTop` 槽位、对齐 `<300ms`、补齐边界文档与告警文案）。`pnpm run build`、定向测试（`render` / `nav-bar-preset` / `kit-page-scroll` 67/67）、全量 `--fast` 808/808 / `--heavy` 333/333、`demo/` 编译与 `codelint` 六层均通过；按用户指令连同工作区全部改动（含 `divider` 外观可配）一并提交并升版 `7.1.18`（tag `v7.1.18`）。
 
 ## Execution Log
 
@@ -264,3 +264,4 @@
 - 2027-01-01 14:29:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审 2 bug + 测试/格式已修；新增导航栏双击回顶（NavBar 300ms 双击 + 按钮/槽位冒泡排除 + backToTop 槽 + enableBackToTop；KitPage 注入 + 原生 enable-back-to-top）；文档 4 篇同步；build/fast 808/heavy 333/demo 编译/codelint 六层全过；未 commit，待真机验收
 - 2027-01-01 14:45:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 二次审核完成：下拉几何 2 个 bug 已修（nav-bar-preset 7/7、kit-page-scroll 67/67 全过）；双击回顶查出 3 个必改项（NavBar.backToTop 命名冲突、overlayScrolled 隐藏反直觉、取名辩护文案）+ 9 个小坑/提醒，已全部写入 Process §8 与 To Do/Next，待底座 Agent 一次性收口
 - 2027-01-01 14:56:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 二次审核 §8 全部收口：移除 NavBar.backToTop 槽位（#1/#2/#3）；KitPage 共享双击计时 ref（#4）；槽位内层冒泡边界、无栏 custom 页口径、scrollViewId 边界写进文档/注释（#5/#7/#8）；双击窗口对齐 <300ms（#6）；告警文案区分原阈值/实际触发阈值（#10）；1b 断言核对已在（#9）；fast 808/heavy 333/定向测试/demo 编译/codelint 六层全过；未 commit
+- 2027-01-01 15:16:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 终审通过（render/nav-bar-preset/kit-page-scroll 67/67 全过，§8 全部收口）；按用户指令结案并将全部改动（含 divider）一并提交、升版 7.1.18 打 tag v7.1.18 发版
