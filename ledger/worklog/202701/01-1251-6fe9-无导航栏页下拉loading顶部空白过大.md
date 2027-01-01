@@ -1,7 +1,7 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 13:18:46 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-01 13:50:43 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,24 +17,12 @@
 
 ## To Do
 
-- 在 `src/kit-page/pull-down-policy.ts` 抽离单一纯函数 `resolvePullLeadingGeometry`，把混用的 `leadingSafeTop` 拆为 `occludedTop` / `safeTopInset` / `leadingInset` / `triggerThreshold` / `refreshRestHeight` / `refreshSnap` / `triggerSnap` / `secondFloorThreshold` / `secondFloorPreviewStart` 等正交字段，消除两处硬编码 `56`（`KitPage.tsx:761`、`ElasticWaveIndicator.tsx:309`）。
-- 在 `PullDownRefreshPolicy` 与 `runtime.kitPage.pullDownRefresh` 新增 `safeTop?: 'auto' | 'status-bar' | 'none' | number`（与 `Popup.insetTop` 语义同族，三层字段级合并，仅在「无悬浮 `NavBar` + `navigationStyle: 'custom'` + `topAreaHeight < statusBar`」分支生效）。
-- 同步配置校验与生成链：`scripts/lib/kit-config-shape.mjs:35-39`、`scripts/lib/kit-config.mjs:435-463,695-710`、`pnpm run gen:config`（重新生成 `src/config/kit-config.generated.ts`、`demo/src/kit-config.generated.ts` 及相关快照）。
-- 改造 `src/kit-page/KitPage.tsx` 与 `src/kit-page/ElasticWaveIndicator.tsx` 消费 `resolvePullLeadingGeometry` 统一输出；修正 `ElasticWaveIndicator.tsx:318-327` 的 `drawRange` / `reachedRefresh` 按触发阈值 `state.threshold` 计算（不与 `restHeight` 混淆），同时保持 `slot` 容器高度与圆环居中按 `restHeight` 计算。
-- 核查并对齐二楼与越界链路：`softMax`、`overscrollTopMax`、`backgroundHeight`、`handleMotionThreshold`、`handleMotionSettle`、`activeSnap`、`preRefreshSettling`、`effectiveSecondFloorThreshold`、`secondFloorPreviewStart`、`twoLevelThreshold`。
-- 更新与补全测试 `tests/kit-page-scroll.test.mjs`（保留 `headerOverlay`、`default`、二楼与自定义 `indicator` 既有契约；按新语义核对 `1b)` 并新增 `safeTop: 'auto' / 'status-bar' / 'none' / number`、`threshold: 80` 默认圆环触发与停驻解耦、`ring.size` 放大跟随、`safeTop` 非法值告警回落、二楼阈值保底 `>= max(triggerSnap, refreshSnap) + 48` 等用例）。
-- 跑验证：`pnpm run build`、`pnpm test`、`pnpm --filter mp-taro-kit-demo build:weapp`（如改动影响配置/导出则跑 `pnpm run guard`），核对 `demo/dist/` 实际产物。
-- 同步更新文档：`docs/api/app.md`、`docs/api/config.md`、`docs/api/exports.md`、`docs/dependencies/skyline-rendering.md`。
-- 交付前将 `safeTop` 默认值拍板结论一并回报用户审核（默认 `'auto'` 保安全不撞状态栏；如用户明确要求默认也不让状态栏、直接 `45px`，再单独改为 `'none'` 并记录风险）。
+- 待用户验收：真机 / 演示站目测无导航栏页面下拉 loading 停驻白区收敛（默认 `'auto'` 下 ≈ 状态栏 + 44px，大 `threshold` 膨胀消除）；如需完全回退旧口径，页面 / `withPullDownRefresh` / `runtime.kitPage.pullDownRefresh.safeTop: 'status-bar'` 一处配置即可。
+- `git commit` 未做（用户未指令提交）；改动已过全量测试（fast 806 / heavy 332）、check 门禁、demo tsc、codelint，`demo/dist/` 已编译并核实含新逻辑。
 
 ## Next
 
-- 按 Process 中「正式改造方案」在 `/code/open-lab/mp-taro-kit` 依次实施：
-  1. `src/kit-page/pull-down-policy.ts`（新增 `PullDownRefreshSafeTop` 类型、`PULL_REFRESH_MIN_REST_HEIGHT` / `DEFAULT_RING_VERTICAL_PADDING` 常量、`resolvePullLeadingGeometry` 纯函数，并在 `mergePullDownRefreshPolicy` 中合并 `safeTop`）；
-  2. `scripts/lib/kit-config-shape.mjs` + `scripts/lib/kit-config.mjs` + `pnpm run gen:config`；
-  3. `src/kit-page/KitPage.tsx`（接入 `resolvePullLeadingGeometry` 与 `restHeight` 透传）；
-  4. `src/kit-page/ElasticWaveIndicator.tsx`（接收 `restHeight`，分离容器居中高度与 `drawRange` / `reachedRefresh` 触发进度）；
-  5. `tests/kit-page-scroll.test.mjs` + `docs/` + build/test/demo 验证。
+- 用户验收通过后按其指令提交（`commit` + `push`；远端此前 Host key verification failed，推送前需先处理本地积压的 7.1.17 提交，按台账纪律不自动 pull / rebase）。
 
 ## Process
 
@@ -183,15 +171,25 @@
 - 早期疑似的「无头页面让出 statusBar+navbar」不成立：`resolvePullBackdrop` 的 `hasNavBar` 只影响底板回落色（`pull-down-policy.ts:471`），不影响几何；`pull-down-policy.ts` 内无任何导航栏高度参与阈值计算。
 - Hindsight 记忆页检索无此决策的专门记载，口径以代码与 git 为准。
 
+### 5. 实施落地（本轮完成）
+
+- `src/kit-page/pull-down-policy.ts`：新增 `PullDownRefreshSafeTop` 类型、`PULL_REFRESH_MIN_REST_HEIGHT(56)` / `DEFAULT_RING_SIZE(28)` / `DEFAULT_RING_VERTICAL_PADDING(8)` 常量、`resolvePullLeadingGeometry` 纯函数（四类页面正交 + safeTop 五种模式 + 二楼保底换算，非法值告警回落 `'auto'`）；`mergePullDownRefreshPolicy` 合并 `safeTop`。
+- `src/kit-page/ElasticWaveIndicator.tsx`：新增 `restHeight` 入参（未传回落旧行为），容器高 / 圆环居中用 `restHeight`，`drawRange` / `reachedRefresh` 改按触发阈值 `state.threshold`；`DEFAULT_RING_SIZE` 改从 policy 导入（消除双份魔法数）。
+- `src/kit-page/KitPage.tsx`：`PullRefreshSlot` 改收 `restHeight`；`leadingSafeTop` / `effectiveRefreshSnap` 内联计算整体替换为 `resolvePullLeadingGeometry`（二楼原始阈值前移）；`softMax` / `motionThresholds` / `defaultRefreshOverscroll` / `refreshOverscrollTopMax` / 触发与震动判定锚 `triggerSnap`，`activeSnap` / `settlingTargetHeight` 锚 `refreshSnap`，`gradientHeight` 默认 `max(triggerSnap, refreshSnap)`；`insetTop` / `twoLevelThreshold` 取几何输出。
+- 配置链：`kit-config-shape.mjs` 白名单加 `safeTop`；`kit-config.mjs` 校验 + 生成 TS 类型补 `safeTop`；`kit.config.mjs` 默认 `"safeTop": "auto"`；`pnpm run gen:config` 重生成（golden 经 `UPDATE_GOLDEN=1` 重铺，diff 仅 safeTop 三处）。
+- 测试：默认表断言补 `safeTop: 'auto'`；既有 `1b)` 更新（触发 139 不变、停驻 139→103、补环出现时机 67/68）；新增 safeTop 专项用例（纯函数 9 种模式 + status-bar / none / auto+ring36 三个挂载级停驻断言）。
+- 文档：`docs/api/app.md`（字段清单、停驻语义、safeTop 段、二楼组合口径、变更记录）、`docs/api/config.md`（默认表 3 行 + 总述 + 变更记录）、`docs/api/exports.md`（`PullDownRefreshSafeTop` 登记 + 变更记录）、`docs/dependencies/skyline-rendering.md`（几何真源改名 + 变更记录）。
+- 验证：`pnpm run build` ✓、`node scripts/test.mjs --fast` 806/806 ✓、`--heavy` 332/332 ✓（含 check.mjs 与 demo tsc）、`pnpm --filter mp-taro-kit-demo build:weapp` ✓（`demo/dist/common.js` 核实含 `safeTop:"auto"` 与校验逻辑）、`codelint.py` 六层全过。
+
 ## Conclusion
 
-已完成 `6fc852d`（7.1.10）动机复核与正式治本方案落盘，尚未实施代码修改。结论：
+方案已按 Process §3 完整实施并验证（本轮），代码未提交（等用户指令）。最终行为：
 
-1. **禁止直接退回 `leadingSafeTop = 0`**（否则圆环重新顶进状态栏/灵动岛，回退 7.1.10 治本修复）。
-2. **正式方案为四量解耦 + 单一真源 + 显式 `safeTop` 配置**：拆分 `occludedTop` / `safeTopInset` / `triggerSnap` / `refreshSnap`（含 `restHeight` 消除两处硬编码 `56`），抽纯函数 `resolvePullLeadingGeometry` 统一驱动刷新与二楼链路，并新增三层合并配置 `pullDownRefresh.safeTop?: 'auto' | 'status-bar' | 'none' | number`（默认 `'auto'` 保安全、`'none'` 供无栏紧凑页显式选用）。
-3. **透明边界**：在 `'auto'` 默认避让状态栏下，物理下界为 `statusBar + ringSize + 呼吸距`（刘海屏 `91px`、灵动岛 `103px`），不可能小于 `statusBar + 28px`；方案重点治本解决 `threshold` 放大导致停驻高度膨胀、魔法数 `56` 居中偏移及缺乏显式配置入口三个根因。
+1. **无导航栏自定义页（默认 `'auto'`）**：手势触发点不变（状态栏 + threshold），刷新停驻点收紧到状态栏 + 圆环停驻区（默认 `44px`），大 `threshold` 不再放大停驻白区——即用户要的「只让状态栏 + loading 本身高度」；圆环进度按触发阈值画满，不提前满圈。
+2. **兼容面**：native 导航页、非沉浸 NavBar 页、沉浸遮罩页、自定义指示器全部走旧口径逐字节不变（既有用例 1)/2)/3)/4)/5)/6) 与 softMax 92 断言原样通过）；`safeTop: 'status-bar'` 可一键回退 7.1.10 停驻口径，`'none'` 供贴顶紧凑页，数值显式避让。
+3. **配置**：`runtime.kitPage.pullDownRefresh.safeTop` 三层字段级合并（页面 > `withPullDownRefresh` > runtime），生成链 / 校验 / golden 同步；`PullDownRefreshSafeTop` 类型入 `kit-page` 出口。
 
-待底座 Agent 按方案实施完成后回审（含 `demo/dist/` 与测试矩阵）；若用户明确拍板「默认无栏页也不避让状态栏」，再将 `safeTop` 默认值改为 `'none'`。
+留待验收：真机目测停驻白区与圆环位置（本环境无法跑真机，几何已由挂载级测试覆盖）。
 
 ## Execution Log
 
@@ -199,3 +197,4 @@
      Backfill with: progress log --id <id> --note "...". -->
 - 2027-01-01 12:51:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已登记前因后果与证据：现象源自 7.1.10(6fc852d) 把刷新停驻点改为 状态栏+threshold；方案 A/B/C 待用户拍板，下一步先读 6fc852d 确认修复动机
 - 2027-01-01 13:18:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核 6fc852d 确认不可退回 leadingSafeTop=0；已将四量解耦（occludedTop/safeTopInset/triggerSnap/refreshSnap）+ resolvePullLeadingGeometry + safeTop 配置与完整改法/测试/文档清单写入过程文档，待底座 Agent 实施后回审
+- 2027-01-01 13:50:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 方案已实施：resolvePullLeadingGeometry 纯函数 + safeTop 配置（默认 auto，停驻区收紧到 ring+16）+ 圆环进度按触发阈值；fast 806/heavy 332 全过、demo 编译核实、codelint 六层过；未提交，待验收
