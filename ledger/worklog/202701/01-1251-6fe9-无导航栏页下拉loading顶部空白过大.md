@@ -1,7 +1,7 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 14:29:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-01 14:45:49 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,15 +17,24 @@
 
 ## To Do
 
-- ~~【回审待修 · Bug 1 / Bug 2 / 测试与格式】~~ 已完成（详见 Process §7）。
-- ~~【新增需求】导航栏双击回顶（自定义 + 原生导航栏、可关、插槽、不新增文件）~~ 已完成并过门禁（详见 Process §7）。
-- 【真机验收】待用户真机验收下拉几何与导航栏双击回顶（含原生导航栏 `enable-back-to-top` 在 WebView / Skyline 的实际表现）。
+- ~~【回审待修 · Bug 1 / Bug 2 / 测试与格式】~~ 已完成（详见 Process §7；其中 `1b)` `rawDy = 100` 描述与实际 diff 不一致项见 Process §8 #9）。
+- ~~【新增需求】导航栏双击回顶（自定义 + 原生导航栏、可关、插槽、不新增文件）~~ 主体已完成并过门禁（详见 Process §7），**待按 Process §8 收口所有问题与小坑**：
+  - **必改 #1（命名冲突/过度设计）**：`NavBar.backToTop` 槽位与 `KitPage.backToTop` 开关同名不同义且破坏位置槽位命名一致性——移除该槽位（推荐，YAGNI，可见按钮走 `right` 槽）或改名并写清边界。
+  - **必改 #2（交互反直觉）**：`NavBar.tsx:259` `effectiveBackToTop = isScrolled && overlayScrolled ? undefined : backToTopSlot` 滚动下去反而隐藏回顶槽位（移除槽位自动消除，保留则须修正）。
+  - **必改 #3（文档/注释规范）**：精简 `src/nav-bar/preset.ts:80` 与 `docs/api/nav-bar.md:54` 中为取名辩护的过程性文案（移除槽位时一并删除）。
+  - **小坑 #4（`scrollFade` 双层实例）**：`fadeHeaderBase` / `fadeHeaderScrolled` 各持一份 `lastNavTapAtRef`，300ms 内跨 `0.5` 临界点会丢双击——评估共享 ref 或在文档注明边界。
+  - **小坑 #5（冒泡重置边界）**：自定义槽位内层子组件自行 `stopPropagation` 时不会重置 `lastNavTapAtRef`——在文档/注释写清或评估是否统一处理。
+  - **小坑 #6（窗口边界不一致）**：`motion-press/index.js:124` 为 `< 300`，`NavBar.tsx:311` 为 `<= 300`，对齐比较符并保持注释准确。
+  - **小坑 #7（无栏自定义页口径）**：明确 `KitPage.tsx:1321` 无 `navBar` 的 `navigationStyle: 'custom'` 页既不挂双击也不挂原生 `enable-back-to-top`（同步写进文档，或确认是否放开 iOS WebView 状态栏回顶）。
+  - **小坑 #8（`scroll={false}` + `scrollViewId`）**：`KitPage.tsx:1505` 在显式传 `scrollViewId` 时不跑 `injectFirstScrollView`，须在文档注明此时不会自动注入 `enableBackToTop`。
+  - **小坑 #9（记录与 diff 一致性）**：Process §7 称已补 `1b)` `rawDy = 100` 断言，但实际 `tests/kit-page-scroll.test.mjs` diff 中未加该断言——补齐断言或修正文档描述。
+  - **小坑 #10（告警文案精度）**：`KitPage.tsx:1357-1363` 当 `threshold < ringSize` 抬升时，告警文案应写「实际触发阈值」而非原 `threshold` 字样。
 - 【提交范围提醒】`git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时勿混入同一 commit。
-- 【待用户指令提交】未 commit；用户指令提交时再 `commit` + `push`（不自动 pull / rebase）。
+- 【真机验收 & 提交】Process §8 收口并复核通过后，做真机验收（含原生 `enable-back-to-top` 仅 WebView 生效、Skyline 暂不支持、自定义导航栏顶部 `statusBarHeight` 区域可能被系统接管收不到 `tap`），再按用户指令 `commit` + `push`（不自动 pull / rebase）。
 
 ## Next
 
-- 待用户真机验收，确认无误后按用户指令提交（剥离无关 `divider` 改动，不自动 pull / rebase）。
+- 底座 Agent 按 Process §8 逐项收口（含 3 个必改项 + 7 个小坑），重跑 `pnpm run build` / `pnpm test` / `pnpm --filter mp-taro-kit-demo build:weapp` 后交回终审；通过后再进入真机验收与提交（剥离无关 `divider` 改动，不自动 pull / rebase）。
 
 ## Process
 
@@ -216,9 +225,28 @@
 
 **验证（本轮全量）**：`pnpm run build` ✓（dist 958 产物）、`node scripts/test.mjs --fast` 808/808 ✓、`--heavy` 333/333 ✓、`pnpm --filter mp-taro-kit-demo build:weapp` ✓（核实 `demo/dist/base.wxml` 含 `enable-back-to-top="{{i.enableBackToTop}}"`、`mptk-native/shared/motion-scroll-definition.js` 含 `enableBackToTop`、`common.js` 含 `enableBackToTop`）、`codelint.py --repo` 六层全过（38 文件）。未 commit。
 
+### 8. 二次审核发现清单（2027-01-01，全部问题与小坑，待底座 Agent 一次性收口）
+
+下拉几何上一轮 2 个 Bug（`PullRefreshSlot` 改传 `triggerThreshold`、`resolvePullLeadingGeometry` 归一化 `ringSize`）已确认修复，`nav-bar-preset`（7/7）与 `kit-page-scroll`（67/67）复跑全过。以下为本次复审查出的**全部**问题与小坑（含双击回顶功能、命名规范、文档注释与测试记录一致性），不留尾巴：
+
+| 编号 | 级别 | 位置 | 问题 / 小坑 | 建议修法 |
+|---|---|---|---|---|
+| 1 | **必改（命名冲突 / 过度设计）** | `src/nav-bar/preset.ts:81` vs `src/kit-page/KitPage.tsx:338` | `KitPage.backToTop?: boolean` 是右下角浮动按钮的布尔开关；`NavBar.backToTop?: NavBarSlot` 却是右侧胶囊左侧的内容槽位。同名不同义、类型冲突，且破坏 `NavBar` 纯位置槽位命名一致性（`left / center / right / scrolledLeft / scrolledCenter / scrolledRight`），与 `right` 职责重叠 | **优先方案**：移除 `NavBar.backToTop` 槽位（YAGNI，可见按钮直接放 `right` 槽位，同步清理 `preset.ts` / `NavBar.tsx` / `style/index.scss` / 测试 / 文档）；**备选方案**（确需独立槽位时）：改名如 `backToTopContent` / `backToTopTrigger`，并明确与 `right` 槽位及 `KitPage.backToTop` 的差异 |
+| 2 | **必改（交互逻辑反直觉）** | `src/nav-bar/NavBar.tsx:259` | `effectiveBackToTop = isScrolled && overlayScrolled ? undefined : backToTopSlot` —— 在 `scrollFade` 的 `overlay` 模式下，首屏顶部显示回顶槽位，**滚下去以后反而把它置 `undefined` 隐藏了**，与回顶入口的实际用途相反 | 若按 #1 移除槽位则自动消除；若保留槽位，须改为滚动后仍保留（或提供 `scrolledBackToTop` 并明确回落语义） |
+| 3 | **必改（注释 / 文档规范）** | `src/nav-bar/preset.ts:80`、`docs/api/nav-bar.md:54` | 「槽名沿用 BackTop 组件对触发内容的命名习惯…」属于替取名辩护的过程性文案，对外 API 类型注释与文档不应保留 | 若移除槽位一并删除；若保留则精简为直接描述位置、点击行为与 `null` 语义 |
+| 4 | 小坑（双层实例状态） | `src/kit-page/KitPage.tsx:1941-1946` | `scrollFade` 会同时挂载 `fadeHeaderBase` 与 `fadeHeaderScrolled` 两个 `<NavBar>` 实例，各持一份独立 `lastNavTapAtRef`。300ms 内两下点击恰逢滚动跨过 `0.5` 临界点时，第一击落 `base`、第二击落 `scrolled`，本次双击会丢失 | 评估将双击计时上提到 `KitPage` 共享 ref，或在 `NavBar` 注释 / `docs/api/nav-bar.md` 注明该极低概率边界 |
+| 5 | 小坑（冒泡重置边界） | `src/nav-bar/NavBar.tsx:344, 362, 376` | 自定义槽位内层子组件若自行调用 `e.stopPropagation()`，不会误触发回顶（安全），但会绕过外层 `suppressNavTap`，不清空 `lastNavTapAtRef`；极端情况下 300ms 内「空白处 → 内层按钮 → 空白处」可能拼成双击 | 在 `docs/api/nav-bar.md` 与 `NavBar.tsx` 注释里明确该边界（小程序端无通用 React capture 阶段） |
+| 6 | 小坑（双击窗口边界符） | `src/nav-bar/NavBar.tsx:52, 311` vs `scripts/plugin/native/components/motion-press/index.js:124` | `NavBar.tsx:52` 注释写「与 MotionPress 双击窗口同口径」，但 `motion-press/index.js:124` 是 `< 300`，`NavBar.tsx:311` 是 `<= 300` | 对齐为同一比较符（建议统一 `< 300` 或 `<= 300`），并核对注释表述 |
+| 7 | 小坑（无栏自定义页口径） | `src/kit-page/KitPage.tsx:1321` | `nativeBackToTop = enableBackToTop && !isCustomNavigation`；无 `navBar` 的 `navigationStyle: 'custom'` 页既无 JS 双击也不挂原生 `enable-back-to-top`（iOS WebView 点状态栏回顶也被关闭） | 在 `docs/api/app.md` 与 `docs/api/nav-bar.md` 明确写清此口径；若希望无栏 `custom` 页在 iOS WebView 上保留状态栏回顶，请另行确认后调整条件 |
+| 8 | 小坑（`scroll={false}` + `scrollViewId`） | `src/kit-page/KitPage.tsx:1505` | 显式传 `scrollViewId` 时不会调用 `injectFirstScrollView`，因此不会自动给目标 `ScrollView` 注入 `enableBackToTop` | 在 `docs/api/app.md` 与 `docs/api/nav-bar.md` 补一句提示：显式 `scrollViewId` 场景由调用方自行给 `ScrollView` 配 `enableBackToTop` |
+| 9 | 小坑（测试记录与源码不一致） | `tests/kit-page-scroll.test.mjs` vs Process §7 | Process §7 称已补 `1b)` `rawDy = 100` 中间态断言，但实际 diff 里 `1b)` 未加该断言（仅新增了 `threshold: 20, ring.size: 28` 挂载级用例实质锁住同类行为） | 在 `1b)` 补上 `rawDy = 100` 时未提前满圈/未切 `'ready'` 的断言，或修正 Process §7 描述，确保文档与测试一致 |
+| 10 | 小坑（告警文案精度） | `src/kit-page/KitPage.tsx:1357-1363` | 当 `threshold < ringSize` 触发抬升时，`maxDistanceFloor` 是 `40`，但告警文案仍写 `小于 threshold (${maxDistanceFloor})`（用户传的是 `20`，报 `小于 threshold (40)` 易误解） | 文案改为区分原 `threshold` 与实际触发阈值（如 `小于实际触发阈值 (${maxDistanceFloor})`） |
+| 11 | 提交范围 | `git status` | 工作区混有 3 个非本任务改动：`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md` | 提交本任务时必须拆分，禁止混入同一 commit |
+| 12 | 真机验收项 | 真机（Skyline / WebView） | ① 原生 `enable-back-to-top` 仅 WebView 生效、Skyline 暂不支持；② 自定义导航栏最上方 `paddingTop: statusBarHeight` 区域在真机上由系统接管，可能收不到 `tap`；③ 下拉刷新默认 `'auto'` 停驻白区与圆环位置目测 | 列入真机验收清单逐项确认（无须改代码，如发现真机偏差再单开修） |
+
 ## Conclusion
 
-本任务两项工作均已落地并通过全量门禁：① 下拉 loading 几何治本（`resolvePullLeadingGeometry` 四量解耦 + `safeTop` 默认 `'auto'` + 圆环进度按触发阈值）及回审 2 个边界 bug / 测试格式修复；② 新增导航栏双击回顶（自定义导航栏 `NavBar` 300ms 双击 + 按钮/槽位冒泡排除 + `backToTop` 槽位 + `enableBackToTop` 开关；原生导航栏页经 `MotionScroll.enableBackToTop` → `scroll-view` `enable-back-to-top`；`KitPage` 自动注入回顶）。`fast` 808 / `heavy` 333 全过、demo 编译核实、`codelint` 六层过、四篇文档同步。未 commit、未 close，待用户真机验收与提交指令。
+下拉几何治本方案及上一轮 2 个 Bug 已修复并通过复跑（`nav-bar-preset` 7/7、`kit-page-scroll` 67/67）。双击回顶主体已落地，二次审核查出 **3 个必改项（`NavBar.backToTop` 命名冲突与过度设计、`overlayScrolled` 隐藏逻辑反直觉、取名辩护文案）+ 9 个小坑/提醒**（详见 Process §8）。待底座 Agent 按 §8 一次性收口并复核通过后，再进入真机验收与提交（拆分无关 `divider` 改动）。
 
 ## Execution Log
 
@@ -229,3 +257,4 @@
 - 2027-01-01 13:50:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 方案已实施：resolvePullLeadingGeometry 纯函数 + safeTop 配置（默认 auto，停驻区收紧到 ring+16）+ 圆环进度按触发阈值；fast 806/heavy 332 全过、demo 编译核实、codelint 六层过；未提交，待验收
 - 2027-01-01 13:55:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审发现 2 个边界 bug（KitPage.tsx:1996 仍传 refreshThreshold 而非 triggerThreshold、pull-down-policy.ts:589 未对 ringSize 做有限正数归一化）及 2 个测试/格式小项，已写入 Process §6 与 To Do/Next，待底座 Agent 修复后复核
 - 2027-01-01 14:29:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审 2 bug + 测试/格式已修；新增导航栏双击回顶（NavBar 300ms 双击 + 按钮/槽位冒泡排除 + backToTop 槽 + enableBackToTop；KitPage 注入 + 原生 enable-back-to-top）；文档 4 篇同步；build/fast 808/heavy 333/demo 编译/codelint 六层全过；未 commit，待真机验收
+- 2027-01-01 14:45:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 二次审核完成：下拉几何 2 个 bug 已修（nav-bar-preset 7/7、kit-page-scroll 67/67 全过）；双击回顶查出 3 个必改项（NavBar.backToTop 命名冲突、overlayScrolled 隐藏反直觉、取名辩护文案）+ 9 个小坑/提醒，已全部写入 Process §8 与 To Do/Next，待底座 Agent 一次性收口
