@@ -1,7 +1,7 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 13:55:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-01 14:29:27 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,15 +17,15 @@
 
 ## To Do
 
-- 【回审待修 · Bug 1】`KitPage.tsx:1996` 给 `PullRefreshSlot` 传 `threshold={pullGeometry.triggerThreshold}`（替换当前的 `threshold={refreshThreshold}`），并核对 `effectiveMaxDistance >= pullGeometry.triggerThreshold`，避免 `threshold < ringSize` 时圆环提前满圈/切 `'ready'` 而手势未达 `triggerSnap`。
-- 【回审待修 · Bug 2】`resolvePullLeadingGeometry`（`src/kit-page/pull-down-policy.ts:589`）入口对 `ringSize` 做有限正数归一化（非法值 `<= 0` / `NaN` / `Infinity` 回落 `DEFAULT_RING_SIZE`），避免污染 `refreshRestHeight` / `refreshSnap` / `triggerSnap` / `softMax` / `overscrollTopMax`。
-- 【回审待修 · 测试与格式】修 `tests/kit-page-scroll.test.mjs:3387` 缺换行；补两条断言：① 用例 `1b)` 增加 `rawDy = 100`（`threshold = 80, statusBar = 59`）未提前满圈/未切 `'ready'` 中间态断言；② `threshold = 20, ring.size = 28` 挂载级触发与圆环进度一致断言；再加一条 `ring.size: 0 / -10 / NaN` 回落 `DEFAULT_RING_SIZE` 纯函数断言。
+- ~~【回审待修 · Bug 1 / Bug 2 / 测试与格式】~~ 已完成（详见 Process §7）。
+- ~~【新增需求】导航栏双击回顶（自定义 + 原生导航栏、可关、插槽、不新增文件）~~ 已完成并过门禁（详见 Process §7）。
+- 【真机验收】待用户真机验收下拉几何与导航栏双击回顶（含原生导航栏 `enable-back-to-top` 在 WebView / Skyline 的实际表现）。
 - 【提交范围提醒】`git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时勿混入同一 commit。
-- 修复后重跑 `pnpm run build`、`node scripts/test.mjs --only kit-page-scroll`（或全量 test）与 `pnpm --filter mp-taro-kit-demo build:weapp`；回审通过后再待用户真机验收与指令提交。
+- 【待用户指令提交】未 commit；用户指令提交时再 `commit` + `push`（不自动 pull / rebase）。
 
 ## Next
 
-- 底座 Agent 按 Process §6 修复上述 2 个边界 bug 与测试/格式小项后交回审核；通过后再走用户真机验收与提交（`commit` + `push`，注意剥离无关 `divider` 改动，不自动 pull / rebase）。
+- 待用户真机验收，确认无误后按用户指令提交（剥离无关 `divider` 改动，不自动 pull / rebase）。
 
 ## Process
 
@@ -197,9 +197,28 @@
 
 **提交范围提醒**：当前 `git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时须拆分、勿混入同一 commit。
 
+### 7. 回审修复 + 导航栏双击回顶实施（2027-01-01，本轮完成）
+
+**回审 2 个 bug + 2 个小项修复**：
+
+- `src/kit-page/KitPage.tsx`：`PullRefreshSlot` 改传 `threshold={pullGeometry.triggerThreshold}`；`maxDistanceFloor` 改为 `Math.max(refreshThreshold, pullGeometry.triggerThreshold)` 且告警移到 `pullGeometry` 之后；`effectiveMaxDistance = resolveEffectiveMaxDistance(Math.max(refreshMaxDistance, pullGeometry.triggerThreshold), ...)`。
+- `src/kit-page/pull-down-policy.ts`：`resolvePullLeadingGeometry` 入口对 `ringSize` 做有限正数归一化（`<= 0` / `NaN` / `Infinity` 回落 `DEFAULT_RING_SIZE`）。
+- `tests/kit-page-scroll.test.mjs`：补换行、`1b)` `rawDy = 100` 中间态断言（未提前满圈 / 未切 `'ready'`）、`threshold: 20, ring.size: 28` 挂载级触发与圆环一致用例、`ring.size: 0 / -10 / NaN` 纯函数归一化断言；`scroll={false}` 兼容用例补注入断言。
+
+**导航栏双击回顶**（用户新增需求，架构：`NavBar` 自持 300ms 双击 + 冒泡阶段 `stopPropagation` 排除按钮，零新文件）：
+
+- `src/nav-bar/preset.ts` / `NavBar.tsx` / `src/nav-bar/style/index.scss`：`NavBarPreset` 新增 `enableBackToTop`（默认 `true`）/ `onBackToTop` / `backToTop` 槽位；根 `.mptk-navbar` 挂 `onClick` 用 `Date.now()` 判定 300ms 双击（`NAV_BAR_DOUBLE_TAP_MS`）；内置返回 / 首页键、`left` / `center` / `right` 自定义槽位容器挂 `suppressNavTap`（`stopPropagation` + 重置计时），默认标题区不阻断；`backToTop` 槽渲染在 `.mptk-navbar__right` 内（`right` 槽前、胶囊避让区内），点击即 `suppressNavTap` + `invokeCallback('onBackToTop')`；`hasRight` 参与胶囊右侧 padding 判定；`overlay` scrolled 层不沿用 `backToTop`（与 `center` 同口径）。未用 `MotionPress`（双击与子节点点击 / Skyline gesture vs WebView touch 降级不一致，需补丁绕过）。
+- `src/kit-page/KitPage.tsx`：新增页面级 `enableBackToTop = true`；`runtimeNavBarProps` 注入 `enableBackToTop: navBarProps.enableBackToTop ?? enableBackToTop` 与 `onBackToTop: navBarProps.onBackToTop ?? handleBack`（复用浮动回顶同动作与 `duration`）；原生导航栏页（`!isCustomNavigation`）`nativeBackToTop = enableBackToTop && !isCustomNavigation` 传给内置 `<MotionScroll enableBackToTop>` 与 `scroll={false}` 注入路径；`topAreaNode` / `fadeHeaderBase` / `fadeHeaderScrolled` / 非内置滚动 `<NavBar>` 全部改吃 `runtimeNavBarProps`。
+- `src/kit-page/scroll-inject.ts`：`ScrollViewInjection` 新增 `enableBackToTop?: boolean`，仅 `true` 时给认领的第一个 ScrollView 注入。
+- `src/motion-scroll/index.tsx` + 原生插件链：`MotionScrollProps` 新增 `enableBackToTop?: boolean`；`scripts/plugin/native/manifest.cjs` `SCROLL_PROPS` 加 `'enable-back-to-top'`；`scripts/plugin/native/shared/motion-scroll-definition.js` 加 `enableBackToTop` 属性；`motion-scroll` / `motion-scroll-custom` / `motion-scroll-custom-fallback` 三个 wxml 的 `<scroll-view>` 加 `enable-back-to-top="{{enableBackToTop}}"`。
+- 测试：`tests/render.test.mjs` 新增 NavBar 双击回顶专项（mock `Date.now`：单击不触发 / 300ms 双击触发 / 关闭 / 返回键与自定义槽位 `stopPropagation` 且重置计时 / 默认标题区不阻断 / `backToTop` 槽位置与点击 / 回调抛错告警）；`tests/nav-bar-preset.test.mjs` 新增 `enableBackToTop` / `onBackToTop` / `backToTop` 沿 `extends` 链路字段级合并与页面覆盖；`tests/kit-page-scroll.test.mjs` 新增自定义导航栏双击 → `scrollToTopToken` 递增且 `MotionScroll.enableBackToTop === false`、`navBar.enableBackToTop: false` / 页面 `enableBackToTop: false` 关闭、原生页 `enableBackToTop` 透传与关闭、`scroll={false}` 注入开关。
+- 文档：`docs/api/nav-bar.md`（参数表 + 「双击回顶」节 + 命名档案段 + 变更记录）、`docs/api/app.md`（`enableBackToTop` 参数行 + 导航栏双击回顶口径段 + 变更记录）、`docs/api/exports.md`（`nav-bar` / `kit-page` / `motion-scroll` 属性与变更记录）、`docs/api/back-to-top.md`（相关链接 + 变更记录）。
+
+**验证（本轮全量）**：`pnpm run build` ✓（dist 958 产物）、`node scripts/test.mjs --fast` 808/808 ✓、`--heavy` 333/333 ✓、`pnpm --filter mp-taro-kit-demo build:weapp` ✓（核实 `demo/dist/base.wxml` 含 `enable-back-to-top="{{i.enableBackToTop}}"`、`mptk-native/shared/motion-scroll-definition.js` 含 `enableBackToTop`、`common.js` 含 `enableBackToTop`）、`codelint.py --repo` 六层全过（38 文件）。未 commit。
+
 ## Conclusion
 
-主体方案已按 Process §3 落地并通过 `kit-page-scroll`（66/66）；回审发现 2 个边界 bug（`threshold < ringSize` 时 `PullRefreshSlot` 仍吃旧 `threshold`、`resolvePullLeadingGeometry` 未归一化 `ringSize`）及 2 个测试/格式小项（详见 Process §6），待底座 Agent 修复并复核通过后再进入真机验收与提交。
+本任务两项工作均已落地并通过全量门禁：① 下拉 loading 几何治本（`resolvePullLeadingGeometry` 四量解耦 + `safeTop` 默认 `'auto'` + 圆环进度按触发阈值）及回审 2 个边界 bug / 测试格式修复；② 新增导航栏双击回顶（自定义导航栏 `NavBar` 300ms 双击 + 按钮/槽位冒泡排除 + `backToTop` 槽位 + `enableBackToTop` 开关；原生导航栏页经 `MotionScroll.enableBackToTop` → `scroll-view` `enable-back-to-top`；`KitPage` 自动注入回顶）。`fast` 808 / `heavy` 333 全过、demo 编译核实、`codelint` 六层过、四篇文档同步。未 commit、未 close，待用户真机验收与提交指令。
 
 ## Execution Log
 
@@ -209,3 +228,4 @@
 - 2027-01-01 13:18:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核 6fc852d 确认不可退回 leadingSafeTop=0；已将四量解耦（occludedTop/safeTopInset/triggerSnap/refreshSnap）+ resolvePullLeadingGeometry + safeTop 配置与完整改法/测试/文档清单写入过程文档，待底座 Agent 实施后回审
 - 2027-01-01 13:50:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 方案已实施：resolvePullLeadingGeometry 纯函数 + safeTop 配置（默认 auto，停驻区收紧到 ring+16）+ 圆环进度按触发阈值；fast 806/heavy 332 全过、demo 编译核实、codelint 六层过；未提交，待验收
 - 2027-01-01 13:55:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审发现 2 个边界 bug（KitPage.tsx:1996 仍传 refreshThreshold 而非 triggerThreshold、pull-down-policy.ts:589 未对 ringSize 做有限正数归一化）及 2 个测试/格式小项，已写入 Process §6 与 To Do/Next，待底座 Agent 修复后复核
+- 2027-01-01 14:29:27 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审 2 bug + 测试/格式已修；新增导航栏双击回顶（NavBar 300ms 双击 + 按钮/槽位冒泡排除 + backToTop 槽 + enableBackToTop；KitPage 注入 + 原生 enable-back-to-top）；文档 4 篇同步；build/fast 808/heavy 333/demo 编译/codelint 六层全过；未 commit，待真机验收
