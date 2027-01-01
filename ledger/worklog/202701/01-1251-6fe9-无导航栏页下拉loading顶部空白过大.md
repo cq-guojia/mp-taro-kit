@@ -1,8 +1,9 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 15:16:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2027-01-01 15:20:39 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2027-01-01 15:20:39 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -265,3 +266,4 @@
 - 2027-01-01 14:45:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 二次审核完成：下拉几何 2 个 bug 已修（nav-bar-preset 7/7、kit-page-scroll 67/67 全过）；双击回顶查出 3 个必改项（NavBar.backToTop 命名冲突、overlayScrolled 隐藏反直觉、取名辩护文案）+ 9 个小坑/提醒，已全部写入 Process §8 与 To Do/Next，待底座 Agent 一次性收口
 - 2027-01-01 14:56:49 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 二次审核 §8 全部收口：移除 NavBar.backToTop 槽位（#1/#2/#3）；KitPage 共享双击计时 ref（#4）；槽位内层冒泡边界、无栏 custom 页口径、scrollViewId 边界写进文档/注释（#5/#7/#8）；双击窗口对齐 <300ms（#6）；告警文案区分原阈值/实际触发阈值（#10）；1b 断言核对已在（#9）；fast 808/heavy 333/定向测试/demo 编译/codelint 六层全过；未 commit
 - 2027-01-01 15:16:40 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 终审通过（render/nav-bar-preset/kit-page-scroll 67/67 全过，§8 全部收口）；按用户指令结案并将全部改动（含 divider）一并提交、升版 7.1.18 打 tag v7.1.18 发版
+- 2027-01-01 15:20:39 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: 完成下拉 loading 几何治本（resolvePullLeadingGeometry 四量解耦 + safeTop 默认 auto + 圆环进度按触发阈值）与导航栏双击回顶（NavBar <300ms 双击/共享计时 ref/原生 enable-back-to-top），二次审核 §8 全部收口并通过全量测试与 demo 编译；连同全部改动一并提交升版 7.1.18（v7.1.18）
