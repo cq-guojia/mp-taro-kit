@@ -65,6 +65,22 @@ export interface PullDownRefreshTransitionOptions {
   retractMs?: number
 }
 
+/**
+ * 无导航栏自定义页的顶部避让模式（仅「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效）：
+ * - `'auto'`（默认）：避让状态栏，且默认圆环的刷新停驻区收紧到圆环大小（不随大 `threshold` 膨胀）；
+ * - `'status-bar'`：避让状态栏、停驻点 = 状态栏 + threshold（与 7.1.10 起的旧行为完全一致）；
+ * - `'none'`：不避让，停驻点 = threshold（紧凑贴顶，圆环会压进状态栏/灵动岛）；
+ * - `number`：显式避让高度（px，≥ 0）。
+ */
+export type PullDownRefreshSafeTop = 'auto' | 'status-bar' | 'none' | number
+
+/** 停驻槽高的兜底下限（px）：带导航栏 / default / 自定义指示器分支沿用（微信原生内容区 44 + 呼吸）。 */
+export const PULL_REFRESH_MIN_REST_HEIGHT = 56
+/** 默认圆环外径（px）：ElasticWaveIndicator 与停驻区收紧共用同一来源。 */
+export const DEFAULT_RING_SIZE = 28
+/** 默认圆环上下呼吸距（px）：停驻区 = ringSize + 呼吸距 × 2。 */
+export const DEFAULT_RING_VERTICAL_PADDING = 8
+
 /** 传给波浪内部 `content(state)` 槽位的状态。 */
 export interface PullDownRefreshWaveState {
   status: 'idle' | 'pulling' | 'ready' | 'refreshing'
@@ -90,6 +106,12 @@ export interface PullDownRefreshPolicy {
   backgroundHeight?: number
   /** 跟手阻尼系数，默认 1（透传 `<MotionScroll damping>`）。 */
   damping?: number
+  /**
+   * 无导航栏自定义页的顶部避让模式：`'auto'`（默认，避让状态栏且停驻区收紧到圆环大小）/
+   * `'status-bar'`（避让状态栏，停驻 = 状态栏 + threshold）/ `'none'`（不避让，停驻 = threshold）/
+   * 显式 px 数值；仅在「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效。
+   */
+  safeTop?: PullDownRefreshSafeTop
   /** 露出区底板背景（纯色 / 明暗双色 / 线性渐变）；不传时有导航栏回落 `--mptk-surface-1`、无导航栏回落 `--mptk-surface-base`。 */
   background?: PullBackground
   /** 兼容字段：仅作二楼底层容器的显式覆盖，不再顶替露出区底板 `background` 或波浪唇边 `waveColor`。 */
@@ -125,6 +147,7 @@ export interface PullDownRefreshRuntimeDefaults {
   maxDistance?: number
   maxOverscroll?: number | null
   backgroundHeight?: number | null
+  safeTop?: PullDownRefreshSafeTop
   damping?: number
   offsetY?: number
   haptic?: boolean
@@ -406,6 +429,7 @@ export function mergePullDownRefreshPolicy(
     maxDistance: pickNumber(page?.maxDistance, global?.maxDistance, runtime?.maxDistance),
     maxOverscroll: pickNumber(page?.maxOverscroll, global?.maxOverscroll, runtime?.maxOverscroll),
     backgroundHeight: pickNumber(page?.backgroundHeight, global?.backgroundHeight, runtime?.backgroundHeight),
+    safeTop: pick(page?.safeTop, global?.safeTop, runtime?.safeTop),
     damping: pickNumber(page?.damping, global?.damping, runtime?.damping),
     background: pick(page?.background, global?.background, runtime?.background),
     backdropBackground: pick(page?.backdropBackground, global?.backdropBackground, runtime?.backdropBackground),
@@ -500,4 +524,139 @@ export function resolvePullBackdrop(input: ResolvePullBackdropInput): PullBackdr
         dark,
       )
   return { background: backdropCss, backgroundSize, fallbackColor, waveColor: explicit ?? surfaceBase }
+}
+
+/** 顶部避让与停驻几何的输入（刷新与二楼共用的唯一真源）。 */
+export interface PullLeadingGeometryInput {
+  /** 沉浸式导航栏遮罩（navBar.immersed / scrollFade）：内容顶边被顶部固定区遮住，让出整个顶部区。 */
+  headerOverlay: boolean
+  /** 页面 navigationStyle 是否 custom（插件元数据缺席时回落 navBarProps !== null）。 */
+  isCustomNavigation: boolean
+  /** 顶部固定区（navBar + header）实测高度（px）；均未传为 0。 */
+  topAreaHeight: number
+  /** 状态栏高度（px），取自 getSafeAreaSnapshot().statusBar。 */
+  statusBarHeight: number
+  /** 触发刷新的下拉距离（px，已通过 resolvePositiveNumber 归一）。 */
+  refreshThreshold: number
+  /** 顶部避让模式，默认 `'auto'`；非法值告警回落 `'auto'`。 */
+  safeTop?: PullDownRefreshSafeTop
+  /** 默认圆环外径（px），默认 28；`'auto'` 收紧停驻区时使用。 */
+  ringSize?: number
+  /** 是否自定义指示器（indicator / content / pulling / loading 任一存在）：`'auto'` 不猜自定义节点高度。 */
+  hasCustomIndicator?: boolean
+  /** 是否开启二楼。 */
+  hasSecondFloor?: boolean
+  /** 二楼原始阈值（px，保底前）。 */
+  secondFloorThreshold?: number
+  /** 二楼阈值与刷新触发/停驻点的最小间距（px），默认 48。 */
+  secondFloorMinGap?: number
+}
+
+/** 顶部避让与停驻几何的输出：`leadingInset` 替代旧 `leadingSafeTop`，触发与停驻解耦。 */
+export interface PullLeadingGeometry {
+  /** 沉浸式遮挡层高度（px）：headerOverlay 时等于 topAreaHeight，其余分支为 0。 */
+  occludedTop: number
+  /** 状态栏避让高度（px）：'none' / native / 非沉浸 NavBar 分支为 0。 */
+  safeTopInset: number
+  /** 顶部安全起点（px）＝下拉位移计数起点（局部坐标 = rawDy - leadingInset）。 */
+  leadingInset: number
+  /** 触发刷新的下拉阈值（局部坐标 px）。 */
+  triggerThreshold: number
+  /** 停驻槽高（px）：PullRefreshSlot 容器与圆环居中共用。 */
+  refreshRestHeight: number
+  /** 刷新停驻点（原始坐标 px）：松手触发后停驻的位置。 */
+  refreshSnap: number
+  /** 手势触发点（原始坐标 px）＝ leadingInset + triggerThreshold；阻尼/震动/渐变高度对齐它。 */
+  triggerSnap: number
+  /** 二楼生效阈值（px，已保底 max(triggerSnap, refreshSnap) + minGap）；未开启二楼为 undefined。 */
+  effectiveSecondFloorThreshold?: number
+  /** 二楼指示器局部阈值（px）；未开启二楼为 undefined。 */
+  secondFloorIndicatorThreshold?: number
+}
+
+/**
+ * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 沉浸遮罩 / 无遮挡 custom）正交隔离，
+ * 无遮挡 custom 页按 `safeTop` 解耦「手势触发点」与「刷新停驻点」——触发距离不随避让漂移，
+ * 停驻区在默认圆环下收紧到圆环大小（不随大 `threshold` 膨胀），自定义指示器与旧行为完全兼容。
+ */
+export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): PullLeadingGeometry {
+  const {
+    headerOverlay,
+    isCustomNavigation,
+    topAreaHeight,
+    statusBarHeight,
+    refreshThreshold,
+    ringSize: rawRingSize,
+    hasCustomIndicator = false,
+    hasSecondFloor = false,
+    secondFloorThreshold,
+    secondFloorMinGap = 48,
+  } = input
+  const ringSize = typeof rawRingSize === 'number' && Number.isFinite(rawRingSize) && rawRingSize > 0
+    ? rawRingSize
+    : DEFAULT_RING_SIZE
+  let safeTopMode: PullDownRefreshSafeTop = 'auto'
+  if (input.safeTop === 'auto' || input.safeTop === 'status-bar' || input.safeTop === 'none') {
+    safeTopMode = input.safeTop
+  } else if (typeof input.safeTop === 'number' && Number.isFinite(input.safeTop) && input.safeTop >= 0) {
+    safeTopMode = input.safeTop
+  } else if (input.safeTop !== undefined && input.safeTop !== null) {
+    console.warn(
+      `[mp-taro-kit/kit-page] pullDownRefresh.safeTop 必须是 'auto' / 'status-bar' / 'none' 或 >= 0 的数值，`
+      + `收到 ${String(input.safeTop)}，已回落 'auto'`,
+    )
+  }
+
+  const finalize = (
+    leadingInset: number,
+    refreshRestHeight: number,
+    triggerThreshold: number,
+    refreshExtra: number,
+    occludedTop: number,
+    safeTopInset: number,
+  ): PullLeadingGeometry => {
+    const triggerSnap = leadingInset + triggerThreshold
+    const refreshSnap = leadingInset + refreshExtra
+    const maxSnap = Math.max(triggerSnap, refreshSnap)
+    const effectiveSecondFloorThreshold = hasSecondFloor && secondFloorThreshold !== undefined
+      ? Math.max(secondFloorThreshold, maxSnap + secondFloorMinGap)
+      : undefined
+    return {
+      occludedTop,
+      safeTopInset,
+      leadingInset,
+      triggerThreshold,
+      refreshRestHeight,
+      refreshSnap,
+      triggerSnap,
+      ...(effectiveSecondFloorThreshold === undefined ? {} : {
+        effectiveSecondFloorThreshold,
+        secondFloorIndicatorThreshold: Math.max(effectiveSecondFloorThreshold - leadingInset, 0),
+      }),
+    }
+  }
+
+  // 沉浸式遮罩 / native / 非沉浸 NavBar：让出量只按遮挡高度计，停驻点 = 让出 + threshold（旧行为）。
+  if (headerOverlay) {
+    return finalize(topAreaHeight, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, topAreaHeight, 0)
+  }
+  const statusBarGap = Math.max(0, statusBarHeight - topAreaHeight)
+  if (!isCustomNavigation || statusBarGap <= 0) {
+    return finalize(0, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, 0)
+  }
+
+  // 无遮挡 custom 页：safeTop 显式 none / status-bar / number / auto（默认圆环解耦，自定义指示器保旧行为）。
+  if (safeTopMode === 'none') {
+    return finalize(0, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, 0)
+  }
+  const inset = typeof safeTopMode === 'number' ? safeTopMode : statusBarGap
+  if (safeTopMode === 'status-bar' || hasCustomIndicator) {
+    return finalize(inset, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, inset)
+  }
+  // 'auto' / number + 默认圆环：停驻区收紧到圆环大小（ringSize + 上下呼吸距），不随大 threshold 膨胀。
+  let refreshRestHeight = Math.min(refreshThreshold, ringSize + DEFAULT_RING_VERTICAL_PADDING * 2)
+  // 圆环放不下时抬升停驻区防压扁；触发阈值同步抬到不高于停驻点（refreshSnap <= triggerSnap 不变量）。
+  if (refreshThreshold < ringSize) refreshRestHeight = Math.max(refreshRestHeight, ringSize + DEFAULT_RING_VERTICAL_PADDING + 4)
+  const triggerThreshold = Math.max(refreshThreshold, refreshRestHeight)
+  return finalize(inset, refreshRestHeight, triggerThreshold, refreshRestHeight, 0, inset)
 }

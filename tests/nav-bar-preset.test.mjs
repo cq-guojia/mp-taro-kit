@@ -116,6 +116,26 @@ test('NavBar 档案：注册 / 获取 / extends 继承 / 字段级合并 / 回�
   assert.equal(fadeCalls, 0)
 })
 
+test('NavBar 档案：回顶开关 / 回调沿 extends 链路字段级合并与页面覆盖', () => {
+  resetKitForTests()
+  const presetCb = () => {}
+  const pageCb = () => {}
+  setNavBarPresets({
+    baseBtt: { enableBackToTop: false, onBackToTop: presetCb },
+    childBtt: { extends: 'baseBtt' },
+  })
+  const inherited = resolveNavBarProps({ ...baseProps(), preset: 'childBtt' }, getNavBarPresets())
+  assert.equal(inherited.enableBackToTop, false, '开关沿链继承')
+  assert.equal(inherited.onBackToTop, presetCb, '回调沿链继承')
+  const overridden = resolveNavBarProps(
+    { ...baseProps(), preset: 'childBtt', enableBackToTop: true, onBackToTop: pageCb },
+    getNavBarPresets(),
+  )
+  assert.equal(overridden.enableBackToTop, true, '页面覆盖开关')
+  assert.equal(overridden.onBackToTop, pageCb, '页面回调替换档案回调')
+  resetKitForTests()
+})
+
 test('NavBar 档案：false 关闭、true 重置默认、未注册名降级、循环引用告警不挂死', () => {
   resetKitForTests()
   const originalWarn = console.warn

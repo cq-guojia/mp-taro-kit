@@ -10,7 +10,7 @@ const SCROLL_PROPS = [
   'scroll-y', 'bounces', 'show-scrollbar', 'lower-threshold',
   'overscroll-top-max', 'overscroll-bottom-max', 'soft-max', 'damping',
   'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
-  'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
+  'scroll-to-top-token', 'scroll-duration', 'enable-back-to-top', 'disabled', 'backdrop-interactive', 'backdrop-background',
   'backdrop-background-size', 'backdrop-fallback-color',
   'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
   'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',

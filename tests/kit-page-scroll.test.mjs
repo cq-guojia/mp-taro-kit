@@ -259,6 +259,7 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
     maxDistance: 90,
     maxOverscroll: null,
     backgroundHeight: null,
+    safeTop: 'auto',
     damping: 1,
     offsetY: 0,
     haptic: true,
@@ -529,6 +530,7 @@ test('嵌套 ScrollView 拦截、scroll={false} 兼容与回顶只读回执', ()
   const sv = scrollViewProps()
   assert.equal(sv.length, 1)
   assert.equal(sv[0].enhanced, true, '兼容路径仍注入 enhanced')
+  assert.equal(sv[0].enableBackToTop, true, '原生导航栏页兼容路径注入 enable-back-to-top')
   assert.equal(typeof sv[0].onScroll, 'function')
   assert.equal((entry.container.querySelector('.mptk-page-shell--scroll')) === null, true)
   React.act(() => { sv[0].onScroll({ detail: { scrollTop: 400 } }) })
@@ -3159,11 +3161,19 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, '状态栏内不显现圆环')
     entry.unmount()
 
-    // 1b) 无导航栏 + custom（默认波浪指示器）：rawDy > 0 时波浪外形已存在（不突然闪现），圆环仍等让出状态栏后再显现
+    // 1b) 无导航栏 + custom（默认波浪指示器）：触发点仍是 状态栏+threshold，停驻点收紧到圆环区
+    const geoStates = []
     entry = mount(h(KitPage, {
       scroll: true,
-      pullDownRefresh: { threshold: 80, onRefresh: () => new Promise(() => {}) },
+      pullDownRefresh: {
+        threshold: 80,
+        onRefresh: () => new Promise(() => {}),
+        onStateChange: (s) => { geoStates.push(s.status) },
+      },
     }, '内容'))
+    motion = motionOf(entry.container)
+    assert.deepEqual(motion.thresholds, [139], 'triggerSnap = 59 + threshold 80（触发距离不随避让漂移）')
+    assert.equal(motion.softMax, 139, '软上限 = 触发点')
     moveTo(entry, 10)
     assert.ok(entry.container.querySelector('.mptk-kit-pull-refresh--active') !== null, 'rawDy=10 时外层激活态已就绪')
     assert.ok(entry.container.querySelector('.mptk-wave__svg--inverted') !== null, 'rawDy=10 时波浪外形已随内容存在，不闪现')
@@ -3171,12 +3181,24 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     moveTo(entry, 59)
     assert.ok(entry.container.querySelector('.mptk-wave__svg--inverted') !== null, 'rawDy=59 波浪连续存在')
     assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'rawDy=59 仍不显现圆环')
+    moveTo(entry, 67)
+    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'dy=ringStartOffset 时尚未画环')
+    moveTo(entry, 68)
+    assert.ok(entry.container.querySelector('.mptk-wave__ring') !== null, '越过状态栏 + 呼吸距后圆环即开始绘制')
+    moveTo(entry, 100)
+    assert.equal(
+      entry.container.querySelector('.mptk-wave__ring-clip--right')?.style.transform,
+      'rotate(180deg)',
+      'dy=41 未提前画满 360°',
+    )
+    assert.ok(!geoStates.includes('ready'), 'dy=41 < threshold 80 未提前切 ready')
     moveTo(entry, 139)
     assert.ok(entry.container.querySelector('.mptk-wave__ring') !== null, '让出状态栏后圆环显现')
+    assert.equal(geoStates.at(-1), 'ready', '达触发阈值才切 ready')
     settle(entry)
     await flush()
     motion = motionOf(entry.container)
-    assert.equal(motion.activeSnap, 139, '刷新停驻点 = 59 + threshold')
+    assert.equal(motion.activeSnap, 103, '刷新停驻点 = 59 + restHeight 44（圆环区，不随 threshold 80 膨胀）')
     entry.unmount()
 
     // 2) navigationStyle: default：不误加状态栏偏移
@@ -3319,6 +3341,143 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
   } finally {
     globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
     if (prevMeta === undefined) delete globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+    setPageRouteProvider(() => '')
+  }
+})
+
+test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为、none 贴顶、number 显式、非法回落', async () => {
+  const { setPageRouteProvider } = await import('../dist/utils/page-route.js')
+  const { resolvePullLeadingGeometry } = await import('../dist/kit-page/pull-down-policy.js')
+  const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+  globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = { 'pages/custom/index': 'custom' }
+  configureSafeArea({ statusBarHeight: 59, menuButton: { top: 63, height: 32 } })
+  const baseInput = {
+    headerOverlay: false,
+    isCustomNavigation: true,
+    topAreaHeight: 0,
+    statusBarHeight: 59,
+    refreshThreshold: 80,
+  }
+  try {
+    // 纯函数各模式
+    assert.deepEqual(resolvePullLeadingGeometry(baseInput), {
+      occludedTop: 0,
+      safeTopInset: 59,
+      leadingInset: 59,
+      triggerThreshold: 80,
+      refreshRestHeight: 44,
+      refreshSnap: 103,
+      triggerSnap: 139,
+    }, "auto（默认）：触发点 = 状态栏+threshold，停驻点 = 状态栏+ring28+16")
+    assert.equal(resolvePullLeadingGeometry({ ...baseInput, ringSize: 36 }).refreshSnap, 111, 'auto：restHeight 跟随放大圆环（36+16）')
+    const customIndicator = resolvePullLeadingGeometry({ ...baseInput, hasCustomIndicator: true })
+    assert.equal(customIndicator.refreshSnap, 139, 'auto + 自定义指示器：不猜节点高度，停驻 = 旧行为')
+    assert.equal(customIndicator.refreshRestHeight, 80)
+    const statusBarMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 'status-bar' })
+    assert.equal(statusBarMode.refreshSnap, 139, 'status-bar：停驻 = 状态栏+threshold（7.1.10 旧行为）')
+    assert.equal(statusBarMode.refreshRestHeight, 80)
+    const noneMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 'none' })
+    assert.deepEqual(
+      { safeTopInset: noneMode.safeTopInset, refreshSnap: noneMode.refreshSnap, triggerSnap: noneMode.triggerSnap },
+      { safeTopInset: 0, refreshSnap: 80, triggerSnap: 80 },
+      'none：不避让，触发/停驻 = threshold',
+    )
+    const numberMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 24 })
+    assert.deepEqual(
+      { safeTopInset: numberMode.safeTopInset, refreshSnap: numberMode.refreshSnap, triggerSnap: numberMode.triggerSnap },
+      { safeTopInset: 24, refreshSnap: 68, triggerSnap: 104 },
+      'number：显式避让高度',
+    )
+    for (const bad of [-10, Number.NaN, 'bad']) {
+      const fallback = resolvePullLeadingGeometry({ ...baseInput, safeTop: bad })
+      assert.equal(fallback.safeTopInset, 59, `非法 safeTop ${String(bad)} 告警回落 auto`)
+    }
+    // 圆环放不下：threshold < ringSize 时停驻区抬升，触发阈值同步抬到不低于停驻点
+    const tinyThreshold = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 20 })
+    assert.deepEqual(
+      { rest: tinyThreshold.refreshRestHeight, trigger: tinyThreshold.triggerThreshold },
+      { rest: 40, trigger: 40 },
+      'threshold 20 < ring 28：rest 抬至 28+12，trigger 同步抬升',
+    )
+    for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const ringFallback = resolvePullLeadingGeometry({ ...baseInput, ringSize: bad })
+      assert.equal(ringFallback.refreshRestHeight, 44, `非法 ringSize ${String(bad)} 回落默认 28`)
+    }
+    // 二楼保底换算到 max(triggerSnap, refreshSnap) + 48
+    const withSf = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 45, hasSecondFloor: true, secondFloorThreshold: 60 })
+    assert.equal(withSf.effectiveSecondFloorThreshold, 152, '二楼阈值 >= max(104, 103) + 48')
+    assert.equal(withSf.secondFloorIndicatorThreshold, 93, '二楼指示器局部阈值扣除避让')
+    // headerOverlay 不受 safeTop 误伤
+    const overlay = resolvePullLeadingGeometry({ ...baseInput, headerOverlay: true, topAreaHeight: 60, safeTop: 'none' })
+    assert.equal(overlay.leadingInset, 60, 'headerOverlay：让出整个顶部区，safeTop none 不生效')
+
+    // 挂载级：status-bar 保持 7.1.10 停驻；none 贴顶；auto + 放大圆环跟随
+    setPageRouteProvider(() => 'pages/custom/index')
+    let entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 80, safeTop: 'status-bar', onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [139])
+    moveTo(entry, 139)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 139, 'status-bar：停驻 = 状态栏 + threshold')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 45, safeTop: 'none', onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [45], 'none：触发点 = threshold')
+    moveTo(entry, 45)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 45, 'none：停驻 = threshold（紧凑贴顶）')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: { threshold: 80, ring: { size: 36 }, onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    moveTo(entry, 139)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 111, 'auto + ring 36：停驻 = 59 + 52')
+    entry.unmount()
+
+    const tinyStatuses = []
+    entry = mount(h(KitPage, {
+      scroll: true,
+      pullDownRefresh: {
+        threshold: 20,
+        ring: { size: 28 },
+        onRefresh: () => new Promise(() => {}),
+        onStateChange: (s) => { tinyStatuses.push(s.status) },
+      },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [99], 'threshold 20 < ring 28：触发点 = 59 + 40')
+    moveTo(entry, 79)
+    assert.equal(
+      entry.container.querySelector('.mptk-wave__ring-clip--right')?.style.transform,
+      'rotate(180deg)',
+      'localDy=20 时圆环未提前画满 360°',
+    )
+    assert.ok(!tinyStatuses.includes('ready'), 'localDy=20 未提前切 ready')
+    moveTo(entry, 99)
+    assert.equal(tinyStatuses.at(-1), 'ready', 'localDy=40 达触发阈值才 ready')
+    assert.equal(
+      entry.container.querySelector('.mptk-wave__ring-clip--right')?.style.transform,
+      'rotate(0deg)',
+      '达触发阈值圆环画满 360°',
+    )
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 99, '停驻点 = 59 + 抬升后的 restHeight 40')
+    entry.unmount()
+  } finally {
+    globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
+    if (prevMeta === undefined) delete globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+    configureSafeArea({ statusBarHeight: 0, menuButton: { top: 0, height: 0 } })
     setPageRouteProvider(() => '')
   }
 })
@@ -3574,4 +3733,48 @@ test('hasDirectScrollView 穿透 React.Fragment 并保留直接子节点判定',
   assert.equal(hasDirectScrollView(h(React.Fragment, null, h(ScrollView, null, 'x')), ScrollView), true)
   assert.equal(hasDirectScrollView(h(React.Fragment, null, h('div', null, 'x')), ScrollView), false)
   assert.equal(hasDirectScrollView(h('div', null, h(ScrollView, null, 'x')), ScrollView), false)
+})
+
+test('KitPage 导航栏双击回顶：自定义导航栏走双击手势、原生导航栏挂 enable-back-to-top、可关闭', () => {
+  const entry = mount(h(KitPage, { scroll: true, navBar: { title: 'T', showBack: false } }, '内容'))
+  const navTap = reactPropsOf(entry.container.querySelector('mptk-view.mptk-navbar')).onClick
+  assert.equal(typeof navTap, 'function', '自定义导航栏根节点挂了双击回顶')
+  React.act(() => { navTap() })
+  React.act(() => { navTap() })
+  assert.equal(motionOf(entry.container).scrollToTopToken, 1, '双击导航栏触发内置滚动回顶')
+  assert.equal(motionOf(entry.container).enableBackToTop, false, '自定义导航栏不叠挂原生 enable-back-to-top')
+  entry.unmount()
+
+  const presetOff = mount(h(KitPage, {
+    scroll: true,
+    navBar: { title: 'T', showBack: false, enableBackToTop: false },
+  }, '内容'))
+  const presetTap = reactPropsOf(presetOff.container.querySelector('mptk-view.mptk-navbar')).onClick
+  React.act(() => { presetTap() })
+  React.act(() => { presetTap() })
+  assert.equal(motionOf(presetOff.container).scrollToTopToken, null, 'navBar.enableBackToTop=false 关闭双击回顶')
+  presetOff.unmount()
+
+  const pageOff = mount(h(KitPage, {
+    scroll: true,
+    enableBackToTop: false,
+    navBar: { title: 'T', showBack: false },
+  }, '内容'))
+  const pageOffTap = reactPropsOf(pageOff.container.querySelector('mptk-view.mptk-navbar')).onClick
+  React.act(() => { pageOffTap() })
+  React.act(() => { pageOffTap() })
+  assert.equal(motionOf(pageOff.container).scrollToTopToken, null, 'KitPage enableBackToTop=false 关掉自定义导航栏双击')
+  pageOff.unmount()
+
+  const native = mount(h(KitPage, { scroll: true }, '内容'))
+  assert.equal(motionOf(native.container).enableBackToTop, true, '原生导航栏页开启 scroll-view enable-back-to-top')
+  native.unmount()
+
+  const nativeOff = mount(h(KitPage, { scroll: true, enableBackToTop: false }, '内容'))
+  assert.equal(motionOf(nativeOff.container).enableBackToTop, false, '原生导航栏页也可手动关闭')
+  nativeOff.unmount()
+
+  const legacyOff = mount(h(KitPage, { scroll: false, enableBackToTop: false }, h(ScrollView, null, '内容')))
+  assert.equal(scrollViewProps().at(-1).enableBackToTop, undefined, '兼容路径关闭时不注入 enable-back-to-top')
+  legacyOff.unmount()
 })

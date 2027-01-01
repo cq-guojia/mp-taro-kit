@@ -5,6 +5,8 @@ export interface ScrollViewInjection {
   id: string
   /** 回顶显隐的只读回执。 */
   onScroll: (top: number) => void
+  /** 原生导航栏页面开启 scroll-view 的 enable-back-to-top（双击标题栏 / 点状态栏回顶）。 */
+  enableBackToTop?: boolean
 }
 
 export interface ScrollViewLookup {
@@ -14,8 +16,9 @@ export interface ScrollViewLookup {
 }
 
 /**
- * 在 KitPage 的直接 children 里找第一个 ScrollView，把回顶需要的三样东西注入进去：
- * id（节点查询）、enhanced（ScrollViewContext 仅在增强模式生效）、onScroll（显隐回执）。
+ * 在 KitPage 的直接 children 里找第一个 ScrollView，把回顶需要的几样东西注入进去：
+ * id（节点查询）、enhanced（ScrollViewContext 仅在增强模式生效）、onScroll（显隐回执）、
+ * enableBackToTop（原生导航栏双击回顶，仅注入显式开启时）。
  *
  * - 只认直接子节点，不钻进自定义组件内部——那是调用方的边界，钻进去会误伤。
  * - ScrollView 自己写了 id 就尊重它，只补 enhanced / onScroll。
@@ -36,12 +39,14 @@ export function injectFirstScrollView(
 
     const props = child.props as {
       id?: string
+      enableBackToTop?: boolean
       onScroll?: (event: { detail: { scrollTop: number } }) => void
     }
     id = props.id ?? injection.id
     return cloneElement(child as ReactElement<Record<string, unknown>>, {
       id,
       enhanced: true,
+      ...(injection.enableBackToTop === true ? { enableBackToTop: props.enableBackToTop ?? true } : {}),
       onScroll: (event: { detail: { scrollTop: number } }) => {
         injection.onScroll(event.detail.scrollTop)
         props.onScroll?.(event)

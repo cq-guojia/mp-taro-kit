@@ -25,6 +25,11 @@
 |---|---|---|---|---|
 | `children` | ReactNode | 否 | — | 分割线中间的文字；不传就是纯线 |
 | `contentPosition` | `DividerContentPosition` | 否 | `'center'` | `'left'` / `'center'` / `'right'` |
+| `lineColor` | string | 否 | — | 线色（线体与渐变终点同色）；不给走 `--mptk-c-divider-line` |
+| `textColor` | string | 否 | — | 文字色；不给走 `--mptk-c-divider-text` |
+| `fontSize` | number \| string | 否 | — | 文字字号；数字按 750 设计稿口径转换，字符串原样透传 |
+| `inset` | number \| string | 否 | — | 两侧收进距离；数字按 750 设计稿口径转换，`'8%'` 等字符串原样透传 |
+| `fade` | boolean | 否 | `false` | 两端线体向容器边缘淡出到透明 |
 | `className` | string | 否 | — | 追加根类名 |
 
 ## 样式契约
@@ -33,8 +38,12 @@
 |---|---|---|
 | `--mptk-c-divider-content-gap` | `var(--mptk-space-3)` | 文字左右间距 |
 | `--mptk-c-divider-stub` | `10%` | `left` / `right` 时靠边一侧的短线长度 |
+| `--mptk-c-divider-line` | `var(--mptk-border)` | 线色（`lineColor` prop 的落点） |
+| `--mptk-c-divider-text` | `var(--mptk-fg-3)` | 文字色（`textColor` prop 的落点） |
+| `--mptk-c-divider-font` | `var(--mptk-font-xs)` | 文字字号（`fontSize` prop 的落点） |
+| `--mptk-c-divider-inset` | `0` | 两侧收进（`inset` prop 的落点，根节点 `padding-inline`） |
 
-线色取 `--mptk-border`，文字取 `--mptk-fg-3`，字号与行高取 `--mptk-font-xs` / `--mptk-line-xs`。
+不带文字时根节点自己画线，`background-clip: content-box` 让收进真实缩短线体；行高跟随 `--mptk-c-divider-font`（默认档与 `--mptk-line-xs` 同值）。`fade` 档给两段线加向边缘淡出的渐变，渐变终点同线色。
 
 ## 用途
 
@@ -47,3 +56,4 @@
 - 2026-11-15 14:51:30：Divider 补带文字形态：children + contentPosition，演示站三处分组标题改用
 - 2026-12-05：用途段同步现状（没有页面再用带文字形态做分组标题）；补「线属于内容之间、首尾不画线」的演示口径
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
+- 2027-01-01：开放外观可配：`lineColor` / `textColor` / `fontSize` / `inset` / `fade` 五个 prop，走组件局部 CSS 变量 + prop 内联覆盖；行高改跟随字号

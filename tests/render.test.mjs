@@ -1880,6 +1880,19 @@ function findLeft(node) {
   return null
 }
 
+/** 按 className token 找元素树节点。 */
+function findByToken(node, token) {
+  if (node === null || typeof node !== 'object') return null
+  const className = node.props?.className
+  if (className !== undefined && String(className).split(/\s+/).includes(token)) return node
+  const children = node.props?.children
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const hit = findByToken(child, token)
+    if (hit !== null) return hit
+  }
+  return null
+}
+
 /** router 的跳转是异步的且共用导航状态机：等一轮宏任务，避免下一次点击在 dispatching 阶段被丢弃。 */
 function settleRoute() {
   return new Promise((resolve) => setTimeout(resolve, 0))
@@ -1939,6 +1952,151 @@ test('NavBar 默认动作：返回走 router.back，回首页走 router.reLaunch
   findLeft(navBarTree({ ...props, onHome: async () => { throw new Error('home-boom') } })).props.onClick()
   await settleRoute()
   assert.match(warnings.at(-1), /onHome 回调抛错/, 'onHome 异步 reject 只告警')
+})
+
+test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位不参与、可关闭、<300ms 与跨层共享计时', () => {
+  resetKitForTests()
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 30, height: 32, left: 300, width: 87 } })
+  const props = { statusBarHeight: 20, menuButton: { top: 30, height: 32, left: 300, width: 87 } }
+  const realNow = Date.now
+  let clock = 1000
+  Date.now = () => clock
+  try {
+    const btt = []
+    const tree = navBarTree({ ...props, title: 'T', onBackToTop: () => btt.push('tap') })
+    const root = findByToken(tree, 'mptk-navbar')
+    clock = 1000
+    root.props.onClick()
+    assert.equal(btt.length, 0, '单击不触发')
+    clock = 1200
+    root.props.onClick()
+    assert.equal(btt.length, 1, '300ms 内双击触发回顶')
+    clock = 1600
+    root.props.onClick()
+    clock = 1800
+    root.props.onClick()
+    assert.equal(btt.length, 2, '每次双击各触发一次')
+
+    const off = findByToken(
+      navBarTree({ ...props, title: 'T', enableBackToTop: false, onBackToTop: () => btt.push('off') }),
+      'mptk-navbar',
+    )
+    clock = 3000
+    off.props.onClick()
+    clock = 3100
+    off.props.onClick()
+    assert.equal(btt.length, 2, 'enableBackToTop=false 关闭双击回顶')
+
+    // 内置返回键：照常执行返回，并阻止冒泡 + 重置双击计时
+    let backCalls = 0
+    const backTree = navBarTree({
+      ...props,
+      showBack: true,
+      onBack: () => { backCalls += 1 },
+      onBackToTop: () => btt.push('back-root'),
+    })
+    const backRoot = findByToken(backTree, 'mptk-navbar')
+    const backBtn = findLeft(backTree)
+    clock = 4000
+    backRoot.props.onClick()
+    clock = 4050
+    const backEvent = { stops: 0, stopPropagation() { this.stops += 1 } }
+    backBtn.props.onClick(backEvent)
+    assert.equal(backCalls, 1, '返回键照常执行 onBack')
+    assert.equal(backEvent.stops, 1, '返回键点击阻止冒泡，不进入双击计时')
+    clock = 4100
+    backRoot.props.onClick()
+    clock = 4200
+    backRoot.props.onClick()
+    assert.equal(btt.filter((item) => item === 'back-root').length, 1, '返回键点击重置计时，不拼成双击')
+
+    // 自定义槽位：阻止冒泡 + 重置计时，不触发回顶
+    const slotCalls = []
+    const slotTree = navBarTree({
+      ...props,
+      title: 'T',
+      left: h('div', { className: 'slot-left' }, 'L'),
+      center: h('div', { className: 'slot-center' }, 'C'),
+      right: h('div', { className: 'slot-right' }, 'R'),
+      onBackToTop: () => slotCalls.push('slot-root'),
+    })
+    const slotRoot = findByToken(slotTree, 'mptk-navbar')
+    const leftWrap = findByToken(slotTree, 'mptk-navbar__left')
+    const centerWrap = findByToken(slotTree, 'mptk-navbar__center')
+    const rightWrap = findByToken(slotTree, 'mptk-navbar__right')
+    assert.equal(typeof leftWrap.props.onClick, 'function', '自定义 left 槽位阻止冒泡')
+    assert.equal(typeof centerWrap.props.onClick, 'function', '自定义 center 槽位阻止冒泡')
+    assert.equal(typeof rightWrap.props.onClick, 'function', '自定义 right 槽位阻止冒泡')
+    clock = 5000
+    slotRoot.props.onClick()
+    clock = 5050
+    const slotEvent = { stops: 0, stopPropagation() { this.stops += 1 } }
+    rightWrap.props.onClick(slotEvent)
+    assert.equal(slotEvent.stops, 1)
+    clock = 5100
+    slotRoot.props.onClick()
+    assert.equal(slotCalls.length, 0, '槽位点击重置计时，不拼成双击')
+    clock = 5200
+    slotRoot.props.onClick()
+    assert.equal(slotCalls.length, 1, '槽位外双击仍可回顶')
+
+    const defaultCenter = findByToken(navBarTree({ ...props, title: 'T', onBackToTop: () => {} }), 'mptk-navbar__center')
+    assert.equal(defaultCenter.props.onClick, undefined, '默认标题区不吞双击')
+
+    // 间隔恰为 300ms 不算双击（与 MotionPress / MotionScale 的 < 300 同口径）
+    const boundaryCalls = []
+    const boundaryRoot = findByToken(
+      navBarTree({ ...props, title: 'T', onBackToTop: () => boundaryCalls.push('boundary') }),
+      'mptk-navbar',
+    )
+    clock = 4500
+    boundaryRoot.props.onClick()
+    clock = 4800
+    boundaryRoot.props.onClick()
+    assert.equal(boundaryCalls.length, 0, '间隔恰 300ms 不算双击')
+
+    // scrollFade 双层 NavBar 共用计时 ref：第一击落 base、第二击落 scrolled 也能识别双击
+    const sharedCalls = []
+    const sharedTapRef = { current: null }
+    const baseTree = navBarTree({
+      ...props,
+      title: 'T',
+      variant: 'base',
+      backToTopTapRef: sharedTapRef,
+      onBackToTop: () => sharedCalls.push('base'),
+    })
+    const scrolledTree = navBarTree({
+      ...props,
+      title: 'T',
+      variant: 'scrolled',
+      backToTopTapRef: sharedTapRef,
+      onBackToTop: () => sharedCalls.push('scrolled'),
+    })
+    clock = 5500
+    findByToken(baseTree, 'mptk-navbar').props.onClick()
+    clock = 5600
+    findByToken(scrolledTree, 'mptk-navbar').props.onClick()
+    assert.deepEqual(sharedCalls, ['scrolled'], '共享计时 ref 跨 base / scrolled 两层识别双击')
+
+    const warnings = []
+    const originalWarn = console.warn
+    console.warn = (...args) => warnings.push(args.join(' '))
+    try {
+      const boomRoot = findByToken(
+        navBarTree({ ...props, title: 'T', onBackToTop: () => { throw new Error('boom') } }),
+        'mptk-navbar',
+      )
+      clock = 6000
+      boomRoot.props.onClick()
+      clock = 6100
+      boomRoot.props.onClick()
+      assert.match(warnings.join('\n'), /onBackToTop 回调抛错/)
+    } finally {
+      console.warn = originalWarn
+    }
+  } finally {
+    Date.now = realNow
+  }
 })
 
 test('usePageShare：不包 KitPage 壳的函数页也能把本页分享登记接到平台回调', () => {

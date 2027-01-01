@@ -1,4 +1,4 @@
-// @mptk-inputs:c8038ead0db8
+// @mptk-inputs:62f99b1d1c28
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -59,6 +59,7 @@ export interface KitConfigDefaults {
         maxDistance: number
         maxOverscroll: number | null
         backgroundHeight: number | null
+        safeTop: 'auto' | 'status-bar' | 'none' | number
         damping: number
         offsetY: number
         haptic: boolean
@@ -176,6 +177,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
           "maxDistance": 90,
           "maxOverscroll": null,
           "backgroundHeight": null,
+          "safeTop": "auto",
           "damping": 1,
           "offsetY": 0,
           "haptic": true,

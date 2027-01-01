@@ -70,6 +70,10 @@ export interface NavBarPreset extends NavBarHomeOptions {
   showBack?: boolean
   backIcon?: ReactNode
   onBack?: () => void
+  /** 双击导航栏非按钮区域触发回顶，默认 `true`；`false` 关闭。需配合 `onBackToTop` 才产生动作。 */
+  enableBackToTop?: boolean
+  /** 双击导航栏触发回顶的回调；`KitPage` 自动接管滚动回顶。 */
+  onBackToTop?: () => void
   onScrollStateChange?: (scrolled: boolean) => void
   className?: string
 }

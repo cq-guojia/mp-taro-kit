@@ -147,12 +147,13 @@ export default {
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
 | `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制（按 `leadingSafeTop + maxDistance` 生效） |
-| `pullDownRefresh.maxOverscroll` | `null` | 整页物理越界上限（px）；`null` 由运行时自动推导：纯刷新 `effectiveRefreshSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 彻底解耦），二楼满足阈值蓄力与面板高度；显式 > 0 数值优先 |
-| `pullDownRefresh.backgroundHeight` | `null` | 纵向渐变 / 露出画布的显式高度（px）；`null` 对齐 `effectiveRefreshSnap`（`leadingSafeTop + threshold`）；显式 > 0 数值覆盖 |
+| `pullDownRefresh.maxOverscroll` | `null` | 整页物理越界上限（px）；`null` 由运行时自动推导：纯刷新 `triggerSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 彻底解耦），二楼满足阈值蓄力与面板高度；显式 > 0 数值优先 |
+| `pullDownRefresh.backgroundHeight` | `null` | 纵向渐变 / 露出画布的显式高度（px）；`null` 对齐 `max(triggerSnap, refreshSnap)`；显式 > 0 数值覆盖 |
+| `pullDownRefresh.safeTop` | `'auto'` | 无导航栏自定义页顶部避让：`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`（触发点 = 状态栏 + threshold，停驻点不再随大 threshold 膨胀）；`'status-bar'` 完全保留旧口径（触发 = 停驻 = 状态栏 + threshold）；`'none'` 不避让（触发 = 停驻 = threshold）；显式 >= 0 数值按 px 避让。仅「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效 |
 | `pullDownRefresh.damping` | `1` | 下拉跟手阻尼（> 0） |
 | `pullDownRefresh.offsetY` | `0` | 指示器垂直偏移（750 稿 rpx） |
 | `pullDownRefresh.haptic` | `true` | 刷新满圆轻震一次 |
-| `pullDownRefresh.background` | `null` | 露出区底板背景：纯色串、线性渐变 `{ type: 'linear', direction: 'horizontal' \| 'vertical', stops }` 或明暗双色 `{ light, dark }`（两项可为色值或渐变）；`null` 回落语义 token（有导航栏 `--mptk-surface-1`、无导航栏 `--mptk-surface-base`）；纵向渐变按 `backgroundHeight`（默认 `effectiveRefreshSnap`）设 `background-size` 并以末色兜底超拉区，末色不再参与波浪唇边取色 |
+| `pullDownRefresh.background` | `null` | 露出区底板背景：纯色串、线性渐变 `{ type: 'linear', direction: 'horizontal' \| 'vertical', stops }` 或明暗双色 `{ light, dark }`（两项可为色值或渐变）；`null` 回落语义 token（有导航栏 `--mptk-surface-1`、无导航栏 `--mptk-surface-base`）；纵向渐变按 `backgroundHeight`（默认 `max(triggerSnap, refreshSnap)`）设 `background-size` 并以末色兜底超拉区，末色不再参与波浪唇边取色 |
 | `pullDownRefresh.backdropBackground` | `null` | 兼容字段：仅作二楼底层容器的显式覆盖（`background` 未传时顶替露出区底板），纯刷新不再用它顶替 `background` 或 `waveColor` |
 | `pullDownRefresh.waveColor` | `null` | 下层波浪唇边（及 `panel` 二楼左下/右下补底小圆角）填充色；纯色串或 `{ light, dark }`；`null` 回落 `--mptk-surface-base`，与 `background` 正交互不劫持 |
 | `pullDownRefresh.wave` | `{ visible: true, height: 118 }` | 波浪显隐与高度（750 稿 rpx，内联 `--mptk-wave-h` 驱动；单层反转实色 SVG，无 bleed） |
@@ -174,7 +175,7 @@ export default {
 | `secondFloor.guide` | `{ delayMs: 300, offset: '33%', duration: 2000, stopOnOpen: true }` | 引导通用外观与时序预置（页面 `secondFloor.guide` 的 `id` / `handle` 与字段覆盖它） |
 | `secondFloor.pinned` / `secondFloor.readyText` | `true` / — | 保留兼容键（`<MotionScroll>` 统一停驻展开，二楼阈值由 `threshold` 决定） |
 
-`maxOverscroll` / `backgroundHeight` 为 `null` 时由运行时按刷新停驻点（`leadingSafeTop + threshold`）与视口自动推导；默认背景色统一收口到语义 token，露出区底板（`background`）与波浪唇边 / `panel` 二楼下两角（`waveColor`）两层正交：`null` 时有导航栏底板回落 `--mptk-surface-1`、无导航栏回落 `--mptk-surface-base`，唇边一律回落 `--mptk-surface-base`，纵向渐变按可见刷新高度对齐并以末色兜底超拉区，不再硬编码明暗色值。覆盖顺序固定为三层字段级合并：页面级 `KitPage` props > 应用级 `withPullDownRefresh` / `withSecondFloor` 策略 > `runtime.kitPage` > 底座硬编码兜底，嵌套对象（`wave` / `ring` / `transition` / `preview` / `closeButton` / `guide`）逐字段合并、不是整对象替换；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
+`maxOverscroll` / `backgroundHeight` 为 `null` 时由运行时按触发点（`triggerSnap`）与视口自动推导；`safeTop` 决定无栏 custom 页的顶部避让与停驻区（默认 `'auto'` 解耦触发与停驻）；默认背景色统一收口到语义 token，露出区底板（`background`）与波浪唇边 / `panel` 二楼下两角（`waveColor`）两层正交：`null` 时有导航栏底板回落 `--mptk-surface-1`、无导航栏回落 `--mptk-surface-base`，唇边一律回落 `--mptk-surface-base`，纵向渐变按可见刷新高度对齐并以末色兜底超拉区，不再硬编码明暗色值。覆盖顺序固定为三层字段级合并：页面级 `KitPage` props > 应用级 `withPullDownRefresh` / `withSecondFloor` 策略 > `runtime.kitPage` > 底座硬编码兜底，嵌套对象（`wave` / `ring` / `transition` / `preview` / `closeButton` / `guide`）逐字段合并、不是整对象替换；下拉刷新与二楼是否开启分别由页面传 `pullDownRefresh={{ onRefresh }}` / `secondFloor={{ content }}` 决定（二者可独立开启，也可同时组合）。完整语义见 [KitPage](app.md#页面壳kitpage)。
 
 `runtime.request` / `runtime.http` 同样作用于应用级**命名实例**（`createKitApp` 的 `http: withHttp({ instances })` 与 `http.configureHttp({ instances })` 建出的实例）：超时、默认请求头、`loading` 与 `dedupe` 都按「单次 > 实例 > 配置」解析，每个命名实例各自读同一份配置真源、彼此的缓存 / 去重 / 鉴权仍隔离，见[请求能力](http.md#应用级命名实例)。
 
@@ -302,3 +303,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-31：补充插件自动维护 `compileWorklet / es6 / enhance` 与 `setting.babelSetting.ignore` 的说明并指向 Skyline 渲染引擎文档真源
 - 2026-12-31：`runtime.kitPage.pullDownRefresh` 新增 `maxOverscroll`（默认 `null`，纯刷新按 `max(leadingSafeTop + maxDistance, 32% 视口高)` 推导）与 `backgroundHeight`（默认 `null`，对齐 `effectiveRefreshSnap`）；背景默认值收口到语义 token，纵向渐变按高度对齐并以末色兜底（任务 20261231-0937-2bfc）
 - 2026-12-31：二期治本——`pullDownRefresh.maxOverscroll` 默认推导改为 `effectiveRefreshSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 解耦）；新增 `pullDownRefresh.waveColor`（默认 `null`），`background` 只管露出区底板、`waveColor` 只管波浪唇边与 `panel` 二楼下两角，砍掉 `background ?? backdropBackground` 与渐变末色覆盖唇边的隐式耦合（任务 20261231-0937-2bfc）
+- 2027-01-01：`runtime.kitPage.pullDownRefresh` 新增 `safeTop`（默认 `'auto'`）：无导航栏自定义页触发点与刷新停驻点解耦——`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`，大 `threshold` 不再放大停驻白区；`'status-bar'` 保留旧口径、`'none'` 贴顶、数值显式避让；非法值校验报错（任务 20270101-1251-6fe9）

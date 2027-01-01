@@ -79,6 +79,7 @@ export const HOST_KIT_CONFIG = {
         "maxDistance": 90,
         "maxOverscroll": null,
         "backgroundHeight": null,
+        "safeTop": "auto",
         "damping": 1,
         "offsetY": 0,
         "haptic": true,

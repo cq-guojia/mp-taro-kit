@@ -5,6 +5,7 @@
     <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport mptk-motion-scroll__viewport--custom {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
       type="custom" enhanced
       scroll-y="{{scrollY && !_fallbackFrozen}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
+      enable-back-to-top="{{enableBackToTop}}"
       lower-threshold="{{lowerThreshold}}"
       scroll-top="{{_scrollTop}}" scroll-with-animation="{{_scrollAnimating}}"
       bindscroll="onScroll" bindscrolltolower="onReachbottom"

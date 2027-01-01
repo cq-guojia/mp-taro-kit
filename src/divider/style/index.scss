@@ -1,8 +1,18 @@
 /* Divider：分隔线与带文字档。 */
 .mptk-divider {
+  /* 可调外观的局部变量：prop 内联覆盖，默认值全部落回主题 token。 */
+  --mptk-c-divider-line: var(--mptk-border);
+  --mptk-c-divider-text: var(--mptk-fg-3);
+  --mptk-c-divider-font: var(--mptk-font-xs);
+  --mptk-c-divider-inset: 0;
+  box-sizing: border-box;
   width: var(--mptk-s-full);
   height: var(--mptk-c-border-w);
-  background-color: var(--mptk-border);
+  background-color: var(--mptk-c-divider-line);
+  padding-right: var(--mptk-c-divider-inset);
+  padding-left: var(--mptk-c-divider-inset);
+  /* 裸线档自己画背景：收进时背景只画内容盒，线才真的缩短 */
+  background-clip: content-box;
 }
 
 
@@ -19,16 +29,28 @@
 .mptk-divider__line {
   flex: 1;
   height: var(--mptk-c-border-w);
-  background-color: var(--mptk-border);
+  background-color: var(--mptk-c-divider-line);
 }
 
 
 .mptk-divider__text {
   padding-right: var(--mptk-c-divider-content-gap);
   padding-left: var(--mptk-c-divider-content-gap);
-  color: var(--mptk-fg-3);
-  font-size: var(--mptk-font-xs);
-  line-height: var(--mptk-line-xs);
+  color: var(--mptk-c-divider-text);
+  font-size: var(--mptk-c-divider-font);
+  /* 行高跟随可配字号；默认档 24 + 10 = 34，与 --mptk-line-xs 同值。 */
+  line-height: calc(var(--mptk-c-divider-font) + 10px);
+}
+
+
+/* fade：两段线各自向容器边缘淡出到透明。 */
+.mptk-divider--fade .mptk-divider__line:first-child {
+  background-image: linear-gradient(to right, transparent, var(--mptk-c-divider-line));
+}
+
+
+.mptk-divider--fade .mptk-divider__line:last-child {
+  background-image: linear-gradient(to left, transparent, var(--mptk-c-divider-line));
 }
 
 

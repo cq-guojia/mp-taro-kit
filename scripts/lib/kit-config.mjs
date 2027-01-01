@@ -442,6 +442,12 @@ export function validateConfig(config) {
       errors.push(`runtime.kitPage.pullDownRefresh.${key} 必须是 null 或 > 0 的数值（px）`)
     }
   }
+  const safeTop = pull?.safeTop
+  const safeTopValid = safeTop === 'auto' || safeTop === 'status-bar' || safeTop === 'none'
+    || (Number.isFinite(safeTop) && safeTop >= 0)
+  if (!safeTopValid) {
+    errors.push("runtime.kitPage.pullDownRefresh.safeTop 必须是 'auto' / 'status-bar' / 'none' 或 >= 0 的数值（px）")
+  }
   if (!(Number.isFinite(pull?.damping) && pull.damping > 0)) errors.push('runtime.kitPage.pullDownRefresh.damping 必须是 > 0 的数值')
   if (!Number.isFinite(pull?.offsetY)) errors.push('runtime.kitPage.pullDownRefresh.offsetY 必须是有限数值（px）')
   if (typeof pull?.haptic !== 'boolean') errors.push('runtime.kitPage.pullDownRefresh.haptic 必须是 boolean')
@@ -698,6 +704,7 @@ export function renderRuntimeGenerated(config) {
     `        maxDistance: number\n` +
     `        maxOverscroll: number | null\n` +
     `        backgroundHeight: number | null\n` +
+    `        safeTop: 'auto' | 'status-bar' | 'none' | number\n` +
     `        damping: number\n` +
     `        offsetY: number\n` +
     `        haptic: boolean\n` +

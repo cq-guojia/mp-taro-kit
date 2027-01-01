@@ -59,6 +59,8 @@ export interface MotionScrollProps {
   scrollToTopToken?: string | number | null
   scrollDuration?: number
   disabled?: boolean
+  /** 原生 scroll-view 的 enable-back-to-top：iOS 点状态栏 / 安卓双击标题栏回顶；仅 WebView 平台生效，Skyline 未支持。 */
+  enableBackToTop?: boolean
   /** 一楼展开让位后放行事件到底层 backdrop 槽（如二楼交互与滚动）。 */
   backdropInteractive?: boolean
   /** 直接铺在原生 backdrop 容器上的 CSS background，避免 Taro slot 包装层塌高。 */

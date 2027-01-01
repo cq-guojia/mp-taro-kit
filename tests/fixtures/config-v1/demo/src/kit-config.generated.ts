@@ -4894,6 +4894,16 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "note": "kitPage.pullDownRefresh.backgroundHeight",
     },
     {
+      "key": "runtime.kitPage.pullDownRefresh.safeTop",
+      "label": "运行时默认 · kitPage.pullDownRefresh.safeTop",
+      "group": "runtime",
+      "groupLabel": "运行时默认",
+      "value": "auto",
+      "alias": "",
+      "unit": "",
+      "note": "kitPage.pullDownRefresh.safeTop",
+    },
+    {
       "key": "runtime.kitPage.pullDownRefresh.damping",
       "label": "运行时默认 · kitPage.pullDownRefresh.damping",
       "group": "runtime",

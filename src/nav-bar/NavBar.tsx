@@ -1,6 +1,6 @@
 import { View, Text } from '@tarojs/components'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { useReducer, type CSSProperties, type ReactNode } from 'react'
+import { useReducer, useRef, type CSSProperties, type ReactNode } from 'react'
 import router from '../router/index.js'
 import { Icon } from '../icon/Icon.js'
 import { getNavBarHomePolicy, resolveNavBarLeft } from './home.js'
@@ -43,11 +43,15 @@ export interface NavBarProps extends Omit<NavBarPreset, 'extends'> {
    * 自动返回且没给 `onBack` 时走 `router.back()`。
    */
   showBack?: boolean
+  /** 双击回顶的计时共享 ref：`KitPage` 的 `scrollFade` 双层 NavBar 共用一份，独立使用无需传。 */
+  backToTopTapRef?: { current: number | null }
 }
 
 const EMPTY_STACK: readonly string[] = []
 const CAPSULE_FALLBACK_INSET = 104
 const CAPSULE_FALLBACK_MARGIN = 16
+/** 两次点击间隔小于该值（ms）才算双击回顶，与 Motion Press / Scale 双击窗口同口径。 */
+const NAV_BAR_DOUBLE_TAP_MS = 300
 
 /** 栈读不到（未 configure / 非页面环境）按空栈处理，交给判定降级为不渲染。 */
 function readStack(): readonly string[] {
@@ -147,6 +151,9 @@ export function NavBar(inputProps: NavBarProps) {
     showBack,
     backIcon,
     onBack,
+    enableBackToTop = true,
+    onBackToTop,
+    backToTopTapRef,
     className,
     home,
     isRoot,
@@ -262,7 +269,9 @@ export function NavBar(inputProps: NavBarProps) {
       ? undefined
       : titleIcon
   const hideBaseDefaultTitle = variant === 'base' && fadeMode === 'overlay' && scrolledTitle === undefined
-  const hasRight = effectiveRight !== undefined && effectiveRight !== null
+  const hasCenterSlot = effectiveCenter !== undefined && effectiveCenter !== null
+  const hasRightSlot = effectiveRight !== undefined && effectiveRight !== null
+  const hasRight = hasRightSlot
   const rightStyle: CSSProperties | undefined = !hasRight
     ? undefined
     : align === 'center'
@@ -283,7 +292,30 @@ export function NavBar(inputProps: NavBarProps) {
     : undefined
   const centerIsBuiltin = effectiveCenter === undefined || effectiveCenter === null
 
-  const handleLeft = (): void => {
+  // 双击回顶：导航栏本身计数；返回/首页键与自定义槽位先调用本函数停止冒泡并重置计时，
+  // 保证按钮双击不误触回顶、也不会和槽位外的一次点击拼成双击。
+  // 边界：槽位内层子组件自行 stopPropagation 会绕过本容器（小程序端无通用 React capture 阶段），
+  // 不会误触发回顶、但不会清空计时；需要严格隔离时由槽位内容自行不阻断冒泡或处理。
+  const internalTapAtRef = useRef<number | null>(null)
+  const lastNavTapAtRef = backToTopTapRef ?? internalTapAtRef
+  const suppressNavTap = (event?: { stopPropagation?: () => void }): void => {
+    lastNavTapAtRef.current = null
+    event?.stopPropagation?.()
+  }
+  const handleNavBarTap = (): void => {
+    if (enableBackToTop === false || onBackToTop === undefined) return
+    const now = Date.now()
+    const last = lastNavTapAtRef.current
+    if (last !== null && now - last < NAV_BAR_DOUBLE_TAP_MS) {
+      lastNavTapAtRef.current = null
+      invokeCallback('onBackToTop', onBackToTop)
+      return
+    }
+    lastNavTapAtRef.current = now
+  }
+
+  const handleLeft = (event?: { stopPropagation?: () => void }): void => {
+    suppressNavTap(event)
     if (action === 'back') {
       if (onBack !== undefined) {
         invokeCallback('onBack', onBack)
@@ -307,7 +339,7 @@ export function NavBar(inputProps: NavBarProps) {
   const leftNode = effectiveLeft === null
     ? null
     : effectiveLeft !== undefined
-      ? <View className="mptk-navbar__left" style={slotStretchStyle}>{renderSlot(effectiveLeft, slotCtx)}</View>
+      ? <View className="mptk-navbar__left" style={slotStretchStyle} onClick={suppressNavTap}>{renderSlot(effectiveLeft, slotCtx)}</View>
       : action === 'none'
         ? null
         : (
@@ -319,14 +351,15 @@ export function NavBar(inputProps: NavBarProps) {
           )
 
   return (
-    <View className={names.join(' ')} style={{ paddingTop: `${statusBarHeight}px` }}>
+    <View className={names.join(' ')} style={{ paddingTop: `${statusBarHeight}px` }} onClick={handleNavBarTap}>
       <View className="mptk-navbar__content" style={{ height: `${contentHeight}px` }}>
         {leftNode}
         <View
           className="mptk-navbar__center"
           style={centerIsBuiltin ? { ...centerStyle, ...builtinRowStyle } : { ...centerStyle, ...slotStretchStyle }}
+          onClick={hasCenterSlot ? suppressNavTap : undefined}
         >
-          {effectiveCenter !== undefined && effectiveCenter !== null
+          {hasCenterSlot
             ? renderSlot(effectiveCenter, slotCtx)
             : hideBaseDefaultTitle
               ? null
@@ -338,7 +371,9 @@ export function NavBar(inputProps: NavBarProps) {
                 )}
         </View>
         {hasRight ? (
-          <View className="mptk-navbar__right" style={{ ...rightStyle, ...slotStretchStyle }}>{renderSlot(effectiveRight, slotCtx)}</View>
+          <View className="mptk-navbar__right" style={{ ...rightStyle, ...slotStretchStyle }} onClick={suppressNavTap}>
+            {renderSlot(effectiveRight, slotCtx)}
+          </View>
         ) : null}
       </View>
     </View>

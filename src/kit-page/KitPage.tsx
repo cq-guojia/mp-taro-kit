@@ -32,6 +32,7 @@ import {
   mergePullDownRefreshPolicy,
   resolveBackgroundStyle,
   resolvePullBackdrop,
+  resolvePullLeadingGeometry,
   resolveThemedColor,
   type LinearGradient,
   type PullBackground,
@@ -39,6 +40,7 @@ import {
   type PullDownRefreshGradientStop,
   type PullDownRefreshPolicy,
   type PullDownRefreshRingOptions,
+  type PullDownRefreshSafeTop,
   type PullDownRefreshTransitionOptions,
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveOptions,
@@ -313,6 +315,7 @@ export type {
   PullDownRefreshGradientStop,
   PullDownRefreshPolicy,
   PullDownRefreshRingOptions,
+  PullDownRefreshSafeTop,
   PullDownRefreshTransitionOptions,
   PullDownRefreshWaveGradient,
   PullDownRefreshWaveOptions,
@@ -333,6 +336,13 @@ export interface KitPageProps {
   className?: string
   /** 右侧列默认带 backToTop 回顶按钮；传 false 或放进 hideActions 即关。 */
   backToTop?: boolean
+  /**
+   * 导航栏回顶（双击导航栏非按钮区域触发回顶动画），默认 `true`：
+   * 自定义导航栏走 `NavBar` 手势；原生导航栏走 `scroll-view` 的 `enable-back-to-top`
+   * （iOS 点状态栏 / 安卓双击标题栏，仅 WebView 生效，Skyline 平台未支持）。
+   * 只控制导航栏回顶，不影响右下角 `backToTop` 浮动按钮；`navBar.enableBackToTop` 优先于本项。
+   */
+  enableBackToTop?: boolean
   /**
    * 回顶目标滚动容器的 id。不传则自动取 children 里第一个 ScrollView 并注入回顶能力；
    * 传了就按这个 id 查节点（滚动区包在自定义组件里时用），消费方自行保证 id 匹配。
@@ -675,6 +685,7 @@ function PullRefreshSlot({
   threshold,
   maxDistance,
   insetTop,
+  restHeight,
   indicator,
   dark,
   hasNavBar,
@@ -706,6 +717,8 @@ function PullRefreshSlot({
   maxDistance: number
   /** 顶部安全起点（px）：局部下拉位移 localDy = max(0, rawDy - insetTop)。 */
   insetTop: number
+  /** 停驻槽高（px）：来自 resolvePullLeadingGeometry().refreshRestHeight，触发阈值与停驻高度解耦时不等于 threshold。 */
+  restHeight: number
   indicator?: KitPagePullDownRefreshOptions['indicator']
   dark: boolean
   hasNavBar: boolean
@@ -758,7 +771,6 @@ function PullRefreshSlot({
     }
   }, [status, state.dy, threshold])
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
-  const restHeight = Math.max(threshold, 56)
   const active = triggered || postRefreshRetract || rawDy > 0 || guidePeekActive
   const slotClasses = [
     'mptk-kit-pull-refresh',
@@ -777,6 +789,7 @@ function PullRefreshSlot({
           offsetY={offsetY}
           wave={wave}
           ring={ring}
+          restHeight={restHeight}
           pulling={pulling}
           loading={loading}
           content={content}
@@ -1074,6 +1087,7 @@ export function KitPage({
   children,
   className,
   backToTop = true,
+  enableBackToTop = true,
   scrollViewId,
   visibilityHeight = 300,
   duration = 450,
@@ -1144,12 +1158,6 @@ export function KitPage({
     kitPageDefaults.pullDownRefresh.maxDistance,
     'pullDownRefresh.maxDistance',
   )
-  if (hasRefresh && configuredMaxDistance < refreshThreshold) {
-    console.warn(
-      `[mp-taro-kit/kit-page] pullDownRefresh.maxDistance (${String(configuredMaxDistance)}) 小于 threshold `
-      + `(${String(refreshThreshold)})，已按 threshold 纠正`,
-    )
-  }
   const refreshMaxDistance = Math.max(configuredMaxDistance, refreshThreshold)
   const refreshHaptic = mergedPull.haptic ?? true
   const dampingPage = (hasRefresh ? pagePullOptions?.damping : undefined)
@@ -1309,13 +1317,54 @@ export function KitPage({
   // 顶部安全起点：自定义导航栏下让出状态栏/导航栏，原生导航栏为 0；业务零配置，插件元数据自动判定。
   const navigationStyleMeta = getPageNavigationStyle(pageRoute)
   const isCustomNavigation = navigationStyleMeta !== undefined ? navigationStyleMeta === 'custom' : navBarProps !== null
-  const leadingSafeTop = headerOverlay
-    ? topAreaHeight
-    : (isCustomNavigation ? Math.max(0, safeArea.statusBar - topAreaHeight) : 0)
-  const effectiveRefreshSnap = leadingSafeTop + refreshThreshold
+  // 原生导航栏页没有可挂 JS 手势的导航栏，改由原生 scroll-view 的 enable-back-to-top 承接双击回顶。
+  // 无 navBar 的 custom 页既没有可挂双击的导航栏也不挂原生属性（页面无 JS 双击目标）。
+  const nativeBackToTop = enableBackToTop && !isCustomNavigation
+  // 二楼原始阈值先行：几何函数要拿它做「二楼阈值 >= max(触发点, 停驻点) + 48」保底。
+  const panelHeightForThreshold = secondFloorMode === 'panel'
+    ? resolveSecondFloorHeightPx('panel', mergedSecondFloor.height, viewportHeight)
+    : null
+  const defaultSecondFloorThreshold = resolveDefaultSecondFloorThreshold(
+    refreshThreshold,
+    viewportHeight,
+    { mode: secondFloorMode, panelHeightPx: panelHeightForThreshold },
+  )
+  // 页面级 → withSecondFloor → 宿主显式 runtime.kitPage.secondFloor.threshold → 动态默认（视口 27%）。
+  const secondFloorThreshold = resolvePositiveNumber(
+    mergedSecondFloor.threshold,
+    defaultSecondFloorThreshold,
+    'secondFloor.threshold',
+  )
+  // 顶部避让与停驻几何唯一真源：无栏 custom 页解耦「手势触发点」与「刷新停驻点」（safeTop 配置，默认 'auto'
+  // 避让状态栏且停驻区收紧到圆环大小），其余页面与旧 leadingSafeTop + threshold 口径严格一致。
+  const pullGeometry = resolvePullLeadingGeometry({
+    headerOverlay,
+    isCustomNavigation,
+    topAreaHeight,
+    statusBarHeight: safeArea.statusBar,
+    refreshThreshold,
+    safeTop: mergedPull.safeTop,
+    ringSize: mergedPull.ring?.size,
+    hasCustomIndicator: mergedPull.indicator !== undefined
+      || mergedPull.content !== undefined
+      || mergedPull.pulling !== undefined
+      || mergedPull.loading !== undefined,
+    hasSecondFloor,
+    secondFloorThreshold,
+  })
+  const effectiveSecondFloorThreshold = pullGeometry.effectiveSecondFloorThreshold ?? secondFloorThreshold
+  const secondFloorIndicatorThreshold = pullGeometry.secondFloorIndicatorThreshold
+    ?? Math.max(effectiveSecondFloorThreshold - pullGeometry.leadingInset, 0)
+  const maxDistanceFloor = Math.max(refreshThreshold, pullGeometry.triggerThreshold)
+  if (hasRefresh && configuredMaxDistance < maxDistanceFloor) {
+    console.warn(
+      `[mp-taro-kit/kit-page] pullDownRefresh.maxDistance (${String(configuredMaxDistance)}) 小于 threshold `
+      + `(${String(refreshThreshold)}) 或实际触发阈值 (${String(maxDistanceFloor)})，已按 ${String(maxDistanceFloor)} 纠正`,
+    )
+  }
   const gradientHeight = resolvePositiveNumber(
     mergedPull.backgroundHeight,
-    effectiveRefreshSnap,
+    Math.max(pullGeometry.triggerSnap, pullGeometry.refreshSnap),
     'pullDownRefresh.backgroundHeight',
   )
   // 两层正交：background 只管露出区底板（二楼模式保留 backdropBackground 兼容覆盖）；waveColor 只管波浪唇边与 panel 二楼下两角。
@@ -1331,29 +1380,12 @@ export function KitPage({
     dark,
     gradientHeight,
   })
-  const panelHeightForThreshold = secondFloorMode === 'panel'
-    ? resolveSecondFloorHeightPx('panel', mergedSecondFloor.height, viewportHeight)
-    : null
-  const defaultSecondFloorThreshold = resolveDefaultSecondFloorThreshold(
-    refreshThreshold,
-    viewportHeight,
-    { mode: secondFloorMode, panelHeightPx: panelHeightForThreshold },
-  )
-  // 页面级 → withSecondFloor → 宿主显式 runtime.kitPage.secondFloor.threshold → 动态默认（视口 27%）。
-  const secondFloorThreshold = resolvePositiveNumber(
-    mergedSecondFloor.threshold,
-    defaultSecondFloorThreshold,
-    'secondFloor.threshold',
-  )
-  const effectiveSecondFloorThreshold = hasSecondFloor
-    ? Math.max(secondFloorThreshold, effectiveRefreshSnap + 48)
-    : secondFloorThreshold
   const secondFloorPreview = resolveSecondFloorPreviewConfig(
     mergedSecondFloor.preview,
     viewportHeight,
     effectiveSecondFloorThreshold,
   )
-  const secondFloorPreviewStart = Math.max(secondFloorPreview.previewStart, leadingSafeTop)
+  const secondFloorPreviewStart = Math.max(secondFloorPreview.previewStart, pullGeometry.leadingInset)
   const secondFloorPreviewHintEnd = secondFloorPreview.hintEnd
   const secondFloorTransition = resolveSecondFloorTransition(mergedSecondFloor.transition)
   const secondFloorPanelRadius = resolveSecondFloorPanelRadius(mergedSecondFloor.panelRadius)
@@ -1391,7 +1423,7 @@ export function KitPage({
     resolveFiniteNumber(mergedSecondFloor.switchRange, 0, 'secondFloor.switchRange'),
   )
   const effectiveMaxDistance = resolveEffectiveMaxDistance(
-    refreshMaxDistance,
+    Math.max(refreshMaxDistance, pullGeometry.triggerThreshold),
     hasSecondFloor,
     effectiveSecondFloorThreshold,
     viewportHeight,
@@ -1399,21 +1431,21 @@ export function KitPage({
   const panelReach = secondFloorMode === 'panel' && panelHeightForThreshold
     ? Math.min(panelHeightForThreshold, viewportHeight)
     : viewportHeight
-  const defaultRefreshOverscroll = effectiveRefreshSnap + Math.max(Math.round(viewportHeight * 0.45), 320)
+  const defaultRefreshOverscroll = pullGeometry.triggerSnap + Math.max(Math.round(viewportHeight * 0.45), 320)
   const explicitMaxOverscroll = mergedPull.maxOverscroll === undefined
     ? undefined
     : resolvePositiveNumber(mergedPull.maxOverscroll, defaultRefreshOverscroll, 'pullDownRefresh.maxOverscroll')
-  const refreshOverscrollTopMax = Math.max(explicitMaxOverscroll ?? defaultRefreshOverscroll, effectiveRefreshSnap)
+  const refreshOverscrollTopMax = Math.max(explicitMaxOverscroll ?? defaultRefreshOverscroll, pullGeometry.triggerSnap)
   // 二楼开启时允许一直拉到目标展开高度（full = 整屏滚动视口；panel = 面板高度或蓄力上限），不再卡在 59% 屏高。
   const overscrollTopMax = hasSecondFloor
     ? Math.max(effectiveMaxDistance, panelReach, explicitMaxOverscroll ?? 0)
     : (hasRefresh ? refreshOverscrollTopMax : 0)
-  // 软上限：阈值内 1:1 跟手，超过后双曲线橡胶阻尼（纯刷新为刷新停驻点，二楼为二楼阈值）。
+  // 软上限：阈值内 1:1 跟手，超过后双曲线橡胶阻尼（纯刷新为手势触发点，二楼为二楼阈值）。
   const softMax = hasSecondFloor
     ? effectiveSecondFloorThreshold
-    : (hasRefresh ? effectiveRefreshSnap : null)
+    : (hasRefresh ? pullGeometry.triggerSnap : null)
   const motionThresholds: number[] = []
-  if (hasRefresh) motionThresholds.push(effectiveRefreshSnap)
+  if (hasRefresh) motionThresholds.push(pullGeometry.triggerSnap)
   if (hasSecondFloor) motionThresholds.push(effectiveSecondFloorThreshold)
   const measureLayout = useCallback((): void => {
     if (!builtInScroll) return
@@ -1468,10 +1500,14 @@ export function KitPage({
     measureLayout()
   })
 
-  // 没显式给 id 就自动认领 children 里的第一个 ScrollView：注入 id / enhanced / onScroll。
-  // 认领不到就保持原样、回顶静默无效——不报错、不隐藏按钮。
+  // 没显式给 id 就自动认领 children 里的第一个 ScrollView：注入 id / enhanced / onScroll / enableBackToTop。
+  // 认领不到就保持原样、回顶静默无效——不报错、不隐藏按钮；显式传 scrollViewId 时不注入，由调用方自行配。
   const auto = !builtInScroll && scrollViewId === undefined
-    ? injectFirstScrollView(children, ScrollView, { id: internalIdRef.current, onScroll })
+    ? injectFirstScrollView(children, ScrollView, {
+        id: internalIdRef.current,
+        onScroll,
+        enableBackToTop: nativeBackToTop,
+      })
     : null
   const renderedChildren = builtInScroll ? children : (auto?.children ?? children)
   const targetId = builtInScroll ? internalIdRef.current : (scrollViewId ?? auto?.id ?? null)
@@ -1502,6 +1538,18 @@ export function KitPage({
     }
     resolveNode((node) => scrollViewToTop(node, duration))
   }
+
+  // 导航栏双击回顶与浮动按钮共用同一个回顶动作；页面显式传 onBackToTop 时由页面接管。
+  // scrollFade 会同时挂 base / scrolled 两层 NavBar，双击计时 ref 由页面共享，跨层两击也能识别。
+  const navBarTapAtRef = useRef<number | null>(null)
+  const runtimeNavBarProps: NavBarProps | null = navBarProps === null
+    ? null
+    : {
+        ...navBarProps,
+        enableBackToTop: navBarProps.enableBackToTop ?? enableBackToTop,
+        onBackToTop: navBarProps.onBackToTop ?? handleBack,
+        backToTopTapRef: navBarTapAtRef,
+      }
 
   // backToTop 是保留 id：业务 action 用它会在切页/屏蔽时和默认项混在一起，当场拒绝。
   for (const action of actions) {
@@ -1751,7 +1799,7 @@ export function KitPage({
     channel.emit(value)
   }
   const handleMotionThreshold = (detail: MotionScrollThresholdDetail): void => {
-    if (hasRefresh && detail.threshold === effectiveRefreshSnap) {
+    if (hasRefresh && detail.threshold === pullGeometry.triggerSnap) {
       if (detail.direction === 'down') {
         refreshHapticFiredRef.current = false
         return
@@ -1797,7 +1845,7 @@ export function KitPage({
       return
     }
     guide.notifySettle()
-    if (!detail.cancelled && hasRefresh && settleDy >= effectiveRefreshSnap) {
+    if (!detail.cancelled && hasRefresh && settleDy >= pullGeometry.triggerSnap) {
       if (hasSecondFloor && settleDy > secondFloorPreviewStart && !refreshState.isInFlight()) {
         clearMotionResetTimer()
         preRefreshSettlingRef.current = true
@@ -1881,7 +1929,7 @@ export function KitPage({
     : twoLevelPhase === 'closing'
       ? 0
       : (refreshTriggered || preRefreshSettling)
-        ? effectiveRefreshSnap
+        ? pullGeometry.refreshSnap
         : (hasRefresh && refreshRetracting ? 0 : guide.snap)
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
@@ -1890,15 +1938,15 @@ export function KitPage({
   const headerNode = header !== null && header !== undefined ? header : null
   const topAreaNode = hasTopArea ? (
     <View id={`${internalIdRef.current}-top-area`} className="mptk-kit-page__top-area">
-      {scrollFadeEnabled || navBarProps === null ? null : <NavBar {...navBarProps} />}
+      {scrollFadeEnabled || runtimeNavBarProps === null ? null : <NavBar {...runtimeNavBarProps} />}
       {headerNode}
     </View>
   ) : undefined
-  const fadeHeaderBase = scrollFadeEnabled && navBarProps !== null
-    ? <NavBar {...navBarProps} variant="base" managedBg />
+  const fadeHeaderBase = scrollFadeEnabled && runtimeNavBarProps !== null
+    ? <NavBar {...runtimeNavBarProps} variant="base" managedBg />
     : undefined
-  const fadeHeaderScrolled = scrollFadeEnabled && navBarProps !== null
-    ? <NavBar {...navBarProps} variant="scrolled" managedBg />
+  const fadeHeaderScrolled = scrollFadeEnabled && runtimeNavBarProps !== null
+    ? <NavBar {...runtimeNavBarProps} variant="scrolled" managedBg />
     : undefined
   const motionHeader = scrollFadeEnabled ? (headerNode === null ? undefined : topAreaNode) : topAreaNode
   // 局部 panel 遮罩：盖在面板下方一楼之上并拦截点击，点它即关闭二楼返回一楼。
@@ -1950,6 +1998,7 @@ export function KitPage({
                   scrollToTopToken={scrollTopToken}
                   scrollDuration={duration}
                   disabled={motionDisabled}
+                  enableBackToTop={nativeBackToTop}
                   backdropInteractive={twoLevelPhase === 'open'}
                   backdropBackground={hasRefresher ? pullBackdrop.background : undefined}
                   backdropBackgroundSize={hasRefresher && pullBackdrop.backgroundSize !== '' ? pullBackdrop.backgroundSize : undefined}
@@ -1973,9 +2022,10 @@ export function KitPage({
                       hasRefresh={hasRefresh}
                       triggered={refreshTriggered}
                       postRefreshRetract={refreshRetracting}
-                      threshold={refreshThreshold}
+                      threshold={pullGeometry.triggerThreshold}
                       maxDistance={effectiveMaxDistance}
-                      insetTop={leadingSafeTop}
+                      insetTop={pullGeometry.leadingInset}
+                      restHeight={pullGeometry.refreshRestHeight}
                       indicator={customIndicator}
                       dark={dark}
                       hasNavBar={waveHasNavBar}
@@ -1987,7 +2037,7 @@ export function KitPage({
                       loading={waveLoading}
                       content={waveContent}
                       twoLevelActive={hasSecondFloor}
-                      twoLevelThreshold={Math.max(effectiveSecondFloorThreshold - leadingSafeTop, 0)}
+                      twoLevelThreshold={secondFloorIndicatorThreshold}
                       arrowFading={twoLevelPhase === 'open'}
                       arrowHidden={twoLevelPhase === 'closing'}
                       openFlatten={openWaveFlattening}
@@ -2012,7 +2062,7 @@ export function KitPage({
                       channel={channel}
                       phase={twoLevelPhase}
                       settling={settling || preRefreshSettling}
-                      settlingTargetHeight={preRefreshSettling ? effectiveRefreshSnap : 0}
+                      settlingTargetHeight={preRefreshSettling ? pullGeometry.refreshSnap : 0}
                       suppressed={refreshTriggered || refreshRetracting}
                       mode={secondFloorMode}
                       resolvedHeight={secondFloorBoxHeight}
@@ -2114,7 +2164,7 @@ export function KitPage({
             </View>
           ) : (
             <>
-              {navBarProps === null ? null : <NavBar {...navBarProps} />}
+              {runtimeNavBarProps === null ? null : <NavBar {...runtimeNavBarProps} />}
               {header !== null && header !== undefined
                 ? <View id={`${internalIdRef.current}-header`}>{header}</View>
                 : null}

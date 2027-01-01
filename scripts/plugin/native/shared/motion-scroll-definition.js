@@ -45,6 +45,7 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
     progressMax: { type: null, value: 0 },
     scrollToTopToken: { type: null, value: null },
     scrollDuration: { type: null, value: 300 },
+    enableBackToTop: { type: Boolean, value: false },
     disabled: { type: Boolean, value: false },
     backdropInteractive: { type: Boolean, value: false },
     backdropBackground: { type: String, value: '' },

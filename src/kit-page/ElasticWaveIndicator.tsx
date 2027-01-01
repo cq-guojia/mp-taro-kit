@@ -3,6 +3,8 @@ import { View } from '@tarojs/components'
 import { cssLength } from '../utils/css-length.js'
 import type { PullDownRefreshIndicatorState } from './pull-down-refresh.js'
 import {
+  DEFAULT_RING_SIZE,
+  PULL_REFRESH_MIN_REST_HEIGHT,
   SURFACE_TOKEN_CSS,
   resolveBackgroundCss,
   resolvePullBackdrop,
@@ -33,7 +35,6 @@ import {
 // - 刷新中用 CSS 关键帧把两侧波肩压平到底边（同时 bleed 同步下移铺满底色）+ 双半圆纯色圆环旋转；
 // - 刷新结束回缩期间锁定平底并保留圆环，使圆环随平底色块与页面内容一体上滑收回；
 // - 二楼阶段到达阈值直切为紧凑向下箭头（common.base:jiantou-xia），进入/关闭二楼期间隐藏波浪头。
-const DEFAULT_RING_SIZE = 28
 const DEFAULT_RING_THICKNESS = 2.6
 const DEFAULT_RING_SPIN_DURATION = 750
 const DEFAULT_WAVE_HEIGHT = 118
@@ -240,6 +241,11 @@ export interface ElasticWaveIndicatorProps {
   switchRange?: number
   /** 展开时波浪压平动画时长（ms），默认 340。 */
   waveFlattenMs?: number
+  /**
+   * 停驻槽高（px）：容器高与圆环居中共用；不传回落 `Math.max(state.threshold, PULL_REFRESH_MIN_REST_HEIGHT)`。
+   * `<KitPage>` 传 `resolvePullLeadingGeometry().refreshRestHeight`，触发阈值与停驻高度解耦时两者不相等。
+   */
+  restHeight?: number
 }
 
 /**
@@ -274,6 +280,7 @@ export function ElasticWaveIndicator({
   twoLevelIndicator,
   switchRange = 0,
   waveFlattenMs,
+  restHeight: restHeightProp,
 }: ElasticWaveIndicatorProps) {
   const isSpinning = state.status === 'refreshing' && !twoLevelHidden
   // 回缩平底态以宿主 postRefreshRetract 为唯一真源（无本地滞后 state），杜绝二次下拉首帧闪出 60° 缺口。
@@ -306,7 +313,9 @@ export function ElasticWaveIndicator({
   const guideVisual = !twoLevelHidden && !isSpinning && !stayFlat && guidePeekActive
   const pulled = (state.rawDy ?? state.dy) > 0
   const active = !twoLevelHidden && (state.dy > 0 || state.status === 'refreshing' || guideVisual)
-  const restHeight = Math.max(state.threshold, 56)
+  const restHeight = typeof restHeightProp === 'number' && Number.isFinite(restHeightProp) && restHeightProp > 0
+    ? restHeightProp
+    : Math.max(state.threshold, PULL_REFRESH_MIN_REST_HEIGHT)
   const bottomClearance = Math.max(restHeight / 2.0 - ringSize / 2.0, 0)
   const ringStartOffset = typeof ring?.startOffset === 'number' && Number.isFinite(ring.startOffset) && ring.startOffset >= 0
     ? ring.startOffset
@@ -315,13 +324,14 @@ export function ElasticWaveIndicator({
     && indicatorStartOffset >= 0
     ? indicatorStartOffset
     : bottomClearance
-  const drawRange = Math.max(restHeight - ringStartOffset, 1)
+  // 圆环从起点画到触发阈值（不与槽高混算）：停驻区收紧（restHeight < threshold）时不提前画满 360°。
+  const drawRange = Math.max(state.threshold - ringStartOffset, 1)
   // Skyline 在 refresherThreshold 附近会渐近停在 81~83.98；原生已确认 canRefresh / canTwoLevel 时立即画满 360°。
   const reachedRefresh = state.status === 'refreshing'
     || stayFlat
     || nativeStatus === 'canRefresh'
     || nativeStatus === 'canTwoLevel'
-    || state.dy >= restHeight
+    || state.dy >= state.threshold
   const progress = reachedRefresh
     ? 1
     : Math.max(0, Math.min((state.dy - ringStartOffset) / drawRange, 1))

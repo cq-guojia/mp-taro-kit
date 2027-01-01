@@ -21,6 +21,7 @@ export {
   type PullDownRefreshGradientStop,
   type PullDownRefreshPolicy,
   type PullDownRefreshRingOptions,
+  type PullDownRefreshSafeTop,
   type PullDownRefreshTransitionOptions,
   type PullDownRefreshWaveGradient,
   type PullDownRefreshWaveOptions,
