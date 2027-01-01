@@ -68,6 +68,8 @@ function loadDefinition(name) {
 function loadNative(name, worklet = false) {
   const events = []
   const setDataCalls = []
+  const scrollCalls = []
+  const scrollNode = { scrollTo(option) { scrollCalls.push(option) } }
   const file = join(nativeRoot, 'components', name, 'index.js')
   delete require.cache[require.resolve(file)]
   let definition
@@ -104,7 +106,12 @@ function loadNative(name, worklet = false) {
             if (typeof cb === 'function') cb(rect)
             return query
           },
-          exec: (cb) => { if (typeof cb === 'function') cb(results) },
+          node: (cb) => {
+            const found = { node: scrollNode }
+            results.push(found)
+            if (typeof cb === 'function') cb(found)
+            return query
+          },
         }),
         exec: (cb) => { if (typeof cb === 'function') cb(results) },
       }
@@ -113,7 +120,7 @@ function loadNative(name, worklet = false) {
     ...definition.methods,
   }
   for (const fn of Object.values(definition.lifetimes)) fn.call(instance)
-  return { definition, instance, events, setDataCalls }
+  return { definition, instance, events, setDataCalls, scrollCalls, scrollNode }
 }
 
 // 提取 applyAnimatedStyle 回调的 worklet 函数体：编译到 UI 线程后内部没有组件实例 this。
@@ -826,39 +833,58 @@ test('Worklet 路径：wx.worklet 存在时 UI 线程直驱并回传同名同载
   })
 })
 
-test('motion-scroll 回顶：分 tick 写入不复用同 tick 合并，且按模式重置位移', () => {
-  withWorklet((wx) => {
+test('motion-scroll 回顶：节点 scrollTo 与浮动回顶同动画，降级按模式重置位移', () => {
+  withWorklet(() => {
     const scroll = loadNative('motion-scroll', true)
     scroll.instance.data.overscrollTopMax = 100
     scroll.instance._syncConfig()
     scroll.instance._sharedOffset.value = 40
     scroll.instance._sharedDragLast.value = 123
+    scroll.instance._sharedScrollTop.value = 320
     scroll.setDataCalls.length = 0
     scroll.instance._scrollToTop()
-    // 同步阶段只允许一次 setData，且先写亚像素值 0.001。
-    assert.equal(scroll.setDataCalls.length, 1)
-    assert.equal(scroll.setDataCalls[0]._scrollTop, 0.001)
+    assert.deepEqual(scroll.scrollCalls, [{ top: 0, animated: true, duration: 300 }], '走 ScrollViewContext.scrollTo，带动画')
+    assert.equal(scroll.setDataCalls.length, 0, '节点命令可用时不再写受控 scroll-top 属性')
     assert.equal(scroll.instance._sharedOffset.value, 0, 'Worklet 模式直接重置 SharedValue')
     assert.equal(scroll.instance.data._surfaceStyle, '', 'Worklet 模式不刷新 Fallback 样式')
     assert.equal(scroll.instance._sharedDragLast.value, core.UNREPORTED_VALUE)
-    assert.equal(wx.__ticks.length, 1)
-    wx.__ticks.splice(0).forEach((fn) => { fn() })
-    assert.equal(scroll.setDataCalls.length, 2)
-    assert.equal(scroll.setDataCalls[1]._scrollTop, 0)
-    assert.equal(scroll.setDataCalls[1]._scrollAnimating, true)
+    assert.equal(scroll.instance._sharedScrollTop.value, 320, '动画滚动中不抢先归零 scrollTop，交给滚动事件驱动')
+    scroll.instance._sharedScrollTop.value = 0
+
+    scroll.instance.data.scrollDuration = 0
+    scroll.instance._scrollToTop()
+    assert.deepEqual(scroll.scrollCalls.at(-1), { top: 0, animated: false }, 'duration=0 走 animated:false 瞬间回顶')
+    assert.equal(scroll.instance._sharedScrollTop.value, 0, '瞬间回顶立即归零状态')
+    scroll.instance.data.scrollDuration = 450
+    scroll.instance._scrollToTop()
+    assert.deepEqual(scroll.scrollCalls.at(-1), { top: 0, animated: true, duration: 450 }, '传递 duration 与浮动回顶一致')
   })
 
   const fallback = loadNative('motion-scroll', false)
   fallback.setDataCalls.length = 0
   fallback.instance._scrollToTop()
+  assert.deepEqual(fallback.scrollCalls, [{ top: 0, animated: true, duration: 300 }])
   const topCalls = () => fallback.setDataCalls.filter((call) => '_scrollTop' in call)
+  assert.equal(topCalls().length, 0, '节点命令可用时不走 scroll-top 降级')
+
+  // 节点查询拿不到 scrollTo 的降级：拆两个 tick 写 0.001 → 0，且保留动画标记
+  fallback.instance.createSelectorQuery = () => {
+    const query = {
+      select: () => ({ node: () => query }),
+      exec: (cb) => { if (typeof cb === 'function') cb([{ node: null }]) },
+    }
+    return query
+  }
+  fallback.instance._scrollToTop()
   assert.equal(topCalls().length, 1, '同步阶段只写一次 scroll-top')
   assert.equal(topCalls()[0]._scrollTop, 0.001)
+  assert.equal(topCalls()[0]._scrollAnimating, true, '降级也开动画')
   assert.match(fallback.instance.data._surfaceStyle, /translate3d\(0px, 0px, 0px\)/)
   return new Promise((resolveDelay) => {
     setTimeout(() => {
       assert.equal(topCalls().length, 2)
       assert.equal(topCalls().at(-1)._scrollTop, 0)
+      assert.equal(topCalls().at(-1)._scrollAnimating, true)
       resolveDelay()
     }, 20)
   })
@@ -1297,6 +1323,8 @@ test('MotionScroll 渐显刷新：_scrollToTop 归零与 _syncConfig 改阈值�
 
   fallback.events.length = 0
   fallback.instance._scrollToTop()
+  assert.match(fallback.instance.data._headerBgStyle, /opacity: 1/, '动画回顶途中不抢先归零头部，交给滚动事件驱动')
+  fallback.instance.onScroll({ detail: { scrollTop: 0 } })
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 0/)
   assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0; pointer-events: none/)
   assert.equal(fallback.instance.data._headerScrolledHit, false, '回顶后 scrolled 层 class 兜底关点击')
@@ -1332,9 +1360,11 @@ test('MotionScroll 渐显刷新：_scrollToTop 归零与 _syncConfig 改阈值�
 
     events.length = 0
     instance._scrollToTop()
-    assert.equal(instance._sharedHeaderFade.value, 0, '回顶同步清空 SharedValue 进度')
+    assert.equal(instance._sharedHeaderFade.value, 1, '动画回顶途中不抢先清 SharedValue 进度')
+    instance.onScrollUpdateWorklet({ detail: { scrollTop: 0 } })
+    assert.equal(instance._sharedHeaderFade.value, 0, '滚动事件归零同步清空进度')
     assert.equal(instance._sharedHeaderScrolled.value, 0)
-    assert.equal(instance.data._headerScrolledHit, false, '回顶同步 pointer 兜底 class')
+    assert.equal(instance.data._headerScrolledHit, false, '回顶 pointer 兜底 class')
     assert.deepEqual(events.filter((item) => item.name === 'headerstatechange').map((item) => item.detail), [{ scrolled: false }])
 
     instance.onScrollUpdateWorklet({ detail: { scrollTop: 120 } })

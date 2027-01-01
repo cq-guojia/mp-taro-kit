@@ -457,24 +457,59 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
       if (typeof wx !== 'undefined' && wx && typeof wx.nextTick === 'function') wx.nextTick(fn)
       else setTimeout(fn, 0)
     },
-    _scrollToTop() {
-      const duration = core.finiteNumber(this.data.scrollDuration, 300)
-      const animate = duration > 0
-      // 同一同步 tick 连写 0.001 → 0 会被微信合并成单次，拆到两个 tick 才能稳定触发 scroll-top 更新。
-      this.setData({ _scrollTop: 0.001, _scrollAnimating: false })
-      this._nextTick(() => {
-        this.setData({ _scrollTop: 0, _scrollAnimating: animate })
-      })
+    _resetPullOffset() {
       this._offset = 0
-      this._scrollTopValue = 0
       if (this._worklet) {
         this._sharedOffset.value = 0
         this._sharedDragLast.value = core.UNREPORTED_VALUE
-        this._sharedScrollTop.value = 0
       } else {
         this._applyFallback(0, true)
       }
+    },
+    _scrollToTop() {
+      const duration = core.finiteNumber(this.data.scrollDuration, 300)
+      const animate = duration > 0
+      this._resetPullOffset()
+      let queried = false
+      if (typeof this.createSelectorQuery === 'function') {
+        try {
+          const query = this.createSelectorQuery()
+          query.select('#mptk-scroll-view').node()
+          query.exec((res) => {
+            const node = Array.isArray(res) ? res[0]?.node ?? null : null
+            if (node && typeof node.scrollTo === 'function') {
+              if (animate) {
+                // 动画由视图层播，滚动事件会持续回传 scrollTop 驱动渐显，这里不抢先归零避免头部闪跳。
+                node.scrollTo({ top: 0, animated: true, duration })
+                return
+              }
+              node.scrollTo({ top: 0, animated: false })
+            } else {
+              this._scrollToTopByAttr(animate)
+            }
+            this._resetScrollState()
+          })
+          queried = true
+        } catch {
+          queried = false
+        }
+      }
+      if (!queried) {
+        this._scrollToTopByAttr(animate)
+        this._resetScrollState()
+      }
+    },
+    _resetScrollState() {
+      this._scrollTopValue = 0
+      if (this._worklet) this._sharedScrollTop.value = 0
       this._syncHeaderFade(0, true)
+    },
+    _scrollToTopByAttr(animate) {
+      // 节点 scrollTo 拿不到时的降级：拆两个 tick 写 0.001 → 0，避免同 tick 合并与相同值不触发。
+      this.setData({ _scrollTop: 0.001, _scrollAnimating: Boolean(animate) })
+      this._nextTick(() => {
+        this.setData({ _scrollTop: 0, _scrollAnimating: Boolean(animate) })
+      })
     },
     _applyFallback(value, animate) {
       const cfg = this._cfg || {}

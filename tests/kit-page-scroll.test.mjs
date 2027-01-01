@@ -3161,7 +3161,7 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, '状态栏内不显现圆环')
     entry.unmount()
 
-    // 1b) 无导航栏 + custom（默认波浪指示器）：触发点仍是 状态栏+threshold，停驻点收紧到圆环区
+    // 1b) 无导航栏 + custom（默认波浪指示器）：只避让状态栏，停驻高度/相对位置与有导航栏时一致
     const geoStates = []
     entry = mount(h(KitPage, {
       scroll: true,
@@ -3181,9 +3181,9 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     moveTo(entry, 59)
     assert.ok(entry.container.querySelector('.mptk-wave__svg--inverted') !== null, 'rawDy=59 波浪连续存在')
     assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'rawDy=59 仍不显现圆环')
-    moveTo(entry, 67)
+    moveTo(entry, 85)
     assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'dy=ringStartOffset 时尚未画环')
-    moveTo(entry, 68)
+    moveTo(entry, 86)
     assert.ok(entry.container.querySelector('.mptk-wave__ring') !== null, '越过状态栏 + 呼吸距后圆环即开始绘制')
     moveTo(entry, 100)
     assert.equal(
@@ -3198,7 +3198,7 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     settle(entry)
     await flush()
     motion = motionOf(entry.container)
-    assert.equal(motion.activeSnap, 103, '刷新停驻点 = 59 + restHeight 44（圆环区，不随 threshold 80 膨胀）')
+    assert.equal(motion.activeSnap, 139, '刷新停驻点 = 59 + threshold 80（与有导航栏同一停驻高度）')
     entry.unmount()
 
     // 2) navigationStyle: default：不误加状态栏偏移
@@ -3354,7 +3354,7 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
   }
 })
 
-test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为、none 贴顶、number 显式、非法回落', async () => {
+test('下拉几何 safeTop：auto 只避让状态栏不改停驻高度、status-bar 同 auto、none 贴顶、number 显式、非法回落', async () => {
   const { setPageRouteProvider } = await import('../dist/utils/page-route.js')
   const { resolvePullLeadingGeometry } = await import('../dist/kit-page/pull-down-policy.js')
   const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
@@ -3368,23 +3368,21 @@ test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为�
     refreshThreshold: 80,
   }
   try {
-    // 纯函数各模式
+    // 纯函数各模式：safeTop 只改顶部避让起点，停驻高度始终 max(threshold, 56)
     assert.deepEqual(resolvePullLeadingGeometry(baseInput), {
       occludedTop: 0,
       safeTopInset: 59,
       leadingInset: 59,
       triggerThreshold: 80,
-      refreshRestHeight: 44,
-      refreshSnap: 103,
+      refreshRestHeight: 80,
+      refreshSnap: 139,
       triggerSnap: 139,
-    }, "auto（默认）：触发点 = 状态栏+threshold，停驻点 = 状态栏+ring28+16")
-    assert.equal(resolvePullLeadingGeometry({ ...baseInput, ringSize: 36 }).refreshSnap, 111, 'auto：restHeight 跟随放大圆环（36+16）')
-    const customIndicator = resolvePullLeadingGeometry({ ...baseInput, hasCustomIndicator: true })
-    assert.equal(customIndicator.refreshSnap, 139, 'auto + 自定义指示器：不猜节点高度，停驻 = 旧行为')
-    assert.equal(customIndicator.refreshRestHeight, 80)
-    const statusBarMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 'status-bar' })
-    assert.equal(statusBarMode.refreshSnap, 139, 'status-bar：停驻 = 状态栏+threshold（7.1.10 旧行为）')
-    assert.equal(statusBarMode.refreshRestHeight, 80)
+    }, 'auto（默认）：只避让状态栏，停驻高度 = threshold')
+    for (const extra of [{ ringSize: 36 }, { hasCustomIndicator: true }, { safeTop: 'status-bar' }, { safeTop: 'auto' }]) {
+      const result = resolvePullLeadingGeometry({ ...baseInput, ...extra })
+      assert.equal(result.refreshRestHeight, 80, `停驻高度不受 ${JSON.stringify(extra)} 影响`)
+      assert.equal(result.refreshSnap, 139, `停驻点不受 ${JSON.stringify(extra)} 影响`)
+    }
     const noneMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 'none' })
     assert.deepEqual(
       { safeTopInset: noneMode.safeTopInset, refreshSnap: noneMode.refreshSnap, triggerSnap: noneMode.triggerSnap },
@@ -3394,27 +3392,24 @@ test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为�
     const numberMode = resolvePullLeadingGeometry({ ...baseInput, safeTop: 24 })
     assert.deepEqual(
       { safeTopInset: numberMode.safeTopInset, refreshSnap: numberMode.refreshSnap, triggerSnap: numberMode.triggerSnap },
-      { safeTopInset: 24, refreshSnap: 68, triggerSnap: 104 },
-      'number：显式避让高度',
+      { safeTopInset: 24, refreshSnap: 104, triggerSnap: 104 },
+      'number：显式避让高度，停驻高度不变',
     )
     for (const bad of [-10, Number.NaN, 'bad']) {
       const fallback = resolvePullLeadingGeometry({ ...baseInput, safeTop: bad })
       assert.equal(fallback.safeTopInset, 59, `非法 safeTop ${String(bad)} 告警回落 auto`)
+      assert.equal(fallback.refreshRestHeight, 80, '非法值回落不改停驻高度')
     }
-    // 圆环放不下：threshold < ringSize 时停驻区抬升，触发阈值同步抬到不低于停驻点
+    // threshold 小于兜底时停驻取 56，触发阈值保持 threshold
     const tinyThreshold = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 20 })
     assert.deepEqual(
       { rest: tinyThreshold.refreshRestHeight, trigger: tinyThreshold.triggerThreshold },
-      { rest: 40, trigger: 40 },
-      'threshold 20 < ring 28：rest 抬至 28+12，trigger 同步抬升',
+      { rest: 56, trigger: 20 },
+      'threshold 20：停驻高度取兜底 56，触发阈值仍为 20',
     )
-    for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
-      const ringFallback = resolvePullLeadingGeometry({ ...baseInput, ringSize: bad })
-      assert.equal(ringFallback.refreshRestHeight, 44, `非法 ringSize ${String(bad)} 回落默认 28`)
-    }
     // 二楼保底换算到 max(triggerSnap, refreshSnap) + 48
     const withSf = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 45, hasSecondFloor: true, secondFloorThreshold: 60 })
-    assert.equal(withSf.effectiveSecondFloorThreshold, 152, '二楼阈值 >= max(104, 103) + 48')
+    assert.equal(withSf.effectiveSecondFloorThreshold, 152, '二楼阈值 >= max(104, 104) + 48')
     assert.equal(withSf.secondFloorIndicatorThreshold, 93, '二楼指示器局部阈值扣除避让')
     // headerOverlay 不受 safeTop 误伤
     const overlay = resolvePullLeadingGeometry({ ...baseInput, headerOverlay: true, topAreaHeight: 60, safeTop: 'none' })
@@ -3451,7 +3446,7 @@ test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为�
     moveTo(entry, 139)
     settle(entry)
     await flush()
-    assert.equal(motionOf(entry.container).activeSnap, 111, 'auto + ring 36：停驻 = 59 + 52')
+    assert.equal(motionOf(entry.container).activeSnap, 139, 'auto + ring 36：停驻仍 = 59 + threshold 80')
     entry.unmount()
 
     const tinyStatuses = []
@@ -3464,24 +3459,16 @@ test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为�
         onStateChange: (s) => { tinyStatuses.push(s.status) },
       },
     }, '内容'))
-    assert.deepEqual(motionOf(entry.container).thresholds, [99], 'threshold 20 < ring 28：触发点 = 59 + 40')
+    assert.deepEqual(motionOf(entry.container).thresholds, [79], 'threshold 20：触发点 = 59 + 20')
+    moveTo(entry, 72)
+    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'localDy=13 未超过居中距不显环')
+    assert.ok(!tinyStatuses.includes('ready'), '未达 threshold 20 不切 ready')
     moveTo(entry, 79)
-    assert.equal(
-      entry.container.querySelector('.mptk-wave__ring-clip--right')?.style.transform,
-      'rotate(180deg)',
-      'localDy=20 时圆环未提前画满 360°',
-    )
-    assert.ok(!tinyStatuses.includes('ready'), 'localDy=20 未提前切 ready')
-    moveTo(entry, 99)
-    assert.equal(tinyStatuses.at(-1), 'ready', 'localDy=40 达触发阈值才 ready')
-    assert.equal(
-      entry.container.querySelector('.mptk-wave__ring-clip--right')?.style.transform,
-      'rotate(0deg)',
-      '达触发阈值圆环画满 360°',
-    )
+    assert.equal(tinyStatuses.at(-1), 'ready', 'localDy=20 达触发阈值 ready')
+    assert.ok(entry.container.querySelector('.mptk-wave__ring') !== null, '达触发阈值圆环显现')
     settle(entry)
     await flush()
-    assert.equal(motionOf(entry.container).activeSnap, 99, '停驻点 = 59 + 抬升后的 restHeight 40')
+    assert.equal(motionOf(entry.container).activeSnap, 79, '停驻点 = 59 + threshold 20（与有导航栏一致）')
     entry.unmount()
   } finally {
     globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
@@ -3518,7 +3505,7 @@ test('下拉几何首屏无可见导航栏：scrollFade/预设 extraHeight 不�
     moveTo(entry, 100)
     settle(entry)
     await flush()
-    assert.equal(motionOf(entry.container).activeSnap, 64, 'auto：停驻 = 状态栏 20 + 圆环区 44')
+    assert.equal(motionOf(entry.container).activeSnap, 100, '默认：停驻 = 状态栏 20 + threshold 80（高度不变）')
     entry.unmount()
 
     entry = mount(h(KitPage, {
@@ -3550,7 +3537,7 @@ test('下拉几何首屏无可见导航栏：scrollFade/预设 extraHeight 不�
     moveTo(entry, 110)
     settle(entry)
     await flush()
-    assert.equal(motionOf(entry.container).activeSnap, 74, 'number：停驻 = 30 + 圆环区 44')
+    assert.equal(motionOf(entry.container).activeSnap, 110, 'number：停驻 = 30 + threshold 80（高度不变）')
     entry.unmount()
 
     entry = mount(h(KitPage, {

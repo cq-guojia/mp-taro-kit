@@ -296,9 +296,9 @@ export function NavBar(inputProps: NavBarProps) {
     : windowWidth > 0
       ? Math.max(0, windowWidth - CAPSULE_FALLBACK_INSET)
       : 0
-  // 双击回顶：导航栏本身计数；返回/首页键、左右动作位槽容器先调用本函数停止冒泡并重置计时，
+  // 双击回顶：导航栏本身计数；内置返回/首页键先调用本函数停止冒泡并重置计时，
   // 保证按钮双击不误触回顶、也不会和按钮外的一次点击拼成双击。
-  // center 槽（含 scrolledCenter）不整块阻断，默认参与双击回顶；槽内按钮用 ctx.suppressBackToTopTap 排除。
+  // left / center / right 自定义槽位容器都不整块阻断（空白区域照常回顶）；槽内按钮用 ctx.suppressBackToTopTap 排除。
   const internalTapAtRef = useRef<number | null>(null)
   const lastNavTapAtRef = backToTopTapRef ?? internalTapAtRef
   const suppressNavTap = (event?: { stopPropagation?: () => void }): void => {
@@ -397,7 +397,7 @@ export function NavBar(inputProps: NavBarProps) {
   const leftNode = effectiveLeft === null
     ? null
     : effectiveLeft !== undefined
-      ? <View className="mptk-navbar__left" style={slotStretchStyle} onClick={suppressNavTap}>{renderSlot(effectiveLeft, slotCtx)}</View>
+      ? <View className="mptk-navbar__left" style={slotStretchStyle}>{renderSlot(effectiveLeft, slotCtx)}</View>
       : action === 'none'
         ? null
         : (
@@ -428,7 +428,7 @@ export function NavBar(inputProps: NavBarProps) {
                 )}
         </View>
         {hasRight ? (
-          <View className="mptk-navbar__right" style={{ ...rightStyle, ...slotStretchStyle }} onClick={suppressNavTap}>
+          <View className="mptk-navbar__right" style={{ ...rightStyle, ...slotStretchStyle }}>
             {renderSlot(effectiveRight, slotCtx)}
           </View>
         ) : null}

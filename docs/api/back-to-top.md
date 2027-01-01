@@ -108,4 +108,4 @@ export default function Page() {
 - 2026-11-20：修瞬间档——`duration <= 0` 改传 `animated: false`，此前 `animated:true + duration:0` 在安卓被当无效值、照播默认动画。
 - 2026-11-20：相关链接补应用级入口 `KitPage` 自动认领 ScrollView，底层三块契约不变。
 - 2027-01-01：相关补导航栏双击回顶入口（`NavBar` / `KitPage enableBackToTop` / 原生 `enable-back-to-top`）
-- 2027-01-02：回顶承诺范围收敛为自定义 `NavBar` 双击（WebView / Skyline 同一 JS 逻辑）；`center` / `scrolledCenter` 槽位不整块阻断，槽内按钮用 `NavBarSlotContext.suppressBackToTopTap` 排除
+- 2027-01-02：回顶承诺范围收敛为自定义 `NavBar` 双击（WebView / Skyline 同一 JS 逻辑）；`left` / `center` / `right` 自定义槽位容器都不整块阻断，槽内按钮用 `NavBarSlotContext.suppressBackToTopTap` 排除；原生 `<MotionScroll>` 程序回顶改为节点 `scrollTo({ top: 0, animated: true, duration })`，与 `scrollViewToTop` 同一动画

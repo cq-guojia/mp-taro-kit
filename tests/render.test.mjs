@@ -2010,7 +2010,7 @@ test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位�
     backRoot.props.onClick()
     assert.equal(btt.filter((item) => item === 'back-root').length, 1, '返回键点击重置计时，不拼成双击')
 
-    // 自定义槽位：left / right 动作位阻止冒泡并重置计时；center 槽不整块阻断，默认参与双击回顶
+    // 自定义槽位：left / center / right 容器都不整块阻断，空白区域照常参与双击回顶
     const slotCalls = []
     const slotTree = navBarTree({
       ...props,
@@ -2024,21 +2024,14 @@ test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位�
     const leftWrap = findByToken(slotTree, 'mptk-navbar__left')
     const centerWrap = findByToken(slotTree, 'mptk-navbar__center')
     const rightWrap = findByToken(slotTree, 'mptk-navbar__right')
-    assert.equal(typeof leftWrap.props.onClick, 'function', '自定义 left 槽位阻止冒泡')
+    assert.equal(leftWrap.props.onClick, undefined, '自定义 left 槽位不整块阻断')
     assert.equal(centerWrap.props.onClick, undefined, '自定义 center 槽位不整块阻断')
-    assert.equal(typeof rightWrap.props.onClick, 'function', '自定义 right 槽位阻止冒泡')
+    assert.equal(rightWrap.props.onClick, undefined, '自定义 right 槽位不整块阻断')
     clock = 5000
     slotRoot.props.onClick()
-    clock = 5050
-    const slotEvent = { stops: 0, stopPropagation() { this.stops += 1 } }
-    rightWrap.props.onClick(slotEvent)
-    assert.equal(slotEvent.stops, 1)
     clock = 5100
     slotRoot.props.onClick()
-    assert.equal(slotCalls.length, 0, '槽位点击重置计时，不拼成双击')
-    clock = 5200
-    slotRoot.props.onClick()
-    assert.equal(slotCalls.length, 1, '槽位外双击仍可回顶')
+    assert.deepEqual(slotCalls, ['slot-root'], '槽位容器空白区双击可回顶')
 
     // center 槽（含 scrolledCenter）可双击回顶；槽内交互元素用 ctx.suppressBackToTopTap 排除
     let slotCtx = null

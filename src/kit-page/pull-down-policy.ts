@@ -68,18 +68,18 @@ export interface PullDownRefreshTransitionOptions {
 /**
  * 无导航栏（含首屏顶部实际未展示导航栏）自定义页的顶部避让模式
  * （仅「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效）：
- * - `'auto'`（默认）：避让状态栏，且默认圆环的刷新停驻区收紧到圆环大小（不随大 `threshold` 膨胀）；
- * - `'status-bar'`：避让状态栏、停驻点 = 状态栏 + threshold（与 7.1.10 起的旧行为完全一致）；
+ * - `'auto'`（默认）：只避让状态栏；停驻高度、触发点相对停驻槽的位置与有导航栏时完全一致；
+ * - `'status-bar'`：同 `'auto'`（显式写法，兼容旧配置）；
  * - `'none'`：不避让，停驻点 = threshold（紧凑贴顶，圆环会压进状态栏/灵动岛）；
- * - `number`：显式避让高度（px，≥ 0）。
+ * - `number`：显式避让高度（px，≥ 0），同样只改顶部起算点、不改停驻高度。
  */
 export type PullDownRefreshSafeTop = 'auto' | 'status-bar' | 'none' | number
 
-/** 停驻槽高的兜底下限（px）：带导航栏 / default / 自定义指示器分支沿用（微信原生内容区 44 + 呼吸）。 */
+/** 停驻槽高的兜底下限（px）：微信原生内容区 44 + 呼吸。 */
 export const PULL_REFRESH_MIN_REST_HEIGHT = 56
-/** 默认圆环外径（px）：ElasticWaveIndicator 与停驻区收紧共用同一来源。 */
+/** 默认圆环外径（px）：ElasticWaveIndicator 使用。 */
 export const DEFAULT_RING_SIZE = 28
-/** 默认圆环上下呼吸距（px）：停驻区 = ringSize + 呼吸距 × 2。 */
+/** 默认圆环上下呼吸距（px）：保留导出兼容，不再参与停驻槽收紧。 */
 export const DEFAULT_RING_VERTICAL_PADDING = 8
 
 /** 传给波浪内部 `content(state)` 槽位的状态。 */
@@ -108,9 +108,9 @@ export interface PullDownRefreshPolicy {
   /** 跟手阻尼系数，默认 1（透传 `<MotionScroll damping>`）。 */
   damping?: number
   /**
-   * 无导航栏（含首屏顶部未展示导航栏）自定义页的顶部避让模式：`'auto'`（默认，避让状态栏且停驻区收紧到圆环大小）/
-   * `'status-bar'`（避让状态栏，停驻 = 状态栏 + threshold）/ `'none'`（不避让，停驻 = threshold）/
-   * 显式 px 数值；仅在「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效
+   * 无导航栏（含首屏顶部未展示导航栏）自定义页的顶部避让模式：`'auto'`（默认，只避让状态栏，停驻高度不变）/
+   * `'status-bar'`（同 `'auto'`）/ `'none'`（不避让，停驻 = threshold）/
+   * 显式 px 数值（只改顶部起算点）；仅在「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效
    * （含传了 navBar/scrollFade 但首屏透明层无可见内容的情况）。
    */
   safeTop?: PullDownRefreshSafeTop
@@ -545,9 +545,9 @@ export interface PullLeadingGeometryInput {
   refreshThreshold: number
   /** 顶部避让模式，默认 `'auto'`；非法值告警回落 `'auto'`。 */
   safeTop?: PullDownRefreshSafeTop
-  /** 默认圆环外径（px），默认 28；`'auto'` 收紧停驻区时使用。 */
+  /** 保留字段（默认圆环外径）：不影响停驻高度。 */
   ringSize?: number
-  /** 是否自定义指示器（indicator / content / pulling / loading 任一存在）：`'auto'` 不猜自定义节点高度。 */
+  /** 保留字段（是否自定义指示器）：不影响停驻高度。 */
   hasCustomIndicator?: boolean
   /** 是否开启二楼。 */
   hasSecondFloor?: boolean
@@ -580,9 +580,9 @@ export interface PullLeadingGeometry {
 }
 
 /**
- * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 首屏可见遮挡层 / 无可见顶栏 custom）正交隔离，
- * 无可见顶栏 custom 页（无 NavBar，或 navBar/scrollFade 首屏透明层无可见内容）按 `safeTop` 解耦「手势触发点」与「刷新停驻点」——
- * 触发距离不随避让漂移，停驻区在默认圆环下收紧到圆环大小（不随大 `threshold` 膨胀），自定义指示器与旧行为完全兼容。
+ * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 首屏可见遮挡层 / 无可见顶栏 custom）正交隔离。
+ * 无可见顶栏 custom 页（无 NavBar，或 navBar/scrollFade 首屏透明层无可见内容）只改顶部避让起点（safeTop），
+ * 停驻槽高与触发/停驻几何保持 `max(threshold, PULL_REFRESH_MIN_REST_HEIGHT)`，不因避让规则改高度或相对位置。
  */
 export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): PullLeadingGeometry {
   const {
@@ -591,15 +591,10 @@ export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): Pul
     topAreaHeight,
     statusBarHeight,
     refreshThreshold,
-    ringSize: rawRingSize,
-    hasCustomIndicator = false,
     hasSecondFloor = false,
     secondFloorThreshold,
     secondFloorMinGap = 48,
   } = input
-  const ringSize = typeof rawRingSize === 'number' && Number.isFinite(rawRingSize) && rawRingSize > 0
-    ? rawRingSize
-    : DEFAULT_RING_SIZE
   let safeTopMode: PullDownRefreshSafeTop = 'auto'
   if (input.safeTop === 'auto' || input.safeTop === 'status-bar' || input.safeTop === 'none') {
     safeTopMode = input.safeTop
@@ -650,18 +645,8 @@ export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): Pul
     return finalize(0, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, 0)
   }
 
-  // 无遮挡 custom 页：safeTop 显式 none / status-bar / number / auto（默认圆环解耦，自定义指示器保旧行为）。
-  if (safeTopMode === 'none') {
-    return finalize(0, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, 0)
-  }
-  const inset = typeof safeTopMode === 'number' ? safeTopMode : statusBarGap
-  if (safeTopMode === 'status-bar' || hasCustomIndicator) {
-    return finalize(inset, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, inset)
-  }
-  // 'auto' / number + 默认圆环：停驻区收紧到圆环大小（ringSize + 上下呼吸距），不随大 threshold 膨胀。
-  let refreshRestHeight = Math.min(refreshThreshold, ringSize + DEFAULT_RING_VERTICAL_PADDING * 2)
-  // 圆环放不下时抬升停驻区防压扁；触发阈值同步抬到不高于停驻点（refreshSnap <= triggerSnap 不变量）。
-  if (refreshThreshold < ringSize) refreshRestHeight = Math.max(refreshRestHeight, ringSize + DEFAULT_RING_VERTICAL_PADDING + 4)
-  const triggerThreshold = Math.max(refreshThreshold, refreshRestHeight)
-  return finalize(inset, refreshRestHeight, triggerThreshold, refreshRestHeight, 0, inset)
+  // 无遮挡 custom 页：只改顶部避让起点，停驻槽高与触发/停驻相对位置保持不变。
+  const inset = safeTopMode === 'none' ? 0 : typeof safeTopMode === 'number' ? safeTopMode : statusBarGap
+  const restHeight = Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT)
+  return finalize(inset, restHeight, refreshThreshold, refreshThreshold, 0, inset)
 }

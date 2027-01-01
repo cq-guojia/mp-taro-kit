@@ -48,7 +48,7 @@
 
 默认开启（`enableBackToTop: true`），双击自定义导航栏空白区或标题区触发 `onBackToTop`（`KitPage` 下自动走内置滚动 `scrollToTopToken` / 节点 `scrollViewToTop`，与右下角回顶按钮同一动作与 `duration`）。触发窗口间隔 `< 300ms`，与 MotionPress / MotionScale 双击口径一致。WebView 与 Skyline 共用同一份 JS 点击逻辑，双端都可用。
 
-- **不参与双击计数的区域**：内置返回键 / 首页键，以及 `left` / `right`（含 `scrolledLeft` / `scrolledRight`）自定义槽位容器。点击这些区域会 `stopPropagation` 并清空双击计时，避免双击自定义按钮误触回顶、也不会与槽位外的一次点击拼成双击；默认 `title` / `titleIcon` 标题区与 `center` / `scrolledCenter` 自定义槽位不整块阻断，默认参与双击回顶。`center` / `scrolledCenter` 内的按钮等交互元素如需排除，在自身点击处理里调用槽位上下文的 `ctx.suppressBackToTopTap(event)`（阻止冒泡并清空计时）。需要可见的回顶按钮时按本库惯例放进 `right` 槽位，不要塞进 `title` 节点。
+- **不参与双击计数的区域**：只有内置返回键 / 首页键（点击时 `stopPropagation` 并清空双击计时，避免双击按钮误触回顶、也不会与外部一次点击拼成双击）。`left` / `center` / `right`（含 `scrolled*`）自定义槽位容器都不整块阻断，槽位空白区域照常参与双击回顶；槽内按钮等交互元素如需排除，在自身点击处理里调用槽位上下文的 `ctx.suppressBackToTopTap(event)`（阻止冒泡并清空计时）。需要可见的回顶按钮时按本库惯例放进 `right` 槽位，不要塞进 `title` 节点。
 - **槽位内层子组件自行 `stopPropagation` 的边界**：小程序端没有通用 React capture 阶段；内层子组件自行阻止冒泡不会误触发回顶，但会绕过外层槽位容器、不会清空双击计时，极端情况下「空白 → 内层按钮 → 空白」可能拼成双击；需要严格隔离时用 `ctx.suppressBackToTopTap(event)`。
 - **独立使用**：不传 `onBackToTop` 时手势静默无动作（`NavBar` 不碰滚动容器）；接自己的滚动回顶时传 `onBackToTop`，`KitPage` 会在页面未显式传 `onBackToTop` 时注入内置回顶动作。`scrollFade` 双层实例的计时 ref 由 `KitPage` 共享（`backToTopTapRef`），跨 base / scrolled 两击也能识别。
 - **支持范围**：回顶只承诺自定义 `NavBar`（含 `KitPage navBar`）的双击路径；`navigationStyle: 'default'` 的原生导航栏页沿用 `scroll-view` 的 `enable-back-to-top`（仅 WebView 平台能力，Skyline 不支持，也不在本库保障范围）；无 `navBar` 的页没有可双击的导航栏，请使用 `KitPage` 内置的右下角 `backToTop` 按钮或自行实现。`scroll={false}` 兼容路径自动认领的 `ScrollView` 仍按 `enableBackToTop` 注入同名属性，显式传 `scrollViewId` 时不自动注入。
@@ -119,4 +119,5 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-31：补命名档案（`presets` / `extends` / `NavBarPresetMap`）、开放槽位（`left` / `center` / `right` / `scrolled*` / `align` / `availableWidth`）与滚动渐显 `immersed` + `scrollFade`（`headerBase` / `headerScrolled` 分层）；返修托管背景透明、`overlay` 首屏隐藏默认标题、节点标题不包 `Text`、`null` 槽位语义、`center` 优先级与胶囊避让
 - 2026-12-31：新增 `extraHeight`（内容区向下加高，内置元素锁胶囊行、自定义槽位占满整高、`KitPage` 遮罩几何同步）与出口 `resolveNavBarExtraHeight`；明确 `overlay` 模式 scrolled 层不自动沿用 `center` 的语义
 - 2027-01-01：新增双击回顶 `enableBackToTop`（默认 `true`）/ `onBackToTop`；内置返回 / 首页键与自定义槽位阻止冒泡并重置 `<300ms` 双击计时（与 MotionPress / MotionScale 同口径），`scrollFade` 双层共享计时 ref（`backToTopTapRef`）；`KitPage` 自动注入回顶动作，原生导航栏页走 `MotionScroll` 的 `enable-back-to-top`（WebView 平台限制、无栏 custom 页与显式 `scrollViewId` 边界已写明）
-- 2027-01-02：明确首屏 base 层无可见内容时不按导航栏占位；下拉刷新几何回落到 `safeTop` 状态栏口径；`center` / `scrolledCenter` 自定义槽位不再整块阻断双击回顶，槽位上下文新增 `suppressBackToTopTap(event?)` 供槽内交互元素排除（`left` / `right` 动作位与内置键仍阻断并重置计时）；回顶承诺范围收敛为自定义 `NavBar`（WebView / Skyline 共用同一 JS 点击逻辑）
+- 2027-01-02：明确首屏 base 层无可见内容时不按导航栏占位；下拉刷新几何回落到 `safeTop` 状态栏口径；`left` / `center` / `right` 自定义槽位容器都不再整块阻断双击回顶，槽位上下文新增 `suppressBackToTopTap(event?)` 供槽内交互元素排除（仅内置返回 / 首页键仍阻断并重置计时）；回顶承诺范围收敛为自定义 `NavBar`（WebView / Skyline 共用同一 JS 点击逻辑）
+- 2027-01-02：`left` / `right` 自定义槽位容器与 `center` 一致，不再整块阻断双击回顶（空白区域都能回顶）；只有内置返回键 / 首页键仍 `stopPropagation` 并重置计时；槽内按钮统一用 `ctx.suppressBackToTopTap(event)` 排除

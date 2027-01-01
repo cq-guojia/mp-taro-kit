@@ -1343,8 +1343,8 @@ export function KitPage({
     defaultSecondFloorThreshold,
     'secondFloor.threshold',
   )
-  // 顶部避让与停驻几何唯一真源：无栏 custom 页解耦「手势触发点」与「刷新停驻点」（safeTop 配置，默认 'auto'
-  // 避让状态栏且停驻区收紧到圆环大小），其余页面与旧 leadingSafeTop + threshold 口径严格一致。
+  // 顶部避让与停驻几何唯一真源：无栏 custom 页用 safeTop 只调顶部起点（默认 'auto' 只避状态栏），
+  // 停驻槽高与触发/停驻相对位置和有导航栏时一致，不因避让规则改高度。
   const pullGeometry = resolvePullLeadingGeometry({
     headerOverlay: pullHeaderOverlay,
     isCustomNavigation,

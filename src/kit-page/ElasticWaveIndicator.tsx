@@ -324,7 +324,7 @@ export function ElasticWaveIndicator({
     && indicatorStartOffset >= 0
     ? indicatorStartOffset
     : bottomClearance
-  // 圆环从起点画到触发阈值（不与槽高混算）：停驻区收紧（restHeight < threshold）时不提前画满 360°。
+  // 圆环从起点画到触发阈值（不与槽高混算）：未达触发阈值前不提前画满 360°。
   const drawRange = Math.max(state.threshold - ringStartOffset, 1)
   // Skyline 在 refresherThreshold 附近会渐近停在 81~83.98；原生已确认 canRefresh / canTwoLevel 时立即画满 360°。
   const reachedRefresh = state.status === 'refreshing'
