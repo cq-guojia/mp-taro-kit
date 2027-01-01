@@ -177,28 +177,47 @@ test('零业务命名污染：native 与 React 薄包装均不含下拉二楼等
     }
   }
   walk(nativeRoot)
-  for (const component of manifest.COMPONENTS) walk(join(root, 'src', component.name))
-  assert.ok(files.length >= 23, '原生四件套与四个 React 薄包装都要存在')
+  for (const name of ['motion-track', 'motion-scroll', 'motion-scale', 'motion-press']) {
+    walk(join(root, 'src', name))
+  }
+  assert.ok(files.length >= 32, '三个滚动外壳 + 共享定义 + 其余原生四件套与四个 React 薄包装都要存在')
   for (const file of files) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), forbidden, `${file} 混入了业务词`)
   }
   assert.ok(files.some((file) => file.endsWith('package.json')), '原生模板目录要有 commonjs 声明')
 })
 
+test('usedComponents 精确词边界匹配：前缀标签不误命中扩展外壳', () => {
+  assert.deepEqual(
+    manifest.usedComponents("createElement('mptk-motion-scroll-custom')").map((item) => item.name),
+    ['motion-scroll-custom'],
+  )
+  assert.deepEqual(
+    manifest.usedComponents("createElement('mptk-motion-scroll-custom-fallback')").map((item) => item.name),
+    ['motion-scroll-custom-fallback'],
+  )
+  assert.deepEqual(
+    manifest.usedComponents("createElement('mptk-motion-scroll')").map((item) => item.name),
+    ['motion-scroll'],
+  )
+})
+
 test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口齐全', () => {
+  const reactComponents = ['motion-track', 'motion-scroll', 'motion-scale', 'motion-press']
   assert.deepEqual(manifest.COMPONENTS.map((item) => item.name), [
-    'motion-track', 'motion-scroll', 'motion-scale', 'motion-press',
+    'motion-track', 'motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback', 'motion-scale', 'motion-press',
   ])
   for (const component of manifest.COMPONENTS) {
     for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
       assert.ok(existsSync(join(nativeRoot, 'components', component.name, ext)), `${component.name} 缺 ${ext}`)
     }
+    const wxml = nativeRead(`components/${component.name}/index.wxml`)
+    assert.match(wxml, /<slot/, `${component.name} 缺默认插槽`)
+    if (!reactComponents.includes(component.name)) continue
     assert.ok(existsSync(join(root, 'dist', component.name, 'index.js')), `${component.name} React 出口缺产物`)
     assert.ok(`./${component.name}` in pkg.exports, `exports 缺 ./${component.name}`)
     const wrapper = read(`src/${component.name}/index.tsx`)
     assert.match(wrapper, new RegExp(`'${component.tag}'`), `${component.name} 未渲染 ${component.tag}`)
-    const wxml = nativeRead(`components/${component.name}/index.wxml`)
-    assert.match(wxml, /<slot/, `${component.name} 缺默认插槽`)
     for (const event of component.events) {
       assert.match(wrapper, new RegExp(`\\b${event}\\b`), `${component.name} 包装未登记事件 ${event}`)
     }
@@ -219,7 +238,7 @@ test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口
   assert.match(scrollWxml, /slot name="leading"/)
   assert.match(scrollWxml, /slot name="overlay"/)
   assert.match(scrollWxml, /native-view="scroll-view"/)
-  // Skyline 双 handler 协商；WebView 降级分支不得残留 Skyline 专属 type="custom"。
+  // flow 壳的 wx:else 是 WebView 降级分支，不得残留 Skyline 专属 type="custom"。
   assert.match(scrollWxml, /tag="mptk-pan"[\s\S]*?tag="mptk-scroll"/)
   assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-scroll'\]\}\}"/)
   assert.match(scrollWxml, /simultaneous-handlers="\{\{\['mptk-pan'\]\}\}"/)
@@ -227,6 +246,16 @@ test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口
   const webviewBranch = scrollWxml.split('<scroll-view wx:else').pop().split('</scroll-view>')[0]
   assert.doesNotMatch(webviewBranch, /type="custom"/, 'WebView 分支不许挂 Skyline 专属 type="custom"')
   assert.match(webviewBranch, /scroll-y="\{\{scrollY && !_fallbackFrozen\}\}"/)
+  // custom 两个外壳首帧定型，不再有 wx:if / wx:else 结构切换。
+  for (const shell of ['motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    const customWxml = nativeRead(`components/${shell}/index.wxml`)
+    assert.match(customWxml, /slot name="backdrop"/)
+    assert.match(customWxml, /slot name="leading"/)
+    assert.match(customWxml, /slot name="overlay"/)
+    assert.doesNotMatch(customWxml, /wx:if|wx:elif|wx:else/, `${shell} 不得有挂载期结构分支`)
+    assert.match(customWxml, /id="mptk-surface-track"[^>]*backdropInteractive \? 'mptk-motion-scroll__passive'/)
+    assert.match(customWxml, /type="custom" enhanced[\s\S]*>\s*<slot \/>\s*<\/scroll-view>/)
+  }
 })
 
 test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
@@ -253,7 +282,9 @@ test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
 
 test('Worklet 静态约束：无 .bind()、只读 SharedValue、runOnJS 用预绑定回调、applyAnimatedStyle 回调不依赖 this', () => {
   for (const component of manifest.COMPONENTS) {
-    const source = nativeRead(`components/${component.name}/index.js`)
+    const source = component.name.startsWith('motion-scroll')
+      ? nativeRead('shared/motion-scroll-definition.js')
+      : nativeRead(`components/${component.name}/index.js`)
     assert.match(source, /this\._jsEmit\w*\s*=\s*this\._emit\w*\.bind\(this\)/, `${component.name} 未在 JS 线程预绑定回调`)
     const animatedBodies = animatedStyleBodies(source)
     assert.ok(animatedBodies.length >= 1, `${component.name} 缺 applyAnimatedStyle 回调`)
@@ -278,7 +309,7 @@ test('Worklet 静态约束：无 .bind()、只读 SharedValue、runOnJS 用预�
 test('Taro base.wxml 模板真落地：标签、kebab 属性与单字事件绑定齐全', () => {
   const { RecursiveTemplate } = require(join(root, 'node_modules/.pnpm/@tarojs+shared@4.3.3/node_modules/@tarojs/shared/dist/template.js'))
   const componentConfig = { thirdPartyComponents: new Map() }
-  assert.equal(plugin.registerMotionComponents(componentConfig), 4)
+  assert.equal(plugin.registerMotionComponents(componentConfig), manifest.COMPONENTS.length)
   const template = new RecursiveTemplate()
   const generated = [...componentConfig.thirdPartyComponents.entries()]
     .map(([tag, attrs]) => template.buildThirdPartyTemplate(0, { thirdPartyComponents: new Map([[tag, attrs]]) }))
@@ -531,19 +562,42 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
     assert.equal(plugin.applyMotionUsingComponents(appJson, used), 1)
     assert.deepEqual(appJson.usingComponents, { 'mptk-motion-track': '/mptk-native/motion-track/index' })
 
-    // 四原语全引用时路径与文件数齐全。
+    // MotionScroll 引用时三个首帧定型外壳与共享定义一起按需 emit（scrollMode 可为运行期 prop）。
+    const emittedScroll = []
+    const scrollUsed = plugin.emitMotionAssets(
+      { 'app.js': { type: 'chunk', code: read('dist/motion-scroll/index.js') } },
+      (asset) => { emittedScroll.push(asset) },
+      nativeRoot,
+    )
+    assert.deepEqual(scrollUsed.map((item) => item.name), [
+      'motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback',
+    ])
+    assert.ok(emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
+    for (const shell of ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+      assert.ok(emittedScroll.some((asset) => asset.fileName === `mptk-native/${shell}/index.js`))
+    }
+
+    // 全原语引用时路径与文件数齐全。
     const emittedAll = []
     const all = plugin.emitMotionAssets(
       { 'app.js': { type: 'chunk', code: manifest.COMPONENTS.map((item) => item.tag).join('\n') } },
       (asset) => { emittedAll.push(asset) },
       nativeRoot,
     )
-    assert.equal(all.length, 4)
-    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 1)
+    assert.equal(all.length, manifest.COMPONENTS.length)
+    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 2)
+    assert.ok(emittedAll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
+    const definition = emittedAll.find((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js')
+    assert.match(String(definition.source), /require\('\.\/motion-core\.js'\)/)
+    assert.match(String(definition.source), /'worklet'/)
     for (const asset of emittedAll.filter((item) => item.fileName.endsWith('/index.js'))) {
-      const resolved = join(dirname(asset.fileName), '../shared/motion-core.js')
+      const source = String(asset.source)
+      const shared = source.includes('motion-scroll-definition.js')
+        ? '../shared/motion-scroll-definition.js'
+        : '../shared/motion-core.js'
+      const resolved = join(dirname(asset.fileName), shared)
       assert.ok(emittedAll.some((item) => item.fileName === resolved), `${asset.fileName} 的 require 目标不存在：${resolved}`)
-      assert.match(String(asset.source), /require\('\.\.\/shared\/motion-core\.js'\)/)
+      assert.match(source, new RegExp(`require\\('${shared.replaceAll('.', '\\.')}'\\)`))
     }
     const appJsonAll = {}
     plugin.applyMotionUsingComponents(appJsonAll, all)
@@ -903,7 +957,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   }
   assert.ok(scrollComponent.events.includes('onHeaderstatechange'), '清单缺 onHeaderstatechange 事件')
   assert.deepEqual(scrollComponent.slots, ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'])
-  const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
+  const nativeJs = read('scripts/plugin/native/shared/motion-scroll-definition.js')
   assert.match(nativeJs, /backdropBackground:\s*\{\s*type:\s*String/)
   assert.match(nativeJs, /softMax:\s*\{\s*type:\s*null/)
   assert.match(nativeJs, /headerOffsetMode:\s*\{\s*type:\s*String/)
@@ -930,7 +984,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
 })
 
 test('MotionScroll 顶部区两模式：leading 锚点、内容顶距、双 applyAnimatedStyle 与安全 Easing 兜底', () => {
-  assert.doesNotMatch(read('scripts/plugin/native/components/motion-scroll/index.js'), /ease-out/)
+  assert.doesNotMatch(read('scripts/plugin/native/shared/motion-scroll-definition.js'), /ease-out/)
 
   // WebView 降级：collapse 收起写进 _headerStyle，且缓动统一。
   const fallback = loadNative('motion-scroll', false)

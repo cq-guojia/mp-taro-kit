@@ -6,6 +6,23 @@ const NATIVE_DIR = 'mptk-native'
 const SHARED_CORE = 'shared/motion-core.js'
 const BASE_ATTRS = ['class', 'style']
 
+const SCROLL_PROPS = [
+  'scroll-y', 'bounces', 'show-scrollbar', 'lower-threshold',
+  'overscroll-top-max', 'overscroll-bottom-max', 'soft-max', 'damping',
+  'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
+  'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
+  'backdrop-background-size', 'backdrop-fallback-color',
+  'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
+  'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
+  'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
+]
+const SCROLL_EVENTS = ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange']
+const SCROLL_SLOTS = ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled']
+
+function scrollComponent(name, tag) {
+  return { name, tag, props: SCROLL_PROPS, events: SCROLL_EVENTS, slots: SCROLL_SLOTS }
+}
+
 const COMPONENTS = [
   {
     name: 'motion-track',
@@ -16,22 +33,10 @@ const COMPONENTS = [
     events: ['onMove', 'onThreshold', 'onSettle'],
     slots: [],
   },
-  {
-    name: 'motion-scroll',
-    tag: 'mptk-motion-scroll',
-    props: [
-      'scroll-y', 'bounces', 'show-scrollbar', 'lower-threshold',
-      'overscroll-top-max', 'overscroll-bottom-max', 'soft-max', 'damping',
-      'snap-points', 'active-snap', 'snap-duration', 'thresholds', 'progress-max',
-      'scroll-to-top-token', 'scroll-duration', 'disabled', 'backdrop-interactive', 'backdrop-background',
-      'backdrop-background-size', 'backdrop-fallback-color',
-      'header-offset-mode', 'header-height', 'header-collapsed', 'snap-easing',
-      'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
-      'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
-    ],
-    events: ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange'],
-    slots: ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled'],
-  },
+  scrollComponent('motion-scroll', 'mptk-motion-scroll'),
+  // custom 模式的 worklet / 非 worklet 外壳：首帧即定结构，杜绝挂载后切分支重建含 <slot /> 的 scroll-view。
+  scrollComponent('motion-scroll-custom', 'mptk-motion-scroll-custom'),
+  scrollComponent('motion-scroll-custom-fallback', 'mptk-motion-scroll-custom-fallback'),
   {
     name: 'motion-scale',
     tag: 'mptk-motion-scale',
@@ -53,10 +58,13 @@ function attrsOf(component) {
   return new Set([...BASE_ATTRS, ...component.props, ...component.events])
 }
 
-/** 由 JS chunk 源码判断引用了哪些原生标签（精确匹配，不误命中注释外的子串）。 */
+/** 由 JS chunk 源码判断引用了哪些原生标签（精确词边界匹配，防止前缀标签误命中扩展标签）。 */
 function usedComponents(code) {
   if (typeof code !== 'string' || code === '') return []
-  return COMPONENTS.filter((component) => code.includes(component.tag))
+  return COMPONENTS.filter((component) => {
+    const escaped = component.tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(code)
+  })
 }
 
 module.exports = {

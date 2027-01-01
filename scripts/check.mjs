@@ -389,9 +389,25 @@ if (!existsSync(nativeManifestPath)) {
     }
     const jsTarget = path.join(nativeRoot, 'components', component.name, 'index.js')
     if (existsSync(jsTarget)) {
-      const source = readFileSync(jsTarget, 'utf8')
+      // 三个滚动外壳共享 motion-scroll-definition.js，worklet 指令与共享核心要求在共享定义里核对。
+      const isScrollShell = component.name.startsWith('motion-scroll')
+      const source = readFileSync(isScrollShell
+        ? path.join(nativeRoot, nativeManifest.SHARED_CORE.replace('motion-core.js', 'motion-scroll-definition.js'))
+        : jsTarget, 'utf8')
+      if (isScrollShell && !readFileSync(jsTarget, 'utf8').includes('motion-scroll-definition.js')) {
+        errors.push(`原生原语 ${component.name} 未复用滚动共享定义`)
+      }
       if (!source.includes("'worklet'")) errors.push(`原生原语 ${component.name} 的 worklet 指令缺失`)
-      if (!source.includes('../../shared/motion-core.js')) errors.push(`原生原语 ${component.name} 未复用共享核心`)
+      const coreRequire = isScrollShell ? "require('./motion-core.js')" : '../../shared/motion-core.js'
+      if (!source.includes(coreRequire)) errors.push(`原生原语 ${component.name} 未复用共享核心`)
+      // 三个滚动外壳各自保留物理 index.wxss 以满足组件四件套规范，这里校验字节级一致防漂移。
+      if (isScrollShell && component.name !== 'motion-scroll') {
+        const baseWxss = path.join(nativeRoot, 'components', 'motion-scroll', 'index.wxss')
+        const selfWxss = path.join(nativeRoot, 'components', component.name, 'index.wxss')
+        if (existsSync(baseWxss) && existsSync(selfWxss) && readFileSync(baseWxss, 'utf8') !== readFileSync(selfWxss, 'utf8')) {
+          errors.push(`原生原语 ${component.name}/index.wxss 与 motion-scroll/index.wxss 不一致`)
+        }
+      }
     }
   }
 }

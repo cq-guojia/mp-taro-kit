@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from 'react'
 import { Slot } from '@tarojs/components'
 import { motionEventDetail } from '../utils/motion.js'
+import { resolveMotionWorklet } from '../utils/renderer.js'
 
 export interface MotionScrollMoveDetail {
   value: number
@@ -132,8 +133,12 @@ export function MotionScroll({
   children,
   ...props
 }: MotionScrollProps) {
+  // custom 模式按首帧引擎判定直接选无分支切换的外壳，避免挂载后 setData 切分支重建含 slot 的 scroll-view。
+  const tag = props.scrollMode === 'custom'
+    ? (resolveMotionWorklet() ? 'mptk-motion-scroll-custom' : 'mptk-motion-scroll-custom-fallback')
+    : 'mptk-motion-scroll'
   return createElement(
-    'mptk-motion-scroll',
+    tag,
     {
       ...props,
       onMove: onMove ? (event: unknown) => onMove(motionEventDetail<MotionScrollMoveDetail>(event)) : undefined,

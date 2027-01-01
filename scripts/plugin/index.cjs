@@ -1522,13 +1522,16 @@ function emitMotionAssets(bundle, emitFile, nativeRoot) {
     emitFile({ type: 'asset', fileName: relative, source: source ?? fs.readFileSync(sourceFile) })
   }
   emitOnce(`${NATIVE_DIR}/${SHARED_CORE}`, path.join(nativeRoot, SHARED_CORE))
+  if (used.some((component) => component.name.startsWith('motion-scroll'))) {
+    emitOnce(`${NATIVE_DIR}/shared/motion-scroll-definition.js`, path.join(nativeRoot, 'shared/motion-scroll-definition.js'))
+  }
   for (const component of used) {
     for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
       const sourceFile = path.join(nativeRoot, 'components', component.name, ext)
       let source
       if (ext === 'index.js') {
         // 源目录 components/<name>/ 到 shared/ 是 ../../；emit 后 mptk-native/<name>/ 到 shared/ 是 ../。
-        source = fs.readFileSync(sourceFile, 'utf8').replace(`../../${SHARED_CORE}`, `../${SHARED_CORE}`)
+        source = fs.readFileSync(sourceFile, 'utf8').replace(/\.\.\/\.\.\/shared\//g, '../shared/')
       }
       emitOnce(`${NATIVE_DIR}/${component.name}/${ext}`, sourceFile, source)
     }

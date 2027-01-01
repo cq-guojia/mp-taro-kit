@@ -133,32 +133,48 @@ test('环境与基础库门禁：H5 / weapp 双端与 2.30.4 / 3.0.0 版本边�
   assert.equal(baseLibAtLeast('2.30.4'), false, '版本缺失按不满足处理')
 })
 
-test('motion-scroll 原生结构：manifest 注册 scroll-mode、custom 分支直挂 slot 且位移层外移', () => {
+test('motion-scroll 原生结构：三外壳首帧定型、custom 直挂 slot 且位移层外移并整层穿透', () => {
   const manifest = require(join(nativeRoot, 'manifest.cjs'))
-  const scroll = manifest.COMPONENTS.find((item) => item.name === 'motion-scroll')
-  assert.ok(scroll.props.includes('scroll-mode'), 'manifest 缺 scroll-mode')
+  const shells = ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']
+  for (const name of shells) {
+    const scroll = manifest.COMPONENTS.find((item) => item.name === name)
+    assert.ok(scroll.props.includes('scroll-mode'), `${name} manifest 缺 scroll-mode`)
+    assert.match(read(`scripts/plugin/native/components/${name}/index.js`), /motion-scroll-definition\.js/)
+  }
 
-  const wxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
-  assert.match(wxml, /mptk-surface-track/, '缺位移外移 track')
-  assert.match(wxml, /_scrollMode === 'custom'/)
-  const customBlocks = wxml.split('wx:if="{{_scrollMode === \'custom\'}}"')[1]?.split('<vertical-drag-gesture-handler wx:elif')[0] ?? ''
-  assert.match(customBlocks, /type="custom" enhanced/)
-  assert.match(customBlocks, /<scroll-view[^>]*>\s*<slot \/>\s*<\/scroll-view>/, 'custom 分支 scroll-view 内必须零中间 view')
-  assert.match(customBlocks, /id="mptk-surface-track"[^>]*>[\s\S]*?<slot name="leading" \/>[\s\S]*?<scroll-view/, 'track 包裹 leading 与 scroll-view')
-  assert.ok(customBlocks.indexOf('id="mptk-surface-track"') < customBlocks.indexOf('native-view="scroll-view"'), 'track 必须在手势 handler 外层，不得插在 handler 与 scroll-view 之间')
-  assert.match(customBlocks, /native-view="scroll-view"[^>]*>\s*<scroll-view\b/, 'native-view="scroll-view" 手势的直接子节点必须是 scroll-view')
-  assert.doesNotMatch(customBlocks, /mptk-motion-scroll__content/, 'custom 分支不得再包内容层')
-  assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__track\s*\{[^}]*box-sizing:\s*border-box/)
-  assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__viewport--custom\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)
+  const flowWxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
+  assert.doesNotMatch(flowWxml, /mptk-surface-track/, 'flow 壳不位移 track')
+  assert.match(flowWxml, /wx:if="\{\{_worklet\}\}"/)
+  assert.match(flowWxml, /<scroll-view wx:else/)
 
-  const js = read('scripts/plugin/native/components/motion-scroll/index.js')
+  for (const name of ['motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    const wxml = read(`scripts/plugin/native/components/${name}/index.wxml`)
+    assert.doesNotMatch(wxml, /wx:if|wx:elif|wx:else/, `${name} 不得有挂载期分支切换`)
+    assert.match(wxml, /<scroll-view[^>]*>\s*<slot \/>\s*<\/scroll-view>/, `${name} scroll-view 内必须零中间 view`)
+    assert.match(wxml, /id="mptk-surface-track"[^>]*backdropInteractive \? 'mptk-motion-scroll__passive'[^>]*>[\s\S]*?<slot name="leading" \/>[\s\S]*?<scroll-view/, `${name} track 必须整层穿透并包裹 leading 与 scroll-view`)
+    assert.match(wxml, /<\/view>\s*<view id="mptk-header"/, `${name} track 必须在 header 前闭合`)
+    assert.match(wxml, /type="custom" enhanced/)
+    assert.doesNotMatch(wxml, /mptk-motion-scroll__content|mptk-motion-scroll__leading--custom/, `${name} 不得包内容层或空类名`)
+    assert.match(read(`scripts/plugin/native/components/${name}/index.wxss`), /\.mptk-motion-scroll__track\s*\{[^}]*box-sizing:\s*border-box/)
+    assert.match(read(`scripts/plugin/native/components/${name}/index.wxss`), /\.mptk-motion-scroll__viewport--custom\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)
+  }
+
+  const customWorklet = read('scripts/plugin/native/components/motion-scroll-custom/index.wxml')
+  assert.ok(customWorklet.indexOf('id="mptk-surface-track"') < customWorklet.indexOf('native-view="scroll-view"'), 'track 必须在手势 handler 外层，不得插在 handler 与 scroll-view 之间')
+  assert.match(customWorklet, /native-view="scroll-view"[^>]*>\s*<scroll-view\b/, 'native-view="scroll-view" 手势的直接子节点必须是 scroll-view')
+  assert.doesNotMatch(read('scripts/plugin/native/components/motion-scroll-custom-fallback/index.wxml'), /vertical-drag-gesture-handler/)
+
+  const js = read('scripts/plugin/native/shared/motion-scroll-definition.js')
   assert.match(js, /scrollMode:\s*\{\s*type:\s*String,\s*value:\s*'flow'/)
   assert.match(js, /_scrollMode === 'custom' \? '#mptk-surface-track' : '#mptk-surface'/)
   assert.match(js, /scrollMode 挂载期不可变/)
 })
 
 function loadNativeScroll({ worklet, scrollMode = 'flow', renderer = worklet ? 'skyline' : 'webview', query } = {}) {
-  const file = join(nativeRoot, 'components/motion-scroll/index.js')
+  const shell = scrollMode === 'custom'
+    ? (worklet ? 'motion-scroll-custom' : 'motion-scroll-custom-fallback')
+    : 'motion-scroll'
+  const file = join(nativeRoot, 'components', shell, 'index.js')
   delete require.cache[require.resolve(file)]
   let definition
   const previousWx = globalThis.wx

@@ -91,3 +91,12 @@ export function resolveRendererInfo(): RendererInfo {
 export function resolveRenderer(): RendererMode {
   return resolveRendererInfo().renderer
 }
+
+/** 首帧同步判定 Skyline Worklet 能力，供 MotionScroll 选定无分支切换的原生外壳。 */
+export function resolveMotionWorklet(): boolean {
+  if (resolveRenderer() !== 'skyline') return false
+  const api = (globalThis as {
+    wx?: { worklet?: { shared?: unknown; runOnJS?: unknown } }
+  }).wx
+  return typeof api?.worklet?.shared === 'function' && typeof api.worklet.runOnJS === 'function'
+}

@@ -187,8 +187,10 @@ function reactPropsOf(node) {
   return key ? node[key] : {}
 }
 
+const SCROLL_SHELL_SELECTOR = 'mptk-motion-scroll, mptk-motion-scroll-custom, mptk-motion-scroll-custom-fallback'
+
 function motionOf(container) {
-  return reactPropsOf(container.querySelector('mptk-motion-scroll'))
+  return reactPropsOf(container.querySelector(SCROLL_SHELL_SELECTOR))
 }
 
 function fireMotion(entry, name, detail) {
@@ -606,16 +608,24 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(read('scripts/plugin/index.cjs'), /applyDisableScroll/, '插件缺 disableScroll 自动注入')
 
   const appJson = JSON.parse(read('demo/dist/app.json'))
-  assert.deepEqual(appJson.usingComponents, { 'mptk-motion-scroll': '/mptk-native/motion-scroll/index' }, '只注册被引用的 MotionScroll 原语')
-  for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
-    assert.equal(existsSync(`${root}/demo/dist/mptk-native/motion-scroll/${file}`), true, `演示站缺 motion-scroll/${file}`)
+  const scrollShells = ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']
+  assert.deepEqual(appJson.usingComponents, Object.fromEntries(scrollShells.map((name) => [
+    `mptk-${name}`, `/mptk-native/${name}/index`,
+  ])), '只注册 MotionScroll 按需 emit 的三个首帧定型外壳')
+  for (const name of scrollShells) {
+    for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+      assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}/${file}`), true, `演示站缺 ${name}/${file}`)
+    }
   }
   assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-core.js`), true, '演示站缺 shared/motion-core.js')
+  assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-scroll-definition.js`), true, '演示站缺 shared/motion-scroll-definition.js')
   const emittedScrollJs = read('demo/dist/mptk-native/motion-scroll/index.js')
-  assert.match(emittedScrollJs, /require\('\.\.\/shared\/motion-core\.js'\)/, 'emit 后原生组件 require 必须指向 mptk-native/shared/motion-core.js')
-  assert.doesNotMatch(emittedScrollJs, /\.\.\/\.\.\/shared\/motion-core\.js/, 'emit 后不得保留源目录的 ../../ 相对层级')
-  assert.match(emittedScrollJs, /core\.detectWorklet\(typeof wx !== 'undefined' \? wx : undefined, this\.renderer\)/)
-  assert.match(emittedScrollJs, /shouldScrollResponseWorklet/)
+  assert.match(emittedScrollJs, /require\('\.\.\/shared\/motion-scroll-definition\.js'\)/, 'emit 后外壳 require 必须指向 mptk-native/shared/motion-scroll-definition.js')
+  assert.doesNotMatch(emittedScrollJs, /\.\.\/\.\.\/shared\//, 'emit 后不得保留源目录的 ../../ 相对层级')
+  const emittedDefinition = read('demo/dist/mptk-native/shared/motion-scroll-definition.js')
+  assert.match(emittedDefinition, /require\('\.\/motion-core\.js'\)/, '共享定义 require 必须指向同目录 motion-core.js')
+  assert.match(emittedDefinition, /core\.detectWorklet\(typeof wx !== 'undefined' \? wx : undefined, this\.renderer\)/)
+  assert.match(emittedDefinition, /shouldScrollResponseWorklet/)
   for (const name of ['motion-track', 'motion-scale', 'motion-press']) {
     assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}`), false, `未引用原语 ${name} 不得 emit`)
   }
@@ -640,12 +650,15 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(nativeWxss, /\.mptk-motion-scroll__passive\s*\{[^}]*pointer-events:\s*none/)
   assert.match(nativeWxss, /\.mptk-motion-scroll__leading\s*\{[^}]*height:\s*0/)
   assert.match(nativeWxss, /\.mptk-motion-scroll__overlay\s*\{[^}]*position:\s*absolute/)
-  const nativeJs = read('scripts/plugin/native/components/motion-scroll/index.js')
+  const nativeJs = read('scripts/plugin/native/shared/motion-scroll-definition.js')
   assert.match(nativeJs, /_snapTo/, 'MotionScroll 原语缺显式停驻通路')
-  for (const file of ['index.js', 'index.wxml', 'index.wxss', 'index.json']) {
-    const text = read(`scripts/plugin/native/components/motion-scroll/${file}`)
-    assert.doesNotMatch(text, /pullDown|secondFloor|twoLevel/i, `motion-scroll/${file} 不得混入业务词`)
+  for (const name of ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    for (const file of ['index.js', 'index.wxml', 'index.wxss', 'index.json']) {
+      const text = read(`scripts/plugin/native/components/${name}/${file}`)
+      assert.doesNotMatch(text, /pullDown|secondFloor|twoLevel/i, `${name}/${file} 不得混入业务词`)
+    }
   }
+  assert.doesNotMatch(nativeJs, /pullDown|secondFloor|twoLevel/i)
   assert.doesNotMatch(read('scripts/plugin/native/shared/motion-core.js'), /pullDown|secondFloor|twoLevel/i)
 })
 
