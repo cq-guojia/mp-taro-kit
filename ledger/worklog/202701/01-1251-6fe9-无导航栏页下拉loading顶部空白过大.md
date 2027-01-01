@@ -1,7 +1,7 @@
 # 20270101-1251-6fe9-无导航栏页下拉loading顶部空白过大: 无导航栏页下拉loading顶部空白过大
 
 - **Tags**: 下拉刷新, kit-page, 安全区, 二楼
-- **Status**: doing · 2027-01-01 13:50:43 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-01 13:55:44 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-01 12:51:16 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -17,12 +17,15 @@
 
 ## To Do
 
-- 待用户验收：真机 / 演示站目测无导航栏页面下拉 loading 停驻白区收敛（默认 `'auto'` 下 ≈ 状态栏 + 44px，大 `threshold` 膨胀消除）；如需完全回退旧口径，页面 / `withPullDownRefresh` / `runtime.kitPage.pullDownRefresh.safeTop: 'status-bar'` 一处配置即可。
-- `git commit` 未做（用户未指令提交）；改动已过全量测试（fast 806 / heavy 332）、check 门禁、demo tsc、codelint，`demo/dist/` 已编译并核实含新逻辑。
+- 【回审待修 · Bug 1】`KitPage.tsx:1996` 给 `PullRefreshSlot` 传 `threshold={pullGeometry.triggerThreshold}`（替换当前的 `threshold={refreshThreshold}`），并核对 `effectiveMaxDistance >= pullGeometry.triggerThreshold`，避免 `threshold < ringSize` 时圆环提前满圈/切 `'ready'` 而手势未达 `triggerSnap`。
+- 【回审待修 · Bug 2】`resolvePullLeadingGeometry`（`src/kit-page/pull-down-policy.ts:589`）入口对 `ringSize` 做有限正数归一化（非法值 `<= 0` / `NaN` / `Infinity` 回落 `DEFAULT_RING_SIZE`），避免污染 `refreshRestHeight` / `refreshSnap` / `triggerSnap` / `softMax` / `overscrollTopMax`。
+- 【回审待修 · 测试与格式】修 `tests/kit-page-scroll.test.mjs:3387` 缺换行；补两条断言：① 用例 `1b)` 增加 `rawDy = 100`（`threshold = 80, statusBar = 59`）未提前满圈/未切 `'ready'` 中间态断言；② `threshold = 20, ring.size = 28` 挂载级触发与圆环进度一致断言；再加一条 `ring.size: 0 / -10 / NaN` 回落 `DEFAULT_RING_SIZE` 纯函数断言。
+- 【提交范围提醒】`git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时勿混入同一 commit。
+- 修复后重跑 `pnpm run build`、`node scripts/test.mjs --only kit-page-scroll`（或全量 test）与 `pnpm --filter mp-taro-kit-demo build:weapp`；回审通过后再待用户真机验收与指令提交。
 
 ## Next
 
-- 用户验收通过后按其指令提交（`commit` + `push`；远端此前 Host key verification failed，推送前需先处理本地积压的 7.1.17 提交，按台账纪律不自动 pull / rebase）。
+- 底座 Agent 按 Process §6 修复上述 2 个边界 bug 与测试/格式小项后交回审核；通过后再走用户真机验收与提交（`commit` + `push`，注意剥离无关 `divider` 改动，不自动 pull / rebase）。
 
 ## Process
 
@@ -181,15 +184,22 @@
 - 文档：`docs/api/app.md`（字段清单、停驻语义、safeTop 段、二楼组合口径、变更记录）、`docs/api/config.md`（默认表 3 行 + 总述 + 变更记录）、`docs/api/exports.md`（`PullDownRefreshSafeTop` 登记 + 变更记录）、`docs/dependencies/skyline-rendering.md`（几何真源改名 + 变更记录）。
 - 验证：`pnpm run build` ✓、`node scripts/test.mjs --fast` 806/806 ✓、`--heavy` 332/332 ✓（含 check.mjs 与 demo tsc）、`pnpm --filter mp-taro-kit-demo build:weapp` ✓（`demo/dist/common.js` 核实含 `safeTop:"auto"` 与校验逻辑）、`codelint.py` 六层全过。
 
+### 6. 回审发现（2027-01-01，待底座 Agent 修复）
+
+审核结论：核心架构、`resolvePullLeadingGeometry` 四量解耦、`ElasticWaveIndicator` 进度/居中分离、配置链（含 `demo/dist/app.js` `"safeTop":"auto"`）、文档同步均已到位，复跑 `node scripts/test.mjs --only kit-page-scroll` 通过（`66 pass / 0 fail`）。但查出 **2 个边界 bug + 2 个小项**：
+
+| 级别 | 位置 | 现象与根因 | 修法 |
+|---|---|---|---|
+| **Bug 1** | `src/kit-page/pull-down-policy.ts:654-658` + `src/kit-page/KitPage.tsx:1996` | `threshold < ringSize`（如 `threshold: 20, ring.size: 28, safeTop: 'auto'`）时，`resolvePullLeadingGeometry` 将 `refreshRestHeight` 与 `triggerThreshold` 抬到 `40`（`triggerSnap = inset + 40`），但 `KitPage.tsx:1996` 仍给 `PullRefreshSlot` 传 `threshold={refreshThreshold}`（`20`）。`ElasticWaveIndicator.tsx:328,334` 据此在 `localDy = 20` 就画满 360° 并切 `'ready'`，而手势要拉到 `localDy = 40` 才触发震动与刷新 | `KitPage.tsx:1996` 改为 `threshold={pullGeometry.triggerThreshold}`；同时核对 `effectiveMaxDistance >= pullGeometry.triggerThreshold` |
+| **Bug 2** | `src/kit-page/KitPage.tsx:1342` → `src/kit-page/pull-down-policy.ts:589` | `KitPage` 透传 `ringSize: mergedPull.ring?.size`，`resolvePullLeadingGeometry` 仅做默认值 `ringSize = DEFAULT_RING_SIZE`，未像 `ElasticWaveIndicator.tsx:289-291` 那样做 `Number.isFinite(size) && size > 0` 归一化。误传 `0 / -10 / NaN` 会算出 `refreshRestHeight = 16 / 6 / NaN` 并污染 `refreshSnap` / `triggerSnap` / `softMax` / `overscrollTopMax` | 在 `resolvePullLeadingGeometry` 入口对 `ringSize` 做有限正数归一化，非法值回落 `DEFAULT_RING_SIZE` |
+| 格式 | `tests/kit-page-scroll.test.mjs:3387` | `)    // 二楼保底换算到 max(triggerSnap, refreshSnap) + 48` 缺换行 | 补换行 |
+| 测试覆盖 | `tests/kit-page-scroll.test.mjs` | 未锁定 `ElasticWaveIndicator` 中间态不提前满圈、`threshold < ringSize` 挂载级触发与圆环一致、非法 `ringSize` 归一化三条边界 | 补：`1b)` 在 `rawDy = 100` 校验未满圈/未 `'ready'`；新增 `threshold: 20, ring.size: 28` 挂载级用例；纯函数测 `ringSize: 0 / -10 / NaN` |
+
+**提交范围提醒**：当前 `git status` 中混有 3 个非本任务改动（`src/divider/Divider.tsx`、`src/divider/style/index.scss`、`docs/api/divider.md`），提交本任务时须拆分、勿混入同一 commit。
+
 ## Conclusion
 
-方案已按 Process §3 完整实施并验证（本轮），代码未提交（等用户指令）。最终行为：
-
-1. **无导航栏自定义页（默认 `'auto'`）**：手势触发点不变（状态栏 + threshold），刷新停驻点收紧到状态栏 + 圆环停驻区（默认 `44px`），大 `threshold` 不再放大停驻白区——即用户要的「只让状态栏 + loading 本身高度」；圆环进度按触发阈值画满，不提前满圈。
-2. **兼容面**：native 导航页、非沉浸 NavBar 页、沉浸遮罩页、自定义指示器全部走旧口径逐字节不变（既有用例 1)/2)/3)/4)/5)/6) 与 softMax 92 断言原样通过）；`safeTop: 'status-bar'` 可一键回退 7.1.10 停驻口径，`'none'` 供贴顶紧凑页，数值显式避让。
-3. **配置**：`runtime.kitPage.pullDownRefresh.safeTop` 三层字段级合并（页面 > `withPullDownRefresh` > runtime），生成链 / 校验 / golden 同步；`PullDownRefreshSafeTop` 类型入 `kit-page` 出口。
-
-留待验收：真机目测停驻白区与圆环位置（本环境无法跑真机，几何已由挂载级测试覆盖）。
+主体方案已按 Process §3 落地并通过 `kit-page-scroll`（66/66）；回审发现 2 个边界 bug（`threshold < ringSize` 时 `PullRefreshSlot` 仍吃旧 `threshold`、`resolvePullLeadingGeometry` 未归一化 `ringSize`）及 2 个测试/格式小项（详见 Process §6），待底座 Agent 修复并复核通过后再进入真机验收与提交。
 
 ## Execution Log
 
@@ -198,3 +208,4 @@
 - 2027-01-01 12:51:58 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已登记前因后果与证据：现象源自 7.1.10(6fc852d) 把刷新停驻点改为 状态栏+threshold；方案 A/B/C 待用户拍板，下一步先读 6fc852d 确认修复动机
 - 2027-01-01 13:18:46 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核 6fc852d 确认不可退回 leadingSafeTop=0；已将四量解耦（occludedTop/safeTopInset/triggerSnap/refreshSnap）+ resolvePullLeadingGeometry + safeTop 配置与完整改法/测试/文档清单写入过程文档，待底座 Agent 实施后回审
 - 2027-01-01 13:50:43 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 方案已实施：resolvePullLeadingGeometry 纯函数 + safeTop 配置（默认 auto，停驻区收紧到 ring+16）+ 圆环进度按触发阈值；fast 806/heavy 332 全过、demo 编译核实、codelint 六层过；未提交，待验收
+- 2027-01-01 13:55:44 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 回审发现 2 个边界 bug（KitPage.tsx:1996 仍传 refreshThreshold 而非 triggerThreshold、pull-down-policy.ts:589 未对 ringSize 做有限正数归一化）及 2 个测试/格式小项，已写入 Process §6 与 To Do/Next，待底座 Agent 修复后复核
