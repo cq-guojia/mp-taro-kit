@@ -66,7 +66,8 @@ export interface PullDownRefreshTransitionOptions {
 }
 
 /**
- * 无导航栏自定义页的顶部避让模式（仅「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效）：
+ * 无导航栏（含首屏顶部实际未展示导航栏）自定义页的顶部避让模式
+ * （仅「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效）：
  * - `'auto'`（默认）：避让状态栏，且默认圆环的刷新停驻区收紧到圆环大小（不随大 `threshold` 膨胀）；
  * - `'status-bar'`：避让状态栏、停驻点 = 状态栏 + threshold（与 7.1.10 起的旧行为完全一致）；
  * - `'none'`：不避让，停驻点 = threshold（紧凑贴顶，圆环会压进状态栏/灵动岛）；
@@ -107,9 +108,10 @@ export interface PullDownRefreshPolicy {
   /** 跟手阻尼系数，默认 1（透传 `<MotionScroll damping>`）。 */
   damping?: number
   /**
-   * 无导航栏自定义页的顶部避让模式：`'auto'`（默认，避让状态栏且停驻区收紧到圆环大小）/
+   * 无导航栏（含首屏顶部未展示导航栏）自定义页的顶部避让模式：`'auto'`（默认，避让状态栏且停驻区收紧到圆环大小）/
    * `'status-bar'`（避让状态栏，停驻 = 状态栏 + threshold）/ `'none'`（不避让，停驻 = threshold）/
-   * 显式 px 数值；仅在「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效。
+   * 显式 px 数值；仅在「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效
+   * （含传了 navBar/scrollFade 但首屏透明层无可见内容的情况）。
    */
   safeTop?: PullDownRefreshSafeTop
   /** 露出区底板背景（纯色 / 明暗双色 / 线性渐变）；不传时有导航栏回落 `--mptk-surface-1`、无导航栏回落 `--mptk-surface-base`。 */
@@ -528,7 +530,10 @@ export function resolvePullBackdrop(input: ResolvePullBackdropInput): PullBackdr
 
 /** 顶部避让与停驻几何的输入（刷新与二楼共用的唯一真源）。 */
 export interface PullLeadingGeometryInput {
-  /** 沉浸式导航栏遮罩（navBar.immersed / scrollFade）：内容顶边被顶部固定区遮住，让出整个顶部区。 */
+  /**
+   * 首屏顶部实际有可见遮挡（沉浸式导航栏遮罩 / 自绘 header）：内容顶边被顶部固定区遮住，让出整个顶部区。
+   * 传了 navBar/scrollFade 但首屏顶部透明层无可见内容时为 false，按无栏 custom 页走 safeTop 分支。
+   */
   headerOverlay: boolean
   /** 页面 navigationStyle 是否 custom（插件元数据缺席时回落 navBarProps !== null）。 */
   isCustomNavigation: boolean
@@ -575,9 +580,9 @@ export interface PullLeadingGeometry {
 }
 
 /**
- * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 沉浸遮罩 / 无遮挡 custom）正交隔离，
- * 无遮挡 custom 页按 `safeTop` 解耦「手势触发点」与「刷新停驻点」——触发距离不随避让漂移，
- * 停驻区在默认圆环下收紧到圆环大小（不随大 `threshold` 膨胀），自定义指示器与旧行为完全兼容。
+ * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 首屏可见遮挡层 / 无可见顶栏 custom）正交隔离，
+ * 无可见顶栏 custom 页（无 NavBar，或 navBar/scrollFade 首屏透明层无可见内容）按 `safeTop` 解耦「手势触发点」与「刷新停驻点」——
+ * 触发距离不随避让漂移，停驻区在默认圆环下收紧到圆环大小（不随大 `threshold` 膨胀），自定义指示器与旧行为完全兼容。
  */
 export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): PullLeadingGeometry {
   const {

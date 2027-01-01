@@ -149,7 +149,7 @@ export default {
 | `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制（按 `leadingSafeTop + maxDistance` 生效） |
 | `pullDownRefresh.maxOverscroll` | `null` | 整页物理越界上限（px）；`null` 由运行时自动推导：纯刷新 `triggerSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 彻底解耦），二楼满足阈值蓄力与面板高度；显式 > 0 数值优先 |
 | `pullDownRefresh.backgroundHeight` | `null` | 纵向渐变 / 露出画布的显式高度（px）；`null` 对齐 `max(triggerSnap, refreshSnap)`；显式 > 0 数值覆盖 |
-| `pullDownRefresh.safeTop` | `'auto'` | 无导航栏自定义页顶部避让：`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`（触发点 = 状态栏 + threshold，停驻点不再随大 threshold 膨胀）；`'status-bar'` 完全保留旧口径（触发 = 停驻 = 状态栏 + threshold）；`'none'` 不避让（触发 = 停驻 = threshold）；显式 >= 0 数值按 px 避让。仅「无悬浮 NavBar + navigationStyle custom + 顶部区低于状态栏」分支生效 |
+| `pullDownRefresh.safeTop` | `'auto'` | 无导航栏（含首屏顶部未展示导航栏）自定义页顶部避让：`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`（触发点 = 状态栏 + threshold，停驻点不再随大 threshold 膨胀）；`'status-bar'` 完全保留旧口径（触发 = 停驻 = 状态栏 + threshold）；`'none'` 不避让（触发 = 停驻 = threshold）；显式 >= 0 数值按 px 避让。仅「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效（含传了 navBar/scrollFade 但首屏透明层无可见内容） |
 | `pullDownRefresh.damping` | `1` | 下拉跟手阻尼（> 0） |
 | `pullDownRefresh.offsetY` | `0` | 指示器垂直偏移（750 稿 rpx） |
 | `pullDownRefresh.haptic` | `true` | 刷新满圆轻震一次 |
@@ -304,3 +304,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-31：`runtime.kitPage.pullDownRefresh` 新增 `maxOverscroll`（默认 `null`，纯刷新按 `max(leadingSafeTop + maxDistance, 32% 视口高)` 推导）与 `backgroundHeight`（默认 `null`，对齐 `effectiveRefreshSnap`）；背景默认值收口到语义 token，纵向渐变按高度对齐并以末色兜底（任务 20261231-0937-2bfc）
 - 2026-12-31：二期治本——`pullDownRefresh.maxOverscroll` 默认推导改为 `effectiveRefreshSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 解耦）；新增 `pullDownRefresh.waveColor`（默认 `null`），`background` 只管露出区底板、`waveColor` 只管波浪唇边与 `panel` 二楼下两角，砍掉 `background ?? backdropBackground` 与渐变末色覆盖唇边的隐式耦合（任务 20261231-0937-2bfc）
 - 2027-01-01：`runtime.kitPage.pullDownRefresh` 新增 `safeTop`（默认 `'auto'`）：无导航栏自定义页触发点与刷新停驻点解耦——`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`，大 `threshold` 不再放大停驻白区；`'status-bar'` 保留旧口径、`'none'` 贴顶、数值显式避让；非法值校验报错（任务 20270101-1251-6fe9）
+- 2027-01-02：`safeTop` 生效范围扩到「首屏顶部实际未展示导航栏」的 `custom` 页（如只传 `scrolled*` 槽位的 `scrollFade` 预设）：默认 `'auto'` 只避让状态栏，不再按 `topAreaHeight` 让位

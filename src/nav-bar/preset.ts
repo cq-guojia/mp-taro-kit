@@ -42,6 +42,8 @@ export interface NavBarSlotContext {
   stack: readonly string[]
   leftAction: 'back' | 'home' | 'none'
   scrolled: boolean
+  /** 槽位内交互元素（按钮等）点击时调用：停止冒泡并清空导航栏双击计时，不误触回顶也不与外层点击拼成双击。 */
+  suppressBackToTopTap: (event?: { stopPropagation?: () => void }) => void
 }
 
 export type NavBarSlot = ReactNode | ((ctx: NavBarSlotContext) => ReactNode)

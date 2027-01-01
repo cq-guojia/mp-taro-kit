@@ -3130,7 +3130,7 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
   const meta = {
     'pages/custom/index': 'custom',
     'pages/default/index': 'default',
-    'pages/overlay/index': 'default',
+    'pages/overlay/index': 'custom',
   }
   const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
   globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = meta
@@ -3215,7 +3215,7 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
     assert.equal(motionOf(entry.container).activeSnap, 80)
     entry.unmount()
 
-    // 3) headerOverlay：沉浸式导航栏从顶部区下沿起算（safeArea.top = 状态栏 20 + 导航区 40）
+    // 3) headerOverlay 但首屏透明层无可见导航栏：仍按 custom 无栏页走 safeTop（状态栏 20），不让出导航栏高度
     setPageRouteProvider(() => 'pages/overlay/index')
     configureSafeArea({ statusBarHeight: 20, menuButton: { top: 24, height: 32 } })
     entry = mount(h(KitPage, {
@@ -3223,8 +3223,17 @@ test('下拉几何 leadingSafeTop：custom 状态栏起点、default 归零、he
       navBar: { title: '沉浸页', immersed: true, scrollFade: true },
       pullDownRefresh: { threshold: 80, onRefresh: () => {} },
     }, '内容'))
-    assert.equal(motionOf(entry.container).headerOverlay, true)
-    assert.deepEqual(motionOf(entry.container).thresholds, [140], 'leadingSafeTop = topAreaHeight(60)')
+    assert.equal(motionOf(entry.container).headerOverlay, true, 'scrollFade 仍保持内容从 y=0 排布的布局口径')
+    assert.deepEqual(motionOf(entry.container).thresholds, [100], '首屏 base 无可见导航栏：只避让状态栏 20 + threshold 80')
+    entry.unmount()
+
+    // 3b) 首屏 base 有可见标题（crossfade）：仍让出整个顶部区（状态栏 20 + 导航栏 40 = 60）
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { title: '可见页', immersed: true, scrollFade: { mode: 'crossfade' } },
+      pullDownRefresh: { threshold: 80, onRefresh: () => {} },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [140], 'base 层可见内容时 leadingInset = topAreaHeight(60)')
     entry.unmount()
 
     // 4) 无导航栏 + custom + 二楼：下拉让出状态栏、阈值保底 gap、full 展开仍真全屏且透传刘海信息
@@ -3482,6 +3491,87 @@ test('下拉几何 safeTop：auto 收紧停驻区、status-bar 保持旧行为�
   }
 })
 
+
+test('下拉几何首屏无可见导航栏：scrollFade/预设 extraHeight 不按导航栏让位，safeTop 全模式生效', async () => {
+  const { setPageRouteProvider } = await import('../dist/utils/page-route.js')
+  const { setNavBarPresets } = await import('../dist/nav-bar/preset.js')
+  const prevMeta = globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+  globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = { 'pages/main/index': 'custom' }
+  configureSafeArea({ statusBarHeight: 20, menuButton: { top: 24, height: 32 } })
+  setNavBarPresets({
+    fade: { immersed: true, scrollFade: { start: 80, end: 280 } },
+    'index-actions': {
+      extends: 'fade',
+      extraHeight: 12,
+      scrolledCenter: (ctx) => h('span', { className: 'nav-actions' }, ctx.scrolled ? 'actions' : ''),
+    },
+  })
+  try {
+    setPageRouteProvider(() => 'pages/main/index')
+    let entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { preset: 'index-actions' },
+      pullDownRefresh: { threshold: 80, onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.equal(motionOf(entry.container).headerOverlay, true, 'scrollFade 布局仍从 y=0 排布')
+    assert.deepEqual(motionOf(entry.container).thresholds, [100], 'auto：只避让状态栏 20 + threshold 80，不计导航栏与 extraHeight')
+    moveTo(entry, 100)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 64, 'auto：停驻 = 状态栏 20 + 圆环区 44')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { preset: 'index-actions' },
+      pullDownRefresh: { threshold: 80, safeTop: 'status-bar', onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [100], 'status-bar：触发 = 状态栏 20 + threshold 80')
+    moveTo(entry, 100)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 100, 'status-bar：停驻 = 状态栏 20 + threshold 80')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { preset: 'index-actions' },
+      pullDownRefresh: { threshold: 80, safeTop: 'none', onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [80], 'none：不避让')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { preset: 'index-actions' },
+      pullDownRefresh: { threshold: 80, safeTop: 30, onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(motionOf(entry.container).thresholds, [110], 'number：显式避让 30 + threshold 80')
+    moveTo(entry, 110)
+    settle(entry)
+    await flush()
+    assert.equal(motionOf(entry.container).activeSnap, 74, 'number：停驻 = 30 + 圆环区 44')
+    entry.unmount()
+
+    entry = mount(h(KitPage, {
+      scroll: true,
+      navBar: { preset: 'index-actions', center: '首屏可见标题' },
+      pullDownRefresh: { threshold: 80, onRefresh: () => new Promise(() => {}) },
+    }, '内容'))
+    assert.deepEqual(
+      motionOf(entry.container).thresholds,
+      [152],
+      '首屏 base 有可见 center 槽位：仍让出 topAreaHeight（状态 20 + 导航 40 + extraHeight 12 = 72）',
+    )
+    entry.unmount()
+  } finally {
+    setNavBarPresets()
+    globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta
+    if (prevMeta === undefined) delete globalThis.__MPTK_PAGE_NAVIGATION_STYLES__
+    configureSafeArea({ statusBarHeight: 0, menuButton: { top: 0, height: 0 } })
+    setPageRouteProvider(() => '')
+  }
+})
 
 test('parseCssGradient 角度严格解析：近似角不误判为横向或纵向', async () => {
   const { parseCssGradient, resolvePullBackdrop } = await import('../dist/kit-page/pull-down-policy.js')

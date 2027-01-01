@@ -71,6 +71,82 @@ function readWindowWidth(): number {
   }
 }
 
+type NavBarAutoLeft = {
+  stack: readonly string[]
+  route: string
+  action: 'back' | 'home' | 'none'
+  target: ReturnType<typeof resolveNavBarLeft>['target']
+}
+
+/** 左键自动判定：NavBar 渲染与 KitPage 首屏可见性判定共用同一份解析，避免两处口径漂移。 */
+function resolveAutoLeft(props: NavBarProps): NavBarAutoLeft {
+  const stack = readStack()
+  const route = stack.length === 0 ? '' : stack[stack.length - 1] ?? ''
+  return {
+    stack,
+    route,
+    ...resolveNavBarLeft({
+      route,
+      stack,
+      page: {
+        home: props.home,
+        isRoot: props.isRoot,
+        resolveHome: props.resolveHome,
+        onHome: props.onHome,
+        homeIcon: props.homeIcon,
+      },
+      policy: getNavBarHomePolicy(),
+    }),
+  }
+}
+
+function hasSlotContent(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== false && value !== ''
+}
+
+function scrollFadeModeOf(scrollFade: NavBarProps['scrollFade']): NavBarScrollFadeMode | undefined {
+  if (typeof scrollFade === 'object' && scrollFade !== null) return scrollFade.mode ?? 'overlay'
+  if (scrollFade === true) return 'overlay'
+  return undefined
+}
+
+/**
+ * 首屏（scrollTop = 0）顶部是否会展示出可见的导航栏内容。
+ * scrollFade 首屏只看 base 层（透明背景不算展示）；槽位函数按已提供计，无法预判返回值的视为可见。
+ */
+export function isNavBarVisibleAtTop(
+  inputProps: NavBarProps,
+  options?: { scrollFade?: boolean },
+): boolean {
+  const props = inputProps.preset !== undefined
+    ? resolvePresetNavBarProps(inputProps, getNavBarPresets())
+    : inputProps
+  const baseLayer = options?.scrollFade
+    ?? (props.scrollFade !== undefined && props.scrollFade !== false)
+  const fadeMode = scrollFadeModeOf(props.scrollFade)
+  let leftVisible: boolean
+  if (props.left !== undefined) {
+    leftVisible = hasSlotContent(props.left)
+  } else if (props.showBack === false) {
+    leftVisible = false
+  } else if (props.showBack === true) {
+    leftVisible = true
+  } else {
+    leftVisible = resolveAutoLeft(props).action !== 'none'
+  }
+  let centerVisible: boolean
+  if (props.center !== undefined && props.center !== null) {
+    centerVisible = hasSlotContent(props.center)
+  } else {
+    const hideBaseDefaultTitle = baseLayer && fadeMode === 'overlay' && props.scrolledTitle === undefined
+    centerVisible = !hideBaseDefaultTitle && (hasSlotContent(props.title) || hasSlotContent(props.titleIcon))
+  }
+  const rightVisible = props.right !== undefined
+    && props.right !== null
+    && hasSlotContent(props.right)
+  return leftVisible || centerVisible || rightVisible
+}
+
 /** 消费方回调抛错只告警：导航栏不该因为一次回调失败白屏。 */
 function invokeCallback(label: string, fn: () => void | Promise<void>): void {
   const report = (error: unknown): void => {
@@ -155,9 +231,6 @@ export function NavBar(inputProps: NavBarProps) {
     onBackToTop,
     backToTopTapRef,
     className,
-    home,
-    isRoot,
-    resolveHome,
     onHome,
     homeIcon,
   } = props
@@ -198,22 +271,7 @@ export function NavBar(inputProps: NavBarProps) {
   useDidShow(skipAuto ? noop : refreshOnShow)
 
   // 显式 showBack 时不跑自动判定：不读页面栈、不触发 isRoot / resolveHome 回调。
-  const auto = showBack === undefined && !skipAuto
-    ? (() => {
-        const stack = readStack()
-        const route = stack.length === 0 ? '' : stack[stack.length - 1] ?? ''
-        return {
-          stack,
-          route,
-          ...resolveNavBarLeft({
-            route,
-            stack,
-            page: { home, isRoot, resolveHome, onHome, homeIcon },
-            policy: getNavBarHomePolicy(),
-          }),
-        }
-      })()
-    : null
+  const auto = showBack === undefined && !skipAuto ? resolveAutoLeft(props) : null
   const stack = auto?.stack ?? EMPTY_STACK
   const route = auto?.route ?? ''
   const policy = getNavBarHomePolicy()
@@ -238,6 +296,15 @@ export function NavBar(inputProps: NavBarProps) {
     : windowWidth > 0
       ? Math.max(0, windowWidth - CAPSULE_FALLBACK_INSET)
       : 0
+  // 双击回顶：导航栏本身计数；返回/首页键、左右动作位槽容器先调用本函数停止冒泡并重置计时，
+  // 保证按钮双击不误触回顶、也不会和按钮外的一次点击拼成双击。
+  // center 槽（含 scrolledCenter）不整块阻断，默认参与双击回顶；槽内按钮用 ctx.suppressBackToTopTap 排除。
+  const internalTapAtRef = useRef<number | null>(null)
+  const lastNavTapAtRef = backToTopTapRef ?? internalTapAtRef
+  const suppressNavTap = (event?: { stopPropagation?: () => void }): void => {
+    lastNavTapAtRef.current = null
+    event?.stopPropagation?.()
+  }
   const slotCtx: NavBarSlotContext = {
     statusBarHeight,
     navbarHeight: contentHeight,
@@ -248,6 +315,7 @@ export function NavBar(inputProps: NavBarProps) {
     stack,
     leftAction: action,
     scrolled: isScrolled,
+    suppressBackToTopTap: suppressNavTap,
   }
   const effectiveLeft = isScrolled
     ? (scrolledLeft !== undefined ? scrolledLeft : overlayScrolled ? null : left)
@@ -292,16 +360,6 @@ export function NavBar(inputProps: NavBarProps) {
     : undefined
   const centerIsBuiltin = effectiveCenter === undefined || effectiveCenter === null
 
-  // 双击回顶：导航栏本身计数；返回/首页键与自定义槽位先调用本函数停止冒泡并重置计时，
-  // 保证按钮双击不误触回顶、也不会和槽位外的一次点击拼成双击。
-  // 边界：槽位内层子组件自行 stopPropagation 会绕过本容器（小程序端无通用 React capture 阶段），
-  // 不会误触发回顶、但不会清空计时；需要严格隔离时由槽位内容自行不阻断冒泡或处理。
-  const internalTapAtRef = useRef<number | null>(null)
-  const lastNavTapAtRef = backToTopTapRef ?? internalTapAtRef
-  const suppressNavTap = (event?: { stopPropagation?: () => void }): void => {
-    lastNavTapAtRef.current = null
-    event?.stopPropagation?.()
-  }
   const handleNavBarTap = (): void => {
     if (enableBackToTop === false || onBackToTop === undefined) return
     const now = Date.now()
@@ -357,7 +415,6 @@ export function NavBar(inputProps: NavBarProps) {
         <View
           className="mptk-navbar__center"
           style={centerIsBuiltin ? { ...centerStyle, ...builtinRowStyle } : { ...centerStyle, ...slotStretchStyle }}
-          onClick={hasCenterSlot ? suppressNavTap : undefined}
         >
           {hasCenterSlot
             ? renderSlot(effectiveCenter, slotCtx)

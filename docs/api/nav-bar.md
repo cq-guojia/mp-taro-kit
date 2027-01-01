@@ -21,7 +21,7 @@
 | `showBack` | boolean | 否 | `undefined` / `true` / `false` | 三态：不传按栈自动判定，`true` 强制返回，`false` 不渲染；显式传值时不读页面栈、不跑 `isRoot` / `resolveHome` |
 | `backIcon` | ReactNode | 否 | — | 返回键内容，默认 `common.base:move-left` 图标（`size="md"`）；根页要返回请用 `onBack`，`router.back()` 在栈深 1 会自行取消 |
 | `onBack` | `() => void` | 否 | — | 返回键动作；不传走 `router.back()`，同步抛与异步 reject 只告警 |
-| `enableBackToTop` | boolean | 否 | 默认 `true` | 双击导航栏非按钮区域触发回顶；`false` 关闭；需配合 `onBackToTop` 才产生动作（`KitPage` 自动接管滚动回顶） |
+| `enableBackToTop` | boolean | 否 | 默认 `true` | 双击自定义导航栏非按钮区域触发回顶；`false` 关闭；需配合 `onBackToTop` 才产生动作（`KitPage` 自动接管滚动回顶） |
 | `onBackToTop` | `() => void` | 否 | — | 双击导航栏触发回顶的回调；同步抛与异步 reject 只告警 |
 | `home` | string \| NavBarHomeTarget | 否 | 路径可带前导斜杠；参数由 router 拼查询串 | 透传：本页回首页目标，优先于全局策略 |
 | `homeIcon` | ReactNode | 否 | — | 透传：首页键图标，默认 `common.base:home` 图标字体 |
@@ -40,20 +40,18 @@
 
 ### 开放槽位上下文
 
-`NavBarSlotContext` 含 `statusBarHeight` / `navbarHeight` / `totalHeight` / `menuButton` / `availableWidth` / `route` / `stack` / `leftAction`（`'back' \| 'home' \| 'none'`）/ `scrolled`。`availableWidth` 在 `menuButton.left` 为有限正数时取 `Math.max(0, left)`，否则按 `windowWidth - 104` 保守兜底（屏宽不可得时 `0`，交由 CSS flex 收缩）。槽位渲染函数同步抛错只 `console.warn` 并渲染空节点。
+`NavBarSlotContext` 含 `statusBarHeight` / `navbarHeight` / `totalHeight` / `menuButton` / `availableWidth` / `route` / `stack` / `leftAction`（`'back' \| 'home' \| 'none'`）/ `scrolled` / `suppressBackToTopTap(event?)`（槽内交互元素点击时调用：阻止冒泡并清空双击计时）。`availableWidth` 在 `menuButton.left` 为有限正数时取 `Math.max(0, left)`，否则按 `windowWidth - 104` 保守兜底（屏宽不可得时 `0`，交由 CSS flex 收缩）。槽位渲染函数同步抛错只 `console.warn` 并渲染空节点。
 
 胶囊避让：`align: 'center'` 时 `__center` 左右都按胶囊安全区留白，`align: 'left' / 'right'` 在未传 `right` 槽时保留右留白；缺 `windowWidth` 但 `menuButton.width` 可得时按 `width + 16` 兜底（否则 `104`）。标题文本溢出省略号（`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`）；`title` 为非字符串节点（如 `<Image />`）时直接渲染节点，不包原生 `<Text>`。
 
 ### 双击回顶
 
-默认开启（`enableBackToTop: true`），双击导航栏空白区或默认标题区触发 `onBackToTop`（`KitPage` 下自动走内置滚动 `scrollToTopToken` / 节点 `scrollViewToTop`，与右下角回顶按钮同一动作与 `duration`）。触发窗口间隔 `< 300ms`，与 MotionPress / MotionScale 双击口径一致。
+默认开启（`enableBackToTop: true`），双击自定义导航栏空白区或标题区触发 `onBackToTop`（`KitPage` 下自动走内置滚动 `scrollToTopToken` / 节点 `scrollViewToTop`，与右下角回顶按钮同一动作与 `duration`）。触发窗口间隔 `< 300ms`，与 MotionPress / MotionScale 双击口径一致。WebView 与 Skyline 共用同一份 JS 点击逻辑，双端都可用。
 
-- **不参与双击计数的区域**：内置返回键 / 首页键，以及 `left` / `center` / `right` / `scrolled*` 自定义槽位内容。点击这些区域会 `stopPropagation` 并清空双击计时，避免双击自定义按钮误触回顶、也不会与槽位外的一次点击拼成双击；默认 `title` / `titleIcon` 标题区不阻断。需要可见的回顶按钮时按本库惯例放进 `right` 槽位，不要塞进 `title` 节点。
-- **槽位内层子组件自行 `stopPropagation` 的边界**：小程序端没有通用 React capture 阶段；内层子组件自行阻止冒泡不会误触发回顶，但会绕过外层槽位容器、不会清空双击计时，极端情况下「空白 → 内层按钮 → 空白」可能拼成双击；需要严格隔离时由槽位内容自行不阻断冒泡或处理。
+- **不参与双击计数的区域**：内置返回键 / 首页键，以及 `left` / `right`（含 `scrolledLeft` / `scrolledRight`）自定义槽位容器。点击这些区域会 `stopPropagation` 并清空双击计时，避免双击自定义按钮误触回顶、也不会与槽位外的一次点击拼成双击；默认 `title` / `titleIcon` 标题区与 `center` / `scrolledCenter` 自定义槽位不整块阻断，默认参与双击回顶。`center` / `scrolledCenter` 内的按钮等交互元素如需排除，在自身点击处理里调用槽位上下文的 `ctx.suppressBackToTopTap(event)`（阻止冒泡并清空计时）。需要可见的回顶按钮时按本库惯例放进 `right` 槽位，不要塞进 `title` 节点。
+- **槽位内层子组件自行 `stopPropagation` 的边界**：小程序端没有通用 React capture 阶段；内层子组件自行阻止冒泡不会误触发回顶，但会绕过外层槽位容器、不会清空双击计时，极端情况下「空白 → 内层按钮 → 空白」可能拼成双击；需要严格隔离时用 `ctx.suppressBackToTopTap(event)`。
 - **独立使用**：不传 `onBackToTop` 时手势静默无动作（`NavBar` 不碰滚动容器）；接自己的滚动回顶时传 `onBackToTop`，`KitPage` 会在页面未显式传 `onBackToTop` 时注入内置回顶动作。`scrollFade` 双层实例的计时 ref 由 `KitPage` 共享（`backToTopTapRef`），跨 base / scrolled 两击也能识别。
-- **原生导航栏页**：原生导航栏不在页面树里，JS 收不到点击，走 `scroll-view` 的 `enable-back-to-top`（安卓双击标题栏 / iOS 点状态栏，仅 WebView 平台生效，Skyline 暂不支持）；入口是 `KitPage` 的 `enableBackToTop` 与 `MotionScroll` 同名属性。
-- **无 `navBar` 的 `navigationStyle: 'custom'` 页**：既没有可挂双击手势的自定义导航栏，也不挂原生 `enable-back-to-top`，双击回顶不生效；需要回顶请使用 `KitPage` 内置的右下角 `backToTop` 按钮或自行在页面内实现。
-- **`scroll={false}` 兼容路径**：自动认领的第一个 `ScrollView` 会按 `enableBackToTop` 注入 `enableBackToTop`；显式传 `scrollViewId` 时不自动注入，由调用方自行给目标 `ScrollView` 配 `enableBackToTop`。
+- **支持范围**：回顶只承诺自定义 `NavBar`（含 `KitPage navBar`）的双击路径；`navigationStyle: 'default'` 的原生导航栏页沿用 `scroll-view` 的 `enable-back-to-top`（仅 WebView 平台能力，Skyline 不支持，也不在本库保障范围）；无 `navBar` 的页没有可双击的导航栏，请使用 `KitPage` 内置的右下角 `backToTop` 按钮或自行实现。`scroll={false}` 兼容路径自动认领的 `ScrollView` 仍按 `enableBackToTop` 注入同名属性，显式传 `scrollViewId` 时不自动注入。
 
 ### 命名档案
 
@@ -66,7 +64,7 @@
 
 页面 props 的 `className` 整体替换档案 `className`（不做拼接）。
 
-`scrollFade` 默认值 `NAV_BAR_SCROLL_FADE_DEFAULTS = { start: 80, end: 280, mode: 'overlay' }`（750 设计稿口径）；`KitPage` 折算为设备逻辑 px 后驱动 `<MotionScroll>` 的原生渐显通道：`start` 为开始渐显、`end` 为完全不透明遮盖，`mode: 'overlay'` 保持 base 层不透明并渐显背景与 scrolled 层（base 层默认隐藏 `title` / `titleIcon`，由 scrolled 层承接渐显标题；显式传 `scrolledTitle` 时 base 仍显示 `title` 并切到 `scrolledTitle`；`scrolledLeft` / `scrolledCenter` / `scrolledRight` 仅在显式给出时渲染于 scrolled 层——只传 `center` 不传 `scrolledCenter` 时，scrolled 层不会自动沿用 `center`），`mode: 'crossfade'` 让 base 淡出、背景与 scrolled 淡入。`background` 为 `{ light, dark }` 时按当前主题取色，未传时走 `var(--mptk-surface-1)`；`borderBottom: true` 在完全覆盖时显示底部 hairline，颜色走 `var(--mptk-border)`，粗细由原生层统一 `1px`；托管模式下 NavBar 自身不铺背景、不叠画底线。
+`scrollFade` 默认值 `NAV_BAR_SCROLL_FADE_DEFAULTS = { start: 80, end: 280, mode: 'overlay' }`（750 设计稿口径）；首屏 base 层若没有任何可见内容（仅透明层占位，如档案只给 `scrolled*` 槽位），`KitPage` 不把该场景当作首屏展示导航栏，下拉刷新几何按无栏 custom 页走 `safeTop`（默认只避让状态栏）。`KitPage` 折算为设备逻辑 px 后驱动 `<MotionScroll>` 的原生渐显通道：`start` 为开始渐显、`end` 为完全不透明遮盖，`mode: 'overlay'` 保持 base 层不透明并渐显背景与 scrolled 层（base 层默认隐藏 `title` / `titleIcon`，由 scrolled 层承接渐显标题；显式传 `scrolledTitle` 时 base 仍显示 `title` 并切到 `scrolledTitle`；`scrolledLeft` / `scrolledCenter` / `scrolledRight` 仅在显式给出时渲染于 scrolled 层——只传 `center` 不传 `scrolledCenter` 时，scrolled 层不会自动沿用 `center`），`mode: 'crossfade'` 让 base 淡出、背景与 scrolled 淡入。`background` 为 `{ light, dark }` 时按当前主题取色，未传时走 `var(--mptk-surface-1)`；`borderBottom: true` 在完全覆盖时显示底部 hairline，颜色走 `var(--mptk-border)`，粗细由原生层统一 `1px`；托管模式下 NavBar 自身不铺背景、不叠画底线。
 
 `NavBarHomeTarget` 是 `{ path: string; params?: Record<string, string | number | boolean | undefined> }`；`NavBarHomePayload` 是 `{ route: string; stack: readonly string[]; target: NavBarHomeTarget }`。`NavBarHomePolicy` 在页面级选项上另加 `entryPage` 与 `tabPages`，可由 `app.createKitApp(App, { navBar: withNavBar(options?) })` 注入；两项支持函数形式，在页面渲染时懒读。未配 `withNavBar` 或两项未传时，解析阶段经 `app.createKitApp` 注入的 app 配置读取器懒读 `entryPagePath ?? pages[0]` 与 `tabBar.list`。
 
@@ -121,3 +119,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2026-12-31：补命名档案（`presets` / `extends` / `NavBarPresetMap`）、开放槽位（`left` / `center` / `right` / `scrolled*` / `align` / `availableWidth`）与滚动渐显 `immersed` + `scrollFade`（`headerBase` / `headerScrolled` 分层）；返修托管背景透明、`overlay` 首屏隐藏默认标题、节点标题不包 `Text`、`null` 槽位语义、`center` 优先级与胶囊避让
 - 2026-12-31：新增 `extraHeight`（内容区向下加高，内置元素锁胶囊行、自定义槽位占满整高、`KitPage` 遮罩几何同步）与出口 `resolveNavBarExtraHeight`；明确 `overlay` 模式 scrolled 层不自动沿用 `center` 的语义
 - 2027-01-01：新增双击回顶 `enableBackToTop`（默认 `true`）/ `onBackToTop`；内置返回 / 首页键与自定义槽位阻止冒泡并重置 `<300ms` 双击计时（与 MotionPress / MotionScale 同口径），`scrollFade` 双层共享计时 ref（`backToTopTapRef`）；`KitPage` 自动注入回顶动作，原生导航栏页走 `MotionScroll` 的 `enable-back-to-top`（WebView 平台限制、无栏 custom 页与显式 `scrollViewId` 边界已写明）
+- 2027-01-02：明确首屏 base 层无可见内容时不按导航栏占位；下拉刷新几何回落到 `safeTop` 状态栏口径；`center` / `scrolledCenter` 自定义槽位不再整块阻断双击回顶，槽位上下文新增 `suppressBackToTopTap(event?)` 供槽内交互元素排除（`left` / `right` 动作位与内置键仍阻断并重置计时）；回顶承诺范围收敛为自定义 `NavBar`（WebView / Skyline 共用同一 JS 点击逻辑）

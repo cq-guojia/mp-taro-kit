@@ -2010,7 +2010,7 @@ test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位�
     backRoot.props.onClick()
     assert.equal(btt.filter((item) => item === 'back-root').length, 1, '返回键点击重置计时，不拼成双击')
 
-    // 自定义槽位：阻止冒泡 + 重置计时，不触发回顶
+    // 自定义槽位：left / right 动作位阻止冒泡并重置计时；center 槽不整块阻断，默认参与双击回顶
     const slotCalls = []
     const slotTree = navBarTree({
       ...props,
@@ -2025,7 +2025,7 @@ test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位�
     const centerWrap = findByToken(slotTree, 'mptk-navbar__center')
     const rightWrap = findByToken(slotTree, 'mptk-navbar__right')
     assert.equal(typeof leftWrap.props.onClick, 'function', '自定义 left 槽位阻止冒泡')
-    assert.equal(typeof centerWrap.props.onClick, 'function', '自定义 center 槽位阻止冒泡')
+    assert.equal(centerWrap.props.onClick, undefined, '自定义 center 槽位不整块阻断')
     assert.equal(typeof rightWrap.props.onClick, 'function', '自定义 right 槽位阻止冒泡')
     clock = 5000
     slotRoot.props.onClick()
@@ -2039,6 +2039,40 @@ test('NavBar 双击回顶：双击触发 onBackToTop、按钮与自定义槽位�
     clock = 5200
     slotRoot.props.onClick()
     assert.equal(slotCalls.length, 1, '槽位外双击仍可回顶')
+
+    // center 槽（含 scrolledCenter）可双击回顶；槽内交互元素用 ctx.suppressBackToTopTap 排除
+    let slotCtx = null
+    const centerCalls = []
+    const centerTree = navBarTree({
+      ...props,
+      title: 'T',
+      variant: 'scrolled',
+      scrolledCenter: (ctx) => {
+        slotCtx = ctx
+        return h('div', { className: 'slot-actions' }, 'A')
+      },
+      onBackToTop: () => centerCalls.push('center'),
+    })
+    const centerRoot = findByToken(centerTree, 'mptk-navbar')
+    assert.equal(typeof slotCtx?.suppressBackToTopTap, 'function', '槽位上下文提供双击排除函数')
+    assert.equal(findByToken(centerTree, 'mptk-navbar__center').props.onClick, undefined, 'scrolledCenter 不整块阻断')
+    clock = 5220
+    centerRoot.props.onClick()
+    clock = 5230
+    centerRoot.props.onClick()
+    assert.deepEqual(centerCalls, ['center'], '自定义 center 槽双击可回顶')
+    clock = 5300
+    centerRoot.props.onClick()
+    clock = 5350
+    const ignoreEvent = { stops: 0, stopPropagation() { this.stops += 1 } }
+    slotCtx.suppressBackToTopTap(ignoreEvent)
+    assert.equal(ignoreEvent.stops, 1, '槽内交互元素可阻止冒泡')
+    clock = 5400
+    centerRoot.props.onClick()
+    assert.deepEqual(centerCalls, ['center'], '排除函数清空计时后不拼成双击')
+    clock = 5450
+    centerRoot.props.onClick()
+    assert.deepEqual(centerCalls, ['center', 'center'], '排除后重新双击仍可回顶')
 
     const defaultCenter = findByToken(navBarTree({ ...props, title: 'T', onBackToTop: () => {} }), 'mptk-navbar__center')
     assert.equal(defaultCenter.props.onClick, undefined, '默认标题区不吞双击')

@@ -93,7 +93,7 @@ import {
   type MotionScrollThresholdDetail,
 } from '../motion-scroll/index.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
-import { NavBar, type NavBarProps } from '../nav-bar/NavBar.js'
+import { NavBar, isNavBarVisibleAtTop, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getNavBarPresets, resolveNavBarExtraHeight, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
@@ -1306,12 +1306,20 @@ export function KitPage({
   const fadeBorderColor = scrollFadeEnabled && fadeOptions.borderBottom === true ? 'var(--mptk-border)' : ''
   const headerOverlay = navBarProps !== null
     && (navBarProps.immersed === true || (scrollFadeEnabled && navBarProps.immersed !== false))
+  // headerOverlay 管内容从 y=0 排布的布局；首屏顶部实际是否有遮挡还要看导航栏有没有可见内容：
+  // scrollFade 首屏只有透明 base 层 / 无可见内容时，下拉 loading 按无栏 custom 页走 safeTop，只避让状态栏。
+  const topAreaVisibleAtTop = (header !== null && header !== undefined)
+    || (headerOverlay && navBarProps !== null
+      && isNavBarVisibleAtTop(navBarProps, { scrollFade: scrollFadeEnabled }))
+  const pullHeaderOverlay = headerOverlay && topAreaVisibleAtTop
   // 导航栏内容区向下加高（与 NavBar 同一归一化口径）：scrollFade 首帧兜底用 safeArea.top（含基准胶囊行）
   // 再补 extraHeight；非 scrollFade 走实测（实测已含加高），仅首帧兜底补上。
   const navBarExtraHeight = resolveNavBarExtraHeight(navBarProps?.extraHeight)
   const topAreaHeight = scrollFadeEnabled
     ? safeArea.top + navBarExtraHeight + (header != null ? (measuredTopAreaHeight ?? 0) : 0)
     : (measuredTopAreaHeight ?? (navBarProps !== null && header == null ? safeArea.top + navBarExtraHeight : 0))
+  // 透明覆盖层（headerOverlay）首屏无可见顶栏时，不按 topAreaHeight 让位，交给 safeTop 分支按状态栏口径算。
+  const pullTopAreaHeight = headerOverlay && !topAreaVisibleAtTop ? 0 : topAreaHeight
   const headerCollapsed = effectiveHideNavBar && hasSecondFloor && twoLevelPhase === 'open'
   const waveHasNavBar = navBarProps !== null
   // 顶部安全起点：自定义导航栏下让出状态栏/导航栏，原生导航栏为 0；业务零配置，插件元数据自动判定。
@@ -1338,9 +1346,9 @@ export function KitPage({
   // 顶部避让与停驻几何唯一真源：无栏 custom 页解耦「手势触发点」与「刷新停驻点」（safeTop 配置，默认 'auto'
   // 避让状态栏且停驻区收紧到圆环大小），其余页面与旧 leadingSafeTop + threshold 口径严格一致。
   const pullGeometry = resolvePullLeadingGeometry({
-    headerOverlay,
+    headerOverlay: pullHeaderOverlay,
     isCustomNavigation,
-    topAreaHeight,
+    topAreaHeight: pullTopAreaHeight,
     statusBarHeight: safeArea.statusBar,
     refreshThreshold,
     safeTop: mergedPull.safeTop,

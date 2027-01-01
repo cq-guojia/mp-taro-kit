@@ -98,7 +98,7 @@ export default function Page() {
 ### 相关
 
 - `docs/api/app.md` 的 `KitPage`：应用级免配置入口——不传 `scrollViewId` 时自动认领 children 里第一个 ScrollView 并注入 id / enhanced / onScroll，多数页面不必手写本节示例里的取节点与绑回执代码。本节是底层三块的手写用法，供自定义场景使用。
-- `docs/api/nav-bar.md` 与 `docs/api/app.md`：导航栏双击回顶（自定义导航栏走 `NavBar` 双击、原生导航栏走 `scroll-view` 的 `enable-back-to-top`）是与右下角 `BackToTop` 并列的另一种入口，二者共用回顶动作。
+- `docs/api/nav-bar.md` 与 `docs/api/app.md`：导航栏双击回顶以自定义 `NavBar` 为准（WebView / Skyline 共用同一 JS 点击逻辑），是与右下角 `BackToTop` 并列的另一种入口，二者共用回顶动作；原生 `enable-back-to-top` 仅 WebView 平台能力，不在承诺范围。
 - `docs/api/floating-action.md`：壳的两层拆分、位置档、受控显隐与条件触发分工。
 - `docs/dependencies/skyline-rendering.md`：Skyline 下滚动由 scroll-view 承担。
 
@@ -108,3 +108,4 @@ export default function Page() {
 - 2026-11-20：修瞬间档——`duration <= 0` 改传 `animated: false`，此前 `animated:true + duration:0` 在安卓被当无效值、照播默认动画。
 - 2026-11-20：相关链接补应用级入口 `KitPage` 自动认领 ScrollView，底层三块契约不变。
 - 2027-01-01：相关补导航栏双击回顶入口（`NavBar` / `KitPage enableBackToTop` / 原生 `enable-back-to-top`）
+- 2027-01-02：回顶承诺范围收敛为自定义 `NavBar` 双击（WebView / Skyline 同一 JS 逻辑）；`center` / `scrolledCenter` 槽位不整块阻断，槽内按钮用 `NavBarSlotContext.suppressBackToTopTap` 排除
