@@ -258,6 +258,24 @@ test('四大原语全覆盖：8 种官方手势 + 滚动联动 + 细粒度出口
   }
 })
 
+test('原生 WXML 标签全平衡：Taro 只拷贝原生四件套，开标签缺闭合会在微信编译时报错', () => {
+  for (const component of manifest.COMPONENTS) {
+    const wxml = nativeRead(`components/${component.name}/index.wxml`)
+    const stack = []
+    for (const match of wxml.matchAll(/<(\/?)([a-z][\w-]*)\b[^>]*?(\/?)>/g)) {
+      const [, closing, tag, selfClosing] = match
+      if (selfClosing || tag === 'slot') continue
+      if (closing) {
+        assert.equal(stack.pop(), tag, `${component.name} WXML 闭合标签不匹配：</${tag}>`)
+      } else {
+        stack.push(tag)
+      }
+    }
+    assert.deepEqual(stack, [], `${component.name} WXML 存在未闭合标签`)
+    assert.equal(wxml.trim().endsWith('</view>'), true, `${component.name} WXML 根节点必须显式闭合`)
+  }
+})
+
 test('observers 键名 100% camelCase 且全部命中自身 properties', () => {
   for (const component of manifest.COMPONENTS) {
     const definition = loadDefinition(component.name)

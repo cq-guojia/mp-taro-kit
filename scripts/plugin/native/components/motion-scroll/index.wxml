@@ -53,3 +53,4 @@
     <slot name="header" />
   </view>
   <view class="mptk-motion-scroll__overlay"><slot name="overlay" /></view>
+</view>
