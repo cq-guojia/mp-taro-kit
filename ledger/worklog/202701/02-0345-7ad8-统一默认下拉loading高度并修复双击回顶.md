@@ -1,7 +1,7 @@
 # 20270102-0345-7ad8-统一默认下拉loading高度并修复双击回顶: 统一默认下拉loading高度并修复双击回顶
 
 - **Tags**: 下拉刷新, kit-page, nav-bar, 双击回顶, scrollFade
-- **Status**: doing · 2027-01-02 04:14:01 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-02 05:14:29 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-02 03:45:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -184,9 +184,37 @@
 - **真机状态**：待用户在 Skyline 真机/模拟器复测（未将 Node 单测冒充真机通过）。
 - **提交与发版**：按用户指令升版 `7.1.22`（`package.json`），随本轮改动一并提交并打 tag `v7.1.22` 推送触发发版流水线，供消费方升级真机测试。
 
+### 5. `7.1.22` 真机实测与双击回顶真凶定位 → `7.1.23` 治本修复（2027-01-02）
+
+- **需求一（下拉 loading 高度）**：用户真机确认 **`7.1.22` 高度已符合预期**。
+- **需求二（消费端双击回顶）**：`7.1.22` 下用户按二分矩阵实测：
+  - 品牌页（`flow` + 无 `scrollFade`）：每次双击都回顶（`navTap → FIRE onBackToTop → handleBack → tokenObserver → scrollToExec` 全通）；
+  - 我的页（`flow` + `scrollFade`）：点标题栏空白区无响应；
+  - 首页（`custom` + `scrollFade`）：狂点偶尔能回顶。
+- **临时 `[btt]` 日志实证根因（消费端 `dist/` 测完已完整还原）**：
+  - 点到首页「去租车」按钮时，`NavBar` 打印 `navTap { variant: "scrolled", enable: true, hasCb: true, sharedRef: true }`；
+  - 点到首页 / 我的页空白白底时，**零条 `navTap`**，只打印原生壳点击：
+    - `nativeTap { layer: "scrolled", targetId: "mptk-header-scrolled", mode: "custom" }`
+    - `nativeTap { layer: "scrolled", targetId: "mptk-header-scrolled", mode: "flow" }`
+  - **结论**：`scrollFade` 开启时 `<NavBar managedBg>` 为 `background-color: transparent`，实白底在兄弟节点 `#mptk-header-bg` 上；Skyline 下点空白区穿透透明 `<NavBar>` 直接落到外层原生容器 `#mptk-header-scrolled` / `#mptk-header-base` 上，`<NavBar>` 的 `onClick` 根本没收到事件；品牌页因 `.mptk-navbar` 是实色 `var(--mptk-surface-1)`，点击停在 `<NavBar>` 上故 100% 命中。
+- **治本修复（`7.1.23`，零 CSS hack、零重复计时器）**：
+  - `scripts/plugin/native/manifest.cjs`：`SCROLL_EVENTS` 新增 `'onHeadertap'`；
+  - `scripts/plugin/native/components/{motion-scroll,motion-scroll-custom,motion-scroll-custom-fallback}/index.wxml`：`#mptk-header-base` / `#mptk-header-scrolled` 绑定 `bindtap="onHeaderLayerTap"`；
+  - `scripts/plugin/native/shared/motion-scroll-definition.js`：新增 `onHeaderLayerTap(evt)`，严格限定 `headerFadeEnabled && (target.id === 'mptk-header-base' || target.id === 'mptk-header-scrolled') && target.id === currentTarget.id` 时派发 `onHeadertap`（点到槽内按钮/返回键/标题绝不触发、WebView 不双计）；
+  - `src/motion-scroll/index.tsx`：导出 `MotionScrollHeaderTapDetail` 并转发 `onHeadertap`；
+  - `src/nav-bar/NavBar.tsx`：抽出 `triggerNavBarDoubleTap` 单一真源函数（复用 `NAV_BAR_DOUBLE_TAP_MS` 与 `invokeCallback`）；
+  - `src/kit-page/KitPage.tsx`：`onHeadertap` 直接调 `triggerNavBarDoubleTap(navBarTapAtRef, { enableBackToTop, onBackToTop })`，与 `NavBar` 共享同一计时 ref 与开关；
+  - `tests/motion.test.mjs`、`tests/kit-page-scroll.test.mjs`、`docs/api/app.md`、`docs/api/exports.md`、`docs/dependencies/skyline-rendering.md` 同步更新。
+- **验证证据（`7.1.23`）**：
+  - `node scripts/build.mjs` ✓（`dist/` 958 产物）
+  - `demo/dist/` 核实：含 `7.1.23`、`45` 处 `bindheadertap="eh"`、三个原生模板各 `2` 处 `onHeaderLayerTap`、`motion-scroll-definition.js` 含方法定义
+  - `node scripts/test.mjs`：`check` ✓、`--fast` `808/808` ✓、`--heavy` `334/334` ✓（注：`scripts/test.mjs` 末尾 `pnpm` 调 `demo tsc` 在沙箱触发 `verifyDepsBeforeRun`，已离线恢复 `node_modules` 并独立跑通 `node_modules/.bin/tsc -p demo/tsconfig.json --noEmit` ✓）
+  - `codelint.py --repo`：`14` 个文件 L0–L5 全过（`biome`、`markdownlint-cli2` 环境未装 `[SKIP]`）
+  - 消费端 `dist/` 4 个临时日志备份文件已原样还原。
+
 ## Conclusion
 
-已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复）和需求二 Step A（`motion-scroll-definition.js` `_headerFadeStyles` 移除行内 `pointer-events`，统一以 class 为唯一真源），本地构建、产物核对、测试、demo `tsc` 与 `codelint` 均已通过；已升版 `7.1.22`（tag `v7.1.22`）提交推送触发发版，任务保持 `doing` 待消费方真机验收后结案。
+已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复，用户已真机确认高度生效）与需求二（`7.1.22` 移除行内 `pointer-events` + `7.1.23` 经真实 Skyline 日志实证并治本接住透明穿透的 `onHeadertap`、与 `NavBar` 共用 `triggerNavBarDoubleTap` 与计时 ref）。已升版 **`7.1.23`**（tag **`v7.1.23`**）提交推送发版，任务保持 `doing` 待消费方真机确认双击回顶后结案。
 
 ## Execution Log
 
@@ -197,3 +225,4 @@
 - 2027-01-02 03:56:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核方案健壮性并补全交接规范：1) 需求一敲定唯一 restHeight 公式（默认圆环 max(threshold, ringSize)、自定义指示器保 56px），消除二选一歧义；2) 需求二诚实标注 overlay 穿透与 7.1.21 新 node.scrollTo 未经真机实证，固化 Step A 必改 + Step B 三页二分观测协议；3) 补齐协作、构建顺序、测试/文档/codelint 门禁与脱敏/台账纪律
 - 2027-01-02 04:07:57 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收（未 commit/push）：默认 threshold 45→76 / maxDistance 90→152、demo 去覆盖、三分支统一 restHeight 公式、纯二楼 hasRefresh 保底修复、motion-scroll-definition.js 移除行内 pointer-events；build 958 / demo dist 核实 / fast 808/808 / kit-page-scroll 68/68 / demo tsc / codelint L0-L5 全过，待 Skyline 真机验收
 - 2027-01-02 04:14:01 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户指令升版 7.1.22（tag v7.1.22）准备提交发版供消费方真机验收；dist 958 / check / demo dist（7.1.22）/ codelint 全过，任务保持 doing
+- 2027-01-02 05:14:29 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 7.1.22 真机确认高度已生效，并以 [btt] nativeTap 日志实证 Skyline 下 scrollFade 透明 NavBar 点击穿透至 #mptk-header-scrolled；已完成 7.1.23 治本修复（onHeadertap 仅 target.id===currentTarget.id 派发、与 NavBar 共用 triggerNavBarDoubleTap 与计时 ref），fast 808/808、heavy 334/334、demo tsc 与 codelint 全过，还原消费端临时日志，准备提交打 tag v7.1.23 发版
