@@ -1,8 +1,9 @@
 # 20270102-0345-7ad8-统一默认下拉loading高度并修复双击回顶: 统一默认下拉loading高度并修复双击回顶
 
 - **Tags**: 下拉刷新, kit-page, nav-bar, 双击回顶, scrollFade
-- **Status**: doing · 2027-01-02 15:13:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: done · 2027-01-02 15:13:55 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-02 03:45:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Sealed**: 2027-01-02 15:13:55 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
      The `- **Tags**: …` line is inserted at the top by new --tags; omitted when there are no tags
@@ -229,3 +230,4 @@
 - 2027-01-02 04:14:01 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户指令升版 7.1.22（tag v7.1.22）准备提交发版供消费方真机验收；dist 958 / check / demo dist（7.1.22）/ codelint 全过，任务保持 doing
 - 2027-01-02 05:14:29 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 7.1.22 真机确认高度已生效，并以 [btt] nativeTap 日志实证 Skyline 下 scrollFade 透明 NavBar 点击穿透至 #mptk-header-scrolled；已完成 7.1.23 治本修复（onHeadertap 仅 target.id===currentTarget.id 派发、与 NavBar 共用 triggerNavBarDoubleTap 与计时 ref），fast 808/808、heavy 334/334、demo tsc 与 codelint 全过，还原消费端临时日志，准备提交打 tag v7.1.23 发版
 - 2027-01-02 15:13:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户消费端实测（至 v7.1.27）确认下拉高度与双击回顶暂未发现问题，更新 worklog 验收状态，准备正常结案
+- 2027-01-02 15:13:55 · close · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · sealed: 已统一库默认下拉 threshold=76/maxDistance=152 并移除 demo 覆盖，修复 scrollFade 透明顶栏穿透导致的双击回顶失效（onHeadertap 与 NavBar 共用 triggerNavBarDoubleTap，v7.1.22–v7.1.23），用户消费端实测通过正常结案
