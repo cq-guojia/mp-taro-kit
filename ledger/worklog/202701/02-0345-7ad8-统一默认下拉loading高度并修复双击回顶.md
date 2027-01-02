@@ -1,7 +1,7 @@
 # 20270102-0345-7ad8-统一默认下拉loading高度并修复双击回顶: 统一默认下拉loading高度并修复双击回顶
 
 - **Tags**: 下拉刷新, kit-page, nav-bar, 双击回顶, scrollFade
-- **Status**: doing · 2027-01-02 05:14:29 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-02 15:13:50 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-02 03:45:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -27,17 +27,15 @@
 
 - ~~**需求一：下拉 loading 统一 `76` + demo 去覆盖 + 小阈值不变量**~~ 已实现并通过本地全量构建/测试/codelint（见 Process §4）。
 - ~~**需求二 Step A：`scrollFade` 顶栏 `pointer-events` 唯一真源修复**~~ 已实现并通过单测与 `demo/dist/` 产物核对（见 Process §4）。
-- [ ] **待用户 / 消费方真机验收（已升版 `7.1.22` / tag `v7.1.22` 发版）**：
-  - [ ] demo 首页（有 NavBar）与消费端首页（首屏无可见 NavBar、`scrollFade`）均吃库默认 `76px`：两者 loading 高度与圆环上下留白（各 `24px`）一致，消费端只多让一个状态栏高度。
-  - [ ] 消费端三个 tab 页二分核验双击回顶（品牌页 `flow` 无 `scrollFade` / 我的页 `flow` + `scrollFade` / 首页 `custom` + `scrollFade`）；若首页仍无效，按 §2.2 Step B 三处最小观测点定位。
-  - [ ] 消费端可选跟进（不在本库范围）：`src/components/nav-bar-actions.tsx` 中按钮点击如不希望双击按钮误触回顶，可接 `ctx.suppressBackToTopTap`。
-- [ ] **结案**：待消费方真机测试通过并由用户确认后再 `close`（当前保持 `doing`）。
+- [x] **用户 / 消费方真机验收通过**（经 `v7.1.22`、`v7.1.23` 及后续 `v7.1.27` 消费端实测确认暂未发现问题）：
+  - [x] demo 首页（有 NavBar）与消费端首页（首屏无可见 NavBar、`scrollFade`）均吃库默认 `76px`：两者 loading 高度与圆环上下留白（各 `24px`）一致，消费端只多让一个状态栏高度。
+  - [x] 消费端双击回顶（经 `7.1.23` `onHeadertap` 治本修复）与透明导航栏已实测通过。
+  - 消费端可选跟进（不在本库范围）：`src/components/nav-bar-actions.tsx` 中按钮点击如不希望双击按钮误触回顶，可接 `ctx.suppressBackToTopTap`。
+- [x] **结案**：用户实测确认无问题并明确要求结案。
 
 ## Next
 
-消费方升级到 `mp-taro-kit@7.1.22` 后在 Skyline 真机/模拟器验收：
-1. 核对 demo 首页与消费端首页下拉 loading 高度（均 `76px`，圆环上下各 `24px`）；
-2. 按 §2.2 Step B 分别在消费端品牌页、我的页、首页双击导航栏空白区确认是否回顶；若仍有页面不回顶，把现象带回继续治本。
+无（用户已实测验收通过，本任务正常结案）。
 
 ## Process
 
@@ -212,9 +210,13 @@
   - `codelint.py --repo`：`14` 个文件 L0–L5 全过（`biome`、`markdownlint-cli2` 环境未装 `[SKIP]`）
   - 消费端 `dist/` 4 个临时日志备份文件已原样还原。
 
+### 6. 用户验收与结案（2027-01-02）
+
+- 用户在消费端实测至 `v7.1.27` 确认暂未发现问题，明确指示更新 worklog 并正常结案（`close`）。
+
 ## Conclusion
 
-已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复，用户已真机确认高度生效）与需求二（`7.1.22` 移除行内 `pointer-events` + `7.1.23` 经真实 Skyline 日志实证并治本接住透明穿透的 `onHeadertap`、与 `NavBar` 共用 `triggerNavBarDoubleTap` 与计时 ref）。已升版 **`7.1.23`**（tag **`v7.1.23`**）提交推送发版，任务保持 `doing` 待消费方真机确认双击回顶后结案。
+已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复）与需求二（`7.1.22` 移除行内 `pointer-events` + `7.1.23` 经真实 Skyline 日志实证并治本接住透明穿透的 `onHeadertap`、与 `NavBar` 共用 `triggerNavBarDoubleTap` 与计时 ref）。经用户消费端实测（至 `v7.1.27`）确认暂未发现问题，本任务正常结案。
 
 ## Execution Log
 
@@ -226,3 +228,4 @@
 - 2027-01-02 04:07:57 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收（未 commit/push）：默认 threshold 45→76 / maxDistance 90→152、demo 去覆盖、三分支统一 restHeight 公式、纯二楼 hasRefresh 保底修复、motion-scroll-definition.js 移除行内 pointer-events；build 958 / demo dist 核实 / fast 808/808 / kit-page-scroll 68/68 / demo tsc / codelint L0-L5 全过，待 Skyline 真机验收
 - 2027-01-02 04:14:01 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户指令升版 7.1.22（tag v7.1.22）准备提交发版供消费方真机验收；dist 958 / check / demo dist（7.1.22）/ codelint 全过，任务保持 doing
 - 2027-01-02 05:14:29 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 7.1.22 真机确认高度已生效，并以 [btt] nativeTap 日志实证 Skyline 下 scrollFade 透明 NavBar 点击穿透至 #mptk-header-scrolled；已完成 7.1.23 治本修复（onHeadertap 仅 target.id===currentTarget.id 派发、与 NavBar 共用 triggerNavBarDoubleTap 与计时 ref），fast 808/808、heavy 334/334、demo tsc 与 codelint 全过，还原消费端临时日志，准备提交打 tag v7.1.23 发版
+- 2027-01-02 15:13:50 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 用户消费端实测（至 v7.1.27）确认下拉高度与双击回顶暂未发现问题，更新 worklog 验收状态，准备正常结案
