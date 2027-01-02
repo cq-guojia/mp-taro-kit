@@ -1,4 +1,5 @@
-@use '../../design/tokens' as t;@use '../../design/spinner';
+@use '../../design/tokens' as t;
+@use '../../design/spinner';
 @use '../../design/keyframes' as kf;
 /* feedback 的转圈全走自绘 Spinner：这里把那份几何带进来，宿主不用再单独引样式。
    不再依赖基础图标包的 loading 字形，也不再受字体在线加载与 currentColor 影响。 */
@@ -81,5 +82,3 @@
   font-size: var(--mptk-font-md);
   line-height: var(--mptk-line-md);
 }
-
-@include t.private-loading;

@@ -274,7 +274,7 @@
    calc(基线 + 该边正向偏移 - 该边反向偏移)。调用方的四向偏移由组件写成行内 CSS 变量
    --mptk-popup-close-shift-*，零默认值在公共双类里给——不用带 fallback 的 var（WXSS 会整条丢弃），
    行内自定义属性已有 Overlay 的 --mptk-overlay-alpha 作为可用先例。绝不碰 transform——外置档靠它
-   按按钮自身高度移出面板。零基线必须写 0px：--mptk-s-zero 是无单位 0，calc(0 + 10px) 是无效 CSS。 */
+   按按钮自身高度移出面板。零基线必须写 0px：calc() 里混入无单位 0 属于无效 CSS。 */
 
 /* 内部档：离上边与离左右边都一个 space-3（12px），四边等距、看着才对称。 */
 .mptk-popup__close--top-left {
@@ -386,23 +386,3 @@
   flex: 0 0 auto;
 }
 
-
-/* 图片弹窗专用覆盖：裸壳面板宽度已内联贴合图片，关闭按钮在左右档时不再留内侧间距，
-   左右边缘与图片齐平——否则外框虽贴图片，叉仍比图片更靠里/靠外，看着很怪。
-   双类选择器压过基础单类规则；只改左右轴，上下间距 / 跨半垂直位移 / 居中档与其它 Popup 形态都不动。 */
-.mptk-image-popup__panel .mptk-popup__close--top-right,
-.mptk-image-popup__panel .mptk-popup__close--edge-top-right,
-.mptk-image-popup__panel .mptk-popup__close--above-right,
-.mptk-image-popup__panel .mptk-popup__close--below-right {
-  --mptk-popup-close-base-right: 0px;
-  right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
-}
-
-
-.mptk-image-popup__panel .mptk-popup__close--top-left,
-.mptk-image-popup__panel .mptk-popup__close--edge-top-left {
-  --mptk-popup-close-base-left: 0px;
-  left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
-}
-
-@include t.private-popup;

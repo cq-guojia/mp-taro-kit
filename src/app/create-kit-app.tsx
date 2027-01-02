@@ -4,7 +4,7 @@ import * as generatedConfig from 'mp-taro-kit/config/generated'
 import { configure } from '../platform/configure.js'
 import { getKitConfig, setKitConfig, type KitConfig } from '../config/kit-config.js'
 import { setThemeLock, setThemeMode, type ThemeMode } from '../theme/theme.js'
-import { configureSafeArea } from '../utils/safe-area.js'
+import { configureSafeArea, getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { configureCssLength, setCssLengthResizeDispose } from '../utils/css-length.js'
 import { setPageKeyProvider, setPageRouteProvider } from '../utils/page-route.js'
 import { setPageUrlProvider } from '../utils/page-url.js'
@@ -54,7 +54,7 @@ function slot(): KitAppSlot {
 
 function syncSafeAreaFromWindow(
   windowInfo: ReturnType<typeof Taro.getWindowInfo>,
-  menuButton?: ReturnType<typeof Taro.getMenuButtonBoundingClientRect> | null,
+  menuButton?: { top: number; height: number; left?: number; width?: number } | null,
 ): void {
   // 底部横条真值 = 屏幕高 - 安全区底边。safeArea 在 H5 / 部分机型缺失，取不到按 0，
   // 交 CSS env() 兜底。Skyline 下不能靠 env(safe-area-inset-bottom) 自己取，必须注入。
@@ -87,6 +87,7 @@ function bindWindowResize(): void {
       if (typeof nextWidth === 'number' && Number.isFinite(nextWidth) && nextWidth > 0) {
         configureCssLength({ windowWidth: nextWidth })
       }
+      const previous = getSafeAreaSnapshot()
       let menuButton: ReturnType<typeof Taro.getMenuButtonBoundingClientRect> | null = null
       try {
         menuButton = typeof Taro.getMenuButtonBoundingClientRect === 'function'
@@ -95,7 +96,20 @@ function bindWindowResize(): void {
       } catch {
         menuButton = null
       }
-      syncSafeAreaFromWindow(windowInfo, menuButton)
+      // resize 取不到有效胶囊几何（低版本接口缺失 / 抛错 / 返回 0 高）时保留上一次有效值，不传 null 覆写。
+      const valid = menuButton !== null
+        && Number.isFinite(menuButton.top)
+        && Number.isFinite(menuButton.height)
+        && menuButton.height > 0
+      const fallback = previous.configured && previous.menuButton.height > 0
+        ? {
+            top: previous.menuButton.top,
+            height: previous.menuButton.height,
+            ...(previous.menuButton.left === undefined ? {} : { left: previous.menuButton.left }),
+            ...(previous.menuButton.width === undefined ? {} : { width: previous.menuButton.width }),
+          }
+        : null
+      syncSafeAreaFromWindow(windowInfo, valid ? menuButton : fallback)
     } catch {
       // 低版本或非窗口环境忽略 resize 刷新失败
     }

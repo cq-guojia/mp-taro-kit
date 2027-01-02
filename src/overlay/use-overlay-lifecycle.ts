@@ -78,7 +78,13 @@ export function useScopedHostMount<T>({
       aliveRef.current = false
       markHostUnmounted(kind, scope || undefined)
       // 延迟一微任务结算：React StrictMode 同拍卸载-重挂会将 aliveRef 置回 true，不会误关弹窗。
-      queueMicrotask(() => {
+      // 低版本基础库可能没有全局 queueMicrotask，用 Promise.resolve().then 兜底。
+      const defer = typeof queueMicrotask === 'function'
+        ? queueMicrotask
+        : (fn: () => void) => {
+            void Promise.resolve().then(fn)
+          }
+      defer(() => {
         if (aliveRef.current) return
         const snapshot = lifecycle.getSnapshot()
         for (const id of lifecycle.release(token)) {

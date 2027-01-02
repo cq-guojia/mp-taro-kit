@@ -110,6 +110,8 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
       this._mounted = true
       this._offset = 0
       this._scrollTopValue = 0
+      this._scrollHeight = 0
+      this._viewportHeight = 0
       this._touchPrev = null
       // Worklet 内不能调 Function.prototype.bind，JS 线程先绑定好回调引用。
       this._jsEmitMove = this._emitMove.bind(this)
@@ -453,6 +455,7 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
           // 根节点高度是整舞台高（含 custom 模式被 padding-top 扣掉的顶部留白），滚区高度另算；
           // KitPage 的二楼高度 / 渐显阈值按舞台高计算，必须两者分离上报。
           const stageHeight = stage && typeof stage.height === 'number' ? stage.height : rect.height
+          this._viewportHeight = rect.height
           this._emit('onViewport', { width: rect.width, height: rect.height, stageHeight })
         })
     },
@@ -554,10 +557,11 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
     onScroll(evt) {
       const detail = evt.detail || {}
       this._scrollTopValue = core.finiteNumber(detail.scrollTop, this._scrollTopValue)
+      this._scrollHeight = core.finiteNumber(detail.scrollHeight, this._scrollHeight)
       this._emit('onScroll', {
         scrollTop: this._scrollTopValue,
         scrollLeft: core.finiteNumber(detail.scrollLeft, 0),
-        scrollHeight: core.finiteNumber(detail.scrollHeight, 0),
+        scrollHeight: this._scrollHeight,
         scrollWidth: core.finiteNumber(detail.scrollWidth, 0),
       })
       this._syncHeaderFade(this._scrollTopValue, false)
@@ -578,10 +582,13 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
       const delta = touch.clientY - this._touchPrev.clientY
       this._touchPrev = { clientY: touch.clientY }
       const cfg = this._cfg
+      // 底部越界拖拽只在已触底时放行：无条件放行会把页面上滑手势在整个滚动区间里吞成负向 _offset。
+      const atBottom = this._scrollHeight > 0 && this._viewportHeight > 0
+        && this._scrollTopValue + this._viewportHeight >= this._scrollHeight - 1
       const canDrag = (this._scrollTopValue <= 0 && delta > 0 && cfg.max > 0)
         || (this._offset > 0 && delta < 0)
         || (this._offset < 0 && delta > 0)
-        || (cfg.min < 0 && delta < 0)
+        || (cfg.min < 0 && delta < 0 && atBottom)
       if (!canDrag) return
       const previous = this._offset
       const stepped = core.stepTrack(previous, delta, cfg)

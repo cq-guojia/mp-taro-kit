@@ -76,7 +76,7 @@ const imagePopupEntry = await import('../dist/image-popup/index.js')
 const { ImagePopup, ImagePopupHost } = imagePopupEntry
 const { showImagePopup } = imagePopupEntry.default
 const { ContentPopup } = await import('../dist/content-popup/index.js')
-const { resolveImageSize } = await import('../dist/utils/image-size.js')
+const { resolveImageSize, readImageNaturalSize } = await import('../dist/utils/image-size.js')
 const { closeOffsetVars } = await import('../dist/popup/close-offset.js')
 const dialogEntry = await import('../dist/dialog/index.js')
 const { Dialog, DialogHost } = dialogEntry
@@ -342,6 +342,12 @@ test('ImagePopup 尺寸模型：宽/高/比例/原图/上界/滚动/不放大', 
   const loaded = resolveImageSize({ width: 240 }, { containerWidth: 240, natural: { width: 600, height: 300 } })
   assert.equal(loaded.displayHeight, 120, '回灌 2:1 真实比例后 240 宽 → 显示高 120')
   assert.equal(loaded.needsNatural, false, '回灌后不再是待定几何')
+
+  // onLoad 回灌：NaN / Infinity / 0 都必须拒收，不得进入比例计算
+  assert.equal(readImageNaturalSize({ detail: { width: Number.NaN, height: 100 } }), null, 'NaN 宽必须拒收')
+  assert.equal(readImageNaturalSize({ detail: { width: '200', height: 'NaN' } }), null, 'NaN 高必须拒收')
+  assert.equal(readImageNaturalSize({ detail: { width: Number.POSITIVE_INFINITY, height: 100 } }), null, 'Infinity 必须拒收')
+  assert.deepEqual(readImageNaturalSize({ detail: { width: '600', height: '300' } }), { width: 600, height: 300 })
 })
 
 test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长图只 Y 滚动', () => {

@@ -34,7 +34,7 @@
 | `sm` | 64（`--mptk-control-h-sm`） | `--mptk-font-sm`（28） | `--mptk-space-3`（24） | 与控件 `sm` 等高 |
 | `md` | 80（`--mptk-control-h-md`） | `--mptk-font-md`（30） | `--mptk-space-4`（32） | 与控件 `md` 等高；标签很少有这么大场景，保留备用 |
 
-高度用 `min-height` 吃刻度 token、`line-height` 压到 `--mptk-s-line-flat`，靠 `align-items: center` 居中——**上下不再有内边距参与撑高**。所以改字号不会把高度带跑，同档标签与控件并排必然齐平。`3xs` / `xxs` 两档视觉低于最小可点目标（稿面 32 / 40，视觉 16 / 20pt），只对标签开放，可点控件不开放。
+高度用 `min-height` 吃刻度 token、`line-height` 压到字面量 `1`，靠 `align-items: center` 居中——**上下不再有内边距参与撑高**。所以改字号不会把高度带跑，同档标签与控件并排必然齐平。`3xs` / `xxs` 两档视觉低于最小可点目标（稿面 32 / 40，视觉 16 / 20pt），只对标签开放，可点控件不开放。
 
 ## 跟在文字后面
 

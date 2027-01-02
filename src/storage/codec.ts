@@ -20,7 +20,8 @@ function markDates(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const withToJSON = value as { toJSON?: unknown }
     if (typeof withToJSON.toJSON === 'function') {
-      const converted = (withToJSON.toJSON as () => unknown)()
+      // 必须绑定宿主对象：toJSON 内部常读 this，脱绑定调用会直接抛错。
+      const converted = (withToJSON.toJSON as (this: unknown) => unknown).call(value)
       return converted === value ? converted : markDates(converted)
     }
     // 无原型对象：JSON 数据里合法的自有键 "__proto__" 不能赋值到普通对象的原型上，

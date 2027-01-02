@@ -1,8 +1,9 @@
 import './style/index.css'
 import { ListView as TaroListView, View } from '@tarojs/components'
-import type { CSSProperties, ReactNode } from 'react'
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { resolveListEngine } from '../utils/layout-engine.js'
 import { paddingCss, paddingPx, type CollectionPadding } from '../utils/collection-padding.js'
+import { safeAreaState } from '../utils/safe-area.js'
 
 export type ListViewPadding = CollectionPadding
 
@@ -30,12 +31,16 @@ export function ListView<T>({
   className,
   style,
 }: ListViewProps<T>) {
+  // 安全区是跨副本单例外部状态：订阅后注入值变化会触发重渲染，不把首帧 0 钉死。
+  const safeStore = safeAreaState()
+  const safeSnapshot = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   if (items.length === 0) return null
 
+  const safeBottom = safeAreaBottom ? safeSnapshot.bottom : 0
   if (resolveListEngine() === 'native') {
     return (
       <TaroListView
-        padding={paddingPx(padding ?? DEFAULT_PADDING, safeAreaBottom)}
+        padding={paddingPx(padding ?? DEFAULT_PADDING, safeBottom)}
         className={['mptk-list-view', 'mptk-list-view--native', className].filter(Boolean).join(' ')}
         style={style}
       >
@@ -55,7 +60,7 @@ export function ListView<T>({
         boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        padding: paddingCss(padding ?? DEFAULT_PADDING, safeAreaBottom),
+        padding: paddingCss(padding ?? DEFAULT_PADDING, safeBottom),
         width: '100%',
         ...style,
       }}

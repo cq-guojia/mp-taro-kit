@@ -53,7 +53,7 @@ export interface KitConfigDefaults {
       safeAreaBottom: boolean
       bounces: boolean
       pullDownRefresh: {
-        style: 'base'
+        style: 'base' | 'native-black' | 'native-white'
         threshold: number
         maxDistance: number
         maxOverscroll: number | null

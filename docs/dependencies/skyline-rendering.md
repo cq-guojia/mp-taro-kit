@@ -35,7 +35,7 @@
 - **开发者工具里「靠内容收缩取宽」的盒子会整块变空白。** 上一条的具体表现：`display: inline-flex` 这类按内容定宽的盒子，内部放一个 `flex: 1 1 0` 的 `scroll-view` 时，开发者工具把宽度算成 0 —— 组件只剩一块空白占位，一个像素都不画；同页里显式 `width: 100%` 的同款组件正常，真机也正常。`2026-11-13` 曾把 `Segmented` 根节点改成 `display:flex; width:100%` 并把底色下移 track 来规避；但那对 `Cell` 值位这种**不定宽父级**无效（`width:100%` 失去参照仍算成 0），`2026-11-17` 最终按上一条分场景处理：`fit` 不用 `scroll-view`。
 - **`@keyframes` 里不能写 `var()`。** WXSS 在编译期就把关键帧固化成静态表，带 `var()` 的声明会被整条丢掉：动画既不报错也不生效，元素静静停在初始态（转圈看上去就是一圈不动的弧，很容易被当成「颜色配错了」）。所有 `@keyframes` 内的数值一律写字面量，取值与 `kit.config.mjs` 同名项一一对应，由 `tests/controls.test.mjs` 的「关键帧里不许出现 var()」断言防漂移；`animation` 简写同样拆成长写（`animation-name` / `-duration` / `-timing-function` / `-iteration-count`），只让 `duration` 保留 `var()`（普通属性值不受此限）。唯一保留 `var()` 的是 `mptk-thumb-breathe`：滑块底色是每实例算出来的，无法字面量化，Skyline 下这条呼吸不动，由 Switch 的转圈兜底。
 - **带 fallback 的 `var(--x, 0px)` 会让整条声明失效**（`var()` 的第二参数，不只关键帧里）：`calc(var(--base) + var(--offset, 0px))` 这种写法在编译后的 WXSS 里 `right:` / `top:` 整条被丢弃、无报错，absolute 元素退回 static position，表现是「所有关闭叉都跑偏、只有从下面弹出来那个看着还对」。正确分层：基线变量与最终定位都留在 WXSS 档位类里、只写**裸 `var()`**；调用方数值以行内 CSS 变量传入（Overlay 的 `--mptk-overlay-alpha` 是仓内可用先例），由档位 `calc(基线 + 正向 - 反向)` 消费，零默认值在公共类里给 `0px`。行内自定义属性可承载数值；不能用 `var(--x, 0px)` 兜底。
-- **`calc()` 里不能混入无单位零**：`--mptk-s-zero` 的值是 `0`（无单位），`calc(var(--mptk-s-zero) + 10px)` 属于「number 加 length」的无效表达式，整条声明被丢弃且无报错。凡是进入 `calc()` 的零基线必须写 `0px` 字面量；`top: 0` 这种直接赋值不受影响。`tests/layout.test.mjs` 逐档断言零基线带单位、定位用 calc、没有带 fallback 的 `var()`。
+- **`calc()` 里不能混入无单位零**：`calc(0 + 10px)` 属于「number 加 length」的无效表达式，整条声明被丢弃且无报错。凡是进入 `calc()` 的零基线必须写 `0px` 字面量；`top: 0` 这种直接赋值不受影响。`tests/layout.test.mjs` 逐档断言零基线带单位、定位用 calc、没有带 fallback 的 `var()`。
 - Skyline 页面不显示滚动条属正常表现，不能用「没有滚动条」判断页面是否可滚。
 
 ## 双端能力分流规范：A 类 Worklet 原生桥 / B 类纯 React

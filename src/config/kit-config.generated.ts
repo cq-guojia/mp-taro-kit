@@ -1,4 +1,4 @@
-// @mptk-inputs:71ada3969f76
+// @mptk-inputs:bba3cb6ada1b
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -54,7 +54,7 @@ export interface KitConfigDefaults {
       safeAreaBottom: boolean
       bounces: boolean
       pullDownRefresh: {
-        style: 'base'
+        style: 'base' | 'native-black' | 'native-white'
         threshold: number
         maxDistance: number
         maxOverscroll: number | null

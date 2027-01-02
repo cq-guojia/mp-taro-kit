@@ -308,7 +308,7 @@
   --mptk-c-toast-tone-warning-border: #f0bd7d;
   --mptk-c-toast-tone-info-bg: #eff2fc;
   --mptk-c-toast-tone-info-border: #9db6f6;
-  --mptk-c-toast-stripe: repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 4px, transparent 4px 8px);
+  --mptk-c-toast-stripe: repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0, rgba(0, 0, 0, .02) 4px, transparent 4px, transparent 8px);
 // @mptk-generated:light:end
 }
 
@@ -444,11 +444,7 @@
   --mptk-c-toast-tone-warning-border: #a87933;
   --mptk-c-toast-tone-info-bg: #22212f;
   --mptk-c-toast-tone-info-border: #5569a8;
-  --mptk-c-toast-stripe: repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px);
+  --mptk-c-toast-stripe: repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0, rgba(255, 255, 255, .02) 4px, transparent 4px, transparent 8px);
 // @mptk-generated:dark:end
 }
 
-// 单组件私有 token：按组件根选择器下沉，不进全局 page。
-// @mptk-generated:private:start
-
-// @mptk-generated:private:end

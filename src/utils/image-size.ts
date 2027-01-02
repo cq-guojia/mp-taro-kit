@@ -210,7 +210,8 @@ export function readImageNaturalSize(
 ): ImageNaturalSize | null {
   const width = Number(event.detail.width)
   const height = Number(event.detail.height)
-  if (width <= 0 || height <= 0) return null
+  // NaN 与其他非有限值都不可作为尺寸；只判 <= 0 会放 NaN 进入比例计算，污染后续几何。
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
   if (current !== undefined && current.width === width && current.height === height) return null
   return { width, height }
 }

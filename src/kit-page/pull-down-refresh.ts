@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 
-/** base = 底座统一指示器（原 native-black / native-white 兼容键已删除，统一走底座指示器）。 */
-export type PullDownRefreshStyle = 'base'
+/** base = 底座统一指示器；native-black / native-white 保留类型兼容，统一走底座指示器。 */
+export type PullDownRefreshStyle = 'base' | 'native-black' | 'native-white'
 export type PullDownRefreshStatus = 'idle' | 'pulling' | 'ready' | 'refreshing'
 
 export interface PullDownRefreshIndicatorState {

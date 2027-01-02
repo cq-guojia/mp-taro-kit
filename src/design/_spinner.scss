@@ -31,7 +31,7 @@
 
 
 /* TDesign 原版用 radial-gradient 挖空，Skyline 的 mask 只认 url()，改用等效环形 SVG：
-   r=45、stroke=10，环宽占边长 10%，等比吃所有尺寸档。
+   r=41.5、stroke=17，环宽占边长 17%，等比吃所有尺寸档。
    遮罩是组件私有资源、不是可配的设计决策，按惯例留在组件内（不上配置表）。 */
 $mptk-spinner-ring-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='41.5' fill='none' stroke='%23fff' stroke-width='17'/%3E%3C/svg%3E");
 
@@ -40,6 +40,8 @@ $mptk-spinner-ring-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org
   width: 100%;
   height: 100%;
   border-radius: 100%;
+  /* 色标保持「颜色 + 单位置」的标准写法，禁用双位置简写：部分压缩链会把双位置
+     色标改写后再压缩，Skyline 对这类色标解析不一致。 */
   background: conic-gradient(
     from 180deg at 50% 50%,
     rgba(255, 255, 255, 0) 0deg,

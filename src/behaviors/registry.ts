@@ -117,7 +117,8 @@ function cloneAndFreeze(value: unknown, seen = new WeakMap<object, unknown>()): 
     for (const key of Object.keys(value)) copy[key] = cloneAndFreeze(value[key], seen)
     return Object.freeze(copy)
   }
-  return Object.freeze(value)
+  // 类实例 / Map / Set / Date / 函数等不可安全克隆：原样返回，不得冻结调用方传入的对象。
+  return value
 }
 
 function freezeParams(params: unknown): unknown {

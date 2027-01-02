@@ -1,4 +1,5 @@
-@use '../../design/tokens' as t;@use '../../design/_busy.scss' as busy;
+@use '../../design/tokens' as t;
+@use '../../design/_busy.scss' as busy;
 /* Segmented：容器高度吃控件高度轴，段宽由 width 轴四选一。
    fit    = 段宽 = 内容 + 左右内边距，底片宽 = 各段之和，整块按内容宽（普通 View，不需要滚动）；
    ratio  = 撑满确定宽的父级，段先按内容占宽、剩余均摊（两字窄、四字宽），超出横滚；
@@ -110,14 +111,6 @@
   min-width: 0;
   height: 100%;
   white-space: nowrap;
-}
-
-/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
-.mptk-seg__scroll--hide-bar::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-  color: transparent;
 }
 
 /* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
@@ -362,5 +355,3 @@
 .mptk-seg--busy .mptk-seg__item--on .mptk-seg__self {
   animation: mptk-control-breathe var(--mptk-dur-breathe) var(--mptk-ease) infinite;
 }
-
-@include t.private-segmented;

@@ -102,6 +102,10 @@ export interface SecondFloorPolicy {
   threshold?: number
   closeThreshold?: number
   scrollEnabled?: boolean
+  /** 保留兼容键（`<MotionScroll>` 统一停驻展开，不再映射原生 refresher 属性）。 */
+  pinned?: boolean
+  /** 保留兼容键（二楼阈值由 `threshold` 决定）。 */
+  readyText?: string
   closeText?: string
   hideNavBar?: boolean
   showCloseButton?: boolean
@@ -131,6 +135,7 @@ export interface SecondFloorRuntimeDefaults {
   threshold?: number | null
   closeThreshold?: number
   scrollEnabled?: boolean
+  pinned?: boolean
   hideNavBar?: boolean
   haptic?: boolean
   damping?: number
@@ -378,6 +383,8 @@ export function mergeSecondFloorPolicy(
     threshold: pickNumber(page?.threshold, global?.threshold, runtime?.threshold),
     closeThreshold: pickNumber(page?.closeThreshold, global?.closeThreshold, runtime?.closeThreshold),
     scrollEnabled: pickBoolean(page?.scrollEnabled, global?.scrollEnabled, runtime?.scrollEnabled),
+    pinned: pickBoolean(page?.pinned, global?.pinned, runtime?.pinned),
+    readyText: pick(page?.readyText, global?.readyText),
     closeText: pick(page?.closeText, global?.closeText, runtime?.closeText),
     hideNavBar: pickBoolean(page?.hideNavBar, global?.hideNavBar, runtime?.hideNavBar),
     showCloseButton: closeButtonEnabled,

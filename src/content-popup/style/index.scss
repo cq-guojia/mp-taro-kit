@@ -399,8 +399,9 @@
 
 /* joined：无间距、整栏拉通，靠格子自身的 border 分隔；底两角圆由面板裁，不再单独做圆角块。 */
 .mptk-content-popup__actions--joined {
-  column-gap: 0;
-  row-gap: 0;
+  /* 0rpx 而非 0：避免压缩器把两条长写合并成 Skyline 高风险的 gap 简写。 */
+  column-gap: 0rpx;
+  row-gap: 0rpx;
 }
 
 /* joined 的格子撑满整栏高度（按钮本体走 ghost 皮肤，透明底无描边，由 JS 注入）。
@@ -445,5 +446,3 @@
   display: block;
   flex: 0 0 auto;
 }
-
-@include t.private-content-popup;

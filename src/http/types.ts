@@ -259,6 +259,9 @@ export interface HttpInstance {
   upload<T = unknown>(url: string, overrides: UploadOverrides): Promise<Result<T>>
 }
 
+/**
+ * @deprecated 仅保留历史类型出口，库内已不再使用；新代码请直接用 HttpInstanceOptions。
+ */
 export interface HttpDefaults {
   timeout?: number
   header?: Record<string, string>

@@ -21,7 +21,8 @@ function exists(relative) {
 
 function ruleOf(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`(?:^|[;{}])${escaped}\\s*\\{([^}]*)\\}`).exec(css)
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const match = new RegExp(`(?:^|[;{}])\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(clean)
   return match ? match[1] : ''
 }
 

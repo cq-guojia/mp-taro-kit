@@ -39,7 +39,7 @@ export function useKitStore<S extends ReadonlyKitStore<unknown>, U>(
   return slice
 }
 
-/** 可选工厂：需要 immer / persist / selector 时传 `mp-taro-kit/store/with-middleware` 的 createKitStore。 */
+/** 可选工厂：默认走 store 主入口的完整 createKitStore（含 immer / persist / selector），也可传自定义工厂。 */
 export type KitStoreFactory<T> = (initializer: KitInitializer<T>, options: KitStoreOptions<T>) => KitStore<T>
 export type KitImmerStoreFactory<T> = (initializer: KitImmerInitializer<T>, options: KitStoreOptions<T>) => KitImmerStore<T>
 
@@ -50,12 +50,12 @@ export type KitImmerStoreFactory<T> = (initializer: KitImmerInitializer<T>, opti
 export function defineKitStore<T>(
   initializer: KitImmerInitializer<T>,
   options: KitStoreOptions<T> & { immer: true; subscribeWithSelector: true },
-  factory: KitImmerStoreFactory<T>,
+  factory?: KitImmerStoreFactory<T>,
 ): UseBoundKitStore<KitImmerStoreWithSelector<T>>
 export function defineKitStore<T>(
   initializer: KitImmerInitializer<T>,
   options: KitStoreOptions<T> & { immer: true; subscribeWithSelector?: false },
-  factory: KitImmerStoreFactory<T>,
+  factory?: KitImmerStoreFactory<T>,
 ): UseBoundKitStore<KitImmerStore<T>>
 export function defineKitStore<T>(
   initializer: KitInitializer<T>,

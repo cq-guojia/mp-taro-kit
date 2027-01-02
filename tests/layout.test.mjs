@@ -587,8 +587,10 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
       assert.doesNotMatch(value, /\b0\s*[+-]/, '零基线必须是 0px：无单位 0 会让 calc 整条失效')
     }
   }
-  assert.equal((layoutCss.match(/--mptk-popup-close-base-(top|right|bottom|left):\s*0px/g) ?? []).length, 8,
-    '八个零基线（跨半 2、上方 2、下方 2、图片弹窗覆盖 2）必须是 0px')
+  assert.equal((layoutCss.match(/--mptk-popup-close-base-(top|right|bottom|left):\s*0px/g) ?? []).length, 6,
+    '六个零基线（跨半 2、上方 2、下方 2）必须是 0px，图片弹窗覆盖只保留 image-popup 单处真源')
+  assert.equal((read(IMAGE_POPUP_CSS).match(/--mptk-popup-close-base-(top|right|bottom|left):\s*0px/g) ?? []).length, 2,
+    '图片弹窗左右缘贴边覆盖的 2 个零基线必须落在 image-popup 单处真源')
 
   assert.match(read('src/content-popup/index.ts'), /export type \{ EdgeOffset \}/, 'content-popup 出口要导出偏移类型')
   assert.match(read('src/image-popup/ImagePopup.tsx'), /EdgeOffset/, 'image-popup 同用一份偏移类型')
@@ -723,7 +725,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--on-overlay\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-c-popup-close-fg-on-overlay\)/,
     '遮罩上的关闭按钮四类名取独立亮灰 token，压过面板内档',
   )
-  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(LAYOUT_CSS), mode))?.[1]?.trim()
+  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read('dist/theme/light.css'), mode))?.[1]?.trim()
   assert.match(overlayFg('light') ?? '', /^rgba\(255, 255, 255, 0?\.82\)$/, '遮罩上的叉是白 82%，不是纯白')
   assert.equal(overlayFg('dark'), overlayFg('light'), '遮罩在明暗下同为黑色，叉色不分主题')
   // 「有背景」档的底色同样按落点走：外置档在黑遮罩上必须换深底，
@@ -733,7 +735,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--solid-bg\.mptk-popup__close--on-overlay\s*\{[^}]*--mptk-btn-bg:\s*var\(--mptk-c-popup-close-bg-solid-on-overlay\)/,
     '实底档落在外置档时取独立深底 token，四类名压过 Button 与 translucent 规则',
   )
-  const overlayBg = () => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(read(LAYOUT_CSS))?.[1]?.trim()
+  const overlayBg = () => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(read('dist/theme/light.css'))?.[1]?.trim()
   assert.equal(overlayBg(), '#262b32', '外置实底取深色且明暗同值：容器同为黑遮罩')
   const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
   const relLum = (channels) => channels.reduce((sum, v, i) => {
@@ -820,6 +822,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   }
 
   const css = read(LAYOUT_CSS)
+  const imagePopupCss = read(IMAGE_POPUP_CSS)
   assert.doesNotMatch(
     css,
     /\.mptk-popup__close--(?:plain|circle|rounded)\s*\{/,
@@ -868,7 +871,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   // 图片弹窗专用覆盖：裸壳面板已内联贴合图片，左右档关闭按钮不再留内侧间距、与图片左右缘齐平。
   // 基础 Popup 各档间距（上面已断言）不动——覆盖只在 mptk-image-popup__panel 作用域内。
   const imagePanelRule = (name) =>
-    new RegExp(`\\.mptk-image-popup__panel\\s+\\.mptk-popup__close--${name}\\s*(?:,[^}]*?)?\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    new RegExp(`\\.mptk-image-popup__panel\\s+\\.mptk-popup__close--${name}\\s*(?:,[^}]*?)?\\{([^}]*)\\}`).exec(imagePopupCss)?.[1] ?? ''
   for (const pos of ['top-right', 'edge-top-right', 'above-right', 'below-right']) {
     assert.match(imagePanelRule(pos), /--mptk-popup-close-base-right:\s*0px/, `${pos} 在图片弹窗里右缘贴图片（改基线而非覆盖定位）`)
     assert.ok(declOf(imagePanelRule(pos), 'right').startsWith('calc(var(--mptk-popup-close-base-right) +'), `${pos} 定位由基线加偏移算出`)
@@ -969,7 +972,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   // 高度模型：面板高度由 children 撑开，贴顶/贴底不写死 35vh；sheet-h token 删除。
   // surface 只差底色 / 内边距 / 圆角，两档 body 都是 View 直出、内容撑高（不抢剩余空间）。
   assert.equal(
-    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read(LAYOUT_CSS))?.[1],
+    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read('dist/theme/light.css'))?.[1],
     '0',
     '面板最小高度必须是 0，否则内容少时仍留空一截',
   )

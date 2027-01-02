@@ -1,9 +1,10 @@
+// 依赖样式随本出口带入；KitPage 自身聚合样式由 KitPage.tsx 单处引入，两边互不重复。
+import '../floating-action/style/index.css'
 import '../overlay/style/index.css'
 import '../loading/style/index.css'
 import '../close-glyph/style/index.css'
 import '../nav-bar/style/index.css'
 import '../icon/fonts/common-base/style/index.css'
-import './style/index.css'
 
 export {
   KitPage,

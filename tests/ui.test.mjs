@@ -39,7 +39,9 @@ const require = createRequire(import.meta.url)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 function read(relative) {
-  return readFileSync(new URL(relative, import.meta.url), 'utf8')
+  const text = readFileSync(new URL(relative, import.meta.url), 'utf8')
+  // 库侧 CSS 已恢复 expanded（保留注释与换行），样式断言只关心规则与声明本身。
+  return relative.endsWith('.css') ? text.replace(/\/\*[\s\S]*?\*\//g, '') : text
 }
 
 function exists(relative) {
@@ -656,8 +658,8 @@ test('Toast 平铺间距 8px；tone 图标与 Dialog 同款字体库带圆环；
   assert.match(css, /\.mptk-toast\s*\{[^}]*padding-top:\s*var\(--mptk-space-3\)[^}]*padding-right:\s*var\(--mptk-space-3\)[^}]*padding-bottom:\s*var\(--mptk-space-3\)[^}]*padding-left:\s*var\(--mptk-space-3\)/, '四边内边距小一号 = 24px（750 稿，视觉 12pt）')
   assert.match(css, /\.mptk-toast__description\s*\{[^}]*margin-top:\s*4px/, '标题与说明间距 4px（750 稿，视觉 2pt）')
   assert.match(css, /\.mptk-toast\s*\{[^}]*background-image:\s*var\(--mptk-c-toast-stripe\)/, '卡片要挂浅斜纹消解生硬')
-  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(0, 0, 0, \.02\) 0 4px, transparent 4px 8px\)"/, '明档斜纹：45deg / 4px 暗纹 + 4px 明底（750 稿） / 黑 .02')
-  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(255, 255, 255, \.02\) 0 4px, transparent 4px 8px\)"/, '暗档斜纹：白 .02 / 4+4（750 稿），同名同数')
+  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(0, 0, 0, \.02\) 0, rgba\(0, 0, 0, \.02\) 4px, transparent 4px, transparent 8px\)"/, '明档斜纹：45deg / 4px 暗纹 + 4px 明底（750 稿） / 黑 .02，单位置色标')
+  assert.match(kit, /"--mptk-c-toast-stripe": "repeating-linear-gradient\(45deg, rgba\(255, 255, 255, \.02\) 0, rgba\(255, 255, 255, \.02\) 4px, transparent 4px, transparent 8px\)"/, '暗档斜纹：白 .02 / 4+4（750 稿），同名同数、单位置色标')
   assert.equal((kit.match(/--mptk-c-toast-stripe/g) ?? []).length, 2, '斜纹 token 必须明暗各一份')
 })
 
@@ -1096,7 +1098,7 @@ test('cell 三轴状态：点击态由 onClick 派生、isLink 纯视觉、disab
 
 test('cell 右侧值 / extra 共用一档，rightIcon / arrow 独立固定正方形居中槽位', () => {
   const css = read('../dist/cell/style/index.css')
-  const root = css.match(/(?:^|[;{}])\.mptk-cell\s*\{([^}]*)\}/)
+  const root = css.match(/(?:^|[;{}])\s*\.mptk-cell\s*\{([^}]*)\}/)
   assert.ok(root, '缺 .mptk-cell 基础规则')
   assert.match(root[1], /--mptk-c-cell-trailing-color:\s*var\(--mptk-fg-2\)/, '右侧内容默认取说明性文字色')
   assert.match(root[1], /--mptk-c-cell-trailing-font:\s*var\(--mptk-font-xs\)/, '右侧内容默认与 label 同档')
@@ -1116,11 +1118,11 @@ test('cell 右侧值 / extra 共用一档，rightIcon / arrow 独立固定正方
   assert.match(rightSlot[1], /margin-left:\s*var\(--mptk-space-1\)/)
   const cellSource = read('../dist/cell/Cell.js')
   assert.match(cellSource, /common\.base:move-/, 'isLink 默认箭头改用内置 Icon')
-  const value = css.match(/(?:^|[;{}])\.mptk-cell__value\s*\{([^}]*)\}/)
+  const value = css.match(/(?:^|[;{}])\s*\.mptk-cell__value\s*\{([^}]*)\}/)
   assert.ok(value, '缺 .mptk-cell__value 规则')
   assert.match(value[1], /display:\s*flex/, '右侧值要用 flex 定位，text-align 管不到块级插槽')
   assert.match(value[1], /justify-content:\s*flex-end/, '插槽内容（含段控件）也要贴右，和箭头前的文字同一口径')
-  const sm = css.match(/(?:^|[;{}])\.mptk-cell--value-sm\s*\{([^}]*)\}/)
+  const sm = css.match(/(?:^|[;{}])\s*\.mptk-cell--value-sm\s*\{([^}]*)\}/)
   assert.ok(sm, '缺 .mptk-cell--value-sm 规则')
   assert.match(sm[1], /--mptk-c-cell-trailing-font:\s*var\(--mptk-font-sm\)/, 'sm 档整组取标题字号')
   assert.match(sm[1], /--mptk-c-cell-trailing-line:\s*var\(--mptk-line-sm\)/, 'sm 档行高同档')
@@ -1128,17 +1130,17 @@ test('cell 右侧值 / extra 共用一档，rightIcon / arrow 独立固定正方
 
 test('cell 垂直对齐两态：根容器统一驱动，装饰位不各自写 align-self', () => {
   const css = read('../dist/cell/style/index.css')
-  const root = css.match(/(?:^|[;{}])\.mptk-cell\s*\{([^}]*)\}/)
+  const root = css.match(/(?:^|[;{}])\s*\.mptk-cell\s*\{([^}]*)\}/)
   assert.ok(root, '缺 .mptk-cell 基础规则')
   assert.match(root[1], /align-items:\s*center/, '默认必须垂直居中')
-  const top = css.match(/(?:^|[;{}])\.mptk-cell--top\s*\{([^}]*)\}/)
+  const top = css.match(/(?:^|[;{}])\s*\.mptk-cell--top\s*\{([^}]*)\}/)
   assert.ok(top, '缺 .mptk-cell--top 规则')
   assert.match(top[1], /align-items:\s*flex-start/, '顶部对齐必须真的改 align-items')
-  const center = css.match(/(?:^|[;{}])\.mptk-cell--center\s*\{([^}]*)\}/)
+  const center = css.match(/(?:^|[;{}])\s*\.mptk-cell--center\s*\{([^}]*)\}/)
   assert.ok(center, '缺 .mptk-cell--center 规则')
   assert.match(center[1], /align-items:\s*center/)
   for (const name of ['mptk-cell__extra', 'mptk-cell__right-icon', 'mptk-cell__arrow']) {
-    const rule = css.match(new RegExp(`(?:^|[;,}])\\.${name}[\\s,{][^{]*\\{([^}]*)\\}`))
+    const rule = css.match(new RegExp(`(?:^|[;,}])\\s*\\.${name}[\\s,{][^{]*\\{([^}]*)\\}`))
     assert.ok(rule, `缺 .${name} 规则`)
     assert.doesNotMatch(rule[1], /align-self/, `${name} 不许写死 align-self，否则整行对齐会被局部覆盖`)
   }
@@ -1311,10 +1313,10 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
     /\.mptk-cell-group__border\s*\{[^}]*position:/,
     '上下外框线不许绝对定位',
   )
-  const border = css.match(/(?:^|[;{}])\.mptk-cell-group__border\s*\{([^}]*)\}/)
+  const border = css.match(/(?:^|[;{}])\s*\.mptk-cell-group__border\s*\{([^}]*)\}/)
   assert.ok(border, '缺组级外框样式')
   assert.match(border[1], /height:\s*var\(--mptk-block-edge-w\)/, '组级外框宽度走通用变量，卡片内归零')
-  const divider = css.match(/(?:^|[;{}])\.mptk-cell__divider\s*\{([^}]*)\}/)
+  const divider = css.match(/(?:^|[;{}])\s*\.mptk-cell__divider\s*\{([^}]*)\}/)
   assert.ok(divider, '缺分隔线样式')
   assert.match(resolveCssVars(divider[1]), /height:\s*2px/, '分隔线宽度要与外框一致（750 稿 2px）')
   assert.match(divider[1], /background-color:\s*var\(--mptk-c-cell-divider\)/, '组内分隔线走语义变量')
@@ -1337,9 +1339,9 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
 
   /* 组自成一块：独立使用时组根铺一级面，页面底色透不进来；卡片 / 弹窗把
      --mptk-c-cell-group-bg 覆盖成透明，透出环境面。组体与行始终透明，面只在组根上。 */
-  const group = css.match(/(?:^|[;{}])\.mptk-cell-group\s*\{([^}]*)\}/)
-  const body = css.match(/(?:^|[;{}])\.mptk-cell-group__body\s*\{([^}]*)\}/)
-  const row = css.match(/(?:^|[;{}])\.mptk-cell\s*\{([^}]*)\}/)
+  const group = css.match(/(?:^|[;{}])\s*\.mptk-cell-group\s*\{([^}]*)\}/)
+  const body = css.match(/(?:^|[;{}])\s*\.mptk-cell-group__body\s*\{([^}]*)\}/)
+  const row = css.match(/(?:^|[;{}])\s*\.mptk-cell\s*\{([^}]*)\}/)
   assert.ok(group, '缺组根样式')
   assert.ok(body, '缺组体样式')
   assert.ok(row, '缺行样式')
@@ -1352,7 +1354,7 @@ test('Cell 展示页只放 Cell，Badge / Divider 各占一页，外框与分隔
   const popupCss = read('../dist/popup/style/index.css')
   assert.match(popupCss, /--mptk-c-cell-group-bg:\s*transparent/, '弹窗内组底色必须归面板面')
   /* 按压走半透明叠加层，不换底色：换色会盖掉调用方给的面，反馈与真实底色脱节。 */
-  const clickable = css.match(/(?:^|[;{}])\.mptk-cell--clickable\s*\{([^}]*)\}/)
+  const clickable = css.match(/(?:^|[;{}])\s*\.mptk-cell--clickable\s*\{([^}]*)\}/)
   assert.ok(clickable, '缺按压态样式')
   assert.match(clickable[1], /background-image:\s*linear-gradient\(var\(--mptk-c-cell-press\),\s*var\(--mptk-c-cell-press\)\)/, '按压态要叠 --mptk-c-cell-press 半透明层')
   assert.doesNotMatch(clickable[1], /background-color:/, '按压不许换底色')
@@ -2015,13 +2017,21 @@ test('组件出口的样式链覆盖它渲染的依赖组件', () => {
     'toast': [/mptk-btn/, /koc-i-/],
   }
   const readCssChain = (entry) => {
-    const base = `../dist/${entry}/index.js`
-    const js = read(base)
     const out = []
-    for (const m of js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)) {
-      const url = new URL(m[1], new URL(base, import.meta.url))
-      out.push(readFileSync(url, 'utf8'))
+    const visited = new Set()
+    const walk = (absFile) => {
+      if (visited.has(absFile)) return
+      visited.add(absFile)
+      const js = readFileSync(absFile, 'utf8')
+      for (const m of js.matchAll(/import\s+['"]([^'"]+\.css)['"]/g)) {
+        out.push(readFileSync(resolve(dirname(absFile), m[1]), 'utf8'))
+      }
+      // 入口可能只再导出同目录实现文件（如 kit-page/index.js -> KitPage.js），样式真源在那里。
+      for (const m of js.matchAll(/(?:from|import)\s+['"](\.\/[^'"]+\.js)['"]/g)) {
+        walk(resolve(dirname(absFile), m[1]))
+      }
     }
+    walk(resolve(root, 'dist', entry, 'index.js'))
     return out.join('\n')
   }
   for (const [entry, patterns] of Object.entries(cases)) {

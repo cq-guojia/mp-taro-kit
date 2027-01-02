@@ -346,7 +346,11 @@ test('GridView 双通道：原生属性按设备 px 折算并叠加安全区；C
   const aligned = mount(h(GridView, { ...props, type: 'aligned', crossAxisCount: 3, fallback: 'css', safeAreaBottom: false }))
   const alignedRoot = aligned.container.querySelector('.mptk-grid-view--aligned')
   assert.ok(alignedRoot?.className.includes('mptk-grid-view--css'))
-  assert.match(alignedRoot.getAttribute('style'), /display:\s*flex;\s*flex-wrap:\s*wrap/)
+  assert.match(alignedRoot.getAttribute('style'), /display:\s*flex;\s*flex-direction:\s*column/)
+  const alignedRow = alignedRoot.querySelector('.mptk-grid-view__row')
+  assert.ok(alignedRow, 'aligned 档应按行包裹避免 flex-wrap 亚像素折行')
+  assert.match(alignedRow.getAttribute('style'), /flex-direction:\s*row/)
+  assert.doesNotMatch(alignedRoot.innerHTML, /0\.01px/, '不得残留 0.01px 亚像素补丁')
   aligned.unmount()
 
   const empty = mount(h(GridView, { ...props, items: [] }))

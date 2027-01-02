@@ -1,6 +1,7 @@
 /**
- * 带中间件的 store 入口（按需引入）：immer / persist / subscribeWithSelector 都集中在这里，
- * 只给需要它们的业务消费；theme / toast / overlay 等内置轻量 store 不经过本文件。
+ * 带中间件的 store 实现入口：immer / persist / subscribeWithSelector 都集中在这里。
+ * store（index）与 store/with-middleware 为兼容别名，两个入口都导出本文件的 createKitStore；
+ * theme / toast / overlay 等内置 store 同样经 store 主入口消费，会一并带上完整中间件能力。
  */
 import { createStore } from 'zustand/vanilla'
 import { createJSONStorage, persist, subscribeWithSelector } from 'zustand/middleware'

@@ -448,7 +448,7 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
       'taro.js',
       'vendors.js',
     ])
-    assert.deepEqual(first.removed, ['pages/gone/index.js'], '陈旧条目必须被同步清理')
+    assert.deepEqual(first.removed, [], '只追加缺失项，不删改宿主原有 ignore 条目')
     const saved = JSON.parse(readFileSync(configFile, 'utf8'))
     assert.equal(saved.miniprogramRoot, './dist')
     assert.equal(saved.appid, 'wx-origin')
@@ -457,6 +457,7 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
     assert.deepEqual(saved.setting.babelSetting.ignore, [
       'utils/sdk.js',
       './app.js',
+      'pages/gone/index.js',
       'babelHelpers.js',
       'common.js',
       'custom-tab-bar/index.js',
@@ -464,7 +465,7 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
       'taro.js',
       'vendors.js',
     ])
-    assert.ok(!saved.setting.babelSetting.ignore.includes('pages/gone/index.js'), '清理后的陈旧条目不得留在配置里')
+    assert.ok(saved.setting.babelSetting.ignore.includes('pages/gone/index.js'), '宿主原有条目必须保留，不能因构建态盘上不存在就删除')
     for (const item of saved.setting.babelSetting.ignore) {
       assert.doesNotMatch(item, /mptk-native/, '绝不能将 mptk-native/ 加入 babelSetting.ignore')
     }
@@ -612,7 +613,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       assert.ok(emittedScroll.some((asset) => asset.fileName === `mptk-native/${shell}/index.js`))
       const shellWxss = String(emittedScroll.find((asset) => asset.fileName === `mptk-native/${shell}/index.wxss`)?.source)
       assert.doesNotMatch(shellWxss, /@import/, `${shell} 产物 wxss 必须自包含，不留相对 @import`)
-      assert.match(shellWxss, /\.mptk-motion-scroll\{/, `${shell} 产物 wxss 必须包含完整样式本体`)
+      assert.match(shellWxss, /\.mptk-motion-scroll\s*\{/, `${shell} 产物 wxss 必须包含完整样式本体`)
     }
 
     // 全原语引用时路径与文件数齐全。
@@ -769,6 +770,76 @@ test('渲染引擎真源判定：wx.worklet 存在但 renderer=webview 时一律
     scroll.instance.onTouchEnd({})
     assert.equal(scroll.instance.data._fallbackFrozen, false, '归零后恢复原生 scroll-y')
   }, 'webview')
+})
+
+test('WebView 中部上滑不误吞滚动，只在触底后放行底部越界拖拽', () => {
+  const scroll = loadNative('motion-scroll', false)
+  scroll.instance.data.overscrollTopMax = 100
+  scroll.instance.data.overscrollBottomMax = 80
+  scroll.instance.data.snapPoints = []
+  scroll.instance._syncConfig()
+  scroll.events.length = 0
+  // 中部：scrollTop=100、视口=667、内容=2000，远未触底
+  scroll.instance.onScroll({ detail: { scrollTop: 100, scrollLeft: 0, scrollHeight: 2000, scrollWidth: 375 } })
+  scroll.instance.onTouchStart({ touches: [{ clientY: 300 }] })
+  scroll.instance.onTouchMove({ touches: [{ clientY: 250 }] })
+  assert.equal(scroll.events.some((item) => item.name === 'move'), false, '未触底上滑不得进入越界拖拽')
+  assert.equal(scroll.instance._offset, 0, '中部上滑不得产生负向 _offset')
+  assert.equal(scroll.instance.data._fallbackFrozen, false, '中部上滑不得冻结原生滚动')
+  scroll.instance.onTouchEnd({})
+  // 触底：scrollTop + viewport = 2000
+  scroll.events.length = 0
+  scroll.instance.onScroll({ detail: { scrollTop: 1333, scrollLeft: 0, scrollHeight: 2000, scrollWidth: 375 } })
+  scroll.instance.onTouchStart({ touches: [{ clientY: 300 }] })
+  scroll.instance.onTouchMove({ touches: [{ clientY: 250 }] })
+  assert.equal(scroll.events.some((item) => item.name === 'move'), true, '触底后上滑才允许底部越界拖拽')
+  assert.equal(scroll.instance.data._fallbackFrozen, true)
+  scroll.instance.onTouchEnd({})
+})
+
+test('原生模板安全压缩：保留 ASI / 正则 / 模板串 / 字符串转义，CSS 只去注释不改颜色与简写', () => {
+  const js = [
+    'function f() {',
+    "  'worklet'",
+    '  return',
+    '  1',
+    '}',
+    'const url = "http://example.com/a//b"',
+    'const re = /https?:\\/\\/[^/]+\\/a\\/b/i',
+    'const tpl = `a // b $' + '{url} \\`tail`',
+    "// 注释含 ' 与 \" 以及 }",
+    '/* 多行',
+    '注释 */',
+    'const x = 1',
+  ].join('\n')
+  const out = manifest.minifyNativeSource(js, 'index.js')
+  assert.match(out, /'worklet'/, 'worklet 指令必须保留')
+  assert.match(out, /return\n\s*1/, 'return 后换行必须保留，避免 ASI 变成 return 1')
+  assert.ok(out.includes('"http://example.com/a//b"'), '字符串内 // 不得当注释')
+  assert.ok(out.includes('/https?:\\/\\/[^/]+\\/a\\/b/i'), '正则字面量必须原样保留')
+  assert.ok(out.includes('`a // b $' + '{url} \\`tail`'), '模板串与转义必须原样保留')
+  assert.doesNotMatch(out, /注释含/, '注释必须剥离')
+  assert.match(out, /const x = 1/, '注释后代码完整保留')
+
+  const css = manifest.minifyNativeSource([
+    '.a {',
+    '  top: 0;',
+    '  right: 0;',
+    '  bottom: 0;',
+    '  left: 0;',
+    '  color: rgba(0, 0, 0, 0);',
+    '  /* 注释 */',
+    '  background: repeating-linear-gradient(45deg, rgba(0,0,0,.02) 0, rgba(0,0,0,.02) 4px);',
+    '}',
+  ].join('\n'), 'index.wxss')
+  assert.match(css, /top: 0;\s*right: 0;\s*bottom: 0;\s*left: 0;/, 'CSS 不得折叠成 inset 简写')
+  assert.match(css, /rgba\(0, 0, 0, 0\)/, 'CSS 不得改写 rgba 颜色')
+  assert.match(css, /repeating-linear-gradient\(45deg, rgba\(0,0,0,\.02\) 0, rgba\(0,0,0,\.02\) 4px\)/, '单位置色标须原样保留')
+  assert.doesNotMatch(css, /注释/, 'CSS 注释必须剥离')
+
+  const wxml = manifest.minifyNativeSource('<view class="a">\n  <text>  keep  space  </text>\n  <!-- gone -->\n</view>', 'index.wxml')
+  assert.ok(wxml.includes('  keep  space  '), 'WXML 文本空白必须保留')
+  assert.doesNotMatch(wxml, /gone/, 'WXML 注释必须剥离')
 })
 
 test('Worklet 路径：wx.worklet 存在时 UI 线程直驱并回传同名同载荷事件（配置走 SharedValue）', () => {

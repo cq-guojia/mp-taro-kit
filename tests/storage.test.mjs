@@ -165,6 +165,24 @@ test('Date 走显式标记，普通日期字符串不被误还原', async () => 
   assert.equal(typeof r.value.text, 'string')
 })
 
+test('toJSON 绑定宿主 this 调用，序列化不抛错且 Date 标记照常还原', () => {
+  class Money {
+    constructor(amount) { this.amount = amount }
+    toJSON() {
+      if (this.amount === undefined) throw new TypeError('toJSON 内部读取 this 失败')
+      return { amount: this.amount }
+    }
+  }
+  const when = new Date('2026-01-02T03:04:05.000Z')
+  const encoded = jsonCodec.encode({ money: new Money(12), when })
+  assert.equal(encoded.success, true)
+  const decoded = jsonCodec.decode(encoded.text)
+  assert.equal(decoded.success, true)
+  assert.deepEqual(decoded.value.money, { amount: 12 })
+  assert.ok(decoded.value.when instanceof Date)
+  assert.equal(decoded.value.when.toISOString(), when.toISOString())
+})
+
 test('顶层便捷函数按 namespace 复用实例', async () => {
   resetKitForTests()
   const driver = makeDriver()

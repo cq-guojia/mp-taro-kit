@@ -1,7 +1,7 @@
 /**
  * store 内部共享底座：类型、同值短路、注册表与落点槽位。
- * 轻量入口（index）与带中间件入口（with-middleware）都复用这一份，
- * 不把 zustand 中间件（尤其 immer）拖进只建轻量 store 的调用方。
+ * store 主入口（index）与 store/with-middleware 为兼容别名，均提供含 immer 的完整 createKitStore；
+ * 本文件只承载两入口共用的内部实现细节，不构成脱离 zustand 中间件的独立轻量入口。
  */
 import { registry } from './registry.js'
 import { createSingleton } from '../utils/singleton.js'

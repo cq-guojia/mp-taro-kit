@@ -1,4 +1,4 @@
-// @mptk-inputs:4eb8f9f42b98
+// @mptk-inputs:f0292428488e
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -1929,7 +1929,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "toast-stripe",
       "group": "light",
       "groupLabel": "明色",
-      "value": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 4px, transparent 4px 8px)",
+      "value": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0, rgba(0, 0, 0, .02) 4px, transparent 4px, transparent 8px)",
       "alias": "",
       "unit": "",
       "note": "toast-stripe",
@@ -3239,7 +3239,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "toast-stripe",
       "group": "dark",
       "groupLabel": "暗色",
-      "value": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px)",
+      "value": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0, rgba(255, 255, 255, .02) 4px, transparent 4px, transparent 8px)",
       "alias": "",
       "unit": "",
       "note": "toast-stripe",

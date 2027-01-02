@@ -4,6 +4,8 @@
 
 `mp-taro-kit/nav-bar` 导出 `NavBar(props: NavBarProps)` 与自动左键策略函数；`mp-taro-kit/kit-page` 的 `KitPage navBar` 接收 `KitPageNavBarProps`，即 `NavBarProps` 去掉 `statusBarHeight` 与 `menuButton`，由 `createKitApp` 注入的安全区真值补齐。页面里优先用 `KitPage navBar`，独立 `NavBar` 留给自己控制几何的场景。
 
+独立引用 `mp-taro-kit/nav-bar` 时仅自带 `common-base` 图标字体；自定义槽位若使用其它图标库（如 `common-base-color` / `mp-taro-kit-base`），需自行引入对应 `mp-taro-kit/icon/fonts/*` 样式，或改从 `mp-taro-kit/icon` 全量入口引入（已包含全部对外图标库）。
+
 同出口另导出 `setNavBarHomePolicy` / `getNavBarHomePolicy` / `resolveNavBarLeft` / `resolveHomeTarget` 及 `NavBarHomeTarget` / `NavBarHomePayload` / `NavBarHomeOptions` / `NavBarHomePolicy` / `NavBarLeftResolution` 类型，供非 React 场景复用同一判定。
 
 命名档案同出口另导出 `setNavBarPresets` / `getNavBarPresets` / `resolveNavBarProps` / `resolveNavBarExtraHeight` / `NAV_BAR_SCROLL_FADE_DEFAULTS` 与 `NavBarPreset` / `NavBarPresetName` / `NavBarPresetMap` / `NavBarScrollFadeMode` / `NavBarScrollFadeOptions` / `NavBarSlot` / `NavBarSlotContext` 类型；`withNavBar({ presets })` 也会把它们写入同一个跨分包单例。

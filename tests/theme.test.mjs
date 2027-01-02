@@ -64,7 +64,7 @@ test('跟随主题的颜色 token 必须在明暗两档各自声明，不能在 
   const css = read('../dist/theme/auto.css')
   // V7：page 与 .mptk-light 用选择器组共用浅色基线（一份声明）；页面壳规则单独一条。
   const pageLight = css.match(/page\s*,\s*\.mptk-light\s*\{([^}]*)\}/)?.[1]
-  const page = css.match(/(?:^|[;}])page\s*\{([^}]*)\}/)?.[1]
+  const page = css.match(/(?:^|[;}])\s*page\s*\{([^}]*)\}/)?.[1]
   const dark = css.match(/\.mptk-dark\s*\{([^}]*)\}/)?.[1]
   assert.ok(pageLight && page && dark, '运行时出口缺 page / page,.mptk-light 或 .mptk-dark 规则')
 
@@ -123,7 +123,7 @@ test('页面底色真源分层：固定单色由 WXSS 画，auto 出口交给官
 test('WXSS 不带 @charset，图标选择器保留且构建链使用 lightningcss', () => {
   const config = read('../demo/config/index.js')
   assert.match(config, /cssMinify:\s*'lightningcss'/, 'demo 应用 lightningcss 压缩 CSS')
-  assert.match(config, /cssTarget:\s*\['chrome120', 'ios15\.4', 'safari15\.4'\]/, 'lightningcss 需要显式 CSS 目标')
+  assert.match(config, /cssTarget:\s*'chrome61'/, 'lightningcss 需要显式兼容目标，避免压出 Skyline 不支持的 hex/简写')
 
   for (const file of ['app-origin.wxss', 'common.wxss']) {
     assert.doesNotMatch(read(`../demo/dist/${file}`), /@charset/, `${file} 不应带 Skyline 不支持的 @charset`)
@@ -150,6 +150,29 @@ test('WXSS 不补 Skyline 不支持的私有前缀', () => {
   const common = read('../demo/dist/common.wxss')
   assert.match(common, /mask-image:\s*url\(/, '标准 mask-image 必须保留')
   assert.match(common, /column-gap:\s*var\(/, '标准 column-gap 必须保留')
+})
+
+test('stripAutoWebkitMaskPrefixes：仅剥离同块已存在标准声明的三件套冗余前缀', async () => {
+  const { createRequire } = await import('node:module')
+  const require = createRequire(import.meta.url)
+  const { stripAutoWebkitMaskPrefixes } = require('../scripts/plugin/index.cjs')
+
+  const autoAdded = '.a{-webkit-mask-image:url(x);mask-image:url(x);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:100%;mask-size:100%}'
+  assert.equal(
+    stripAutoWebkitMaskPrefixes(autoAdded),
+    '.a{mask-image:url(x);mask-repeat:no-repeat;mask-size:100%}',
+  )
+  // 消费方独立手写（无对应标准声明）与非三件套前缀必须原样保留。
+  const customOnly = '.b{-webkit-mask-image:url(y);-webkit-mask-composite:xor;mask-image:url(z)}'
+  assert.equal(
+    stripAutoWebkitMaskPrefixes(customOnly),
+    '.b{-webkit-mask-composite:xor;mask-image:url(z)}',
+  )
+  const standalone = '.c{-webkit-mask-image:url(y)}'
+  assert.equal(stripAutoWebkitMaskPrefixes(standalone), standalone)
+  // 注释与字符串内字样不得被误伤。
+  const literal = '.d{/* -webkit-mask-image:none; */content:"-webkit-mask-image:none;mask-image:none"}'
+  assert.equal(stripAutoWebkitMaskPrefixes(literal), literal)
 })
 
 test('主题构建链自动发现 src/theme/*.scss，不维护模式清单', () => {

@@ -329,7 +329,8 @@ export function Segmented<T extends string = string>({
   /* 段宽不等（fit / ratio / scroll）或下划线需要贴合/锚定文字时量真实尺寸；
      默认 equal 零测量。滚动容器（width !== 'fit'）在启用 autoScroll 时额外量可视宽与轨道宽。 */
   const needsMeasure = width !== 'equal' || needsTextMeasure
-  const needsScrollMeasure = width !== 'fit' && autoScrollStrategy !== 'none'
+  // equal 档段宽均分、整条轨恰好铺满，没有横向滚动；fit 由内容撑开不滚动。
+  const needsScrollMeasure = width !== 'fit' && width !== 'equal' && autoScrollStrategy !== 'none'
   const needsQuery = needsMeasure || needsScrollMeasure
   const itemsKey = items.map((item) => item.value).join('\0')
   const itemsContentKey = items.map((item) => {
@@ -370,7 +371,11 @@ export function Segmented<T extends string = string>({
     const currentKey = itemsKeyRef.current
     const count = itemCountRef.current
     const idx = activeIndexRef.current
-    if (metrics === null || measuredItemsKeyRef.current !== currentKey || count <= 0 || idx < 0 || idx >= count) {
+    // 量到 0 宽（隐藏页 / 隐藏 tab / 首帧未布局）时几何不可用：保持未初始化，等重试或下次显形重测。
+    if (
+      metrics === null || metrics.trackWidth <= 0 || metrics.viewWidth <= 0
+      || measuredItemsKeyRef.current !== currentKey || count <= 0 || idx < 0 || idx >= count
+    ) {
       return
     }
     let cell: { left: number; width: number } | undefined
@@ -471,7 +476,8 @@ export function Segmented<T extends string = string>({
         textList !== null && (textList.length !== items.length || textList.some((item) => item === null))
       const missingScroll =
         needsScrollMeasure &&
-        (track === null || scrollRect === null || !Number.isFinite(track.width) || !Number.isFinite(scrollRect.width))
+        (track === null || scrollRect === null || !Number.isFinite(track.width) || !Number.isFinite(scrollRect.width)
+          || !(track.width! > 0) || !(scrollRect.width > 0))
 
       if (needsScrollMeasure && !missingScroll && track !== null && scrollRect !== null) {
         scrollMetricsRef.current = { viewWidth: scrollRect.width, trackWidth: track.width! }
@@ -546,6 +552,7 @@ export function Segmented<T extends string = string>({
   useEffect(() => {
     if (!needsScrollMeasure) {
       queuedScrollRef.current = null
+      hasInitializedScrollRef.current = false
       if (scrollTargetRef.current !== null) {
         scrollTargetRef.current = null
         setScrollTarget(null)

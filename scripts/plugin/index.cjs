@@ -1361,6 +1361,8 @@ function ensureCompileWorklet(projectRoot, logger = console) {
   parsed.setting.es6 = true
   parsed.setting.enhance = true
   try {
+    // 只读文件位（如 0444）即使在 root 下也视为不可写，避免静默改写宿主声明为只读的配置。
+    if ((fs.statSync(configFile).mode & 0o222) === 0) throw new Error('文件为只读（无写权限位）')
     fs.writeFileSync(configFile, `${JSON.stringify(parsed, null, 2)}\n`)
     return true
   } catch (error) {
@@ -1457,20 +1459,10 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
     )
   }
 
-  const generatedSet = new Set(generated)
-  // 保留口径：mptk-native 项（只告警不删）、本次产物命中项、通配符项、盘上仍存在的宿主项；
-  // 其余是历次构建遗留的陈旧条目，一并清理，避免源码 project.config.json 只增不减无限膨胀。
-  const rootBase = typeof parsed.miniprogramRoot === 'string' && parsed.miniprogramRoot.trim() !== ''
-    ? path.resolve(projectRoot, parsed.miniprogramRoot)
-    : projectRoot
-  const kept = existing.filter((item) => {
-    const normalized = normalizeIgnorePath(item)
-    if (isNativeWorkletPath(normalized)) return true
-    if (generatedSet.has(normalized)) return true
-    if (normalized.includes('*')) return true
-    return fs.existsSync(path.join(projectRoot, normalized)) || fs.existsSync(path.join(rootBase, normalized))
-  })
-  const removed = existing.filter((item) => !kept.includes(item))
+  // 只追加缺失项：构建产物在 generateBundle 阶段尚未落盘，不能靠盘上是否存在判断旧条目陈旧，
+  // 否则干净构建会删掉宿主自己写的 ignore 配置；源码 project.config.json 只增不删。
+  const kept = existing
+  const removed = []
   const seen = new Set(kept.map((item) => normalizeIgnorePath(item)))
   const added = []
   for (const entry of generated) {
@@ -1496,11 +1488,13 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
 
   let updated = false
   try {
+    // 只读文件位（如 0444）即使在 root 下也视为不可写，保持与普通用户一致的失败路径。
+    if ((fs.statSync(configFile).mode & 0o222) === 0) throw new Error('文件为只读（无写权限位）')
     fs.writeFileSync(configFile, `${JSON.stringify(nextParsed, null, 2)}\n`)
     updated = true
     infoLog(
       `[mp-taro-kit/plugin] 已同步 ${configFile} 的 setting.babelSetting.ignore`
-      + `（新增 ${added.length} 项，清理陈旧 ${removed.length} 项，共 ${entries.length} 项，保留 ${NATIVE_DIR}/）`,
+      + `（新增 ${added.length} 项，共 ${entries.length} 项，保留 ${NATIVE_DIR}/）`,
     )
   } catch (error) {
     logger.warn(
@@ -1521,7 +1515,130 @@ function registerMotionComponents(componentConfig) {
 }
 
 /**
- * 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser（保留 'worklet' 指令），
+ * 精准剥离 lightningcss 在 cssTarget: 'chrome61' 下为标准 mask-{image,repeat,size}
+ * 自动补出的冗余 -webkit-mask-* 前缀（Skyline 不认 -webkit- 前缀遮罩）：
+ * 1) 跳过注释与引号字符串，不误伤 SVG data URI 或字符串内容；
+ * 2) 仅在同一声明块内已存在对应标准 mask-{image,repeat,size} 时剥离对应 -webkit-mask-*，
+ *    消费方独立手写的 -webkit-mask-*（及其他非三件套前缀）原样保留。
+ */
+function stripAutoWebkitMaskPrefixes(css) {
+  const TARGET_PROPS = ['image', 'repeat', 'size']
+  const stripBlock = (body) => {
+    const tokens = []
+    let i = 0
+    const n = body.length
+    let start = 0
+    let paren = 0
+    while (i < n) {
+      const ch = body[i]
+      if (ch === '/' && body[i + 1] === '*') {
+        i += 2
+        while (i < n && !(body[i] === '*' && body[i + 1] === '/')) i += 1
+        i += 2
+        continue
+      }
+      if (ch === '"' || ch === "'") {
+        i += 1
+        while (i < n) {
+          const c = body[i]
+          i += 1
+          if (c === '\\') { i += 1; continue }
+          if (c === ch) break
+        }
+        continue
+      }
+      if (ch === '(') paren += 1
+      else if (ch === ')' && paren > 0) paren -= 1
+      else if (ch === ';' && paren === 0) {
+        tokens.push({ text: body.slice(start, i), semi: ';' })
+        start = i + 1
+      }
+      i += 1
+    }
+    if (start < n) tokens.push({ text: body.slice(start), semi: '' })
+    const propOf = (decl) => {
+      const stripped = decl.replace(/\/\*[\s\S]*?\*\//g, '').trim()
+      const idx = stripped.indexOf(':')
+      return idx > 0 ? stripped.slice(0, idx).trim().toLowerCase() : ''
+    }
+    const standardPresent = new Set()
+    for (const token of tokens) {
+      const prop = propOf(token.text)
+      for (const suffix of TARGET_PROPS) {
+        if (prop === `mask-${suffix}`) standardPresent.add(suffix)
+      }
+    }
+    if (standardPresent.size === 0) return body
+    let changed = false
+    const rebuilt = tokens.filter((token) => {
+      const prop = propOf(token.text)
+      for (const suffix of TARGET_PROPS) {
+        if (prop === `-webkit-mask-${suffix}` && standardPresent.has(suffix)) {
+          changed = true
+          return false
+        }
+      }
+      return true
+    }).map((token) => token.text + token.semi).join('')
+    if (!changed) return body
+    // 删掉末尾无分号声明前可能残留的孤立分号，避免产出 `{...;}` 脏尾或双分号。
+    return rebuilt
+  }
+
+  let out = ''
+  let i = 0
+  const n = css.length
+  const stack = []
+  let blockStart = -1
+  while (i < n) {
+    const ch = css[i]
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2)
+      const next = end === -1 ? n : end + 2
+      out += css.slice(i, next)
+      i = next
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1
+      while (j < n) {
+        const c = css[j]
+        j += 1
+        if (c === '\\') { j += 1; continue }
+        if (c === ch) break
+      }
+      out += css.slice(i, j)
+      i = j
+      continue
+    }
+    if (ch === '{') {
+      stack.push(out.length)
+      out += ch
+      blockStart = out.length
+      i += 1
+      continue
+    }
+    if (ch === '}' && stack.length > 0) {
+      stack.pop()
+      // 仅处理不含嵌套子规则的叶子声明块（防止误拆 @media / @supports / @keyframes）。
+      if (blockStart >= 0 && stack.length >= 0) {
+        const body = out.slice(blockStart)
+        if (!body.includes('{') && !body.includes('}')) {
+          out = out.slice(0, blockStart) + stripBlock(body)
+        }
+      }
+      blockStart = -1
+      out += ch
+      i += 1
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+/** 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser（保留 'worklet' 指令），
  * 发射阶段以保守压缩去掉注释与冗余空白。
  * 共享 WXSS（shared/motion-scroll.wxss）在发射时内联回各滚动外壳的 index.wxss，
  * 源仓保持单真源不重复，产物无相对 @import，兼容 Skyline 自定义组件样式隔离。
@@ -1650,7 +1767,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
     // 小程序运行环境原生支持 UTF-8：必须在 Vite 插件 config 阶段（post，晚于 Taro 生成 terserOptions）
     // 默认关闭 esbuild ascii 转义与 Taro 注入的 terser ascii_only，避免汉字被转成 6 字节 \uXXXX；
     // 宿主在 config/index.js 显式配过则尊重宿主。
-    const hostTerser = ctx && ctx.initialConfig && ctx.initialConfig.terser && ctx.initialConfig.terser.config
+    const hostTerser = ctx?.initialConfig?.mini?.terser?.config || ctx?.initialConfig?.terser?.config
     const hostSetAscii = Boolean(hostTerser && (
       (hostTerser.output && hostTerser.output.ascii_only !== undefined)
       || (hostTerser.format && hostTerser.format.ascii_only !== undefined)
@@ -1663,7 +1780,10 @@ module.exports = function kitConfigPlugin(ctx, options) {
           resolvedConfig.esbuild = { ...(resolvedConfig.esbuild || {}), charset: 'utf8' }
         }
         const build = resolvedConfig.build
-        const terserOptions = build && build.terserOptions
+        // 未显式配置 cssTarget 时固定 chrome61：lightningcss/esbuild 在该目标下保留 rgba() 与长写属性，
+        // 不会压出 Skyline 不认的 #0000 / #rgba / #rrggbbaa、inset 与 gap 简写；宿主显式配置则尊重宿主。
+        if (build && build.cssTarget === undefined) build.cssTarget = 'chrome61'
+        const terserOptions = build?.terserOptions
         if (!hostSetAscii && build && build.minify === 'terser' && terserOptions) {
           // Terser 禁止同时存在 output 与 format（即便其中一个是空对象）。
           const next = { ...terserOptions }
@@ -1796,6 +1916,18 @@ module.exports = function kitConfigPlugin(ctx, options) {
             this.emitFile({ type: 'asset', fileName: 'project.config.json', source: distConfigSource })
           }
         }
+        // 固定 cssTarget: chrome61 保 rgba/长写属性时，lightningcss 会为标准 mask-{image,repeat,size}
+        // 自动补 -webkit-mask-* 前缀；仅在同声明块存在标准 mask-* 时精准剥离，不误伤消费方独立手写项或注释/字符串。
+        for (const output of Object.values(bundle)) {
+          if (output?.type !== 'asset') continue
+          const fileName = output.fileName || ''
+          if (!/\.(?:css|wxss)$/.test(fileName)) continue
+          const source = typeof output.source === 'string'
+            ? output.source
+            : Buffer.from(output.source).toString('utf8')
+          const next = stripAutoWebkitMaskPrefixes(source)
+          if (next !== source) output.source = next
+        }
       },
     })
   })
@@ -1806,6 +1938,7 @@ module.exports.applyWindowTheme = applyWindowTheme
 module.exports.applyDisableScroll = applyDisableScroll
 module.exports.collectNavigationStyles = collectNavigationStyles
 module.exports.applyNavigationStyleMeta = applyNavigationStyleMeta
+module.exports.stripAutoWebkitMaskPrefixes = stripAutoWebkitMaskPrefixes
 module.exports.analyzePageShare = analyzePageShare
 module.exports.applyEnableShareAppMessage = applyEnableShareAppMessage
 module.exports.normalizeSharePages = normalizeSharePages

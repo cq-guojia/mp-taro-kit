@@ -83,6 +83,8 @@ if (!Array.isArray(sideEffects) || !sideEffects.some((pattern) => pattern.includ
   for (const requiredSideEffect of [
     './dist/kit-page/with-features.js',
     './dist/kit-page/with-features.cjs',
+    './dist/icon/registry.js',
+    './dist/icon/registry.cjs',
     './dist/icon/registry-all.js',
     './dist/icon/registry-all.cjs',
     './dist/icon/style-all.js',
@@ -280,6 +282,27 @@ for (const pack of SOURCES) {
     errors.push(`演示站自有图标库 ${pack.id} 不应进 dist`)
   }
 }
+// icon 主出口由 scripts/icons.mjs 生成：逐包 CSS import 必须与 public 图标库清单一致。
+{
+  const iconIndexPath = path.join(root, 'src', 'icon', 'index.ts')
+  if (!existsSync(iconIndexPath)) {
+    errors.push('src/icon/index.ts 缺失（应由 scripts/icons.mjs 生成）')
+  } else {
+    const iconIndex = readFileSync(iconIndexPath, 'utf8')
+    if (!iconIndex.startsWith('// 本文件由 scripts/icons.mjs 生成')) {
+      errors.push('src/icon/index.ts 缺少生成器头标记，疑似手改漂移')
+    }
+    for (const pack of SOURCES) {
+      const cssImport = `import './fonts/${pack.id.split('.').join('-')}/style/index.css'`
+      if (pack.visibility === 'public' && !iconIndex.includes(cssImport)) {
+        errors.push(`src/icon/index.ts 缺对外图标库 ${pack.id} 的 CSS 入口（请重跑 pnpm run icons）`)
+      }
+      if (pack.visibility === 'demo' && iconIndex.includes(cssImport)) {
+        errors.push(`src/icon/index.ts 不得引入演示站自有图标库 ${pack.id}`)
+      }
+    }
+  }
+}
 
 // 主题出口自动校验：扫 src/theme/*.scss，逐条核对 exports 与 dist 产物。
 // 新增一个主题文件即自动纳入，漏配 export 或漏编译当场拦下，不维护模式清单。
@@ -441,6 +464,37 @@ if (!existsSync(nativeManifestPath)) {
       const actualHash = /^\/\/ @mptk-motion-core-hash:([0-9a-f]{12})/m.exec(coreText)?.[1]
       if (actualHash !== expectedHash) {
         errors.push(`scripts/plugin/native/shared/motion-core.js 与 src/utils/motion.ts 指纹不一致（期望 ${expectedHash}，实际 ${actualHash ?? '缺失'}），请重跑 pnpm run build`)
+      }
+    }
+  }
+}
+
+// 演示站产物 CSS 兼容门禁：防止构建链把颜色压成 Skyline 不认的 4/8 位 hex，或把长写折叠成 inset/gap 简写。
+{
+  const demoDist = path.join(root, 'demo', 'dist')
+  if (!existsSync(demoDist)) {
+    errors.push('demo/dist 缺失：请先按 docs/development/build-and-test.md 编译演示站后再跑 check')
+  } else {
+    const collectWxss = async (dir) => {
+      const result = []
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) result.push(...await collectWxss(full))
+        else if (entry.name.endsWith('.wxss')) result.push(full)
+      }
+      return result
+    }
+    const wxssFiles = await collectWxss(demoDist)
+    for (const file of wxssFiles) {
+      const relative = path.relative(root, file)
+      const text = readFileSync(file, 'utf8')
+      const hex4 = /(^|[^\w&])#[0-9a-fA-F]{4}\b/.exec(text)
+      const hex8 = /#[0-9a-fA-F]{8}\b/.exec(text)
+      if (hex4) errors.push(`${relative} 出现 4 位 hex 颜色 ${hex4[0].trim()}（Skyline 不支持，检查 cssTarget）`)
+      if (hex8) errors.push(`${relative} 出现 8 位 hex 颜色 ${hex8[0]}（Skyline 不支持，检查 cssTarget）`)
+      if (path.basename(file) === 'common.wxss') {
+        if (/(^|[;{\s])inset\s*:/.test(text)) errors.push(`${relative} 出现 inset 简写（Skyline 高危，保持 top/right/bottom/left 长写）`)
+        if (/(^|[;{\s])gap\s*:/.test(text)) errors.push(`${relative} 出现 gap 简写（Skyline 高危，保持 column-gap/row-gap 长写）`)
       }
     }
   }

@@ -151,6 +151,7 @@ export function computeAutoScrollLeft({
     !Number.isFinite(viewWidth) ||
     viewWidth <= 0 ||
     !Number.isFinite(trackWidth) ||
+    trackWidth <= 0 ||
     !Number.isFinite(cell.left) ||
     !Number.isFinite(cell.width)
   ) {

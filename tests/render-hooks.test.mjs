@@ -100,6 +100,7 @@ const {
 await import('../dist/kit-page/with-features.js')
 const { useOnPageShow } = await import('../dist/kit-page/use-after-page-phase.js')
 const { Popup } = await import('../dist/popup/index.js')
+const { ImagePopup } = await import('../dist/image-popup/index.js')
 const { startStartup } = await import('../dist/app/startup.js')
 const { PageKeyContext } = await import('../dist/hooks/use-page-context.js')
 const { setBehaviorRegistry } = await import('../dist/behaviors/registry.js')
@@ -2358,6 +2359,56 @@ test('Popup 集成：退场仍挂载期间子组件不执行，关闭期间 deps
   await flush()
 })
 
+test('Popup 遮罩首帧按 0→1 过渡：不跳过 --open 动画', async () => {
+  function Page({ open }) {
+    return h(KitPage, null, h(Popup, { open, duration: 300 }, h('mptk-view', null, 'panel')))
+  }
+  const view = mount(h(Page, { open: false }))
+  await loadPage()
+  const states = []
+  const overlayClasses = () => {
+    for (const el of view.container.querySelectorAll('[classname]')) {
+      const classes = (el.getAttribute('classname') ?? '').split(/\s+/)
+      if (classes.includes('mptk-overlay')) return classes
+    }
+    return null
+  }
+  const record = () => {
+    const classes = overlayClasses()
+    states.push(classes === null ? 'none' : classes.includes('mptk-overlay--open') ? 'open' : 'closed')
+  }
+  view.rerender(h(Page, { open: true }))
+  record()
+  for (let i = 0; i < 5; i += 1) {
+    await flush()
+    record()
+  }
+  assert.ok(states.includes('closed'), `遮罩存在先关闭后打开的过渡帧，实际 ${states.join(' → ')}`)
+  assert.equal(states.at(-1), 'open', `遮罩最终必须处于 --open，实际 ${states.join(' → ')}`)
+  view.unmount()
+  await flush()
+})
+
+test('ImagePopup onExited：首挂不触发，开启后清空并关闭只补发一次', async () => {
+  const calls = []
+  function Page({ open, slides }) {
+    return h(ImagePopup, { open, slides, onExited: () => calls.push('exited') })
+  }
+  const view = mount(h(Page, { open: false, slides: [] }))
+  await flush()
+  assert.equal(calls.length, 0, '首挂 open=false 不得触发 onExited')
+  view.rerender(h(Page, { open: true, slides: [{ src: 'a.png' }] }))
+  await flush()
+  view.rerender(h(Page, { open: false, slides: [] }))
+  await flush()
+  assert.equal(calls.length, 1, '开启后清空并关闭应补发一次 onExited')
+  view.rerender(h(Page, { open: false, slides: [] }))
+  await flush()
+  assert.equal(calls.length, 1, '重复渲染不得重复补发')
+  view.unmount()
+  await flush()
+})
+
 test('AbortSignal：hide 不 abort；卸载与页面停止 abort', async () => {
   let release
   const gate = new Promise((resolve) => { release = resolve })
@@ -2628,15 +2679,31 @@ test('Segmented autoScroll：首次无动画落位、舒适区不动、动态插
     assert.equal(fallbackScroll.getAttribute('scroll-left'), null, '量不到几何时应安全跳过滚动')
     fallbackView.unmount()
 
-    // 8. equal 档零测量下仍能按等分几何处理溢出滚动
+    // 8. equal 档段宽均分铺满整条轨道、没有横向滚动：不触发滚动测量与自动定位
     layout = { ...layout, fail: false, trackWidth: 800, viewWidth: 300 }
+    const queryCallsBeforeEqual = queryCalls
     const equalView = mount(h(Segmented, { items: baseItems, value: 't6', width: 'equal' }))
     await waitTimer()
     const equalScroll = equalView.container.querySelector('mptk-scroll-view')
-    // 8 等分每项 100px，t6 center=650 -> 500
-    assert.equal(equalScroll.getAttribute('scroll-left'), '500', 'equal 溢出时应按等分几何居中落位')
-    assert.equal(equalScroll.getAttribute('scroll-with-animation'), 'false', 'equal 首次定位默认无动画')
+    assert.equal(equalScroll.getAttribute('scroll-left'), null, 'equal 不做自动滚动定位')
+    assert.equal(queryCalls, queryCallsBeforeEqual, 'equal 不发起滚动相关几何测量')
     equalView.unmount()
+
+    // 9. 隐藏态量到 0 宽几何不得置假初始化：显形重试成功后仍能正确居中落位
+    layout = { ...layout, trackWidth: 0, viewWidth: 0, fail: false }
+    const hiddenView = mount(h(Segmented, { items: baseItems, value: 't6', width: 'scroll' }))
+    await waitTimer()
+    assert.equal(hiddenView.container.querySelector('mptk-scroll-view').getAttribute('scroll-left'), null, '零几何不做定位')
+    layout = { ...layout, trackWidth: 800, viewWidth: 300 }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120))
+    })
+    assert.equal(
+      hiddenView.container.querySelector('mptk-scroll-view').getAttribute('scroll-left'),
+      '500',
+      '显形后重试成功仍按等分几何居中落位',
+    )
+    hiddenView.unmount()
   } finally {
     delete globalThis.__mptkDomSelectorQuery
     globalThis.__mptkDomResizeListeners = []

@@ -1,4 +1,4 @@
-// 测试复位只走 `mp-taro-kit/testing`：resetHttpForTests / resetHttpRegistryForTests 都是内部钩子，不从这里再开入口。
+// Http 门面出口：实例工厂、命令式注册表、错误归一与相关类型集中从这里消费。
 import { createHttp, bearerAuth } from './client.js'
 import { configureHttp, getHttp } from './registry.js'
 import { HttpError, normalizeError, isCancelled } from './error.js'

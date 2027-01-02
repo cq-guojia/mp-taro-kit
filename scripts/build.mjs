@@ -182,8 +182,9 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const name = path.basename(file)
   // 下划线开头的是只被 @use 的 partial，不单独出产物。
   if (name.startsWith('_')) continue
-  // compressed：Sass 级联内联已改为 JS 侧 CSS 模块 import（按模块去重），产物本身也压掉空白与注释。
-  const result = sass.compile(file, { style: 'compressed', loadPaths: [srcDir], charset: false })
+  // expanded：CSS 模块 import 的级联与体积交给宿主构建链统一压缩；库侧保持可读原文，
+  // 避免 Sass compressed 把 rgba(0,0,0,0) 压成 Skyline 不支持的 #0000、把渐变压成单位置色标。
+  const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir], charset: false })
   const relative = path.relative(srcDir, file).replace(/\.scss$/, '.css')
   const target = path.join(distDir, relative)
   write(target, result.css)

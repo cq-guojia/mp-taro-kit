@@ -204,7 +204,7 @@ function buildAggregate() {
       '  Object.assign(state.classNamesByPack, classNamesByPack)',
       '  for (const id of Object.keys(packs)) {',
       '    for (const key of state.warned) {',
-      "      if (key.startsWith(`${id}:`)) state.warned.delete(key)",
+      '      if (key.startsWith(`$' + '{id}:`)) state.warned.delete(key)',
       '    }',
       '  }',
       '}',
@@ -301,6 +301,17 @@ function buildAggregate() {
     '',
   ].join('\n')
   writeFileSync(path.join(root, 'src/icon/style-all.ts'), styleAllBody)
+  // 主出口 index.ts 同步生成：逐包 CSS 与聚合注册表出口不允许手写漂移。
+  const indexBody = [
+    '// 本文件由 scripts/icons.mjs 生成，请勿手改。',
+    '// 出口文件：图标组件、全量对外图标注册表与逐包去重字体样式（与 v7.1.24 行为完全一致，零迁移）。',
+    ...publics.map((pack) => `import './fonts/${pack.id.split('.').join('-')}/style/index.css'`),
+    '',
+    "export { Icon, ICON_SIZES, type IconProps, type IconSize } from './Icon.js'",
+    "export { iconPacks, iconNamesByPack, iconClassNamesByPack, iconClass } from './registry-all.js'",
+    '',
+  ].join('\n')
+  writeFileSync(path.join(root, 'src/icon/index.ts'), indexBody)
 
   console.log(`[icons] icon 聚合入口已生成（${publics.length} 个对外库）`)
 }

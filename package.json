@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "7.1.26",
+  "version": "7.1.27",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -20,6 +20,8 @@
     "./dist/js-utils/dayjs/locale/*.cjs",
     "./dist/kit-page/with-features.js",
     "./dist/kit-page/with-features.cjs",
+    "./dist/icon/registry.js",
+    "./dist/icon/registry.cjs",
     "./dist/icon/registry-all.js",
     "./dist/icon/registry-all.cjs",
     "./dist/icon/style-all.js",

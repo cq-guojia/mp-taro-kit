@@ -234,7 +234,7 @@ export function Popup({
     <View className={names.filter(Boolean).join(' ')}>
       {overlay ? (
         <Overlay
-          visible={open}
+          visible={shown}
           tone={overlayTone}
           opacity={overlayOpacity}
           closable={closable && (!blocked || overlayExempt)}

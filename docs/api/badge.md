@@ -46,7 +46,7 @@
 | `md`（默认） | 16px | `--mptk-c-badge-dot-md` → `var(--mptk-space-2)` | 8pt |
 | `lg` | 18px | `--mptk-c-badge-dot-lg` | 9pt |
 
-压角偏移走 `--mptk-s-half` / `--mptk-s-half-neg`，默认底色 `--mptk-danger`、字色 `--mptk-fg-on-danger`（按危险底色算对比度），圆角 `--mptk-radius-pill`，字号 `--mptk-font-3xs`（750 稿 20px，与 32px 高的 `--mptk-control-h-3xs` 配对，视觉仍是 10 / 16pt；比纯文字最小档 `4xs` 18px 高一档）。数字胶囊描边取 `--mptk-surface-2`、宽 `--mptk-c-border-w`，压在内容上时与底分开（对齐 Vant 的 badge-border）。
+压角偏移走字面量 `50%` / `-50%`，默认底色 `--mptk-danger`、字色 `--mptk-fg-on-danger`（按危险底色算对比度），圆角 `--mptk-radius-pill`，字号 `--mptk-font-3xs`（750 稿 20px，与 32px 高的 `--mptk-control-h-3xs` 配对，视觉仍是 10 / 16pt；比纯文字最小档 `4xs` 18px 高一档）。数字胶囊描边取 `--mptk-surface-2`、宽 `--mptk-c-border-w`，压在内容上时与底分开（对齐 Vant 的 badge-border）。
 
 角标不设 `z-index`，不参与任何层级比较；横排时相邻角标是否重叠完全由调用方间距决定（数字胶囊外探约半个身位，独立圆形约一个身位），成熟库示例同样靠间距而非层级。间距必须加在 Badge 根外层，不要加在被标记物上——被标记物的外边距会撑大 Badge 根，角标跟着偏移、离开主体。
 

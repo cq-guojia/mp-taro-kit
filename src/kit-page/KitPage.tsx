@@ -1,13 +1,7 @@
-import '../overlay/style/index.css'
-import '../loading/style/index.css'
-import '../close-glyph/style/index.css'
-import '../nav-bar/style/index.css'
-import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
-import './with-features.js'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
-import { ScrollView, Text, View } from '@tarojs/components'
+import { ScrollView, View } from '@tarojs/components'
 import { getThemeSnapshot } from '../theme/theme.js'
 import { useThemeDark } from '../theme/use-theme.js'
 import { getKitConfig } from '../config/kit-config.js'
@@ -51,9 +45,10 @@ import {
   type PullDownRefreshWaveState,
   type ThemedColor,
 } from './pull-down-policy.js'
-import type { ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
-import type { MotionFrameChannel, SecondFloorLayerState, TwoLevelPhase } from './SecondFloorLayer.js'
-import { getKitPageCapabilities, noopUseSecondFloorGuide, warnMissingCapabilityOnce } from './capability-slot.js'
+import { ElasticWaveIndicator, type ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
+import { SecondFloorLayer, type MotionFrameChannel, type SecondFloorLayerState, type TwoLevelPhase } from './SecondFloorLayer.js'
+import { useSecondFloorGuide } from './use-second-floor-guide.js'
+import { LoadingFollowCount } from './LoadingFollowCount.js'
 import {
   resolveDefaultSecondFloorThreshold,
   resolveEffectiveMaxDistance,
@@ -541,7 +536,6 @@ function PullRefreshSlot({
     }
   }, [status, state.dy, threshold])
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
-  const ElasticWaveIndicator = getKitPageCapabilities().ElasticWaveIndicator
   const active = triggered || postRefreshRetract || rawDy > 0 || guidePeekActive
   const slotClasses = [
     'mptk-kit-pull-refresh',
@@ -551,7 +545,7 @@ function PullRefreshSlot({
 
   return (
     <View className={slotClasses} style={{ height: `${String(restHeight)}px` }}>
-      {custom ?? (ElasticWaveIndicator ? (
+      {custom ?? (
         <ElasticWaveIndicator
           state={state}
           dark={dark}
@@ -578,7 +572,7 @@ function PullRefreshSlot({
           switchRange={switchRange}
           waveFlattenMs={waveFlattenMs}
         />
-      ) : null)}
+      )}
     </View>
   )
 }
@@ -1020,41 +1014,7 @@ export function KitPage({
     measureLayout()
   }, [measureLayout, navBarProps === null, header != null])
 
-  const capabilities = getKitPageCapabilities()
-  const LoadingFollowCount = capabilities.LoadingFollowCount
-  const SecondFloorLayer = capabilities.SecondFloorLayer
-  const useSecondFloorGuide = capabilities.useSecondFloorGuide ?? noopUseSecondFloorGuide
   const defaultLoadingUiEnabled = getKitConfig().runtime.loading.defaultUi
-  const missingPullIndicator = hasRefresh && customIndicator === undefined && !capabilities.ElasticWaveIndicator
-  const missingSecondFloorLayer = hasSecondFloor && !SecondFloorLayer
-  const missingSecondFloorGuide = hasSecondFloor && guideOption !== undefined && !capabilities.useSecondFloorGuide
-  const missingLoadingUi = defaultLoadingUiEnabled && !LoadingFollowCount
-  useEffect(() => {
-    if (missingPullIndicator) {
-      warnMissingCapabilityOnce(
-        'ElasticWaveIndicator',
-        'pullDownRefresh 已开启但 ElasticWaveIndicator 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
-      )
-    }
-    if (missingSecondFloorLayer) {
-      warnMissingCapabilityOnce(
-        'SecondFloorLayer',
-        'secondFloor 已开启但 SecondFloorLayer 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
-      )
-    }
-    if (missingSecondFloorGuide) {
-      warnMissingCapabilityOnce(
-        'useSecondFloorGuide',
-        'secondFloor.guide 已开启但 useSecondFloorGuide 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
-      )
-    }
-    if (missingLoadingUi) {
-      warnMissingCapabilityOnce(
-        'LoadingFollowCount',
-        'runtime.loading.defaultUi 已开启但 LoadingFollowCount 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
-      )
-    }
-  }, [missingPullIndicator, missingSecondFloorLayer, missingSecondFloorGuide, missingLoadingUi])
   const guide = useSecondFloorGuide({
     guide: guideOption,
     enabled: hasSecondFloor,
@@ -1555,7 +1515,7 @@ export function KitPage({
           <ToastBottomOffsetContext.Provider value={toastBottomOffset}>
             {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           </ToastBottomOffsetContext.Provider>
-          {defaultLoadingUiEnabled && LoadingFollowCount
+          {defaultLoadingUiEnabled
             ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
             : null}
           {builtInScroll ? (
@@ -1638,7 +1598,7 @@ export function KitPage({
                       onStateChange={mergedPull.onStateChange}
                     />
                   ) : undefined}
-                  backdrop={hasSecondFloor && SecondFloorLayer ? (
+                  backdrop={hasSecondFloor ? (
                     <SecondFloorLayer
                       channel={channel}
                       phase={twoLevelPhase}

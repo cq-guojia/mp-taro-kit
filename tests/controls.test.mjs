@@ -277,9 +277,10 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
 
   /* 样式契约：sliding 两形态都有位移动画；static 没有位移动画，但用 opacity 过渡做交叉淡入淡出。 */
   const css = read('../dist/segmented/style/index.css')
+  const cssClean = css.replace(/\/\*[\s\S]*?\*\//g, '')
   /* 锚到规则边界，避免命中 .mptk-seg--radius-pill .mptk-seg__self-thumb 这类复合选择器。 */
   const rule = (selector) => {
-    const hit = new RegExp(`(?:^|[;{}])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
+    const hit = new RegExp(`(?:^|[;{}])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(cssClean)
     assert.ok(hit, `缺规则 ${selector}`)
     return hit[1]
   }
@@ -468,8 +469,9 @@ test('圆形开关的图标进滑块，字号按轨道高走', () => {
 
 test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色', () => {
   const css = read('../dist/switch/style/index.css')
+  const cssClean = css.replace(/\/\*[\s\S]*?\*\//g, '')
   const rule = (selector) => {
-    const hit = new RegExp(`(?:^|[;{}])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
+    const hit = new RegExp(`(?:^|[;{}])\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(cssClean)
     assert.ok(hit, `缺规则 ${selector}`)
     return hit[1]
   }

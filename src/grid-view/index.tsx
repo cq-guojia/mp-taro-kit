@@ -1,9 +1,10 @@
 import './style/index.css'
 import { GridView as TaroGridView, View } from '@tarojs/components'
-import type { CSSProperties, ReactNode } from 'react'
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { cssLength, resolveLengthPx } from '../utils/css-length.js'
 import { resolveGridEngine } from '../utils/layout-engine.js'
 import { paddingCss, paddingPx, type CollectionPadding } from '../utils/collection-padding.js'
+import { safeAreaState } from '../utils/safe-area.js'
 
 export type GridViewType = 'aligned' | 'masonry'
 export type GridViewFallback = 'native' | 'css'
@@ -90,8 +91,12 @@ export function GridView<T>({
   className,
   style,
 }: GridViewProps<T>) {
+  // 安全区是跨副本单例外部状态：订阅后注入值变化（插件异步注入 / resize）会触发重渲染。
+  const safeStore = safeAreaState()
+  const safeSnapshot = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   if (items.length === 0) return null
 
+  const safeBottom = safeAreaBottom ? safeSnapshot.bottom : 0
   const columns = normalizeCount(crossAxisCount)
   const mainGap = normalizeGap(mainAxisGap)
   const crossGap = normalizeGap(crossAxisGap)
@@ -104,7 +109,7 @@ export function GridView<T>({
         crossAxisCount={columns}
         mainAxisGap={resolveLengthPx(mainGap) ?? 0}
         crossAxisGap={resolveLengthPx(crossGap) ?? 0}
-        padding={paddingPx(padding ?? DEFAULT_PADDING, safeAreaBottom)}
+        padding={paddingPx(padding ?? DEFAULT_PADDING, safeBottom)}
         className={['mptk-grid-view', 'mptk-grid-view--native', `mptk-grid-view--${type}`, className].filter(Boolean).join(' ')}
         style={style}
       >
@@ -118,7 +123,7 @@ export function GridView<T>({
   }
 
   const rootClass = ['mptk-grid-view', 'mptk-grid-view--css', `mptk-grid-view--${type}`, className].filter(Boolean).join(' ')
-  const resolvedPadding = paddingCss(padding ?? DEFAULT_PADDING, safeAreaBottom)
+  const resolvedPadding = paddingCss(padding ?? DEFAULT_PADDING, safeBottom)
   if (type === 'masonry') {
     const groups = splitMasonryColumns(items, columns, mainGap, estimateItemHeight)
     return (
@@ -162,35 +167,72 @@ export function GridView<T>({
     )
   }
 
+  // aligned 按行 flex 等分：每行 flex-direction: row + 每项 flex: 1 1 0，尾行补空占位对齐列宽；
+  // 零 calc、零 0.01px 亚像素微调，Skyline 与各版本 WebView 均无末列折行风险。
+  const rows: T[][] = []
+  for (let start = 0; start < items.length; start += columns) {
+    rows.push(items.slice(start, start + columns))
+  }
   return (
     <View
       className={rootClass}
       style={{
         boxSizing: 'border-box',
         display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'stretch',
+        flexDirection: 'column',
         padding: resolvedPadding,
         width: '100%',
         ...style,
       }}
     >
-      {items.map((item, index) => {
-        const col = index % columns
-        const row = Math.floor(index / columns)
-        const isLastCol = col === columns - 1
+      {rows.map((rowItems, rowIndex) => {
+        const baseIndex = rowIndex * columns
+        const fillerCount = columns - rowItems.length
         return (
           <View
-            key={keyExtractor(item, index)}
-            className="mptk-grid-view__item"
+            key={`row-${String(rowIndex)}`}
+            className="mptk-grid-view__row"
             style={{
               boxSizing: 'border-box',
-              width: `calc((100% - ${cssLength(crossGap * (columns - 1))}) / ${String(columns)})`,
-              marginRight: isLastCol ? '0px' : cssLength(crossGap),
-              marginTop: row === 0 ? '0px' : cssLength(mainGap),
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'stretch',
+              width: '100%',
+              marginTop: rowIndex === 0 ? '0px' : cssLength(mainGap),
             }}
           >
-            {renderItem(item, index)}
+            {rowItems.map((item, colIndex) => (
+              <View
+                key={keyExtractor(item, baseIndex + colIndex)}
+                className="mptk-grid-view__item"
+                style={{
+                  boxSizing: 'border-box',
+                  flexGrow: 1,
+                  flexShrink: 1,
+                  flexBasis: 0,
+                  minWidth: 0,
+                  marginLeft: colIndex === 0 ? '0px' : cssLength(crossGap),
+                }}
+              >
+                {renderItem(item, baseIndex + colIndex)}
+              </View>
+            ))}
+            {fillerCount > 0
+              ? Array.from({ length: fillerCount }, (_, fillerIndex) => (
+                <View
+                  key={`filler-${String(fillerIndex)}`}
+                  className="mptk-grid-view__item mptk-grid-view__item--filler"
+                  style={{
+                    boxSizing: 'border-box',
+                    flexGrow: 1,
+                    flexShrink: 1,
+                    flexBasis: 0,
+                    minWidth: 0,
+                    marginLeft: cssLength(crossGap),
+                  }}
+                />
+              ))
+              : null}
           </View>
         )
       })}

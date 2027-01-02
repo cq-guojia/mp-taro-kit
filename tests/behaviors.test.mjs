@@ -389,6 +389,22 @@ test('多套：不写 behaviors 时按默认调度顺序与参数执行', async 
   assert.equal(page.behaviors.B, undefined, '未调度的分组不返回句柄')
 })
 
+test('调度参数里的类实例原样保留，不得被冻结', () => {
+  setup()
+  class Handlers {
+    run() { return 'ok' }
+  }
+  const handlers = new Handlers()
+  setBehaviorRegistry({
+    behaviors: { A: { onLoad() {} } },
+    schedule: [['A', { handlers }]],
+  })
+  const registry = getBehaviorRegistry()
+  const params = registry.defaultSchedule[0].params
+  assert.equal(params.handlers, handlers, '不可克隆实例应原样返回')
+  assert.equal(Object.isFrozen(handlers), false, '不得冻结调用方传入的类实例')
+})
+
 test('多套：没有默认调度且页面不写时整页不跑行为、不告警', async () => {
   setup()
   const record = []

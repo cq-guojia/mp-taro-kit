@@ -43,13 +43,13 @@
 | `top` | — | — | — | `below-center`、`below-right` | `below-center` |
 | `left` / `right` | 不支持 | 不支持 | 不支持 | 不支持 | 无关闭按钮 |
 
-几何口径：`top-left` / `top-right` 离上边与左右边各 `--mptk-space-3`（750 稿 24px），四边等距；`edge-top-*` 只**垂直**跨自身高度一半，左右留 `--mptk-space-4`（750 稿 32px），不整体横向出界；`above-*` / `below-*` 与面板上下留 24px，靠右档右侧同样 24px，居中档水平居中。外置档锚在面板边缘内侧（`top` / `bottom: 0`），再用 `transform` 按**按钮自身高度**移出面板：`above-*` 用 `--mptk-s-full-neg`（-100%）上移、`below-*` 用 `--mptk-s-full`（100%）下移——百分比参照按钮自身，是确定量，不参照面板高度，面板高度变化也不影响按钮位置。
+几何口径：`top-left` / `top-right` 离上边与左右边各 `--mptk-space-3`（750 稿 24px），四边等距；`edge-top-*` 只**垂直**跨自身高度一半，左右留 `--mptk-space-4`（750 稿 32px），不整体横向出界；`above-*` / `below-*` 与面板上下留 24px，靠右档右侧同样 24px，居中档水平居中。外置档锚在面板边缘内侧（`top` / `bottom: 0`），再用 `transform` 按**按钮自身高度**移出面板：`above-*` 用 `translateY(-100%)` 上移、`below-*` 用 `translateY(100%)` 下移——百分比参照按钮自身，是确定量，不参照面板高度，面板高度变化也不影响按钮位置。
 
 `closeOffset` 是在 `closePosition` 档位基础上的**增量微调**（类型 `EdgeOffset`，与 `ContentPopup` 的 `image.offset` 共用）：四个字段 `top` / `right` / `bottom` / `left` 表示对应边 inset 的增量——正=该边向内收、负=向外伸；数字按 px、字符串按 CSS 长度。例如 `below-center` 档给 `{ top: 20 }`，按钮相对默认「外中下」位置下移 20px；给 `{ bottom: 20 }` 则上移 20px。同一轴同时给两边时按差值生效（`top - bottom`、`left - right`）。
 
 **定位全程归 CSS**：档位几何基线写在 `--mptk-popup-close-base-*`，四向偏移由组件原样写成行内 CSS 变量 `--mptk-popup-close-shift-*`（未给的轴在公共类里默认 `0px`），档位类自己用 `calc(基线 + 正向 - 反向)` 算出最终 `top/right/bottom/left`。JS 不判断哪条边生效、不拼 `calc`、不碰 `transform`。八个档位各自只在它锚定的两条边上定位，四向变量都会被该档的 calc 消费，任意方向的配置都生效。
 
-不写 `var(--x, fallback)`（WXSS 会整条丢弃定位声明）；零基线必须写 `0px`（`--mptk-s-zero` 是无单位 `0`，`calc(0 + 10px)` 是无效 CSS，整条声明会被丢弃）。**不碰 `transform`**——外置档靠 transform 按按钮自身高度移出面板，覆盖会让按钮飞走。未给偏移时四个变量都是 `0px`，原档位位置一字不变。`tests/layout.test.mjs` 逐档校验定位声明、零基线与偏移变量的消费。
+不写 `var(--x, fallback)`（WXSS 会整条丢弃定位声明）；零基线必须写 `0px` 字面量（`calc()` 里混入无单位 `0` 属于无效 CSS，整条声明会被丢弃）。**不碰 `transform`**——外置档靠 transform 按按钮自身高度移出面板，覆盖会让按钮飞走。未给偏移时四个变量都是 `0px`，原档位位置一字不变。`tests/layout.test.mjs` 逐档校验定位声明、零基线与偏移变量的消费。
 
 ```tsx
 <Popup open position="bottom" closePosition="top-right"

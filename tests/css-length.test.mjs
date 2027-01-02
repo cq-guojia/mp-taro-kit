@@ -249,3 +249,31 @@ test('configureSafeArea：menuButton 可选透传 left / width，未传时保持
   assert.deepEqual(getSafeAreaSnapshot().menuButton, { top: 48, height: 32 })
   resetKitForTests()
 })
+
+test('configureSafeArea：同值重配不通知，单个监听器抛错不影响其余监听器', async () => {
+  const { safeAreaState } = await import('../dist/utils/safe-area.js')
+  resetKitForTests()
+  const store = safeAreaState()
+  const calls = []
+  const originalWarn = console.warn
+  console.warn = () => {}
+  const offThrowing = store.subscribe(() => {
+    calls.push('throwing')
+    throw new Error('listener boom')
+  })
+  const offHealthy = store.subscribe(() => calls.push('healthy'))
+  try {
+    const faces = { statusBarHeight: 44, menuButton: { top: 48, height: 32 }, bottomInset: 20 }
+    configureSafeArea(faces)
+    assert.deepEqual(calls, ['throwing', 'healthy'], '异常监听器不得阻断后续监听器')
+    configureSafeArea({ ...faces })
+    assert.deepEqual(calls, ['throwing', 'healthy'], '同值重配不得重复通知')
+    configureSafeArea({ ...faces, bottomInset: 24 })
+    assert.deepEqual(calls, ['throwing', 'healthy', 'throwing', 'healthy'], '真实变化才通知')
+  } finally {
+    offThrowing()
+    offHealthy()
+    console.warn = originalWarn
+    resetKitForTests()
+  }
+})

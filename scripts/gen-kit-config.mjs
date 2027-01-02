@@ -4,7 +4,7 @@
 //   --host         宿主侧：默认表 ⊕ kit.config.mjs → app-theme.scss / theme.json / 运行时补丁
 //   --demo-assets  演示站侧：配置页 / 色板页的展示表，接演示页的消费方才显式生成
 //   --check        只比对不写盘；独立重算期望、结构化比对、输入指纹与变异测试一起守。
-import { readFileSync, existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -149,34 +149,7 @@ function declarationsOf(text, name) {
   )
 }
 
-/** 独立扫描组件样式，找出下沉到组件根选择器的私有 token（不复用生成器输出）。 */
-const PRIVATE_COMPONENT_DIRS = new Set([
-  'badge', 'card', 'cell', 'content-popup', 'divider', 'image-popup', 'loading',
-  'nav-bar', 'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
-])
-const privateComponentKeys = (rootDir) => {
-  const uses = new Map()
-  const src = path.join(rootDir, 'src')
-  const walk = (dir) => {
-    if (!existsSync(dir)) return
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith('.scss')) {
-        const component = path.relative(src, full).split(path.sep)[0]
-        for (const match of readFileSync(full, 'utf8').matchAll(/var\((--mptk-[a-z0-9-]+)/g)) {
-          if (!uses.has(match[1])) uses.set(match[1], new Set())
-          uses.get(match[1]).add(component)
-        }
-      }
-    }
-  }
-  walk(src)
-  return new Set([...uses].filter(([, dirs]) => dirs.size === 1 && PRIVATE_COMPONENT_DIRS.has([...dirs][0])).map(([key]) => key))
-}
-
-function expectedTokenDeclarations(config, rootDir) {
-  const privateKeys = privateComponentKeys(rootDir)
+function expectedTokenDeclarations(config) {
   const expand = (group, modeName, skip = () => false) => Object.fromEntries(
     Object.entries(group)
       .filter(([key]) => !skip(key))
@@ -186,8 +159,7 @@ function expectedTokenDeclarations(config, rootDir) {
     boxSizing: { 'box-sizing': String(config.boxSizing.value) },
     base: {
       ...expand(config.base, 'light'),
-      // 仅单个组件使用的私有 token 已下沉到组件自身根选择器，不进全局 page。
-      ...expand(config.component, 'light', (key) => privateKeys.has(key)),
+      ...expand(config.component, 'light'),
       // 关键帧停靠点是选择器语法（百分比），只出 Sass 变量，不进 CSS 自定义属性。
       ...expand(config.structure, 'light', (key) => key.startsWith('--mptk-s-kf-')),
     },
@@ -457,7 +429,7 @@ function parseRuntimePatchLiteral(source) {
 function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config, assets = null) {
   if (mode === 'lib') {
     const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
-    const expected = expectedTokenDeclarations(config, rootDir)
+    const expected = expectedTokenDeclarations(config)
     for (const [name, want] of Object.entries(expected)) {
       const got = declarationsOf(actual, name)
       assert.ok(got, `_tokens.scss 缺 ${name} 哨兵或声明体为空`)
@@ -503,13 +475,21 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
     '运行时补丁的 theme / runtime / window 与配置独立期望不一致',
   )
   const overrideScss = live.themeCss
-  assert.match(overrideScss, /^page\s*\{/m)
-  assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
-  assert.match(overrideScss, /^\.mptk-light\s*\{/m)
-  assert.doesNotMatch(overrideScss, /background-color/, '宿主覆盖层不得给 page 写死底色')
   // 覆盖层按「最终生效值 diff」核对：primitives 改动会带动整套 light / dark 派生，
   // 只扫差异文件的键会漏掉假配置；关键帧 internals 没有 var() 消费者，禁止写出。
   const expectedTheme = expectedHostThemeDeclarations(config, defaultConfig, canonicalOverrides)
+  const expectedPageLines = [...expectedTheme.page, ...expectedTheme.light]
+  const expectedDarkLines = [...expectedTheme.dark, ...expectedTheme.pageDark]
+  const expectedLightLocal = expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0
+    ? [...expectedTheme.page, ...expectedTheme.light]
+    : []
+  // 无差异的块允许整块省略（不输出空 .mptk-dark {} / .mptk-light {}），有差异必须出现且内容一致。
+  if (expectedPageLines.length > 0) assert.match(overrideScss, /^page\s*\{/m)
+  if (expectedDarkLines.length > 0) assert.match(overrideScss, /^\.mptk-dark\s*\{/m)
+  else assert.doesNotMatch(overrideScss, /^\.mptk-dark\s*\{/m, '无暗色差异时应省略 .mptk-dark 块')
+  if (expectedLightLocal.length > 0) assert.match(overrideScss, /^\.mptk-light\s*\{/m)
+  else assert.doesNotMatch(overrideScss, /^\.mptk-light\s*\{/m, '无暗色差异时应省略 .mptk-light 块')
+  assert.doesNotMatch(overrideScss, /background-color/, '宿主覆盖层不得给 page 写死底色')
   // 注入形态按 rpx 落盘（晚于 pxtransform），期望行同样先换 rpx 再比对，避免假漂移。
   const expectLine = (line) => pxToRpx(line)
   assert.doesNotMatch(overrideScss, /--mptk-s-kf-/, '关键帧百分比只出 Sass 变量，不写进 app-theme')
@@ -523,17 +503,14 @@ function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultCo
   const sortLines = (lines) => [...lines].sort()
   assert.deepEqual(
     sortLines(actualDeclarations('page')),
-    sortLines([...expectedTheme.page, ...expectedTheme.light].map(expectLine)),
+    sortLines(expectedPageLines.map(expectLine)),
     'app-theme page 块的生效覆盖与配置不一致（缺失或多出声明）',
   )
   assert.deepEqual(
     sortLines(actualDeclarations('.mptk-dark')),
-    sortLines([...expectedTheme.dark, ...expectedTheme.pageDark].map(expectLine)),
+    sortLines(expectedDarkLines.map(expectLine)),
     'app-theme 暗色块与配置不一致（缺失或多出声明）',
   )
-  const expectedLightLocal = expectedTheme.pageDark.length > 0 || expectedTheme.dark.length > 0
-    ? [...expectedTheme.page, ...expectedTheme.light]
-    : []
   assert.deepEqual(
     sortLines(actualDeclarations('.mptk-light')),
     sortLines(expectedLightLocal.map(expectLine)),

@@ -1,6 +1,6 @@
 // 统一配置生成器的纯函数核心：不写盘、不读环境，只把「默认表 ⊕ 差异」算成一组产物文本。
 // 库侧（--lib）、宿主侧（--host）与演示资产（--demo-assets）都调 generate()，--check 拿各自结果独立比对。
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { toCanonicalIR } from './kit-config-shape.mjs'
@@ -27,7 +27,7 @@ export const BUTTON_VARIANTS = ['solid', 'soft', 'outline', 'ghost']
 
 /** 内置等待 UI 角标里 Loader 的形态：与 LoaderVariant 同集合，配置值必须是其中之一。 */
 export const LOADER_VARIANTS = ['ring', 'blocks']
-export const PULL_DOWN_REFRESH_STYLES = ['base']
+export const PULL_DOWN_REFRESH_STYLES = ['base', 'native-black', 'native-white']
 
 export const SENTINEL = {
   boxSizing: ['// @mptk-generated:box-sizing:start', '// @mptk-generated:box-sizing:end'],
@@ -569,75 +569,13 @@ function declarationLines(group, config, mode) {
 /** 关键帧百分比是 CSS 选择器的一部分，语法上不能写 var()，只出 Sass 变量，不进 CSS 自定义属性。 */
 const KEYFRAME_PREFIX = '--mptk-s-kf-'
 
-/** 组件目录 → 根选择器：私有 token 声明挂到组件自身根节点，不再进入全局 page。 */
-const COMPONENT_ROOT_CLASS = {
-  badge: '.mptk-badge',
-  card: '.mptk-card',
-  cell: '.mptk-cell',
-  'content-popup': '.mptk-content-popup',
-  divider: '.mptk-divider',
-  'image-popup': '.mptk-image-popup',
-  loading: '.mptk-loading',
-  'nav-bar': '.mptk-navbar',
-  overlay: '.mptk-overlay',
-  popup: '.mptk-popup',
-  segmented: '.mptk-seg',
-  switch: '.mptk-switch',
-  tag: '.mptk-tag',
-  toast: '.mptk-toast',
-}
-
-/** 扫描 src 下组件样式，找出仅单个组件使用的 config.component 私有 token。 */
-function findPrivateComponentTokens(config, srcRoot) {
-  if (!srcRoot || !existsSync(srcRoot)) return { keys: new Set(), mixins: '' }
-  const uses = new Map()
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (entry.name.endsWith('.scss')) {
-        const component = path.relative(srcRoot, full).split(path.sep)[0]
-        const text = readFileSync(full, 'utf8')
-        for (const match of text.matchAll(/var\((--mptk-[a-z0-9-]+)/g)) {
-          if (!uses.has(match[1])) uses.set(match[1], new Set())
-          uses.get(match[1]).add(component)
-        }
-      }
-    }
-  }
-  walk(srcRoot)
-  const byDir = new Map()
-  const keys = new Set()
-  for (const [key, value] of Object.entries(config.component ?? {})) {
-    const dirs = uses.get(key)
-    if (dirs?.size !== 1) continue
-    const dir = [...dirs][0]
-    if (!COMPONENT_ROOT_CLASS[dir]) continue // design 等共享分片没有组件根，留在全局基线
-    keys.add(key)
-    if (!byDir.has(dir)) byDir.set(dir, [])
-    byDir.get(dir).push([key, value])
-  }
-  const mixins = [...byDir.entries()].map(([dir, entries]) => [
-    `@mixin private-${dir} {`,
-    `  ${COMPONENT_ROOT_CLASS[dir]} {`,
-    ...declarationLines(Object.fromEntries(entries), config, 'light').map((line) => `  ${line}`),
-    '  }',
-    '}',
-  ].join('\n')).join('\n\n')
-  return { keys, mixins }
-}
-
 /** 只替换 _tokens.scss 里六个 mixin 的声明体；出口文件一行不动。 */
-export function renderTokensScss(config, template, srcRoot = null) {
+export function renderTokensScss(config, template) {
   let out = template
   const structure = Object.fromEntries(
     Object.entries(config.structure).filter(([key]) => !key.startsWith(KEYFRAME_PREFIX)),
   )
   const reset = config.boxSizing ?? {}
-  const { keys: privateKeys, mixins: privateMixins } = findPrivateComponentTokens(config, srcRoot)
-  const publicComponent = Object.fromEntries(
-    Object.entries(config.component ?? {}).filter(([key]) => !privateKeys.has(key)),
-  )
   const bodies = {
     boxSizing: [
       `  ${(reset.nodes ?? []).join(', ')} {`,
@@ -646,20 +584,13 @@ export function renderTokensScss(config, template, srcRoot = null) {
     ],
     base: [
       ...declarationLines(config.base, config, 'light'),
-      ...declarationLines(publicComponent, config, 'light'),
+      ...declarationLines(config.component ?? {}, config, 'light'),
       ...declarationLines(structure, config, 'light'),
     ],
     page: declarationLines(config.page, config, 'light'),
     surface: declarationLines(config.surface, config, 'light'),
     light: declarationLines(config.light, config, 'light'),
     dark: declarationLines(config.dark, config, 'dark'),
-  }
-  const privateStart = '// @mptk-generated:private:start'
-  const privateEnd = '// @mptk-generated:private:end'
-  if (out.includes(privateStart) && out.includes(privateEnd)) {
-    const begin = out.indexOf(privateStart)
-    const finish = out.indexOf(privateEnd)
-    out = `${out.slice(0, begin + privateStart.length)}\n${privateMixins}\n${out.slice(finish)}`
   }
   for (const [name, lines] of Object.entries(bodies)) {
     const [start, end] = SENTINEL[name]
@@ -1116,7 +1047,7 @@ export function renderHostThemeScss(config, overrides, defaultConfig) {
     '// 这里展示的是「可覆盖项清单」：取消注释即生效，值仍由生成器写入，不在样式里手写。',
     '// 可配项示例（完整清单见库文档 docs/api/config.md）：',
     '//   --mptk-surface-base / --mptk-radius-md / --mptk-business / --mptk-font-md',
-    '//   --mptk-c-overlay-opacity / --mptk-c-spinner-rotate-dur / --mptk-s-full',
+    '//   --mptk-c-overlay-opacity / --mptk-c-spinner-rotate-dur / --mptk-c-divider-stub',
     '// 只写要改的键到项目根 kit.config.mjs，值由生成器写回这里。',
   ]
   const darkLines = [...dark, ...pageDark]
@@ -1141,10 +1072,13 @@ export function renderHostThemeWxss(config, overrides, defaultConfig) {
   // 局部明档要恢复所有可能被暗档改写的量：page 属性 + light 自定义变量（含 --mptk-surface-base）。
   const lightLocal = dark.length > 0 || pageDark.length > 0 ? [...page, ...light] : []
   const block = (selector, lines) =>
-    `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}${lines.length ? '\n' : ''}}\n`
-  return pxToRpx(block('page', [...page, ...light]) + '\n' +
-    block('.mptk-dark', darkLines) + '\n' +
-    block('.mptk-light', lightLocal))
+    lines.length === 0 ? '' : `${selector} {\n${lines.map((line) => `  ${line}`).join('\n')}\n}`
+  const blocks = [
+    block('page', [...page, ...light]),
+    block('.mptk-dark', darkLines),
+    block('.mptk-light', lightLocal),
+  ].filter((item) => item !== '')
+  return pxToRpx(blocks.length === 0 ? '' : `${blocks.join('\n\n')}\n`)
 }
 
 export function renderThemeJson(config) {
@@ -1185,10 +1119,10 @@ export function resolveConfig(defaults, overrides = {}) {
  * outDir 是宿主生成物相对项目根的目录：本仓库 demo 传 'demo/src'，
  * 真实消费方（Taro 插件）传 'src'，生成器不假设宿主目录结构。
  */
-export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplate, srcRoot = null, outDir = 'demo/src', defaultConfig }) {
+export function renderKitFiles(config, canonicalOverrides, { mode, tokensTemplate, outDir = 'demo/src', defaultConfig }) {
   const files = {}
   if (mode === 'lib') {
-    files['src/design/_tokens.scss'] = renderTokensScss(config, tokensTemplate, srcRoot)
+    files['src/design/_tokens.scss'] = renderTokensScss(config, tokensTemplate)
     files['src/design/_keyframes.scss'] = renderKeyframesScss(config)
     files['src/design/kit-config.generated.ts'] = renderDesignGenerated(config)
     files['src/config/kit-config.generated.ts'] = renderRuntimeGenerated(config)

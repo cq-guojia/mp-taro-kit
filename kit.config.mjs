@@ -642,7 +642,7 @@ export default {
           "--mptk-c-toast-tone-info-border": "#9db6f6",
           /* 卡面斜纹：45deg 细条，叠在 tone 实底上消解生硬感。整条渐变作为 token 下发，
           因为 WXSS 里 var() 嵌进 gradient 会被整条丢弃；小程序没有 color-mix，故用固定 rgba。 */
-          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0 4px, transparent 4px 8px)",
+          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(0, 0, 0, .02) 0, rgba(0, 0, 0, .02) 4px, transparent 4px, transparent 8px)",
         },
         "dark": {
           /* Toast（sonner-native 暗档精确值）：卡片底 #181313、主字 #fff、描述 #C0BEBE、action 边 #302B2B / 底 #232020。 */
@@ -666,7 +666,7 @@ export default {
           "--mptk-c-toast-tone-info-bg": "#22212f",
           "--mptk-c-toast-tone-info-border": "#5569a8",
           /* 暗档斜纹：白 .02 压在深色实底上，与明档同名同数；暗纹 2px / 明底 2px。 */
-          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px)",
+          "--mptk-c-toast-stripe": "repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0, rgba(255, 255, 255, .02) 4px, transparent 4px, transparent 8px)",
         },
       },
     },

@@ -219,7 +219,8 @@ test('设计基础与尺寸各成一页，合并页已删干净', () => {
 test('站点主题配置：构建期产内存 WXSS、落 demo/dist，src 不落生成物', () => {
   const theme = renderHostThemeWxss(config, toCanonicalIR(demoOverrides), config)
   assert.match(theme, /^page\s*\{/m, '明色覆盖落 page')
-  assert.match(theme, /^\.mptk-dark\s*\{/m, '暗色覆盖落 .mptk-dark')
+  assert.doesNotMatch(theme, /^\.mptk-dark\s*\{/m, '无暗色差异时不得输出空 .mptk-dark 块')
+  assert.doesNotMatch(theme, /^\.mptk-light\s*\{/m, '无暗色差异时不得输出空 .mptk-light 块')
   assert.match(theme, /--mptk-c-spinner-rotate-dur/, 'demo 差异必须进覆盖层')
   assert.doesNotMatch(theme, /\/\//, 'WXSS 不得带 Sass 双斜线注释')
   assert.ok(!exists('../demo/src/app-theme.scss'), 'src 不应再有 app-theme.scss')

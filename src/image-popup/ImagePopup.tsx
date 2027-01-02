@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Image, ScrollView, Swiper, SwiperItem, View } from '@tarojs/components'
 // 样式在出口入口（index.ts）已引；这里再引一次同样的 CSS 模块，是因为 Taro + Vite 的
 // weapp 构建会把「纯再导出桶」的副作用导入裁掉（image-popup / content-popup 这类
@@ -234,10 +234,20 @@ export function ImagePopup({
   }, [slides.length])
   const slide = slides[index]
   const surface: PopupSurface = 'none'
-  // 退场期间若 slides 被清空提前 return null，仍补发 onExited 防止命令宿主泄漏条目。
+  // 退场期间若 slides 被清空提前 return null，仍补发 onExited 防止命令宿主泄漏条目；
+  // 仅在曾进入打开态后补发一次，首挂 open=false 与无关重渲染不得误触发。
+  const wasOpenRef = useRef(open)
+  const onExitedRef = useRef(onExited)
+  onExitedRef.current = onExited
   useEffect(() => {
-    if (slide === undefined && !open) onExited?.()
-  }, [slide, open, onExited])
+    if (open) {
+      wasOpenRef.current = true
+      return
+    }
+    if (!wasOpenRef.current) return
+    wasOpenRef.current = false
+    if (slide === undefined) onExitedRef.current?.()
+  }, [open, slide])
 
   if (slide === undefined) return null
 

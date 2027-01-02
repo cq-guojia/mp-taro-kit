@@ -71,7 +71,8 @@ test('宿主覆盖层：落盘的 SCSS 形态仍写 750 稿 px，注入形态必
   assert.deepEqual(findPxUnits(injected), [], '注入形态（generateBundle 拼 app-origin）不得带 px')
   assert.match(injected, /--mptk-radius-md: 20rpx;/, '配置里的 750 稿 px 必须在注入形态换成 rpx')
   assert.match(injected, /^page\s*\{/m, '明色覆盖落 page')
-  assert.match(injected, /^\.mptk-dark\s*\{/m, '暗色覆盖落 .mptk-dark')
+  assert.doesNotMatch(injected, /^\.mptk-dark\s*\{/m, '无暗色差异时不得输出空 .mptk-dark 块')
+  assert.doesNotMatch(injected, /^\.mptk-light\s*\{/m, '无暗色差异时不得输出空 .mptk-light 块')
   // SCSS 形态落宿主 src、会走 Taro 编译链，仍写 px。
   const scss = renderHostThemeScss(config, toCanonicalIR(overrides), resolveConfig(defaults))
   assert.match(scss, /--mptk-radius-md: 20px;/, 'SCSS 形态交给 pxtransform，保持 750 稿 px')

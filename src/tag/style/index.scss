@@ -229,5 +229,3 @@
 .mptk-tag--mark:not(.mptk-tag--icon-only) {
   padding-right: calc(var(--mptk-c-tag-h) / 2);
 }
-
-@include t.private-tag;

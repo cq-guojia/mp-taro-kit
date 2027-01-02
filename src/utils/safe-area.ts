@@ -72,7 +72,14 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
 
   const listeners = new Set<() => void>()
   const notify = (): void => {
-    for (const listener of listeners) listener()
+    for (const listener of [...listeners]) {
+      // 单个订阅方异常不得中断其余订阅方，也不得反噬 configure 调度方。
+      try {
+        listener()
+      } catch (error) {
+        console.warn('[mp-taro-kit/safe-area] 安全区监听器执行失败：', error)
+      }
+    }
   }
 
   return {
@@ -98,7 +105,23 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
           : NAVBAR_FALLBACK_H
       // 底部横条取注入真值，负数（异常机型）夹到 0。不在这里加呼吸间距——那是样式职责。
       const bottom = Math.max(faces.bottomInset ?? 0, 0)
-      snapshot = { statusBar, navbar, top: statusBar + navbar, bottom, menuButton, configured: true }
+      const next: SafeAreaSnapshot = { statusBar, navbar, top: statusBar + navbar, bottom, menuButton, configured: true }
+      // 同值重配不通知：避免 resize 等重复注入引发无意义重渲染。
+      const prev = snapshot
+      if (
+        prev.configured === next.configured
+        && prev.statusBar === next.statusBar
+        && prev.navbar === next.navbar
+        && prev.top === next.top
+        && prev.bottom === next.bottom
+        && prev.menuButton.top === next.menuButton.top
+        && prev.menuButton.height === next.menuButton.height
+        && prev.menuButton.left === next.menuButton.left
+        && prev.menuButton.width === next.menuButton.width
+      ) {
+        return
+      }
+      snapshot = next
       notify()
     },
     resetForTests: () => {

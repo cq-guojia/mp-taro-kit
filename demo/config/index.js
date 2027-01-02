@@ -51,7 +51,9 @@ export default {
           viteConfig.build = {
             ...(viteConfig.build ?? {}),
             cssMinify: 'lightningcss',
-            cssTarget: ['chrome120', 'ios15.4', 'safari15.4'],
+            // chrome61：保持 rgba() 与 top/right/bottom/left 长写，不压出 Skyline 不支持的
+            // #0000 / #rgba / #rrggbbaa、inset 与 gap 简写。
+            cssTarget: 'chrome61',
           }
         },
       },
