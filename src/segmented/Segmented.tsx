@@ -121,6 +121,8 @@ export interface SegmentedProps<T extends string = string> {
   /** 选中态主色：内置色名或任意 CSS 色值，默认蓝。 */
   color?: ControlColor
   disabled?: boolean
+  /** 横向滚动条显隐（仅 `width !== 'fit'` 的 ScrollView 生效）；默认隐藏。 */
+  showScrollbar?: boolean
   /** 外部驱动的等待态；等待时指示器底色呼吸，位置、尺寸与文字都不变。 */
   loading?: boolean
   /** 浮层锁里的身份；配在 Popup 的 lockExceptions 里即可在整框屏蔽时仍可操作。 */
@@ -222,6 +224,7 @@ export function Segmented<T extends string = string>({
   itemMinWidth,
   color,
   disabled = false,
+  showScrollbar = false,
   loading = false,
   lockKey,
   className,
@@ -532,8 +535,10 @@ export function Segmented<T extends string = string>({
         <View className="mptk-seg__scroll">{track}</View>
       ) : (
         <ScrollView
-          className="mptk-seg__scroll"
+          className={showScrollbar ? 'mptk-seg__scroll' : 'mptk-seg__scroll mptk-seg__scroll--hide-bar'}
           scrollX
+          enhanced
+          showScrollbar={showScrollbar}
           scrollWithAnimation
           scrollIntoView={`${uid}-i${String(activeIndex)}`}
         >

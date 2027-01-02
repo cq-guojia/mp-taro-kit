@@ -167,7 +167,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
       "kitPage": {
         "scroll": false,
         "lowerThreshold": 50,
-        "showScrollbar": true,
+        "showScrollbar": false,
         "safeAreaBottom": true,
         "bounces": false,
         "pullDownRefresh": {

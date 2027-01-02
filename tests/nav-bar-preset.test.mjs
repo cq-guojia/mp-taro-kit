@@ -285,7 +285,7 @@ test('NavBar 标题节点与槽位边界：图片标题不包 Text、left:null �
   assert.doesNotMatch(logo, /class="mptk-navbar__title"[^>]*><div class="nav-logo"/, '非文本标题不得被包进原生 Text')
 
   const textTitle = render(h(NavBar, { ...baseProps(), title: '文字标题' }))
-  assert.match(textTitle, /<text class="mptk-navbar__title">文字标题<\/text>/)
+  assert.match(textTitle, /<text class="mptk-navbar__title" overflow="ellipsis" max-lines="1">文字标题<\/text>/, '文本标题透传 Skyline 单行省略属性')
 
   const hiddenLeft = render(h(NavBar, { ...baseProps(), left: null, title: 'T' }))
   assert.doesNotMatch(hiddenLeft, /mptk-navbar__left/, 'left:null 不渲染空左槽容器')
@@ -325,8 +325,14 @@ test('NavBar 标题节点与槽位边界：图片标题不包 Text、left:null �
   assert.match(widthFallback, /padding-right:103px/, '缺 windowWidth 时结合 capsule width 兜底避让')
 
   const scss = readFileSync(resolve(root, 'src/nav-bar/style/index.scss'), 'utf8')
+  assert.match(scss, /\.mptk-navbar__title\s*\{[^}]*flex-shrink:\s*var\(--mptk-s-flex-shrink\)/, '长标题允许在 flex 容器内收缩')
+  assert.match(scss, /\.mptk-navbar__title\s*\{[^}]*min-width:\s*var\(--mptk-s-zero\)/, '长标题 min-width: 0')
+  assert.match(scss, /\.mptk-navbar__title\s*\{[^}]*max-width:\s*var\(--mptk-s-full\)/, '长标题 max-width: 100%')
   assert.match(scss, /\.mptk-navbar__title\s*\{[^}]*text-overflow:\s*ellipsis/, '长标题省略号')
   assert.match(scss, /\.mptk-navbar__title\s*\{[^}]*white-space:\s*nowrap/)
+  assert.match(scss, /\.mptk-navbar--align-center \.mptk-navbar__center\s*\{[^}]*padding-right:\s*var\(--mptk-space-2\)/, '居中标题与胶囊留呼吸间距')
+  assert.match(scss, /\.mptk-navbar--align-left \.mptk-navbar__title,\s*\.mptk-navbar--align-right \.mptk-navbar__title\s*\{[^}]*margin-right:\s*var\(--mptk-space-2\)/, '左右对齐标题与胶囊留呼吸间距')
+  assert.match(scss, /\.mptk-navbar__icon\s*\{[^}]*flex-shrink:\s*var\(--mptk-s-flex-none\)/, '标题前图标不被长标题压缩')
   assert.match(scss, /\.mptk-navbar--align-right \.mptk-navbar__back\s*\{[^}]*position:\s*static/, 'align-right 返回键回正常流')
   assert.match(scss, /\.mptk-navbar__back\s*\{[^}]*z-index:\s*1/, '返回键层级高于居中容器，保证可点击')
 })

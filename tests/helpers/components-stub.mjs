@@ -1,6 +1,6 @@
 /**
  * @tarojs/components 的极薄直通桩源码：丢掉 hoverClass / catchMove 等交互属性，
- * 只保留结构、class、id、style 与四个供断言的透传属性（scroll-y / scroll-x / indicator-dots / mode）。
+ * 只保留结构、class、id、style 与供断言的透传属性（scroll-y / scroll-x / enhanced / show-scrollbar / overflow / max-lines / indicator-dots / mode）。
  * 标签前缀可配：SSR 用原生小写标签，DOM 用 `mptk-` 前缀让 React 当成自定义元素、不报未识别标签。
  */
 export function makeComponentsStub(reactUrl, prefix = '') {
@@ -8,12 +8,16 @@ export function makeComponentsStub(reactUrl, prefix = '') {
   return `
 import { forwardRef, createElement } from ${JSON.stringify(reactUrl)}
 const make = (tag) => forwardRef((props, ref) => {
-  const { className, style, id, children, scrollY, scrollX, indicatorDots, mode, slot } = props
+  const { className, style, id, children, scrollY, scrollX, enhanced, showScrollbar, overflow, maxLines, indicatorDots, mode, slot } = props
   return createElement(tag, {
     className, id, style, ref,
     ...(slot === undefined ? {} : { slot }),
     ...(scrollY === true ? { 'scroll-y': '' } : {}),
     ...(scrollX === true ? { 'scroll-x': '' } : {}),
+    ...(enhanced === true ? { enhanced: '' } : {}),
+    ...(typeof showScrollbar === 'boolean' ? { 'show-scrollbar': String(showScrollbar) } : {}),
+    ...(overflow === undefined ? {} : { overflow }),
+    ...(maxLines === undefined ? {} : { 'max-lines': String(maxLines) }),
     ...(indicatorDots === true ? { 'indicator-dots': '' } : {}),
     ...(mode === undefined ? {} : { mode }),
   }, children)

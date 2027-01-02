@@ -428,13 +428,28 @@ test('ImagePopup：单图直出、多图走 Swiper + 红点，两类按钮、长
     }),
   )
   assert.match(longImage, /mptk-image-popup__scroll/, '长图套滚动视口')
+  assert.match(longImage, /mptk-image-popup__scroll--hide-bar/, '长图滚动视口默认带隐藏滚动条类名')
   assert.match(longImage, /<scroll-view[^>]*scroll-y/, '滚动视口开 scroll-y')
+  assert.match(longImage, /<scroll-view[^>]*enhanced/, '滚动视口默认开 enhanced')
+  assert.match(longImage, /<scroll-view[^>]*show-scrollbar="false"/, '滚动视口默认隐藏滚动条')
   assert.doesNotMatch(longImage, /<scroll-view[^>]*\sscroll-x\b/, '绝不开放 X 轴滚动')
   assert.match(longImage, /height:500rpx/, '视口高取 maxHeight（750 稿 rpx）')
   // 回归：Image 只锁宽走 widthFix，绝不写死 height / max-height——否则长图被压成细条。
   assert.match(longImage, /mode="widthFix"/, '长图图片走 widthFix，按真实比例撑高')
   assert.doesNotMatch(longImage, /<image[^>]*style="[^"]*max-height/, 'Image 上不得写 max-height，长图不能被压扁')
   assert.doesNotMatch(longImage, /<image[^>]*style="[^"]*height:/, 'Image 上不得写固定 height，只在滚动视口定高')
+
+  // 回归：显式传 showScrollbar={true} 时可打开滚动条且不挂隐藏类。
+  const longImageWithBar = render(
+    h(ImagePopup, {
+      open: true,
+      showScrollbar: true,
+      onClose: () => {},
+      slides: [{ src: 'long.png', width: '100%', maxHeight: 500, fit: 'scroll' }],
+    }),
+  )
+  assert.doesNotMatch(longImageWithBar, /mptk-image-popup__scroll--hide-bar/, '显式开滚动条不挂隐藏类名')
+  assert.match(longImageWithBar, /<scroll-view[^>]*show-scrollbar="true"/, '显式开滚动条透传 true')
 
   const multi = render(
     h(ImagePopup, {

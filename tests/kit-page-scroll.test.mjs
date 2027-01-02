@@ -250,7 +250,7 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   const cfg = getKitConfig().runtime.kitPage
   assert.equal(cfg.scroll, false, '6.x 库默认关闭内置滚动，保持旧页面兼容')
   assert.equal(cfg.lowerThreshold, 50)
-  assert.equal(cfg.showScrollbar, true)
+  assert.equal(cfg.showScrollbar, false, '全库滚动容器默认隐藏滚动条')
   assert.equal(cfg.safeAreaBottom, true)
   assert.equal(cfg.bounces, false, '默认禁止未配置刷新/二楼时下拉露底')
   assert.deepEqual(cfg.pullDownRefresh, {
@@ -410,7 +410,7 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
   const motion = motionOf(entry.container)
   assert.equal(motion.scrollY, true)
   assert.equal(motion.bounces, false, '默认禁止露底')
-  assert.equal(motion.showScrollbar, true)
+  assert.equal(motion.showScrollbar, false, '默认隐藏滚动条')
   assert.equal(motion.lowerThreshold, 50)
   assert.equal(motion.overscrollTopMax, 383, '纯刷新默认 = 刷新停驻点 45 + max(337.5→338, 320)，不再锁死 maxDistance')
   assert.equal(motion.overscrollBottomMax, 0)
@@ -490,7 +490,7 @@ test('内置滚动壳：MotionScroll 唯一状态流、leading/overlay 插槽、
 
 test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截断', () => {
   const entry = mount(h(KitPage, {
-    scroll: { lowerThreshold: 80, showScrollbar: false, safeAreaBottom: false },
+    scroll: { lowerThreshold: 80, showScrollbar: true, safeAreaBottom: false },
     pullDownRefresh: {
       threshold: 60,
       maxDistance: 100,
@@ -500,7 +500,7 @@ test('页面覆盖落到 MotionScroll：阈值、上限与自定义指示器截�
   }, '内容'))
   const motion = motionOf(entry.container)
   assert.equal(motion.lowerThreshold, 80)
-  assert.equal(motion.showScrollbar, false)
+  assert.equal(motion.showScrollbar, true, '显式传 true 可打开滚动条')
   assert.equal(motion.overscrollTopMax, 398, '纯刷新默认 = 刷新停驻点 60 + max(338, 320)，不再锁死 maxDistance')
   assert.deepEqual(motion.thresholds, [60])
   assert.equal((entry.container.querySelector('.mptk-kit-page__content--safe-bottom')) === null, true, 'safeAreaBottom: false 不加底部 padding')
@@ -530,11 +530,17 @@ test('嵌套 ScrollView 拦截、scroll={false} 兼容与回顶只读回执', ()
   const sv = scrollViewProps()
   assert.equal(sv.length, 1)
   assert.equal(sv[0].enhanced, true, '兼容路径仍注入 enhanced')
+  assert.equal(sv[0].showScrollbar, false, '兼容路径默认注入 showScrollbar=false')
   assert.equal(sv[0].enableBackToTop, true, '原生导航栏页兼容路径注入 enable-back-to-top')
   assert.equal(typeof sv[0].onScroll, 'function')
   assert.equal((entry.container.querySelector('.mptk-page-shell--scroll')) === null, true)
   React.act(() => { sv[0].onScroll({ detail: { scrollTop: 400 } }) })
   assert.ok((entry.container.querySelector('.mptk-fab')) !== null, '回顶按钮随滚动位置显隐')
+
+  // 兼容路径尊重消费方显式传入的 showScrollbar={true}。
+  globalThis.__mptkScrollProps = []
+  mount(h(KitPage, { scroll: false }, h(ScrollView, { showScrollbar: true }, h(Probe))))
+  assert.equal(scrollViewProps()[0].showScrollbar, true, '显式传 showScrollbar=true 不被默认值覆盖')
 })
 
 test('插件在全局 Skyline 下补 disableScroll，允许页面显式关闭与整体关闭', () => {

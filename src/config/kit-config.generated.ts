@@ -1,4 +1,4 @@
-// @mptk-inputs:1cdf1d6c65ff
+// @mptk-inputs:613ab64fa245
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -168,7 +168,7 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
       "kitPage": {
         "scroll": false,
         "lowerThreshold": 50,
-        "showScrollbar": true,
+        "showScrollbar": false,
         "safeAreaBottom": true,
         "bounces": false,
         "pullDownRefresh": {

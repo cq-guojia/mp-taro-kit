@@ -207,7 +207,12 @@ function noop(): void {}
 function renderTitle(title: ReactNode): ReactNode {
   if (title === undefined || title === null) return null
   if (typeof title === 'string' || typeof title === 'number') {
-    return <Text className="mptk-navbar__title">{title}</Text>
+    // 双端单行截断：Skyline 走原生 overflow="ellipsis" + maxLines={1}，WebView 走 CSS text-overflow。
+    return (
+      <Text className="mptk-navbar__title" overflow="ellipsis" maxLines={1}>
+        {title}
+      </Text>
+    )
   }
   return title
 }

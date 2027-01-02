@@ -70,7 +70,7 @@ export const HOST_KIT_CONFIG = {
     "kitPage": {
       "scroll": true,
       "lowerThreshold": 50,
-      "showScrollbar": true,
+      "showScrollbar": false,
       "safeAreaBottom": false,
       "bounces": false,
       "pullDownRefresh": {

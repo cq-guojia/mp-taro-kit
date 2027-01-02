@@ -141,7 +141,7 @@ export default {
 |---|---|---|
 | `scroll` | `false` | 是否默认启用内置滚动壳；单页用 `scroll={false}` 关闭，或传对象覆盖对应项 |
 | `lowerThreshold` | `50` | 触底阈值（px，沿用 `scroll-view` 的 `lower-threshold`） |
-| `showScrollbar` | `true` | 滚动条显隐；Skyline 不显示滚动条，WebView 按该值生效 |
+| `showScrollbar` | `false` | 滚动条显隐（默认隐藏）；Skyline 不显示滚动条，WebView 按该值生效 |
 | `safeAreaBottom` | `true` | 底部安全区是否作为滚动内容尾距（页面自己已加尾距时可关） |
 | `bounces` | `false` | 到顶/到底弹性回弹；默认 `false`（未配置刷新/二楼时不拉出底色），显式 `true` 恢复弹性 |
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
@@ -307,3 +307,4 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2027-01-02：`safeTop` 生效范围扩到「首屏顶部实际未展示导航栏」的 `custom` 页（如只传 `scrolled*` 槽位的 `scrollFade` 预设）：默认 `'auto'` 只避让状态栏，不再按 `topAreaHeight` 让位
 - 2027-01-02：`safeTop` 语义收敛为只改顶部避让起点：`'auto'` / `'status-bar'` / 数值均不再收紧停驻区，`'status-bar'` 与 `'auto'` 同义
 - 2027-01-02：`runtime.kitPage.pullDownRefresh.threshold` 默认改为 `76`、`maxDistance` 改为 `152`（保持 `2 × threshold`）；默认圆环停驻槽高统一为 `max(threshold, ringSize)`（不再强制 `56` 避免小阈值探出状态栏），自定义指示器保留 `max(threshold, 56)` 兜底（任务 20270102-0345-7ad8）
+- 2027-01-02：`runtime.kitPage.showScrollbar` 默认改为 `false`（全库滚动容器默认隐藏滚动条，显式传 `true` 可打开）

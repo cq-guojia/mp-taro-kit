@@ -25,6 +25,7 @@
 | `itemMinWidth` | `number` | 否 | 跟随 `size`（`xs` 48 / 其余 64） | 每段最小宽度，750 稿数字（`>= 0`）；传 `0` 取消兜底最小宽，短字更紧凑 |
 | `color` | `ControlColor` | 否 | 默认蓝 | 内置色名 `blue` / `green` / `orange` / `red`、库内已知色变量或具体色值；变量名单与映射见 `docs/api/button.md` 的品牌色 `color` 节，带 alpha 的 `rgba()` 按当前明暗档的页面底合成再定字色（不是局部轨道底；要严格按轨道底请传不透明色值），明 / 暗两组字色由容器选择器切换，同屏常见交替嵌套各自正确 |
 | `disabled` | boolean | 否 | 默认 `false` | 整组禁用，所有段点击短路 |
+| `showScrollbar` | boolean | 否 | 默认 `false` | 横向滚动条显隐（仅 `width !== 'fit'` 的 `ScrollView` 生效）；隐藏态附带 `::-webkit-scrollbar` 兜底，显式传 `true` 可打开 |
 | `loading` | boolean | 否 | 默认 `false` | 外部驱动的等待态，与内部等待取或；等待时指示器底色呼吸 |
 | `lockKey` | string | 否 | 无 | 浮层整框锁里的身份；登记在 `Popup` / `ContentPopup` 的 `lockExceptions` 里即可在锁期间仍可点 |
 | `className` | string | 否 | 无 | 挂到根 `View` |
@@ -209,3 +210,4 @@ function FilterBar() {
 - 2026-12-08 11:54:15：写清 rgba 页面底合成及嵌套主题切换
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-29：`indicator` 扩展为简写字符串或判别联合对象（`type: 'line'` 专属 `width` / `inset` / `height` / `anchor` / `gap` / `radius`）；新增 `fontSize`、`itemPadding`、`itemMinWidth`、`width="scroll"` + `align`、`style` 透传；局部 `--mptk-seg-*` 统一收口并保持不传新参零差异
+- 2027-01-02：横向 `ScrollView` 默认加上 `enhanced` 与 `showScrollbar={false}`，新增 `showScrollbar?: boolean`（默认 `false`）并在隐藏态补 `::-webkit-scrollbar` 兜底

@@ -7,6 +7,8 @@ export interface ScrollViewInjection {
   onScroll: (top: number) => void
   /** 原生导航栏页面开启 scroll-view 的 enable-back-to-top（双击标题栏 / 点状态栏回顶）。 */
   enableBackToTop?: boolean
+  /** 默认滚动条显隐（来自 runtime.kitPage.showScrollbar）；仅在 ScrollView 自身未显式传时注入。 */
+  showScrollbar?: boolean
 }
 
 export interface ScrollViewLookup {
@@ -40,12 +42,14 @@ export function injectFirstScrollView(
     const props = child.props as {
       id?: string
       enableBackToTop?: boolean
+      showScrollbar?: boolean
       onScroll?: (event: { detail: { scrollTop: number } }) => void
     }
     id = props.id ?? injection.id
     return cloneElement(child as ReactElement<Record<string, unknown>>, {
       id,
       enhanced: true,
+      ...(injection.showScrollbar !== undefined ? { showScrollbar: props.showScrollbar ?? injection.showScrollbar } : {}),
       ...(injection.enableBackToTop === true ? { enableBackToTop: props.enableBackToTop ?? true } : {}),
       onScroll: (event: { detail: { scrollTop: number } }) => {
         injection.onScroll(event.detail.scrollTop)

@@ -41,6 +41,14 @@
   z-index: 1;
 }
 
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-motion-scroll__viewport--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
 /* custom 模式：位移层外移为 track，scroll-view 自身铺页面底色并压在 leading 之下（波浪唇边叠压其顶边）。 */
 .mptk-motion-scroll__track {
   box-sizing: border-box;

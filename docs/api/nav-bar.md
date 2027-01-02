@@ -42,7 +42,7 @@
 
 `NavBarSlotContext` 含 `statusBarHeight` / `navbarHeight` / `totalHeight` / `menuButton` / `availableWidth` / `route` / `stack` / `leftAction`（`'back' \| 'home' \| 'none'`）/ `scrolled` / `suppressBackToTopTap(event?)`（槽内交互元素点击时调用：阻止冒泡并清空双击计时）。`availableWidth` 在 `menuButton.left` 为有限正数时取 `Math.max(0, left)`，否则按 `windowWidth - 104` 保守兜底（屏宽不可得时 `0`，交由 CSS flex 收缩）。槽位渲染函数同步抛错只 `console.warn` 并渲染空节点。
 
-胶囊避让：`align: 'center'` 时 `__center` 左右都按胶囊安全区留白，`align: 'left' / 'right'` 在未传 `right` 槽时保留右留白；缺 `windowWidth` 但 `menuButton.width` 可得时按 `width + 16` 兜底（否则 `104`）。标题文本溢出省略号（`overflow: hidden; text-overflow: ellipsis; white-space: nowrap`）；`title` 为非字符串节点（如 `<Image />`）时直接渲染节点，不包原生 `<Text>`。
+胶囊避让：`align: 'center'` 时 `__center` 左右都按胶囊安全区留白（内部再留 `--mptk-space-2` 与胶囊及左键拉出呼吸间距），`align: 'left' / 'right'` 在未传 `right` 槽时保留右留白（标题右侧同步留 `--mptk-space-2`）；缺 `windowWidth` 但 `menuButton.width` 可得时按 `width + 16` 兜底（否则 `104`）。标题文本双端单行截断：`<Text>` 透传 `overflow="ellipsis"` + `maxLines={1}`（Skyline 原生属性），样式补 `flex-shrink: 1; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap`（WebView），标题前 `.mptk-navbar__icon` 固定 `flex-shrink: 0`；`title` 为非字符串节点（如 `<Image />`）时直接渲染节点，不包原生 `<Text>`。
 
 ### 双击回顶
 
@@ -121,3 +121,4 @@ import { NavBar } from 'mp-taro-kit/nav-bar'
 - 2027-01-01：新增双击回顶 `enableBackToTop`（默认 `true`）/ `onBackToTop`；内置返回 / 首页键与自定义槽位阻止冒泡并重置 `<300ms` 双击计时（与 MotionPress / MotionScale 同口径），`scrollFade` 双层共享计时 ref（`backToTopTapRef`）；`KitPage` 自动注入回顶动作，原生导航栏页走 `MotionScroll` 的 `enable-back-to-top`（WebView 平台限制、无栏 custom 页与显式 `scrollViewId` 边界已写明）
 - 2027-01-02：明确首屏 base 层无可见内容时不按导航栏占位；下拉刷新几何回落到 `safeTop` 状态栏口径；`left` / `center` / `right` 自定义槽位容器都不再整块阻断双击回顶，槽位上下文新增 `suppressBackToTopTap(event?)` 供槽内交互元素排除（仅内置返回 / 首页键仍阻断并重置计时）；回顶承诺范围收敛为自定义 `NavBar`（WebView / Skyline 共用同一 JS 点击逻辑）
 - 2027-01-02：`left` / `right` 自定义槽位容器与 `center` 一致，不再整块阻断双击回顶（空白区域都能回顶）；只有内置返回键 / 首页键仍 `stopPropagation` 并重置计时；槽内按钮统一用 `ctx.suppressBackToTopTap(event)` 排除
+- 2027-01-02：修复长标题不截断被胶囊遮挡——`<Text className="mptk-navbar__title">` 补 Skyline 原生 `overflow="ellipsis"` + `maxLines={1}`；`.mptk-navbar__title` 补 `flex-shrink: 1` / `min-width: 0` / `max-width: 100%`；`.mptk-navbar__icon` 补 `flex-shrink: 0`；居中与左右对齐均保留 `--mptk-space-2` 与胶囊之间的呼吸间距

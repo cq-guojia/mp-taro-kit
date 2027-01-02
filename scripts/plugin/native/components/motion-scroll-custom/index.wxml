@@ -15,7 +15,7 @@
         simultaneous-handlers="{{['mptk-pan']}}"
         worklet:should-accept-gesture="shouldScrollAcceptWorklet"
         worklet:should-response-on-move="shouldScrollResponseWorklet">
-        <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport mptk-motion-scroll__viewport--custom {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+        <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport mptk-motion-scroll__viewport--custom {{showScrollbar ? '' : 'mptk-motion-scroll__viewport--hide-bar'}} {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
           type="custom" enhanced
           scroll-y="{{scrollY}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
           enable-back-to-top="{{enableBackToTop}}"

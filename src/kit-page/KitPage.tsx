@@ -636,7 +636,7 @@ function SecondFloorPanel({
       onTouchCancel={handleTouchEnd}
     >
       <ScrollView
-        className="mptk-kit-second-floor__body mptk-kit-second-floor__scroll"
+        className="mptk-kit-second-floor__body mptk-kit-second-floor__scroll mptk-kit-second-floor__scroll--hide-bar"
         type="custom"
         scrollY={scrollEnabled}
         enhanced
@@ -1516,6 +1516,7 @@ export function KitPage({
         id: internalIdRef.current,
         onScroll,
         enableBackToTop: nativeBackToTop,
+        showScrollbar,
       })
     : null
   const renderedChildren = builtInScroll ? children : (auto?.children ?? children)

@@ -19,6 +19,8 @@ export interface DrawerProps {
   /** 点遮罩是否关闭，默认关闭 */
   closable?: boolean
   lockScroll?: boolean
+  /** 内容区纵向滚动条显隐，默认隐藏 */
+  showScrollbar?: boolean
   duration?: number
   /** 退场动画完成后触发一次，见 Popup */
   onExited?: () => void
@@ -34,6 +36,7 @@ export function Drawer({
   overlay = true,
   closable = true,
   lockScroll = true,
+  showScrollbar = false,
   duration = MOTION_DURATION,
   onExited,
   className,
@@ -60,7 +63,13 @@ export function Drawer({
         <Overlay visible={shown} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
       ) : null}
       <View className={panel.filter(Boolean).join(' ')}>
-        <ScrollView scrollY className="mptk-drawer__body" style={bodyStyle}>
+        <ScrollView
+          scrollY
+          enhanced
+          showScrollbar={showScrollbar}
+          className={showScrollbar ? 'mptk-drawer__body' : 'mptk-drawer__body mptk-drawer__body--hide-bar'}
+          style={bodyStyle}
+        >
           <VisibilityProvider visible={open && shown}>{children}</VisibilityProvider>
           <View className="mptk-drawer__tail" style={tailStyle} />
         </ScrollView>

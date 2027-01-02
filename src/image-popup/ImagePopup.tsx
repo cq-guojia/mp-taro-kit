@@ -71,6 +71,8 @@ export interface ImagePopupProps {
   closable?: boolean
   /** 多图是否显示红点，默认开（微信原生 indicator） */
   showIndicators?: boolean
+  /** 长图滚动视口的滚动条显隐，默认隐藏 */
+  showScrollbar?: boolean
 }
 
 const ALIGN_JUSTIFY: Record<ImagePopupActionsAlign, string> = {
@@ -146,15 +148,18 @@ function renderPicture(
   size: ResolvedImageSize,
   natural: ImageNaturalSize | null | undefined,
   onNatural: (natural: ImageNaturalSize | null) => void,
+  showScrollbar: boolean,
 ) {
   const image = renderSlideImage(slide.src, size, natural, onNatural, slide.onClick)
   if (!size.scroll) return image
   const viewportHeight = size.maxHeight ?? '80vh'
   return (
     <ScrollView
-      className="mptk-image-popup__scroll"
+      className={showScrollbar ? 'mptk-image-popup__scroll' : 'mptk-image-popup__scroll mptk-image-popup__scroll--hide-bar'}
       scrollY
       scrollX={false}
+      enhanced
+      showScrollbar={showScrollbar}
       style={{ width: size.width, height: viewportHeight }}
     >
       {image}
@@ -235,6 +240,7 @@ export function ImagePopup({
   overlayOpacity,
   closable,
   showIndicators = true,
+  showScrollbar = false,
 }: ImagePopupProps) {
   const [current, setCurrent] = useState(0)
   // 每张图各自记住 onLoad 回灌的真实尺寸，按 src 索引（换图不串比例）；
@@ -322,7 +328,7 @@ export function ImagePopup({
             {slides.map((item, itemIndex) => (
               <SwiperItem key={`${item.src}-${String(itemIndex)}`}>
                 <View className="mptk-image-popup__slide">
-                  {renderPicture(item, sized[itemIndex], naturals[item.src], onNatural(item.src))}
+                  {renderPicture(item, sized[itemIndex], naturals[item.src], onNatural(item.src), showScrollbar)}
                 </View>
               </SwiperItem>
             ))}
@@ -331,7 +337,7 @@ export function ImagePopup({
         </View>
       ) : (
         <View className="mptk-image-popup__single">
-          {renderPicture(slide, size, naturals[slide.src], onNatural(slide.src))}
+          {renderPicture(slide, size, naturals[slide.src], onNatural(slide.src), showScrollbar)}
           {renderActions(slide.actions ?? [], slide.actionsAlign ?? 'center')}
         </View>
       )}

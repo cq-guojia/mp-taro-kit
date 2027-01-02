@@ -4818,7 +4818,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "运行时默认 · kitPage.showScrollbar",
       "group": "runtime",
       "groupLabel": "运行时默认",
-      "value": "true",
+      "value": "false",
       "alias": "",
       "unit": "",
       "note": "kitPage.showScrollbar",

@@ -195,6 +195,7 @@ import { ImagePopup } from 'mp-taro-kit/image-popup'
 | `initialOpen` | boolean | `false` | 首帧展开状态；默认先挂载关闭态、下一帧展开，挂载即 `open` 也有进场过渡。首帧不动画时显式传 `true`；`animateOnMount` 是命令侧旧别名 |
 | `closePosition` | `PopupClosePosition` | — | 关闭按钮位置，沿用 Popup 档；不传按形态取底座默认（top / center 外下中，bottom 外上中） |
 | `showIndicators` | boolean | `true` | 多图是否显示原生红点（`indicator-dots`） |
+| `showScrollbar` | boolean | `false` | 长图滚动视口的滚动条显隐（`enhanced` + 隐藏态 `::-webkit-scrollbar` 兜底），显式传 `true` 可打开 |
 | `closeable` | boolean | `true` | 显示关闭叉（**默认与 Popup 的 `false` 不同**）；底部弹出的徽标头默认 `false`，显式传 `true` 可覆盖 |
 | `closeShape` / `closeBorder` / `closeBackground` / `overlayTone` / `overlayOpacity` / `closable` | 同 Popup | — | 透传给底层 Popup；`closeable` 显示叉、`closable` 点遮罩关闭，两者正交 |
 
@@ -307,3 +308,4 @@ imagePopup.hideImagePopup() // 关最新一条；幂等，无弹窗时返回 fal
 - 2026-12-23 12:46:53：图片弹窗命令改默认 imagePopup 点用
 - 2026-12-23 13:19:06：命令式弹窗示例与说明同步 `imagePopup.showImagePopup` / `imagePopup.hideImagePopup` 与 `app.createKitApp`
 - 2026-12-27：内联数字尺寸统一 750 稿口径（`contentPadding`、`closeOffset`、`CloseGlyph`、`ImagePopup` 宽/高/上界）；`DEFAULT_CONTAINER_WIDTH` 对齐 `640`；`contentPadding` 与安全区逻辑 `px` 折算后再比大小
+- 2027-01-02：`ImagePopup` 长图滚动视口与 `Drawer` 内容区默认 `enhanced` + `showScrollbar={false}`，均新增 `showScrollbar?: boolean`（默认 `false`）并在隐藏态补 `::-webkit-scrollbar` 兜底

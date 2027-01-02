@@ -218,6 +218,14 @@
   width: var(--mptk-s-full);
 }
 
+/* 二楼内滚区默认隐藏滚动条兜底。 */
+.mptk-kit-second-floor__scroll--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
 /* 底部居中悬浮关闭把手：不占二楼内容流高度，不挡底栏两侧点击，点击或上推返回一楼；
  * 局部 panel 模式不加全屏安全区底距，底间距取 --mptk-space-3（24rpx，为上一版 16rpx 的 1.5 倍）。 */
 .mptk-kit-second-floor__handle {

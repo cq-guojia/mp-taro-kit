@@ -20,6 +20,14 @@
   max-width: 100%;
 }
 
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-image-popup__scroll--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
 
 /* 多图切页：JS 按当前页图片比例重算并内联 Swiper 高度，这里让高度平滑过渡——
    参考笔记浏览页的 swiper 高度动画，避免矮图/高图切换时图片和关闭按钮上下瞬跳。

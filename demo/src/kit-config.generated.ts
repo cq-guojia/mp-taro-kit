@@ -1,4 +1,4 @@
-// @mptk-inputs:4e11e06409fc
+// @mptk-inputs:5a4a22150650
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（当前生效配置与可配项清单）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -4819,7 +4819,7 @@ export const KIT_CONFIG_ROWS: KitConfigRow[] = [
       "label": "运行时默认 · kitPage.showScrollbar",
       "group": "runtime",
       "groupLabel": "运行时默认",
-      "value": "true",
+      "value": "false",
       "alias": "",
       "unit": "",
       "note": "kitPage.showScrollbar",

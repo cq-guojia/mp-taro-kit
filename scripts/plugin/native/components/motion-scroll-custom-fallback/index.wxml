@@ -2,7 +2,7 @@
   <view class="mptk-motion-scroll__backdrop" style="{{_backdropStyle}}"><slot name="backdrop" /></view>
   <view id="mptk-surface-track" class="mptk-motion-scroll__track {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}" style="{{_trackStyle}}{{_surfaceStyle}}">
     <view class="mptk-motion-scroll__leading" style="{{_leadingStyle}}"><slot name="leading" /></view>
-    <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport mptk-motion-scroll__viewport--custom {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
+    <scroll-view id="mptk-scroll-view" class="mptk-motion-scroll__viewport mptk-motion-scroll__viewport--custom {{showScrollbar ? '' : 'mptk-motion-scroll__viewport--hide-bar'}} {{backdropInteractive ? 'mptk-motion-scroll__passive' : ''}}"
       type="custom" enhanced
       scroll-y="{{scrollY && !_fallbackFrozen}}" bounces="{{bounces}}" show-scrollbar="{{showScrollbar}}"
       enable-back-to-top="{{enableBackToTop}}"

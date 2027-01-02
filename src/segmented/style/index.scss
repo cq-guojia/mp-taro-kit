@@ -112,6 +112,14 @@
   white-space: var(--mptk-s-white-space-nowrap);
 }
 
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-seg__scroll--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
 /* fit 的根节点按内容宽，不能吃父级百分比：Cell 值位是不定宽 flex 子项，
    width:100% 在开发者工具 Skyline 里会解析成 0（真机按内容宽），整块消失。
    里面是普通 View，配 flex-basis:auto，整条宽度链都由内容给出，不依赖父级是否确定宽，

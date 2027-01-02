@@ -35,6 +35,14 @@
   padding-top: calc(env(safe-area-inset-top) + var(--mptk-c-navbar-h));
 }
 
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-drawer__body--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
 
 /* 底部留白放在滚动内容末尾（不是面板/ScrollView 自身），随滚动滑上去、可视区保持全高。
    呼吸兜底在这里；注入真值后由 Drawer.tsx 写行内 max(呼吸, 横条) 覆盖。 */

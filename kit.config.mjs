@@ -718,7 +718,7 @@ export default {
     "kitPage": {  // KitPage 内置滚动壳、下拉刷新与下拉二楼的全局默认；6.x 默认关闭内置滚动以兼容旧页面
       "scroll": false,          // 是否默认启用内置滚动壳；宿主在 kit.config.mjs 打开后全页生效，单页用 scroll={false} 关闭
       "lowerThreshold": 50,     // 触底阈值（px，沿用 scroll-view lower-threshold）
-      "showScrollbar": true,    // 滚动条显隐（Skyline 不显示，WebView 生效）
+      "showScrollbar": false,   // 滚动条显隐（默认隐藏；Skyline 不显示，WebView 生效）
       "safeAreaBottom": true,   // 底部安全区是否作为滚动内容尾距，不截短可视区
       "bounces": false,         // 到顶/到底弹性回弹；默认 false（未配置刷新/二楼时不拉出底色），显式 true 恢复
       "pullDownRefresh": {      // 下拉刷新默认样式、阈值与外观；实际开启由页面传 pullDownRefresh={{ onRefresh }}
