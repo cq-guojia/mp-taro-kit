@@ -617,18 +617,22 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(read('scripts/plugin/index.cjs'), /applyDisableScroll/, '插件缺 disableScroll 自动注入')
 
   const appJson = JSON.parse(read('demo/dist/app.json'))
-  // demo 是 flow 宿主（runtime.kitPage.scroll: true）：只注册并 emit flow 外壳；
-  // custom / custom-fallback 两套外壳按模式发射，未开 custom 滚动的宿主不得进产物（V4）。
+  // MotionScroll 引用时始终同时注册并 emit 全部 3 个首帧定型外壳（避免单页 scroll={{ mode: 'custom' }} 丢壳）。
   assert.deepEqual(
     appJson.usingComponents,
-    { 'mptk-motion-scroll': '/mptk-native/motion-scroll/index' },
-    '只注册 MotionScroll 按需 emit 的首帧定型外壳',
+    {
+      'mptk-motion-scroll': '/mptk-native/motion-scroll/index',
+      'mptk-motion-scroll-custom': '/mptk-native/motion-scroll-custom/index',
+      'mptk-motion-scroll-custom-fallback': '/mptk-native/motion-scroll-custom-fallback/index',
+    },
+    '必须注册 MotionScroll 全部三个首帧定型外壳',
   )
-  for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
-    assert.equal(existsSync(`${root}/demo/dist/mptk-native/motion-scroll/${file}`), true, `演示站缺 motion-scroll/${file}`)
-  }
-  for (const name of ['motion-scroll-custom', 'motion-scroll-custom-fallback']) {
-    assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}`), false, `flow 宿主不得发射 ${name} 外壳`)
+  for (const name of ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+      assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}/${file}`), true, `演示站缺 ${name}/${file}`)
+    }
+    const wxss = read(`demo/dist/mptk-native/${name}/index.wxss`)
+    assert.doesNotMatch(wxss, /@import/, `${name}/index.wxss 必须自包含，不留相对 @import`)
   }
   assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-core.js`), true, '演示站缺 shared/motion-core.js')
   assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-scroll-definition.js`), true, '演示站缺 shared/motion-scroll-definition.js')

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { DEFAULT_SURFACE_TOKEN_COLORS } from '../config/kit-config.generated.js'
 import { createSingleton } from '../utils/singleton.js'
 import type { PullDownRefreshIndicatorState, PullDownRefreshStyle } from './pull-down-refresh.js'
 import { isRecord, pick, pickNumber } from './policy-merge.js'
@@ -179,19 +180,8 @@ export function resolvePullDownRingColor(color?: string): string {
   return NAMED_RING_COLORS[trimmed.toLowerCase()] ?? trimmed
 }
 
-/** 语义面 token 的明暗具体色值：与 kit.config.mjs semantic.role 严格同源（SVG fill 不识别 CSS var）。 */
-export const SURFACE_TOKEN_COLORS = {
-  light: {
-    '--mptk-surface-base': '#f2f3f5',
-    '--mptk-surface-1': '#fff',
-    '--mptk-surface-3': '#e9ecf1',
-  },
-  dark: {
-    '--mptk-surface-base': '#15181c',
-    '--mptk-surface-1': '#1f2329',
-    '--mptk-surface-3': '#2d333b',
-  },
-} as const
+/** 语义面 token 的明暗具体色值：直接取自配置生成器（与 kit.config.mjs 单一真源，供 SVG fill 等不识别 var() 的场景）。 */
+export const SURFACE_TOKEN_COLORS = DEFAULT_SURFACE_TOKEN_COLORS
 
 export type SurfaceTokenColor = keyof typeof SURFACE_TOKEN_COLORS.light
 

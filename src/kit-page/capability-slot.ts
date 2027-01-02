@@ -5,6 +5,7 @@
  */
 import type { ComponentType } from 'react'
 import type { ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
+import type { SecondFloorLayerProps } from './SecondFloorLayer.js'
 import type { useSecondFloorGuide as realUseSecondFloorGuide } from './use-second-floor-guide.js'
 import type { LoadingFollowCount as RealLoadingFollowCount } from './LoadingFollowCount.js'
 import { createSingleton } from '../utils/singleton.js'
@@ -14,6 +15,7 @@ export type LoadingFollowCountComponent = typeof RealLoadingFollowCount
 
 export interface KitPageCapabilities {
   ElasticWaveIndicator?: ComponentType<ElasticWaveIndicatorProps>
+  SecondFloorLayer?: ComponentType<SecondFloorLayerProps>
   useSecondFloorGuide?: UseSecondFloorGuide
   LoadingFollowCount?: LoadingFollowCountComponent
 }

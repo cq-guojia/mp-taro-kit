@@ -206,80 +206,90 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
   const keyOf = (key: string): string => prefixedKey(namespace, key, scope)
   const dOf = (): DriverSlot => requireDriver(ownDriver ?? storageRegistry.driver)
 
-  function getSync<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): StorageResult<T> {
+  function syncDriver(requireInfo = false): DriverSlot {
     const d = dOf()
+    if (!d.success) return d
+    if (!d.driver.capabilities.sync) return { success: false, error: unsupported('sync') }
+    if (requireInfo && d.driver.infoSync === undefined) return { success: false, error: unsupported('info') }
+    return d
+  }
+
+  function asyncDriver(requireInfo = false): DriverSlot {
+    const d = dOf()
+    if (!d.success) return d
+    if (!d.driver.capabilities.async) return { success: false, error: unsupported('async') }
+    if (requireInfo && d.driver.info === undefined) return { success: false, error: unsupported('info') }
+    return d
+  }
+
+  function withSync<T>(operation: string, requireInfo: boolean, run: (driver: StorageDriver) => StorageResult<T>): StorageResult<T> {
+    const d = syncDriver(requireInfo)
     if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
     try {
-      const text = d.driver.getSync(keyOf(key))
-      return text === null ? missing() : decodeValue<T>(text, codec, guard, opts?.raw === true)
+      return run(d.driver)
     } catch (cause) {
-      return asStorageError('读取', cause)
+      return asStorageError(operation, cause)
     }
+  }
+
+  async function withAsync<T>(
+    operation: string,
+    requireInfo: boolean,
+    run: (driver: StorageDriver) => Promise<StorageResult<T>>,
+  ): Promise<StorageResult<T>> {
+    const d = asyncDriver(requireInfo)
+    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
+    try {
+      return await run(d.driver)
+    } catch (cause) {
+      return asStorageError(operation, cause)
+    }
+  }
+
+  function isExpiredRecord(text: string | null): boolean {
+    if (text === null) return false
+    const decoded = codec.decode(text)
+    return decoded.success && isEnvelope(decoded.value) && isExpired(decoded.value.expiresAt)
+  }
+
+  function getSync<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): StorageResult<T> {
+    return withSync('读取', false, (driver) => {
+      const text = driver.getSync(keyOf(key))
+      return text === null ? missing() : decodeValue<T>(text, codec, guard, opts?.raw === true)
+    })
   }
 
   function setSync<T>(key: string, value: T, opts?: { ttlMs?: number; raw?: boolean }): StorageResult<void> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
-    const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
-    if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
-    try {
-      d.driver.setSync(keyOf(key), text.text)
+    return withSync('写入', false, (driver) => {
+      const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
+      if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
+      driver.setSync(keyOf(key), text.text)
       return success(undefined)
-    } catch (cause) {
-      return asStorageError('写入', cause)
-    }
+    })
   }
 
   function removeSync(key: string): StorageResult<void> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.sync) return fail('unsupported', unsupported('sync').message)
-    try {
-      d.driver.removeSync(keyOf(key))
+    return withSync('删除', false, (driver) => {
+      driver.removeSync(keyOf(key))
       return success(undefined)
-    } catch (cause) {
-      return asStorageError('删除', cause)
-    }
-  }
-
-  type InfoSlot = { success: true; info: StorageInfo } | { success: false; error: StorageError }
-
-  function readInfoSync(): InfoSlot {
-    const d = dOf()
-    if (!d.success) return { success: false, error: d.error }
-    if (!d.driver.capabilities.sync || d.driver.infoSync === undefined) return { success: false, error: unsupported('info') }
-    try {
-      return { success: true, info: d.driver.infoSync() }
-    } catch (cause) {
-      return { success: false, error: platformError('读取容量', cause) }
-    }
+    })
   }
 
   function infoSync(): StorageResult<StorageInfo> {
-    const result = readInfoSync()
-    return result.success ? success(result.info) : fail(result.error.code, result.error.message, result.error.cause)
+    return withSync('读取容量', true, (driver) => success(driver.infoSync!()))
   }
 
   function keysSync(): StorageResult<string[]> {
-    const info = readInfoSync()
-    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
-    return success(businessKeys(namespace, info.info.keys, scope))
+    const result = infoSync()
+    if (result.status !== 'success') return propagate(result)
+    return success(businessKeys(namespace, result.value.keys, scope))
   }
 
   function clearSync(): StorageResult<void> {
-    const info = readInfoSync()
-    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    try {
-      for (const key of info.info.keys.filter((k) => inNamespace(namespace, k, scope))) d.driver.removeSync(key)
+    return withSync('清空', true, (driver) => {
+      for (const key of driver.infoSync!().keys.filter((k) => inNamespace(namespace, k, scope))) driver.removeSync(key)
       return success(undefined)
-    } catch (cause) {
-      const e = platformError('清空', cause)
-      return fail(e.code, e.message, cause)
-    }
+    })
   }
 
   function hasSync(key: string): StorageResult<boolean> {
@@ -289,77 +299,43 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
   }
 
   function cleanupSync(): StorageResult<number> {
-    const info = readInfoSync()
-    if (!info.success) return fail(info.error.code, info.error.message, info.error.cause)
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    try {
+    return withSync('清理过期数据', true, (driver) => {
       let removed = 0
-      for (const key of info.info.keys.filter((k) => inNamespace(namespace, k, scope))) {
-        const text = d.driver.getSync(key)
-        if (text === null) continue
-        const decoded = codec.decode(text)
-        if (!decoded.success) continue
-        if (isEnvelope(decoded.value) && isExpired(decoded.value.expiresAt)) {
-          d.driver.removeSync(key)
+      for (const key of driver.infoSync!().keys.filter((k) => inNamespace(namespace, k, scope))) {
+        if (isExpiredRecord(driver.getSync(key))) {
+          driver.removeSync(key)
           removed += 1
         }
       }
       return success(removed)
-    } catch (cause) {
-      const e = platformError('清理过期数据', cause)
-      return fail(e.code, e.message, cause)
-    }
+    })
   }
 
-  async function get<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): Promise<StorageResult<T>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
-    try {
-      const text = await d.driver.get(keyOf(key))
+  function get<T>(key: string, guard?: ReadGuard<T>, opts?: { raw?: boolean }): Promise<StorageResult<T>> {
+    return withAsync('读取', false, async (driver) => {
+      const text = await driver.get(keyOf(key))
       return text === null ? missing() : decodeValue<T>(text, codec, guard, opts?.raw === true)
-    } catch (cause) {
-      return asStorageError('读取', cause)
-    }
+    })
   }
 
-  async function set<T>(key: string, value: T, opts?: { ttlMs?: number; raw?: boolean }): Promise<StorageResult<void>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
-    const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
-    if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
-    try {
-      await d.driver.set(keyOf(key), text.text)
+  function set<T>(key: string, value: T, opts?: { ttlMs?: number; raw?: boolean }): Promise<StorageResult<void>> {
+    return withAsync('写入', false, async (driver) => {
+      const text = encodeValue(value, codec, expiresAtOf(opts?.ttlMs, defaultTtlMs), opts?.raw === true)
+      if (!text.success) return fail(text.error.code, text.error.message, text.error.cause)
+      await driver.set(keyOf(key), text.text)
       return success(undefined)
-    } catch (cause) {
-      return asStorageError('写入', cause)
-    }
+    })
   }
 
-  async function remove(key: string): Promise<StorageResult<void>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async) return fail('unsupported', unsupported('async').message)
-    try {
-      await d.driver.remove(keyOf(key))
+  function remove(key: string): Promise<StorageResult<void>> {
+    return withAsync('删除', false, async (driver) => {
+      await driver.remove(keyOf(key))
       return success(undefined)
-    } catch (cause) {
-      return asStorageError('删除', cause)
-    }
+    })
   }
 
-  async function info(): Promise<StorageResult<StorageInfo>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
-    try {
-      return success(await d.driver.info())
-    } catch (cause) {
-      const e = platformError('读取容量', cause)
-      return fail(e.code, e.message, cause)
-    }
+  function info(): Promise<StorageResult<StorageInfo>> {
+    return withAsync('读取容量', true, async (driver) => success(await driver.info!()))
   }
 
   async function keys(): Promise<StorageResult<string[]>> {
@@ -373,17 +349,12 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
    * 脏键（非法转义）重编码后会变成另一个键，删不掉却仍报成功；空业务键还会让整轮抛错中断。
    * 同步版 clearSync 本来就是这么做的，两侧口径必须一致。
    */
-  async function clear(): Promise<StorageResult<void>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
-    try {
-      const listed = await d.driver.info()
-      for (const key of listed.keys.filter((k) => inNamespace(namespace, k, scope))) await d.driver.remove(key)
+  function clear(): Promise<StorageResult<void>> {
+    return withAsync('清空', true, async (driver) => {
+      const listed = await driver.info!()
+      for (const key of listed.keys.filter((k) => inNamespace(namespace, k, scope))) await driver.remove(key)
       return success(undefined)
-    } catch (cause) {
-      return asStorageError('清空', cause)
-    }
+    })
   }
 
   async function has(key: string): Promise<StorageResult<boolean>> {
@@ -393,27 +364,18 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
   }
 
   /** 与 cleanupSync 同口径：按平台键过滤后直接解码判过期，不经过业务键往返。 */
-  async function cleanup(): Promise<StorageResult<number>> {
-    const d = dOf()
-    if (!d.success) return fail(d.error.code, d.error.message, d.error.cause)
-    if (!d.driver.capabilities.async || d.driver.info === undefined) return fail('unsupported', unsupported('info').message)
-    try {
-      const listed = await d.driver.info()
+  function cleanup(): Promise<StorageResult<number>> {
+    return withAsync('清理过期数据', true, async (driver) => {
+      const listed = await driver.info!()
       let removed = 0
       for (const key of listed.keys.filter((k) => inNamespace(namespace, k, scope))) {
-        const text = await d.driver.get(key)
-        if (text === null) continue
-        const decoded = codec.decode(text)
-        if (!decoded.success) continue
-        if (isEnvelope(decoded.value) && isExpired(decoded.value.expiresAt)) {
-          await d.driver.remove(key)
+        if (isExpiredRecord(await driver.get(key))) {
+          await driver.remove(key)
           removed += 1
         }
       }
       return success(removed)
-    } catch (cause) {
-      return asStorageError('清理过期数据', cause)
-    }
+    })
   }
 
   async function getMany<T>(keys: string[], guard?: ReadGuard<T>): Promise<BatchResult<T>> {

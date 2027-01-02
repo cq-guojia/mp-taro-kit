@@ -1,4 +1,4 @@
-// @mptk-inputs:98d6baf18dc1
+// @mptk-inputs:71ada3969f76
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -281,4 +281,17 @@ export const DEFAULT_BUTTON_COLOR_POLICY = {
     },
     "surfaceLight": "#f2f3f5",
     "surfaceDark": "#15181c",
+  }
+
+export const DEFAULT_SURFACE_TOKEN_COLORS = {
+    "light": {
+      "--mptk-surface-base": "#f2f3f5",
+      "--mptk-surface-1": "#fff",
+      "--mptk-surface-3": "#e9ecf1",
+    },
+    "dark": {
+      "--mptk-surface-base": "#15181c",
+      "--mptk-surface-1": "#1f2329",
+      "--mptk-surface-3": "#2d333b",
+    },
   }

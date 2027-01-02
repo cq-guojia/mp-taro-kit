@@ -1,9 +1,9 @@
 import { View } from '@tarojs/components'
-import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { getKitConfig } from '../config/kit-config.js'
 import { Overlay } from '../overlay/Overlay.js'
 import { resolveBottomInset } from '../utils/safe-inset.js'
-import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { safeAreaState } from '../utils/safe-area.js'
 import { PageKeyContext } from '../hooks/use-page-context.js'
 import { useLoadingState } from '../loading/use-loading-state.js'
 import { Loader } from '../loading/Loader.js'
@@ -123,7 +123,9 @@ export function LoadingFollowCount({ bottomOffset: pageBottomOffset }: { bottomO
   const bottomOffsetRpx = Number.isFinite(effectiveBottomOffset) && effectiveBottomOffset > 0
     ? effectiveBottomOffset
     : 0
-  const bottom = resolveBottomInset(getSafeAreaSnapshot()).paddingBottom
+  const safeStore = safeAreaState()
+  const safeSnapshot = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
+  const bottom = resolveBottomInset(safeSnapshot).paddingBottom
   let badgeStyle: CSSProperties = {}
   if (bottom > 0) {
     // 安全区真值是运行时逻辑 px，偏移是 750 稿 rpx：calc 允许混单位相加，偏移叠加在安全区 bottom 之上。

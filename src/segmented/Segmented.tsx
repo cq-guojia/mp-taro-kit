@@ -567,13 +567,13 @@ export function Segmented<T extends string = string>({
   }, [activeIndex, display, flushQueuedScroll, needsScrollMeasure])
 
   useEffect(() => {
-    if (!needsQuery) return undefined
+    if (!needsQuery || typeof Taro.onWindowResize !== 'function') return undefined
     const onResize = (): void => {
       measure()
     }
     Taro.onWindowResize(onResize)
     return () => {
-      Taro.offWindowResize(onResize)
+      if (typeof Taro.offWindowResize === 'function') Taro.offWindowResize(onResize)
     }
   }, [measure, needsQuery])
 

@@ -596,7 +596,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
     assert.equal(plugin.applyMotionUsingComponents(appJson, used), 1)
     assert.deepEqual(appJson.usingComponents, { 'mptk-motion-track': '/mptk-native/motion-track/index' })
 
-    // MotionScroll 引用时三个首帧定型外壳与共享定义一起按需 emit（scrollMode 可为运行期 prop）。
+    // MotionScroll 引用时三个首帧定型外壳与共享定义一起按需 emit，且共享样式在发射期内联回各外壳，产物无相对 @import。
     const emittedScroll = []
     const scrollUsed = plugin.emitMotionAssets(
       { 'app.js': { type: 'chunk', code: read('dist/motion-scroll/index.js') } },
@@ -607,23 +607,13 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       'motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback',
     ])
     assert.ok(emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
-    assert.ok(emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll.wxss'), '共享滚动样式必须只 emit 一份')
+    assert.ok(!emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll.wxss'), '共享滚动样式已内联，不另发无引用的独立文件')
     for (const shell of ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']) {
       assert.ok(emittedScroll.some((asset) => asset.fileName === `mptk-native/${shell}/index.js`))
       const shellWxss = String(emittedScroll.find((asset) => asset.fileName === `mptk-native/${shell}/index.wxss`)?.source)
-      assert.match(shellWxss, /@import "\.\.\/shared\/motion-scroll\.wxss";/, `${shell} 的 wxss 只留共享样式引用`)
+      assert.doesNotMatch(shellWxss, /@import/, `${shell} 产物 wxss 必须自包含，不留相对 @import`)
+      assert.match(shellWxss, /\.mptk-motion-scroll\{/, `${shell} 产物 wxss 必须包含完整样式本体`)
     }
-
-    // 宿主未开 custom 滚动：custom / custom-fallback 两套外壳不发射，flow 外壳照常。
-    const emittedFlowOnly = []
-    const flowOnly = plugin.emitMotionAssets(
-      { 'app.js': { type: 'chunk', code: read('dist/motion-scroll/index.js') } },
-      (asset) => { emittedFlowOnly.push(asset) },
-      nativeRoot,
-      { allowCustomScroll: false },
-    )
-    assert.deepEqual(flowOnly.map((item) => item.name), ['motion-scroll'])
-    assert.ok(emittedFlowOnly.every((asset) => !asset.fileName.includes('motion-scroll-custom')), '未开 custom 不得发射 custom 外壳')
 
     // 全原语引用时路径与文件数齐全。
     const emittedAll = []
@@ -633,7 +623,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       nativeRoot,
     )
     assert.equal(all.length, manifest.COMPONENTS.length)
-    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 3)
+    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 2)
     assert.ok(emittedAll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
     const definition = emittedAll.find((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js')
     assert.match(String(definition.source), /require\('\.\/motion-core\.js'\)/)

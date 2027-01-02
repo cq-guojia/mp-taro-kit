@@ -4,8 +4,9 @@ import '../close-glyph/style/index.css'
 import '../nav-bar/style/index.css'
 import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import Taro, { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
+import './with-features.js'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import Taro, { useDidShow } from '@tarojs/taro'
 import { ScrollView, Text, View } from '@tarojs/components'
 import { getThemeSnapshot } from '../theme/theme.js'
 import { useThemeDark } from '../theme/use-theme.js'
@@ -34,7 +35,6 @@ import {
 import {
   getPullDownRefreshPolicy,
   mergePullDownRefreshPolicy,
-  resolveBackgroundStyle,
   resolvePullBackdrop,
   resolvePullLeadingGeometry,
   resolveThemedColor,
@@ -52,15 +52,13 @@ import {
   type ThemedColor,
 } from './pull-down-policy.js'
 import type { ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
+import type { MotionFrameChannel, SecondFloorLayerState, TwoLevelPhase } from './SecondFloorLayer.js'
 import { getKitPageCapabilities, noopUseSecondFloorGuide, warnMissingCapabilityOnce } from './capability-slot.js'
 import {
   resolveDefaultSecondFloorThreshold,
   resolveEffectiveMaxDistance,
-  resolvePullProgress,
   resolveSecondFloorHeight,
   resolveSecondFloorHeightPx,
-  resolveSecondFloorPreview,
-  resolveSecondFloorStatus,
   type SecondFloorMode,
   type SecondFloorStatus,
 } from './second-floor.js'
@@ -93,10 +91,9 @@ import {
   type MotionScrollSettleDetail,
   type MotionScrollThresholdDetail,
 } from '../motion-scroll/index.js'
-import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { NavBar, isNavBarVisibleAtTop, triggerNavBarDoubleTap, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getNavBarPresets, resolveNavBarExtraHeight, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
-import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { safeAreaState, type SafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
 import { getPageNavigationStyle } from './navigation-style.js'
 
@@ -107,15 +104,13 @@ export type {
 import { currentPageKey, currentPageRoute } from '../utils/page-route.js'
 import { hasPageShare, subscribePageShare } from '../share/registry.js'
 import { usePageShareFor } from './use-page-share.js'
-import { createPageLifecycle, type PageLifecycleCore } from './lifecycle-core.js'
-import { hasPageReadyPassed, resolveCurrentPageIdentity, resolvePageLifecycleHost } from './page-lifecycle-host.js'
+import { createPageLifecycle } from './lifecycle-core.js'
+import { resolvePageLifecycleHost } from './page-lifecycle-host.js'
+import { useBindPageLifecycleEvents } from './use-page-lifecycle.js'
 import {
-  bindPageLifecycleIdentity,
   createPageLifecycleEntry,
   getPageLifecycleEntry,
-  ownsPageLifecycleDriver,
   registerPageLifecycleKitPageDriver,
-  releasePageLifecycleEntry,
   setPageLifecycleEntry,
   subscribePageLifecycleOwner,
   unregisterPageLifecycleDriver,
@@ -127,13 +122,6 @@ interface ScrollNode {
 }
 
 type ScrollReceiver = (top: number) => void
-
-/** 下拉位移帧通道：dy 只广播给指示器与二楼预览局部子树，不触发 KitPage / 页面 children 重渲染。 */
-interface MotionFrameChannel {
-  get(): number
-  emit(dy: number): void
-  subscribe(listener: (dy: number) => void): () => void
-}
 
 function createMotionFrameChannel(): MotionFrameChannel {
   let value = 0
@@ -154,22 +142,25 @@ function createMotionFrameChannel(): MotionFrameChannel {
   }
 }
 
-/** 把页面壳的导航配置补成 NavBar 完整入参；几何只读注入真值，不在页面壳里另算一套。 */
-function buildKitPageNavBarProps(navBar: KitPageNavBarProps | false | undefined): NavBarProps | null {
+/** 把页面壳的导航配置补成 NavBar 完整入参；几何只读订阅到的安全区真值，不在页面壳里另算一套。 */
+function buildKitPageNavBarProps(
+  navBar: KitPageNavBarProps | false | undefined,
+  safeArea: SafeAreaSnapshot,
+): NavBarProps | null {
   if (!navBar) return null
-  const safeArea = getSafeAreaSnapshot()
   return resolveNavBarPresetProps(
     { statusBarHeight: safeArea.statusBar, menuButton: safeArea.menuButton, ...navBar },
     getNavBarPresets(),
   )
 }
 
-/** 渐显阈值折算：750 稿数字 / 'Npx' / 'Nrpx' / 'N%'（百分比按视口高）→ 设备逻辑 px；非法值告警回默认。 */
+/** 渐显阈值折算：750 稿数字 / 'Npx' / 'Nrpx' / 'N%'（百分比按视口高）→ 设备逻辑 px；非法值经 onWarn 回调告警并回默认。 */
 function resolveScrollFadeLength(
   value: number | string | undefined,
   fallbackPx: number,
   viewportHeight: number,
   label: string,
+  onWarn?: (message: string) => void,
 ): number {
   if (value === undefined) return fallbackPx
   if (typeof value === 'string' && value.trim().endsWith('%')) {
@@ -178,25 +169,35 @@ function resolveScrollFadeLength(
   }
   const px = resolveLengthPx(value)
   if (px !== null) return Math.max(0, px)
-  console.warn(`[mp-taro-kit/kit-page] scrollFade.${label} 长度非法：${String(value)}，已回落默认值`)
+  onWarn?.(`[mp-taro-kit/kit-page] scrollFade.${label} 长度非法：${String(value)}，已回落默认值`)
   return fallbackPx
 }
 
-/** 页面级数值覆盖只接受有限正数，非法值开发期告警并回落全局默认。 */
-function resolvePositiveNumber(value: number | undefined, fallback: number, label: string): number {
+/** 页面级数值覆盖只接受有限正数，非法值经 onWarn 回调告警并回落全局默认。 */
+function resolvePositiveNumber(
+  value: number | undefined,
+  fallback: number,
+  label: string,
+  onWarn?: (message: string) => void,
+): number {
   if (value === undefined) return fallback
   if (!Number.isFinite(value) || value <= 0) {
-    console.warn(`[mp-taro-kit/kit-page] ${label} 必须是有限正数，收到 ${String(value)}，已回落默认值 ${String(fallback)}`)
+    onWarn?.(`[mp-taro-kit/kit-page] ${label} 必须是有限正数，收到 ${String(value)}，已回落默认值 ${String(fallback)}`)
     return fallback
   }
   return value
 }
 
-/** 有限数值覆盖（允许负数 / 0，非法值开发期告警并回落默认）。 */
-function resolveFiniteNumber(value: number | undefined, fallback: number, label: string): number {
+/** 有限数值覆盖（允许负数 / 0，非法值经 onWarn 回调告警并回落默认）。 */
+function resolveFiniteNumber(
+  value: number | undefined,
+  fallback: number,
+  label: string,
+  onWarn?: (message: string) => void,
+): number {
   if (value === undefined) return fallback
   if (!Number.isFinite(value)) {
-    console.warn(`[mp-taro-kit/kit-page] ${label} 必须是有限数值，收到 ${String(value)}，已回落默认值 ${String(fallback)}`)
+    onWarn?.(`[mp-taro-kit/kit-page] ${label} 必须是有限数值，收到 ${String(value)}，已回落默认值 ${String(fallback)}`)
     return fallback
   }
   return value
@@ -206,12 +207,6 @@ function resolveFiniteNumber(value: number | undefined, fallback: number, label:
 function touchClientY(event: unknown, field: 'touches' | 'changedTouches'): number | null {
   const touch = (event as Record<string, readonly { clientY?: unknown }[] | undefined> | undefined)?.[field]?.[0]
   return typeof touch?.clientY === 'number' && Number.isFinite(touch.clientY) ? touch.clientY : null
-}
-
-/** 阻止触摸事件继续冒泡，避免同一手势在 ScrollView 与面板父节点被处理两次。 */
-function stopTouchPropagation(event: unknown): void {
-  const stop = (event as { stopPropagation?: () => void } | undefined)?.stopPropagation
-  if (typeof stop === 'function') stop.call(event)
 }
 
 /**
@@ -265,27 +260,7 @@ export interface KitPageSecondFloorOpenContext {
   close: () => void
 }
 
-export interface KitPageSecondFloorState {
-  status: KitPageSecondFloorStatus
-  /** 当前下拉位移（px）。 */
-  dy: number
-  /** 触发二楼的下拉阈值（px）。 */
-  threshold: number
-  /** 0..1 归一化下拉进度，供二楼内容做渐显/缩放。 */
-  progress: number
-  /** 主动关闭二楼并返回一楼（供自定义关闭按钮调用）。 */
-  close: () => void
-  /** 是否配置了展开二楼时收起顶部固定区（对应 `secondFloor.hideNavBar`）。 */
-  hideNavBar: boolean
-  /** `hideNavBar` 为真且二楼处于展开态（顶部固定区已全部收起）时为 true。 */
-  navBarCollapsed: boolean
-  /** 顶部固定区（navBar + header）实测总高度（px）；均未传时为 0。 */
-  topAreaHeight: number
-  /** 状态栏高度（px），取自 getSafeAreaSnapshot().statusBar。 */
-  statusBarHeight: number
-  /** 右上胶囊几何（px），取自 getSafeAreaSnapshot().menuButton；供业务避让胶囊。 */
-  menuButton: { top: number; height: number; left?: number; width?: number }
-}
+export type KitPageSecondFloorState = SecondFloorLayerState
 
 /**
  * 下拉二楼配置：Skyline 与 WebView、full 与 panel 共用一套 `<MotionScroll>` 状态流与 UI 契约。
@@ -425,92 +400,16 @@ function PageLifecycleDriver({
   host: PageLifecycleHost
   token: object
 }): null {
-  // 每次事件都按 host 现查核心：隐藏页认领身份 / 并入已有核心后 host 已切到真实身份，
-  // 不能用渲染闭包里旧的核心引用，否则会驱动已停掉的临时核心。
-  const readCore = (): PageLifecycleCore | null => getPageLifecycleEntry(host)?.core ?? null
-  // 同一页可能有多个 KitPage：事件到来时无人认领则由当前实例接管，已认领则只有认领者生效；
-  // 认领者卸载后释放 token，剩余实例在下一次页面事件自然接管。
-  const owns = (): boolean => {
-    const current = readCore()
-    return current !== null && ownsPageLifecycleDriver(host, current, token, 'kit-page')
-  }
-  const adoptIdentity = (): PageLifecycleCore | null => {
-    if (!host.deferredIdentity) return null
-    const current = readCore()
-    if (current === null) return null
-    const binding = bindPageLifecycleIdentity(host, current, resolveCurrentPageIdentity())
-    if (binding === null) return null
-    registerPageLifecycleKitPageDriver(host, binding.core, token)
-    return binding.core
-  }
-  // 隐藏页合并 show 被延后到微任务期间，同拍紧接的 hide 必须同样延后，
-  // 否则 hide() 同步调用会先于延后的 show() 入队，相位顺序颠倒。
-  const pendingMergedShowRef = useRef(false)
-  // 晚挂载兜底：下一拍仍未收到 onLoad 时跳过 load；页面已过 onReady 才一并跳过 ready。
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const current = readCore()
-      if (current !== null) current.settleMissedPhases(hasPageReadyPassed(host))
-    }, 0)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [host])
-  useLoad((params) => {
-    if (!owns()) return
-    readCore()?.load(params)
-  })
-  useReady(() => {
-    if (!owns()) return
-    readCore()?.ready()
-  })
-  useDidShow(() => {
-    if (host.deferredIdentity) {
-      const adopted = adoptIdentity()
-      if (adopted !== null) {
-        // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
-        // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
-        // 标记 pendingMergedShow：hide 分支据此决定是否需要延后一拍。
-        pendingMergedShowRef.current = true
-        void Promise.resolve().then(() => {
-          pendingMergedShowRef.current = false
-          if (!owns()) return
-          const current = readCore()
-          if (current === null) return
-          current.settleMissedPhases(hasPageReadyPassed(host))
-          current.show()
-        })
-        return
-      }
-    }
-    if (!owns()) return
-    const current = readCore()
-    if (current === null) return
-    current.settleMissedPhases(hasPageReadyPassed(host))
-    current.show()
-  })
-  useDidHide(() => {
-    if (!owns()) return
-    const run = () => {
-      const current = readCore()
-      if (current === null) return
-      current.settleMissedPhases(hasPageReadyPassed(host))
-      current.hide()
-    }
-    // 隐藏页合并 show 仍在微任务队列中时，hide 必须等它执行完再入队，
-    // 否则 hide() 同步先入队、show() 后入队，相位顺序颠倒。
-    if (pendingMergedShowRef.current) {
-      void Promise.resolve().then(run)
-      return
-    }
-    run()
-  })
-  useUnload(() => {
-    if (!owns()) return
-    const current = readCore()
-    if (current === null) return
-    current.unload()
-    releasePageLifecycleEntry(host, current)
+  useBindPageLifecycleEvents({
+    host,
+    token,
+    owner: 'kit-page',
+    // 每次事件都按 host 现查核心：隐藏页认领身份 / 并入已有核心后 host 已切到真实身份，
+    // 不能用渲染闭包里旧的核心引用，否则会驱动已停掉的临时核心。
+    readCore: () => getPageLifecycleEntry(host)?.core ?? null,
+    onAdopted: (adopted) => {
+      registerPageLifecycleKitPageDriver(host, adopted, token)
+    },
   })
   return null
 }
@@ -542,136 +441,6 @@ function readInitialViewportHeight(): number {
     // ignore
   }
   return 750
-}
-
-type TwoLevelPhase = 'idle' | 'open' | 'closing'
-
-/** 二楼卡片：预览态（半透明微缩）与展开/收起态共用同一节点，full / panel 只差容器高度。 */
-function SecondFloorPanel({
-  mode,
-  height,
-  node,
-  onClose,
-  closeButton,
-  scrollEnabled = true,
-  closeThreshold = 80,
-  closing = false,
-  phaseClass = '',
-  panelStyle,
-  panelRadius,
-  panelBackgroundStyle,
-}: {
-  mode: SecondFloorMode
-  height?: string
-  node: ReactNode
-  onClose: () => void
-  closeButton: {
-    enabled: boolean
-    render?: (close: () => void) => ReactNode
-    iconSize: number
-    bottom?: string
-    text: string
-  }
-  scrollEnabled?: boolean
-  closeThreshold?: number
-  closing?: boolean
-  phaseClass?: string
-  panelStyle?: CSSProperties
-  panelRadius?: string
-  panelBackgroundStyle?: CSSProperties
-}): ReactNode {
-  const gestureRef = useRef<{ startY: number | null; startTop: number; scrolled: boolean }>({
-    startY: null,
-    startTop: 0,
-    scrolled: false,
-  })
-  const innerScrollTopRef = useRef(0)
-
-  const handleTouchStart = (event: unknown): void => {
-    gestureRef.current = { startY: touchClientY(event, 'touches'), startTop: innerScrollTopRef.current, scrolled: false }
-  }
-  const handleInnerScroll = (event: unknown): void => {
-    const top = (event as { detail?: { scrollTop?: unknown } } | undefined)?.detail?.scrollTop
-    if (typeof top !== 'number' || !Number.isFinite(top)) return
-    innerScrollTopRef.current = top
-    if (Math.abs(top - gestureRef.current.startTop) > 2) gestureRef.current.scrolled = true
-  }
-  const handleTouchEnd = (event: unknown): void => {
-    const { startY, scrolled } = gestureRef.current
-    gestureRef.current.startY = null
-    if (startY === null || scrolled) return
-    const endY = touchClientY(event, 'changedTouches')
-    if (endY === null) return
-    if (startY - endY >= closeThreshold) onClose()
-  }
-  // Skyline 下 ScrollView 内的触摸不冒泡到外层，内滚区自己接一份并阻断冒泡，避免 WebView 双触发。
-  const handleScrollTouchStart = (event: unknown): void => {
-    stopTouchPropagation(event)
-    handleTouchStart(event)
-  }
-  const handleScrollTouchEnd = (event: unknown): void => {
-    stopTouchPropagation(event)
-    handleTouchEnd(event)
-  }
-
-  const classes = [
-    'mptk-kit-second-floor',
-    `mptk-kit-second-floor--${mode}`,
-    phaseClass,
-  ].filter(Boolean).join(' ')
-  const style: CSSProperties = {
-    ...(height === undefined ? {} : { height }),
-    ...(mode === 'panel' && panelRadius !== undefined
-      ? { borderBottomLeftRadius: panelRadius, borderBottomRightRadius: panelRadius }
-      : {}),
-    ...panelBackgroundStyle,
-    ...panelStyle,
-  }
-
-  return (
-    <View
-      className={classes}
-      style={style}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onTouchCancel={handleTouchEnd}
-    >
-      <ScrollView
-        className="mptk-kit-second-floor__body mptk-kit-second-floor__scroll mptk-kit-second-floor__scroll--hide-bar"
-        type="custom"
-        scrollY={scrollEnabled}
-        enhanced
-        bounces={false}
-        showScrollbar={false}
-        onScroll={handleInnerScroll}
-        onTouchStart={handleScrollTouchStart}
-        onTouchEnd={handleScrollTouchEnd}
-        onTouchCancel={handleScrollTouchEnd}
-      >
-        {node}
-      </ScrollView>
-      {closeButton.enabled ? (
-        <View
-          className={[
-            'mptk-kit-second-floor__handle',
-            mode === 'panel' ? 'mptk-kit-second-floor__handle--panel' : '',
-            closing ? 'mptk-kit-second-floor__handle--closing' : '',
-          ].filter(Boolean).join(' ')}
-          style={closeButton.bottom === undefined ? undefined : { bottom: closeButton.bottom }}
-          onClick={closeButton.render !== undefined || closing ? undefined : onClose}
-        >
-          {closeButton.render !== undefined ? closeButton.render(onClose) : (
-            <>
-              <View className="mptk-kit-second-floor__close-btn">
-                <CloseGlyph size={closeButton.iconSize} />
-              </View>
-              {closeButton.text ? <Text className="mptk-kit-second-floor__close-text">{closeButton.text}</Text> : null}
-            </>
-          )}
-        </View>
-      ) : null}
-    </View>
-  )
 }
 
 /**
@@ -814,274 +583,6 @@ function PullRefreshSlot({
   )
 }
 
-/**
- * 二楼浮层局部子树：同样订阅 dy 帧通道，独立承担预览渐显/微缩与展开/收起过渡，
- * 不随一楼滚动内容移动，也不触发整页重渲染。
- */
-function SecondFloorLayer({
-  channel,
-  phase,
-  settling,
-  settlingTargetHeight,
-  suppressed,
-  mode,
-  resolvedHeight,
-  threshold,
-  revealHeight,
-  previewStart,
-  hintEnd,
-  closeThreshold,
-  scrollEnabled,
-  closeButton,
-  panelCornersVisible,
-  panelRadius,
-  panelCornerColor,
-  panelBackgroundCss,
-  previewCurve,
-  guideOpacity,
-  transitionDurationMs,
-  transitionEasing,
-  onStateChange,
-  hideNavBar,
-  navBarCollapsed,
-  topAreaHeight,
-  statusBarHeight,
-  menuButton,
-  content,
-  onClose,
-  guidePeekActive = false,
-  guidePeekHeight = 0,
-}: {
-  channel: MotionFrameChannel
-  phase: TwoLevelPhase
-  settling: boolean
-  settlingTargetHeight: number
-  suppressed: boolean
-  mode: SecondFloorMode
-  resolvedHeight?: string
-  threshold: number
-  revealHeight: number
-  previewStart: number
-  hintEnd: number
-  closeThreshold: number
-  scrollEnabled: boolean
-  closeButton: {
-    enabled: boolean
-    render?: (close: () => void) => ReactNode
-    iconSize: number
-    bottom?: string
-    text: string
-  }
-  panelCornersVisible: boolean
-  panelRadius: string
-  panelCornerColor: string
-  panelBackgroundCss: string
-  previewCurve: { minOpacity: number; hintOpacity: number; maxOpacity: number; minScale: number; maxScale: number }
-  guideOpacity: number
-  transitionDurationMs: number
-  transitionEasing: string
-  onStateChange?: (state: SecondFloorStateSnapshot) => void
-  hideNavBar: boolean
-  navBarCollapsed: boolean
-  topAreaHeight: number
-  statusBarHeight: number
-  menuButton: { top: number; height: number; left?: number; width?: number }
-  content?: KitPageSecondFloorOptions['content']
-  onClose: () => void
-  guidePeekActive?: boolean
-  guidePeekHeight?: number
-}): ReactNode {
-  const [rawDy, setRawDy] = useState(() => channel.get())
-  useEffect(() => channel.subscribe((next) => {
-    setRawDy((prev) => (prev === next ? prev : next))
-  }), [channel])
-
-  // 松手进二楼时，把 content(state) 的 progress/dy 从松手瞬间平滑推进到 100%，与承载台/轨道 320ms 滑开同拍。
-  const progressCeiling = Math.max(revealHeight, threshold)
-  const [openProgressDy, setOpenProgressDy] = useState<number | null>(null)
-  useEffect(() => {
-    if (phase !== 'open') {
-      setOpenProgressDy(null)
-      return
-    }
-    const startDy = Math.max(channel.get(), 0)
-    const targetDy = progressCeiling
-    if (startDy >= targetDy) {
-      setOpenProgressDy(targetDy)
-      return
-    }
-    setOpenProgressDy(startDy)
-    const startAt = Date.now()
-    const timer = setInterval(() => {
-      const elapsed = Date.now() - startAt
-      const t = Math.min(elapsed / transitionDurationMs, 1)
-      const eased = 1 - (1 - t) ** 3
-      const next = startDy + (targetDy - startDy) * eased
-      setOpenProgressDy(t >= 1 ? targetDy : next)
-      if (t >= 1) clearInterval(timer)
-    }, 24)
-    return () => { clearInterval(timer) }
-  }, [phase, progressCeiling, channel, transitionDurationMs])
-
-  // 满宽同色底板从 dy=0 到展开全程恒定；刷新转圈与回缩期间只屏蔽二楼内容，绝不漏出预览残影。
-  // 引导 peek / retract 全程锁定 100% 宽度/缩放、60% 不透明度（不因微抖 rawDy>0 骤降到预览 0.08 闪烁消失）；
-  // 只有用户明确继续下拉（releaseForPull 把 guidePeekActive 置 false）后才切回跟手预览插值。
-  const guideVisual = phase === 'idle' && guidePeekActive && !settling
-  const effectiveRawDy = rawDy > 0 ? rawDy : guidePeekActive ? Math.max(guidePeekHeight, 0) : 0
-  const hidePanel = phase === 'idle' && suppressed
-  const preview = guideVisual
-    ? { progress: 1, opacity: guideOpacity, scale: 1 }
-    : resolveSecondFloorPreview(effectiveRawDy, previewStart, progressCeiling, hintEnd, previewCurve)
-  const inPreview = effectiveRawDy > previewStart || guideVisual
-  const visible = (phase !== 'idle' || inPreview || settling || guidePeekActive) && !hidePanel
-
-  let phaseClass = 'mptk-kit-second-floor--preview'
-  let panelStyle: CSSProperties
-  if (phase === 'open') {
-    phaseClass = 'mptk-kit-second-floor--open'
-    panelStyle = {
-      opacity: 1,
-      transform: 'scale(1)',
-      pointerEvents: 'auto',
-      transitionDuration: `${String(transitionDurationMs)}ms`,
-      transitionTimingFunction: transitionEasing,
-    }
-  } else if (phase === 'closing') {
-    phaseClass = 'mptk-kit-second-floor--closing'
-    panelStyle = {
-      opacity: 0,
-      transform: `scale(${String(Number(previewCurve.minScale.toFixed(4)))})`,
-      pointerEvents: 'none',
-      transitionDuration: `${String(transitionDurationMs)}ms`,
-      transitionTimingFunction: transitionEasing,
-    }
-  } else if (settling) {
-    phaseClass = 'mptk-kit-second-floor--settling'
-    panelStyle = {
-      opacity: 0,
-      transform: `scale(${String(Number(previewCurve.minScale.toFixed(4)))})`,
-      pointerEvents: 'none',
-      transitionDuration: `${String(transitionDurationMs)}ms`,
-      transitionTimingFunction: transitionEasing,
-    }
-  } else if (guideVisual) {
-    phaseClass = 'mptk-kit-second-floor--preview'
-    panelStyle = { opacity: guideOpacity, transform: 'scale(1)', pointerEvents: 'none' }
-  } else {
-    panelStyle = {
-      opacity: Number(preview.opacity.toFixed(4)),
-      transform: `scale(${String(Number(preview.scale.toFixed(4)))})`,
-      pointerEvents: 'none',
-    }
-  }
-
-  const closing = phase === 'closing'
-  const effectiveOpenDy = openProgressDy ?? progressCeiling
-  const openSettled = phase === 'open' && effectiveOpenDy >= progressCeiling
-  const state: KitPageSecondFloorState = {
-    status: closing
-      ? 'closing'
-      : phase === 'open'
-        ? 'open'
-        : resolveSecondFloorStatus({ dy: effectiveRawDy, threshold, nativeStatus: null, triggered: false }),
-    dy: closing ? 0 : phase === 'open' ? (openSettled ? threshold : Math.round(effectiveOpenDy)) : effectiveRawDy,
-    threshold,
-    progress: closing
-      ? 0
-      : phase === 'open'
-        ? (openSettled ? 1 : resolvePullProgress(effectiveOpenDy, progressCeiling))
-        : resolvePullProgress(effectiveRawDy, progressCeiling),
-    close: onClose,
-    hideNavBar,
-    navBarCollapsed,
-    topAreaHeight,
-    statusBarHeight,
-    menuButton,
-  }
-  const lastReportedStatusRef = useRef(state.status)
-  const onStateChangeRef = useRef(onStateChange)
-  onStateChangeRef.current = onStateChange
-  useEffect(() => {
-    if (lastReportedStatusRef.current === state.status) return
-    lastReportedStatusRef.current = state.status
-    try {
-      onStateChangeRef.current?.({
-        status: state.status,
-        dy: state.dy,
-        threshold: state.threshold,
-        progress: state.progress,
-      })
-    } catch (error) {
-      console.warn('[mp-taro-kit/kit-page] secondFloor.onStateChange 抛错：', error)
-    }
-  }, [state.status, state.dy, state.threshold, state.progress])
-  const node = typeof content === 'function' ? content(state) : content
-  const height = resolvedHeight ?? (mode === 'full' ? '100%' : undefined)
-  const panelBackgroundStyle = phase === 'open' || phase === 'closing'
-    ? resolveBackgroundStyle(panelBackgroundCss)
-    : undefined
-  const panel = (
-    <SecondFloorPanel
-      mode={mode}
-      height={height}
-      node={node}
-      onClose={onClose}
-      closeButton={closeButton}
-      scrollEnabled={scrollEnabled}
-      closeThreshold={closeThreshold}
-      closing={closing}
-      phaseClass={phaseClass}
-      panelStyle={panelStyle}
-      panelRadius={panelRadius}
-      panelBackgroundStyle={panelBackgroundStyle}
-    />
-  )
-  // 单一承载台始终包住 panel：idle → open → closing 零卸载重挂，松手时 height / scale / opacity 连续过渡。
-  const previewStageHeight = Math.max(Math.round(effectiveRawDy), 0)
-  const stageClass = [
-    'mptk-kit-second-floor__preview-stage',
-    phase === 'open' ? 'mptk-kit-second-floor__preview-stage--open' : '',
-    phase === 'closing' ? 'mptk-kit-second-floor__preview-stage--closing' : '',
-    phase === 'idle' && settling ? 'mptk-kit-second-floor__preview-stage--settling' : '',
-  ].filter(Boolean).join(' ')
-  // collapse 模式展开时从顶部区下沿过渡到 y = 0，关闭时原样倒带回下沿；fixed 始终贴顶部区下沿。
-  const previewStageTop = hideNavBar && phase === 'open' ? 0 : topAreaHeight
-  const stageHeightStyle: CSSProperties = phase === 'open' || phase === 'closing'
-    ? { height: height ?? `${String(progressCeiling)}px` }
-    : settling
-      ? { height: `${String(Math.max(Math.round(settlingTargetHeight), 0))}px` }
-      : { height: `${String(previewStageHeight)}px` }
-  const stageStyle: CSSProperties = {
-    ...(previewStageTop > 0 ? { top: `${String(previewStageTop)}px` } : {}),
-    ...stageHeightStyle,
-    ...(phase === 'open' || phase === 'closing' || (phase === 'idle' && settling)
-      ? {
-          transitionDuration: `${String(transitionDurationMs)}ms`,
-          transitionTimingFunction: transitionEasing,
-        }
-      : {}),
-  }
-  return (
-    <View className="mptk-kit-second-floor-backdrop">
-      {!visible ? null : (
-        <View className={stageClass} style={stageStyle}>
-          {mode === 'panel' && phase === 'open' && panelCornersVisible ? (
-            <View
-              className="mptk-kit-second-floor__panel-corners"
-              style={{
-                top: `calc(${height ?? '520rpx'} - ${panelRadius})`,
-                height: panelRadius,
-                backgroundColor: panelCornerColor,
-              }}
-            />
-          ) : null}
-          {panel}
-        </View>
-      )}
-    </View>
-  )
-}
-
 /** 页面壳：每页包一层即得到页面根容器（主题根标记 + 内容区底色）与右侧浮动列（默认回顶 + 业务 actions）。
  * 不继承、不编译注入、不碰滚动容器的受控状态——滚动位置只读喂给 hook。
  */
@@ -1107,6 +608,13 @@ export function KitPage({
   pullDownRefresh,
   secondFloor,
 }: KitPageProps) {
+  const renderWarnings: string[] = []
+  const queueWarn = (message: string): void => {
+    renderWarnings.push(message)
+  }
+  const warnedMessagesRef = useRef<Set<string>>(new Set())
+  const safeStore = safeAreaState()
+  const safeArea = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   const kitPageDefaults = getKitConfig().runtime.kitPage
   const scrollOption = scroll ?? kitPageDefaults.scroll
   const builtInScroll = scrollOption !== false
@@ -1120,6 +628,7 @@ export function KitPage({
     scrollOverrides?.lowerThreshold,
     kitPageDefaults.lowerThreshold,
     'scroll.lowerThreshold',
+    queueWarn,
   )
   const showScrollbar = scrollOverrides?.showScrollbar ?? kitPageDefaults.showScrollbar
   const safeAreaBottom = customScroll ? false : (scrollOverrides?.safeAreaBottom ?? kitPageDefaults.safeAreaBottom)
@@ -1156,11 +665,13 @@ export function KitPage({
     mergedPull.threshold,
     kitPageDefaults.pullDownRefresh.threshold,
     'pullDownRefresh.threshold',
+    queueWarn,
   )
   const configuredMaxDistance = resolvePositiveNumber(
     mergedPull.maxDistance,
     kitPageDefaults.pullDownRefresh.maxDistance,
     'pullDownRefresh.maxDistance',
+    queueWarn,
   )
   const refreshMaxDistance = Math.max(configuredMaxDistance, refreshThreshold)
   const refreshHaptic = mergedPull.haptic ?? true
@@ -1174,20 +685,23 @@ export function KitPage({
     dampingPage ?? dampingGlobal ?? dampingRuntime,
     1,
     'damping',
+    queueWarn,
   )
   const pullTransition = {
     settleMs: resolvePositiveNumber(
       mergedPull.transition?.settleMs,
       DEFAULT_SETTLE_ANIMATION_MS,
       'pullDownRefresh.transition.settleMs',
+      queueWarn,
     ),
     retractMs: resolvePositiveNumber(
       mergedPull.transition?.retractMs,
       DEFAULT_REFRESH_RETRACT_MS,
       'pullDownRefresh.transition.retractMs',
+      queueWarn,
     ),
   }
-  const waveOffsetY = resolveFiniteNumber(mergedPull.offsetY, 0, 'pullDownRefresh.offsetY')
+  const waveOffsetY = resolveFiniteNumber(mergedPull.offsetY, 0, 'pullDownRefresh.offsetY', queueWarn)
   const waveRing = mergedPull.ring
   const wavePulling = mergedPull.pulling
   const waveLoading = mergedPull.loading
@@ -1197,6 +711,7 @@ export function KitPage({
     mergedSecondFloor.closeThreshold,
     kitPageDefaults.secondFloor.closeThreshold,
     'secondFloor.closeThreshold',
+    queueWarn,
   )
   const secondFloorScrollEnabled = mergedSecondFloor.scrollEnabled ?? kitPageDefaults.secondFloor.scrollEnabled
   const secondFloorHaptic = mergedSecondFloor.haptic ?? false
@@ -1269,8 +784,7 @@ export function KitPage({
     if (resolvedRoute !== '') pageRouteRef.current = resolvedRoute
   }
   const pageRoute = pageRouteRef.current
-  const safeArea = getSafeAreaSnapshot()
-  const navBarProps = buildKitPageNavBarProps(navBar)
+  const navBarProps = buildKitPageNavBarProps(navBar, safeArea)
   const hasTopArea = navBarProps !== null || (header !== null && header !== undefined)
   const effectiveHideNavBar = builtInScroll && hasTopArea && mergedSecondFloor.hideNavBar === true
   const motionHeaderOffsetMode = effectiveHideNavBar ? 'collapse' : 'none'
@@ -1289,7 +803,7 @@ export function KitPage({
     && navBarProps !== null
     && (navBarProps.immersed === true || (navBarProps.scrollFade !== undefined && navBarProps.scrollFade !== false))
   ) {
-    console.warn('[mp-taro-kit/kit-page] scroll={false} 时 navBar 的 immersed / scrollFade 不会生效；请开启内置滚动壳')
+    queueWarn('[mp-taro-kit/kit-page] scroll={false} 时 navBar 的 immersed / scrollFade 不会生效；请开启内置滚动壳')
   }
   const resolvedScrollFade = navBarProps?.scrollFade
   const scrollFadeEnabled = builtInScroll && navBarProps !== null
@@ -1297,11 +811,11 @@ export function KitPage({
   const fadeDefaultStart = resolveLengthPx(80) ?? 40
   const fadeDefaultEnd = resolveLengthPx(280) ?? 140
   const fadeOptions = scrollFadeEnabled && typeof resolvedScrollFade === 'object' ? resolvedScrollFade : {}
-  const fadeStartRaw = resolveScrollFadeLength(fadeOptions.start, fadeDefaultStart, viewportHeight, 'start')
+  const fadeStartRaw = resolveScrollFadeLength(fadeOptions.start, fadeDefaultStart, viewportHeight, 'start', queueWarn)
   const fadeStart = Math.max(0, fadeStartRaw)
-  let fadeEnd = resolveScrollFadeLength(fadeOptions.end, fadeDefaultEnd, viewportHeight, 'end')
+  let fadeEnd = resolveScrollFadeLength(fadeOptions.end, fadeDefaultEnd, viewportHeight, 'end', queueWarn)
   if (fadeEnd < fadeStart + 1) {
-    console.warn(`[mp-taro-kit/kit-page] scrollFade.end (${String(fadeEnd)}) 必须大于 start (${String(fadeStart)})，已纠正为 start + 1`)
+    queueWarn(`[mp-taro-kit/kit-page] scrollFade.end (${String(fadeEnd)}) 必须大于 start (${String(fadeStart)})，已纠正为 start + 1`)
     fadeEnd = fadeStart + 1
   }
   const fadeMode = fadeOptions.mode === 'crossfade' ? 'crossfade' : 'overlay'
@@ -1346,6 +860,7 @@ export function KitPage({
     mergedSecondFloor.threshold,
     defaultSecondFloorThreshold,
     'secondFloor.threshold',
+    queueWarn,
   )
   // 顶部避让与停驻几何唯一真源：无栏 custom 页用 safeTop 只调顶部起点（默认 'auto' 只避状态栏），
   // 停驻槽高与触发/停驻相对位置和有导航栏时一致，不因避让规则改高度。
@@ -1381,6 +896,7 @@ export function KitPage({
     mergedPull.backgroundHeight,
     Math.max(pullGeometry.triggerSnap, pullGeometry.refreshSnap),
     'pullDownRefresh.backgroundHeight',
+    queueWarn,
   )
   // 两层正交：background 只管露出区底板（二楼模式保留 backdropBackground 兼容覆盖）；waveColor 只管波浪唇边与 panel 二楼下两角。
   const effectiveBackdropBackground = hasSecondFloor
@@ -1427,15 +943,17 @@ export function KitPage({
     mergedSecondFloor.indicatorOffsetY,
     SECOND_FLOOR_DEFAULT_INDICATOR_OFFSET_Y,
     'secondFloor.indicatorOffsetY',
+    queueWarn,
   )
   const secondFloorIndicatorFadeRange = resolvePositiveNumber(
     mergedSecondFloor.indicatorFadeRange,
     SECOND_FLOOR_DEFAULT_INDICATOR_FADE_RANGE,
     'secondFloor.indicatorFadeRange',
+    queueWarn,
   )
   const secondFloorSwitchRange = Math.max(
     0,
-    resolveFiniteNumber(mergedSecondFloor.switchRange, 0, 'secondFloor.switchRange'),
+    resolveFiniteNumber(mergedSecondFloor.switchRange, 0, 'secondFloor.switchRange', queueWarn),
   )
   const effectiveMaxDistance = resolveEffectiveMaxDistance(
     Math.max(refreshMaxDistance, pullGeometry.triggerThreshold),
@@ -1449,7 +967,16 @@ export function KitPage({
   const defaultRefreshOverscroll = pullGeometry.triggerSnap + Math.max(Math.round(viewportHeight * 0.45), 320)
   const explicitMaxOverscroll = mergedPull.maxOverscroll === undefined
     ? undefined
-    : resolvePositiveNumber(mergedPull.maxOverscroll, defaultRefreshOverscroll, 'pullDownRefresh.maxOverscroll')
+    : resolvePositiveNumber(mergedPull.maxOverscroll, defaultRefreshOverscroll, 'pullDownRefresh.maxOverscroll', queueWarn)
+  const renderWarningsKey = renderWarnings.join('\n')
+  useEffect(() => {
+    if (renderWarningsKey === '') return
+    for (const message of renderWarningsKey.split('\n')) {
+      if (warnedMessagesRef.current.has(message)) continue
+      warnedMessagesRef.current.add(message)
+      console.warn(message)
+    }
+  }, [renderWarningsKey])
   const refreshOverscrollTopMax = Math.max(explicitMaxOverscroll ?? defaultRefreshOverscroll, pullGeometry.triggerSnap)
   // 二楼开启时允许一直拉到目标展开高度（full = 整屏滚动视口；panel = 面板高度或蓄力上限），不再卡在 59% 屏高。
   const overscrollTopMax = hasSecondFloor
@@ -1495,9 +1022,11 @@ export function KitPage({
 
   const capabilities = getKitPageCapabilities()
   const LoadingFollowCount = capabilities.LoadingFollowCount
+  const SecondFloorLayer = capabilities.SecondFloorLayer
   const useSecondFloorGuide = capabilities.useSecondFloorGuide ?? noopUseSecondFloorGuide
   const defaultLoadingUiEnabled = getKitConfig().runtime.loading.defaultUi
   const missingPullIndicator = hasRefresh && customIndicator === undefined && !capabilities.ElasticWaveIndicator
+  const missingSecondFloorLayer = hasSecondFloor && !SecondFloorLayer
   const missingSecondFloorGuide = hasSecondFloor && guideOption !== undefined && !capabilities.useSecondFloorGuide
   const missingLoadingUi = defaultLoadingUiEnabled && !LoadingFollowCount
   useEffect(() => {
@@ -1505,6 +1034,12 @@ export function KitPage({
       warnMissingCapabilityOnce(
         'ElasticWaveIndicator',
         'pullDownRefresh 已开启但 ElasticWaveIndicator 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
+      )
+    }
+    if (missingSecondFloorLayer) {
+      warnMissingCapabilityOnce(
+        'SecondFloorLayer',
+        'secondFloor 已开启但 SecondFloorLayer 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
       )
     }
     if (missingSecondFloorGuide) {
@@ -1519,7 +1054,7 @@ export function KitPage({
         'runtime.loading.defaultUi 已开启但 LoadingFollowCount 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
       )
     }
-  }, [missingPullIndicator, missingSecondFloorGuide, missingLoadingUi])
+  }, [missingPullIndicator, missingSecondFloorLayer, missingSecondFloorGuide, missingLoadingUi])
   const guide = useSecondFloorGuide({
     guide: guideOption,
     enabled: hasSecondFloor,
@@ -2103,7 +1638,7 @@ export function KitPage({
                       onStateChange={mergedPull.onStateChange}
                     />
                   ) : undefined}
-                  backdrop={hasSecondFloor ? (
+                  backdrop={hasSecondFloor && SecondFloorLayer ? (
                     <SecondFloorLayer
                       channel={channel}
                       phase={twoLevelPhase}

@@ -11,6 +11,8 @@ import { type EdgeOffset } from '../utils/edge-offset.js'
 import { Popup, type PopupClosePosition, type PopupSurface } from '../popup/Popup.js'
 import type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction } from '../popup/action-types.js'
 import {
+  isTextAction,
+  readImageNaturalSize,
   resolveImageSize,
   type ImageNaturalSize,
   type ImageSizeInput,
@@ -18,10 +20,6 @@ import {
 } from '../utils/image-size.js'
 
 export type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction }
-
-function isTextAction(action: ImagePopupAction): action is ImagePopupTextAction {
-  return 'text' in action
-}
 
 /** 一组按钮的排布，控件级轴，不塞进单个 Button。 */
 export type ImagePopupActionsAlign = 'center' | 'left' | 'right'
@@ -162,11 +160,8 @@ function ActionImage({ action }: { action: ImagePopupImageAction }) {
     { containerWidth: ACTION_IMAGE_CONTAINER_WIDTH, natural },
   )
   const handleLoad = (event: { detail: { width: string | number; height: string | number } }) => {
-    const width = Number(event.detail.width)
-    const height = Number(event.detail.height)
-    if (width <= 0 || height <= 0) return
-    if (natural !== undefined && natural.width === width && natural.height === height) return
-    setNatural({ width, height })
+    const next = readImageNaturalSize(event, natural)
+    if (next !== null) setNatural(next)
   }
   return (
     <Image

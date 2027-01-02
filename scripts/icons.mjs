@@ -293,7 +293,14 @@ function buildAggregate() {
     path.join(root, 'src/icon/registry-all.ts'),
     registryAllBody(extraPacks),
   )
-  writeFileSync(path.join(root, 'src/icon/style-all.ts'), "import './style/index.css'\n")
+  // 全量样式改为逐包 JS CSS import，交给打包器按模块天然去重，避免与默认 common-base 重复打入两遍。
+  const styleAllBody = [
+    '// 本文件由 scripts/icons.mjs 生成，请勿手改。',
+    '// 全量图标样式：逐包引独立 CSS，让打包器按模块去重（避免与默认 common.base 重复打入）。',
+    ...publics.map((pack) => `import './fonts/${pack.id.split('.').join('-')}/style/index.css'`),
+    '',
+  ].join('\n')
+  writeFileSync(path.join(root, 'src/icon/style-all.ts'), styleAllBody)
 
   console.log(`[icons] icon 聚合入口已生成（${publics.length} 个对外库）`)
 }

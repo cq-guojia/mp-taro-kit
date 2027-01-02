@@ -1,18 +1,12 @@
-import { createElement, useContext, useEffect, useRef, useState } from 'react'
+import { createElement, useContext, useState } from 'react'
 import type { ComponentType } from 'react'
 import { View } from '@tarojs/components'
 import './style/index.css'
 import { PageKeyContext } from '../hooks/use-page-context.js'
-import { useOverlayLifecycle } from '../overlay/use-overlay-lifecycle.js'
+import { useOverlayLifecycle, useScopedHostMount } from '../overlay/use-overlay-lifecycle.js'
 import { commandHostState } from './state.js'
 import type { CommandHostConfig } from './state.js'
-import {
-  commandScopeOf,
-  hostMountScope,
-  isHostMounted,
-  markHostMounted,
-  markHostUnmounted,
-} from '../utils/host-mounts.js'
+import { commandScopeOf, hostMountScope, isHostMounted } from '../utils/host-mounts.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { nextGlobalSeq } from '../utils/singleton.js'
 
@@ -143,37 +137,13 @@ export function createCommandHost<TCommand, TResult>(
     const scope = hostMountScope(pageKey)
     const [token] = useState(() => `${kind}-host-${String(nextGlobalSeq('command-host-host'))}`)
     const { entries } = useOverlayLifecycle(state.lifecycle, { token, scope: pageKey })
-    const alive = useRef(false)
-    const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-    useEffect(() => {
-      if (scope === null) return undefined
-      alive.current = true
-      if (settleTimer.current !== undefined) {
-        clearTimeout(settleTimer.current)
-        settleTimer.current = undefined
-      }
-      markHostMounted(kind, scope || undefined)
-      return () => {
-        alive.current = false
-        markHostUnmounted(kind, scope || undefined)
-        // StrictMode 的模拟卸载会立刻复挂：延后一拍再结算，免得把本页仍打开的 Promise 误收掉。
-        settleTimer.current = setTimeout(() => {
-          if (alive.current) return
-          settleTimer.current = undefined
-          const snapshot = state.lifecycle.getSnapshot()
-          for (const id of state.lifecycle.release(token)) {
-            const payload = state.lifecycle.dismiss(id)
-            if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
-              settleFallback(payload.resolve)
-            }
-          }
-          if (!isHostMounted(kind)) {
-            state.lifecycle.clear((payload) => settleFallback(payload.resolve))
-          }
-        }, 0)
-      }
-    }, [token, scope])
+    useScopedHostMount({
+      kind,
+      scope,
+      token,
+      lifecycle: state.lifecycle,
+      onSettle: (payload) => settleFallback(payload.resolve),
+    })
 
     const visible = entries.filter((entry) => state.lifecycle.owns(entry.id, token))
     if (visible.length === 0) return null

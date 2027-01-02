@@ -505,7 +505,8 @@ test('抽屉顶部让位：与 Popup 左右档同一口径', () => {
   const css = read(NAV_CSS)
   const src = read('src/drawer/Drawer.tsx')
   assert.match(src, /resolveTopInset\('nav-bar', snapshot\)/, '抽屉读同一份真值，让到导航栏下')
-  assert.match(src, /getSafeAreaSnapshot\(\)/, '抽屉快照取自 runtime 注入')
+  assert.match(src, /safeAreaState\(\)/, '抽屉通过 safeAreaState() 订阅安全区真值')
+  assert.match(src, /useSyncExternalStore/, '抽屉快照需响应式订阅 runtime 注入')
   assert.doesNotMatch(src, /top: `\$\{/, '抽屉面板同样不许用内联 top 探出')
   assert.match(
     css,

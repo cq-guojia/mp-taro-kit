@@ -4,9 +4,15 @@
  */
 import { registerKitPageCapabilities } from './capability-slot.js'
 import { ElasticWaveIndicator } from './ElasticWaveIndicator.js'
+import { SecondFloorLayer } from './SecondFloorLayer.js'
 import { useSecondFloorGuide } from './use-second-floor-guide.js'
 import { LoadingFollowCount } from './LoadingFollowCount.js'
 
-registerKitPageCapabilities({ ElasticWaveIndicator, useSecondFloorGuide, LoadingFollowCount })
+registerKitPageCapabilities({
+  ElasticWaveIndicator,
+  SecondFloorLayer,
+  useSecondFloorGuide,
+  LoadingFollowCount,
+})
 
 export { ElasticWaveIndicator, type ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'

@@ -1,13 +1,12 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
-import { isHostMounted, markHostMounted, markHostUnmounted } from '../utils/host-mounts.js'
 import { dialogState } from './state.js'
 import type { DialogPayload } from './state.js'
 import { ContentPopup } from '../content-popup/ContentPopup.js'
 import type { ContentPopupAction } from '../content-popup/ContentPopup.js'
 import { PageKeyContext } from '../hooks/use-page-context.js'
 import { hostMountScope } from '../utils/host-mounts.js'
-import { useOverlayLifecycle } from '../overlay/use-overlay-lifecycle.js'
+import { useOverlayLifecycle, useScopedHostMount } from '../overlay/use-overlay-lifecycle.js'
 import type { OverlayLifecycleEntry } from '../overlay/overlay-lifecycle.js'
 import { useThemeDark } from '../theme/use-theme.js'
 import { decideGate, type PopupLockState } from '../utils/gate-decide.js'
@@ -44,34 +43,13 @@ export function DialogHost({ className }: DialogHostProps) {
 
   // useOverlayLifecycle 已按 scope 认领；这里只取归本宿主的条目。
   const visible = entries.filter((entry) => state.lifecycle.owns(entry.id, token))
-
-  useEffect(() => {
-    // 挂载登记必须带页面身份：命令侧按 `${kind}:${pageKey}` 找宿主，只记全局槽会让它误以为
-    // 本页没有宿主，把弹窗降级到空 scope，结果没有任何宿主认领、Promise 永久悬挂。
-    // 拿不到身份（scope 为 null）时不登记：这一页本来就不认领，登记反而误导命令侧。
-    if (scope === null) return undefined
-    let active = true
-    markHostMounted('dialog', scope || undefined)
-    return () => {
-      active = false
-      markHostUnmounted('dialog', scope || undefined)
-      // 延迟一微任务结算，避免 React StrictMode 同拍卸载-重挂误关正在打开的弹窗（也不另起退场定时器）。
-      queueMicrotask(() => {
-        if (active) return
-        const snapshot = state.lifecycle.getSnapshot()
-        const owned = state.lifecycle.release(token)
-        for (const id of owned) {
-          const payload = state.lifecycle.dismiss(id)
-          if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
-            payload.resolve(false)
-          }
-        }
-        if (!isHostMounted('dialog')) {
-          state.lifecycle.clear((payload) => payload.resolve(false))
-        }
-      })
-    }
-  }, [token, scope])
+  useScopedHostMount({
+    kind: 'dialog',
+    scope,
+    token,
+    lifecycle: state.lifecycle,
+    onSettle: (payload) => payload.resolve(false),
+  })
 
   /** 开始一个动作：登记为活跃 + 转圈。同 key 重入也各记一笔，避免先结束者提前解锁。 */
   const startAction = (id: number, key: string): void => {

@@ -4,14 +4,16 @@
  */
 export const MOTION_DURATION = 300
 
-// 以下通用运动数学与 Worklet 探测与 scripts/plugin/native/shared/motion-core.js 同公式，
-// 供四个 motion-* 原语的 React 薄包装与单测复用；零平台依赖。
+// 以下通用运动数学与 Worklet 探测是 scripts/plugin/native/shared/motion-core.js 的唯一真源，
+// scripts/build.mjs 会在构建期自动派生原生 CommonJS 核心（请勿手改 motion-core.js）；零平台依赖。
+// <motion-core:start>
 
 export const DEFAULT_DAMPING = 1
 export const MIN_DAMPING = 0.1
 export const MAX_DAMPING = 10
 export const PROGRESS_STEP = 0.01
 export const UNREPORTED_VALUE = -Number.MAX_SAFE_INTEGER
+export const GESTURE_STATE = { POSSIBLE: 0, BEGIN: 1, ACTIVE: 2, END: 3, CANCELLED: 4 }
 
 export interface TrackOptions {
   min?: number
@@ -200,7 +202,7 @@ export function pressScale(base = 1, factor = 0.96): number {
 
 /** 与原生 motion-core.js 同口径；renderer 非 skyline 或 wx.worklet 缺失时返回 false。 */
 export function detectWorklet(wx?: unknown, renderer?: unknown): boolean {
-  const api = (wx === undefined ? (globalThis as { wx?: WorkletApiLike }).wx : wx) as WorkletApiLike | undefined
+  const api = (wx === undefined ? (typeof globalThis !== 'undefined' ? (globalThis as { wx?: WorkletApiLike }).wx : undefined) : wx) as WorkletApiLike | undefined
   if (!api?.worklet
     || typeof api.worklet.shared !== 'function'
     || typeof api.worklet.runOnJS !== 'function') return false
@@ -216,6 +218,7 @@ export function detectWorklet(wx?: unknown, renderer?: unknown): boolean {
   }
   return false
 }
+// <motion-core:end>
 
 /** 把 Taro 原生事件拆成统一 detail 载荷，Skyline / WebView 消费端拿到同一形状。 */
 export function motionEventDetail<T>(event: unknown): T {

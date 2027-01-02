@@ -60,26 +60,37 @@ test('库名:图标名 → className；库名不可省，未知库返回空串',
   assert.equal(iconClass('common.base:'), '')
 })
 
-test('默认 Icon 出口只带 common.base 样式与默认注册表，全量注册表并入同一共享表', async () => {
+test('默认 Icon 出口带全量 6 套注册表与逐包去重样式（零迁移兼容 v7.1.24）', async () => {
   assert.match(read('../dist/icon/index.js'), /fonts\/common-base\/style\/index\.css/)
+  assert.match(read('../dist/icon/index.js'), /fonts\/common-logo\/style\/index\.css/)
+  assert.match(read('../dist/icon/index.js'), /registry-all\.js/)
   assert.doesNotMatch(read('../dist/icon/index.js'), /import '\.\/style\/index\.css'/)
-  assert.match(read('../dist/icon/style-all.js'), /style\/index\.css/)
+  assert.match(read('../dist/icon/style-all.js'), /fonts\/common-base\/style\/index\.css/)
+  assert.match(read('../dist/icon/style-all.js'), /fonts\/common-logo\/style\/index\.css/)
+  assert.doesNotMatch(read('../dist/icon/style-all.js'), /import '\.\/style\/index\.css'/)
   assert.doesNotMatch(read('../dist/icon/index.d.ts'), /\.css/)
   assert.ok(read('../dist/icon/style/index.css').includes('@font-face'))
   assert.ok(read('../dist/icon/fonts/common-base/style/index.css').includes('@font-face'))
   assert.match(read('../dist/icon/Icon.js'), /iconClass/)
 
-  // 独立子进程验证未引 registry-all 时，默认注册表仅含 common.base，不解析其余包。
-  const registryUrl = new URL('../dist/icon/registry.js', import.meta.url).href
+  // 独立子进程验证只加载 registry-all（默认 Icon 出口直接 re-export）即可解析全部 6 套包。
+  const registryAllUrl = new URL('../dist/icon/registry-all.js', import.meta.url).href
   const probe = execFileSync(process.execPath, [
     '--input-type=module',
     '-e',
-    `import { iconPacks, iconClass } from ${JSON.stringify(registryUrl)}; console.log(JSON.stringify({ packs: Object.keys(iconPacks), base: iconClass('common.base:home'), logo: iconClass('common.logo:github') }))`,
+    `import { iconPacks, iconClass } from ${JSON.stringify(registryAllUrl)}; console.log(JSON.stringify({ packs: Object.keys(iconPacks).sort(), base: iconClass('common.base:home'), logo: iconClass('common.logo:github') }))`,
   ], { encoding: 'utf8' })
   const isolated = JSON.parse(probe.trim())
-  assert.deepEqual(isolated.packs, ['common.base'], '默认注册表只应包含 common.base')
+  assert.deepEqual(isolated.packs, [
+    'common.base',
+    'common.base.color',
+    'common.logo',
+    'common.logo.color',
+    'mp-taro-kit.base',
+    'mp-taro-kit.base.color',
+  ], '默认 Icon 出口必须直接包含全部 6 套对外图标包')
   assert.equal(isolated.base, 'koc-i-common-base koc-i-common-base-home')
-  assert.equal(isolated.logo, '', '未按需引入的图标包不解析')
+  assert.equal(isolated.logo, 'koc-i-common-logo koc-i-common-logo-github')
 
   // 本进程顶层已加载 registry-all：默认 registry（即 <Icon> 读取的同一表）必须已能解析全部 6 套包。
   const shared = await import('../dist/icon/registry.js')

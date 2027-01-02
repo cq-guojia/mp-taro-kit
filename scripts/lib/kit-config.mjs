@@ -827,6 +827,19 @@ export function renderRuntimeGenerated(config) {
       ...config.runtime.buttonColor,
       surfaceLight: resolveAlias(config.window.light.bgColor, config, 'light'),
       surfaceDark: resolveAlias(config.window.dark.bgColor, config, 'dark'),
+    })}\n` +
+    // SVG fill 等不识别 CSS var() 的场景直接读同源语义面色值，避免业务层另写硬编码色表。
+    `\nexport const DEFAULT_SURFACE_TOKEN_COLORS = ${tsLiteral({
+      light: {
+        '--mptk-surface-base': resolveAlias(config.light['--mptk-surface-base'], config, 'light'),
+        '--mptk-surface-1': resolveAlias(config.light['--mptk-surface-1'], config, 'light'),
+        '--mptk-surface-3': resolveAlias(config.light['--mptk-surface-3'], config, 'light'),
+      },
+      dark: {
+        '--mptk-surface-base': resolveAlias(config.dark['--mptk-surface-base'], config, 'dark'),
+        '--mptk-surface-1': resolveAlias(config.dark['--mptk-surface-1'], config, 'dark'),
+        '--mptk-surface-3': resolveAlias(config.dark['--mptk-surface-3'], config, 'dark'),
+      },
     })}\n`
 }
 

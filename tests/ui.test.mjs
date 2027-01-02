@@ -91,8 +91,11 @@ test('图标库按命名空间分包：public 三件套齐全，demo 不进发�
   }
   assert.match(read('../scripts/icons.sources.mjs'), /export const SOURCES/, '注册表必须是独立真源')
   assert.match(read('../scripts/icons.mjs'), /validateParsed/, '生成器必须做平台 CSS 交叉校验')
-  assert.match(read('../src/icon/index.ts'), /import '\.\/fonts\/common-base\/style\/index\.css'/, '图标出口只带 common.base 字体样式')
-  assert.match(read('../src/icon/style-all.ts'), /import '\.\/style\/index\.css'/, '全量字体样式走按需出口')
+  assert.match(read('../src/icon/index.ts'), /import '\.\/fonts\/common-base\/style\/index\.css'/, '图标出口直接带逐包 CSS 去重字体样式')
+  assert.match(read('../src/icon/index.ts'), /import '\.\/fonts\/common-logo\/style\/index\.css'/, '图标出口默认包含全部 6 套对外字体包')
+  assert.match(read('../src/icon/index.ts'), /from '\.\/registry-all\.js'/, '图标出口默认带全部 6 套注册表')
+  assert.match(read('../src/icon/style-all.ts'), /import '\.\/fonts\/common-base\/style\/index\.css'/, '全量字体样式逐包走 JS CSS import 去重')
+  assert.doesNotMatch(read('../src/icon/style-all.ts'), /import '\.\/style\/index\.css'/, '全量字体样式不得再引 Sass 拍平聚合文件')
   assert.match(
     read('../src/icon/style/index.scss'),
     /@use '\.\.\/fonts\/common-base\/style\/index\.scss'/,

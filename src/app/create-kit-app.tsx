@@ -52,13 +52,52 @@ function slot(): KitAppSlot {
   }))
 }
 
+function syncSafeAreaFromWindow(
+  windowInfo: ReturnType<typeof Taro.getWindowInfo>,
+  menuButton?: ReturnType<typeof Taro.getMenuButtonBoundingClientRect> | null,
+): void {
+  // 底部横条真值 = 屏幕高 - 安全区底边。safeArea 在 H5 / 部分机型缺失，取不到按 0，
+  // 交 CSS env() 兜底。Skyline 下不能靠 env(safe-area-inset-bottom) 自己取，必须注入。
+  const safeArea = windowInfo.safeArea
+  const bottomInset =
+    safeArea && typeof windowInfo.screenHeight === 'number'
+      ? Math.max(windowInfo.screenHeight - safeArea.bottom, 0)
+      : 0
+  configureSafeArea({
+    statusBarHeight: windowInfo.statusBarHeight ?? 0,
+    menuButton: menuButton
+      ? {
+          top: menuButton.top,
+          height: menuButton.height,
+          ...(typeof menuButton.left === 'number' && Number.isFinite(menuButton.left) ? { left: menuButton.left } : {}),
+          ...(typeof menuButton.width === 'number' && Number.isFinite(menuButton.width) ? { width: menuButton.width } : {}),
+        }
+      : undefined,
+    bottomInset,
+  })
+}
+
 function bindWindowResize(): void {
   setCssLengthResizeDispose(null)
   if (typeof Taro.onWindowResize !== 'function') return
   const onResize = (): void => {
-    const nextWidth = Taro.getWindowInfo().windowWidth
-    if (typeof nextWidth === 'number' && Number.isFinite(nextWidth) && nextWidth > 0) {
-      configureCssLength({ windowWidth: nextWidth })
+    try {
+      const windowInfo = Taro.getWindowInfo()
+      const nextWidth = windowInfo.windowWidth
+      if (typeof nextWidth === 'number' && Number.isFinite(nextWidth) && nextWidth > 0) {
+        configureCssLength({ windowWidth: nextWidth })
+      }
+      let menuButton: ReturnType<typeof Taro.getMenuButtonBoundingClientRect> | null = null
+      try {
+        menuButton = typeof Taro.getMenuButtonBoundingClientRect === 'function'
+          ? Taro.getMenuButtonBoundingClientRect()
+          : null
+      } catch {
+        menuButton = null
+      }
+      syncSafeAreaFromWindow(windowInfo, menuButton)
+    } catch {
+      // 低版本或非窗口环境忽略 resize 刷新失败
     }
   }
   Taro.onWindowResize(onResize)
@@ -183,24 +222,8 @@ export function createKitApp<P extends { children?: ReactNode }>(
         pxTransform: typeof Taro.pxTransform === 'function' ? (size) => Taro.pxTransform(size) : null,
         windowWidth: windowInfo.windowWidth,
       })
+      syncSafeAreaFromWindow(windowInfo, menuButton)
       bindWindowResize()
-      // 底部横条真值 = 屏幕高 - 安全区底边。safeArea 在 H5 / 部分机型缺失，取不到按 0，
-      // 交 CSS env() 兜底。Skyline 下不能靠 env(safe-area-inset-bottom) 自己取，必须注入。
-      const safeArea = windowInfo.safeArea
-      const bottomInset =
-        safeArea && typeof windowInfo.screenHeight === 'number'
-          ? Math.max(windowInfo.screenHeight - safeArea.bottom, 0)
-          : 0
-      configureSafeArea({
-        statusBarHeight: windowInfo.statusBarHeight ?? 0,
-        menuButton: {
-          top: menuButton.top,
-          height: menuButton.height,
-          ...(typeof menuButton.left === 'number' && Number.isFinite(menuButton.left) ? { left: menuButton.left } : {}),
-          ...(typeof menuButton.width === 'number' && Number.isFinite(menuButton.width) ? { width: menuButton.width } : {}),
-        },
-        bottomInset,
-      })
 
       // 窗口色始终按主题同步：颜色来自 kit.config.mjs 的 platform.weapp.window，消费方无开关。
       // 页面切换会把窗口色重置回官方 DarkMode 配置；注册给 KitPage 在每次 onShow 重刷。

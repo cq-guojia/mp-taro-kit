@@ -27,6 +27,8 @@ import {
   type EdgeOffset,
 } from '../utils/edge-offset.js'
 import {
+  isTextAction,
+  readImageNaturalSize,
   resolveImageSize,
   resolveRatio,
   type ImageNaturalSize,
@@ -503,10 +505,6 @@ function Headline({ title }: { title?: string }) {
   )
 }
 
-function isTextAction(action: ContentPopupAction): action is Extract<ContentPopupAction, { text: string }> {
-  return 'text' in action
-}
-
 function ActionImage({
   action, className, style,
 }: {
@@ -522,11 +520,8 @@ function ActionImage({
     { containerWidth: 400, natural },
   )
   const handleLoad = (event: { detail: { width: string | number; height: string | number } }) => {
-    const width = Number(event.detail.width)
-    const height = Number(event.detail.height)
-    if (width <= 0 || height <= 0) return
-    if (natural !== undefined && natural.width === width && natural.height === height) return
-    setNatural({ width, height })
+    const next = readImageNaturalSize(event, natural)
+    if (next !== null) setNatural(next)
   }
   return (
     <Image
@@ -833,10 +828,12 @@ export function ContentPopup({
   }, [image?.src])
 
   useEffect(() => {
-    if (!insetEnabled) return undefined
+    if (!insetEnabled || typeof Taro.onWindowResize !== 'function') return undefined
     const onResize = (): void => { measure() }
     Taro.onWindowResize(onResize)
-    return () => { Taro.offWindowResize(onResize) }
+    return () => {
+      if (typeof Taro.offWindowResize === 'function') Taro.offWindowResize(onResize)
+    }
   }, [measure, insetEnabled])
 
   // 量不到时不隐藏、也不留空白：种子宽（750 稿）让几何首帧即终态；测量（设备逻辑 px）只做无感替换。

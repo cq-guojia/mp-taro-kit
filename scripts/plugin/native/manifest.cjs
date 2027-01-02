@@ -84,11 +84,13 @@ const TERMINATOR_KEYWORDS = new Set(['return', 'throw', 'yield', 'await', 'break
 const CONTINUATION_KEYWORDS = new Set([
   'case', 'else', 'do', 'typeof', 'void', 'delete', 'new', 'in', 'of', 'instanceof',
 ])
+// 右花括号后紧跟这些关键字时绝不能插分号，否则 try{...};catch / if{...};else 直接语法错误。
+const NEXT_CONTINUATION_KEYWORDS = new Set(['catch', 'finally', 'else'])
 
 /**
  * JS 保守压缩：剥注释、折叠代码态空白/缩进/换行（ASI 安全），保留字符串、模板串与正则字面量原文。
  * 逐字符判别 code / tpl 态：模板串 ${} 插值压回 code 态，配对 } 弹回 tpl 态；
- * 换行折叠时按 ASI 规则在语句边界补分号，控制语句括号后的换行不补；'worklet' 指令原样保留。
+ * 换行折叠时按 ASI 规则在语句边界补分号，控制语句括号与 try/catch/finally/else 边界不补；'worklet' 指令原样保留。
  */
 function minifyNativeJs(code) {
   let out = ''
@@ -102,6 +104,7 @@ function minifyNativeJs(code) {
   const modes = ['code']
   const braces = [0]
   const lastWord = () => /([A-Za-z_$][\w$]*)$/.exec(out)?.[1] ?? ''
+  const nextWordAt = (idx) => /^([A-Za-z_$][\w$]*)/.exec(code.slice(idx))?.[1] ?? ''
   const emit = (ch) => {
     if (pending) {
       const newline = pending.includes('\n')
@@ -109,8 +112,9 @@ function minifyNativeJs(code) {
       const prev = out[out.length - 1] ?? ''
       if (prev) {
         const word = lastWord()
+        const beforeContinuation = prev === '}' && NEXT_CONTINUATION_KEYWORDS.has(nextWordAt(i))
         if (
-          newline && !suppressSemi
+          newline && !suppressSemi && !beforeContinuation
           && (TERMINATOR_KEYWORDS.has(word)
             || (!CONTINUATION_KEYWORDS.has(word)
               && /[A-Za-z0-9_$)\]}'"`]/.test(prev) && /[A-Za-z0-9_$'"`([{!~+\-/]/.test(ch)))

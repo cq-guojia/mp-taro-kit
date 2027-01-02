@@ -281,3 +281,16 @@ export const DEFAULT_BUTTON_COLOR_POLICY = {
     "surfaceLight": "#f2f3f5",
     "surfaceDark": "#15181c",
   }
+
+export const DEFAULT_SURFACE_TOKEN_COLORS = {
+    "light": {
+      "--mptk-surface-base": "#f2f3f5",
+      "--mptk-surface-1": "#fff",
+      "--mptk-surface-3": "#e9ecf1",
+    },
+    "dark": {
+      "--mptk-surface-base": "#15181c",
+      "--mptk-surface-1": "#1f2329",
+      "--mptk-surface-3": "#2d333b",
+    },
+  }

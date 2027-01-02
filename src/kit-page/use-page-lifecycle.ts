@@ -32,6 +32,117 @@ import {
 
 export type { PageLifecycleHandle, PageLifecycleOptions }
 
+export interface UseBindPageLifecycleEventsOptions {
+  host: PageLifecycleHost
+  token: object
+  owner: 'hook' | 'kit-page'
+  readCore: () => PageLifecycleCore | null
+  onAdopted?: (core: PageLifecycleCore, previous: PageLifecycleCore) => void
+}
+
+/**
+ * 共享页面生命周期事件绑定：`usePageLifecycle` 与 `KitPage` 内置 `PageLifecycleDriver`
+ * 复用同一套认领、隐藏页身份合并微任务保序、晚挂载补齐与 5 个 Taro 钩子绑定。
+ */
+export function useBindPageLifecycleEvents({
+  host,
+  token,
+  owner,
+  readCore,
+  onAdopted,
+}: UseBindPageLifecycleEventsOptions): void {
+  const readCoreRef = useRef(readCore)
+  readCoreRef.current = readCore
+  const onAdoptedRef = useRef(onAdopted)
+  onAdoptedRef.current = onAdopted
+  // 隐藏页合并 show 被延后到微任务期间，同拍紧接的 hide 必须同样延后，
+  // 否则 hide() 同步调用会先于延后的 show() 入队，相位顺序颠倒。
+  const pendingMergedShowRef = useRef(false)
+
+  // 晚挂载兜底：下一拍仍未收到 onLoad 时跳过 load；页面实例已过 onReady 才一并跳过 ready。
+  // 正常小程序顺序 onLoad → onShow → onReady，不能因 onShow 先到就跳过 ready。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const active = readCoreRef.current()
+      if (active !== null) active.settleMissedPhases(hasPageReadyPassed(host))
+    }, 0)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [host])
+
+  const owns = (): boolean => {
+    const active = readCoreRef.current()
+    return active !== null && ownsPageLifecycleDriver(host, active, token, owner)
+  }
+  const adoptIdentity = (): PageLifecycleCore | null => {
+    if (!host.deferredIdentity) return null
+    const active = readCoreRef.current()
+    if (active === null) return null
+    const binding = bindPageLifecycleIdentity(host, active, resolveCurrentPageIdentity())
+    if (binding === null) return null
+    onAdoptedRef.current?.(binding.core, active)
+    return binding.core
+  }
+
+  useLoad((params) => {
+    if (!owns()) return
+    readCoreRef.current()?.load(params)
+  })
+  useReady(() => {
+    if (!owns()) return
+    readCoreRef.current()?.ready()
+  })
+  useDidShow(() => {
+    if (host.deferredIdentity) {
+      const adopted = adoptIdentity()
+      if (adopted !== null) {
+        // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
+        // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
+        // 标记 pendingMergedShow：hide 分支据此决定是否需要延后一拍。
+        pendingMergedShowRef.current = true
+        void Promise.resolve().then(() => {
+          pendingMergedShowRef.current = false
+          if (!owns()) return
+          const active = readCoreRef.current()
+          if (active === null) return
+          active.settleMissedPhases(hasPageReadyPassed(host))
+          active.show()
+        })
+        return
+      }
+    }
+    if (!owns()) return
+    const active = readCoreRef.current()
+    if (active === null) return
+    active.settleMissedPhases(hasPageReadyPassed(host))
+    active.show()
+  })
+  useDidHide(() => {
+    if (!owns()) return
+    const run = () => {
+      const active = readCoreRef.current()
+      if (active === null) return
+      active.settleMissedPhases(hasPageReadyPassed(host))
+      active.hide()
+    }
+    // 隐藏页合并 show 仍在微任务队列中时，hide 必须等它执行完再入队，
+    // 否则 hide() 同步先入队、show() 后入队，相位顺序颠倒。
+    if (pendingMergedShowRef.current) {
+      void Promise.resolve().then(run)
+      return
+    }
+    run()
+  })
+  useUnload(() => {
+    if (!owns()) return
+    const active = readCoreRef.current()
+    if (active === null) return
+    active.unload()
+    releasePageLifecycleEntry(host, active)
+  })
+}
+
 /**
  * 页面生命周期 hook：相位按 `load → ready → show` 串行，`onShow` 会等 `onReady` 结束。
  * 每个相位先跑行为 `on*`、再跑宿主回调、最后跑 `after*`；返回 `false` 中止后续相位。
@@ -153,96 +264,21 @@ export function usePageLifecycle(options: PageLifecycleOptions = {}): PageLifecy
     }
   }, [host, core, token])
 
-  // 晚挂载兜底：下一拍仍未收到 onLoad 时跳过 load；页面实例已过 onReady 才一并跳过 ready。
-  // 正常小程序顺序 onLoad → onShow → onReady，不能因 onShow 先到就跳过 ready。
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const active = coreRef.current
-      if (active !== null) active.settleMissedPhases(hasPageReadyPassed(host))
-    }, 0)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [host])
-
-  const owns = (): boolean => {
-    const active = coreRef.current
-    return active !== null && ownsPageLifecycleDriver(host, active, token, 'hook')
-  }
-  const adoptIdentity = (): PageLifecycleCore | null => {
-    if (!host.deferredIdentity) return null
-    const active = coreRef.current
-    if (active === null) return null
-    const binding = bindPageLifecycleIdentity(host, active, resolveCurrentPageIdentity())
-    if (binding === null) return null
-    if (binding.core !== active) {
-      coreRef.current = binding.core
-      setCoreVersion((value) => value + 1)
-    }
-    registerPageLifecycleHookDriver(host, binding.core, token, token.order, () => {
-      const current = coreRef.current
-      if (current !== null) current.update(optionsRef.current)
-    })
-    return binding.core
-  }
-  // 隐藏页合并 show 被延后到微任务期间，同拍紧接的 hide 必须同样延后，
-  // 否则 hide() 同步调用会先于延后的 show() 入队，相位顺序颠倒。
-  const pendingMergedShowRef = useRef(false)
-  useLoad((params) => {
-    if (!owns()) return
-    coreRef.current?.load(params)
-  })
-  useReady(() => {
-    if (!owns()) return
-    coreRef.current?.ready()
-  })
-  useDidShow(() => {
-    if (host.deferredIdentity) {
-      const adopted = adoptIdentity()
-      if (adopted !== null) {
-        // 同一次页面事件会同步派发给本页所有驱动：等全部临时驱动完成合并与驱动选举后，
-        // 再由唯一认领者跑一次 show，避免同页多个顶层驱动重复执行页面行为。
-        // 标记 pendingMergedShow：hide 分支据此决定是否需要延后一拍。
-        pendingMergedShowRef.current = true
-        void Promise.resolve().then(() => {
-          pendingMergedShowRef.current = false
-          if (!owns()) return
-          const active = coreRef.current
-          if (active === null) return
-          active.settleMissedPhases(hasPageReadyPassed(host))
-          active.show()
-        })
-        return
+  useBindPageLifecycleEvents({
+    host,
+    token,
+    owner: 'hook',
+    readCore: () => coreRef.current,
+    onAdopted: (adopted, previous) => {
+      if (adopted !== previous) {
+        coreRef.current = adopted
+        setCoreVersion((value) => value + 1)
       }
-    }
-    if (!owns()) return
-    const active = coreRef.current
-    if (active === null) return
-    active.settleMissedPhases(hasPageReadyPassed(host))
-    active.show()
-  })
-  useDidHide(() => {
-    if (!owns()) return
-    const run = () => {
-      const active = coreRef.current
-      if (active === null) return
-      active.settleMissedPhases(hasPageReadyPassed(host))
-      active.hide()
-    }
-    // 隐藏页合并 show 仍在微任务队列中时，hide 必须等它执行完再入队，
-    // 否则 hide() 同步先入队、show() 后入队，相位顺序颠倒。
-    if (pendingMergedShowRef.current) {
-      void Promise.resolve().then(run)
-      return
-    }
-    run()
-  })
-  useUnload(() => {
-    if (!owns()) return
-    const active = coreRef.current
-    if (active === null) return
-    active.unload()
-    releasePageLifecycleEntry(host, active)
+      registerPageLifecycleHookDriver(host, adopted, token, token.order, () => {
+        const current = coreRef.current
+        if (current !== null) current.update(optionsRef.current)
+      })
+    },
   })
 
   return handleRef.current!

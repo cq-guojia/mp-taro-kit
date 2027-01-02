@@ -205,7 +205,7 @@ test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 ex
   try {
     const output = await bundleDefault(['createKitStore'], dir, join(root, 'dist/store/index.js'))
     assert.match(output, /\bsignatureOf\b/, 'store 产物缺 createKitStore 的实现')
-    for (const gone of ['react', 'useSyncExternalStore', '@tarojs', 'zustand/middleware']) {
+    for (const gone of ['react', 'useSyncExternalStore', '@tarojs']) {
       assert.doesNotMatch(output, forbiddenPattern(gone), `store 产物混进了 ${gone}`)
     }
     assert.doesNotMatch(output, /window\.localStorage|require\(['"]window['"]\)/, 'store 产物不应真调用 window')
@@ -605,19 +605,18 @@ test('跨引擎布局原语三出口互相独立：grid-view / list-view / scrol
   }
 })
 
-test('极简 KitPage 入口不串入按需重型能力、immer 与整份默认配置', async () => {
+test('默认 KitPage 入口直接包含内置能力（零迁移兼容 v7.1.24）', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
   try {
     const output = await bundle(['KitPage'], dir, join(root, 'dist/kit-page/index.js'))
-    assert.match(output, /function KitPage\(/, '极简 KitPage 缺核心壳')
-    for (const gone of [
-      'function ElasticWaveIndicator(', 'function useSecondFloorGuide(', 'function LoadingFollowCount(',
-      'function createFrequency(', 'zustand/middleware',
+    assert.match(output, /function KitPage\(/, 'KitPage 缺核心壳')
+    for (const kept of [
+      'function ElasticWaveIndicator(', 'function SecondFloorLayer(', 'function useSecondFloorGuide(', 'function LoadingFollowCount(',
     ]) {
-      assert.doesNotMatch(output, forbiddenPattern(gone), `极简 KitPage 混进了 ${gone}`)
+      assert.match(output, new RegExp(kept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `默认 KitPage 必须内置 ${kept}`)
     }
     const withFeatures = await bundle(['ElasticWaveIndicator'], dir, join(root, 'dist/kit-page/with-features.js'))
-    assert.match(withFeatures, /function ElasticWaveIndicator\(/, '按需入口缺指示器实现')
+    assert.match(withFeatures, /function ElasticWaveIndicator\(/, '兼容子入口缺指示器实现')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

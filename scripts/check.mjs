@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -419,6 +420,27 @@ if (!existsSync(nativeManifestPath)) {
         if (existsSync(baseWxss) && existsSync(selfWxss) && readFileSync(baseWxss, 'utf8') !== readFileSync(selfWxss, 'utf8')) {
           errors.push(`原生原语 ${component.name}/index.wxss 与 motion-scroll/index.wxss 不一致`)
         }
+      }
+    }
+  }
+  // 校验 motion-core.js 与真源 src/utils/motion.ts 的派生指纹一致，防止人工修改导致双端公式漂移。
+  const motionTsPath = path.join(root, 'src/utils/motion.ts')
+  const motionCorePath = path.join(nativeRoot, 'shared/motion-core.js')
+  if (existsSync(motionTsPath) && existsSync(motionCorePath)) {
+    const motionTs = readFileSync(motionTsPath, 'utf8')
+    const startMarker = '// <motion-core:start>'
+    const endMarker = '// <motion-core:end>'
+    const sIdx = motionTs.indexOf(startMarker)
+    const eIdx = motionTs.indexOf(endMarker)
+    if (sIdx < 0 || eIdx <= sIdx) {
+      errors.push('src/utils/motion.ts 缺少 <motion-core:start>/<motion-core:end> 哨兵注释')
+    } else {
+      const slice = motionTs.slice(sIdx + startMarker.length, eIdx).trim()
+      const expectedHash = createHash('sha256').update(slice).digest('hex').slice(0, 12)
+      const coreText = readFileSync(motionCorePath, 'utf8')
+      const actualHash = /^\/\/ @mptk-motion-core-hash:([0-9a-f]{12})/m.exec(coreText)?.[1]
+      if (actualHash !== expectedHash) {
+        errors.push(`scripts/plugin/native/shared/motion-core.js 与 src/utils/motion.ts 指纹不一致（期望 ${expectedHash}，实际 ${actualHash ?? '缺失'}），请重跑 pnpm run build`)
       }
     }
   }

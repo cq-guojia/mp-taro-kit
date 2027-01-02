@@ -192,3 +192,25 @@ export function resolveImageSize(input: ImageSizeInput, ctx: ImageSizeContext): 
     needsNatural: ratio === null,
   }
 }
+
+/** 弹窗底栏动作联合判别：文字按钮带 text 字段，图片按钮带 src 字段。 */
+export function isTextAction<T extends { text: string } | { src: string }>(
+  action: T,
+): action is Extract<T, { text: string }> {
+  return 'text' in action
+}
+
+/**
+ * 解析 Image onLoad 事件中的原图宽高：仅当宽高均为正数且与当前值不同时返回新对象，
+ * 供 ContentPopup / ImagePopup 的 ActionImage 共用，避免重复防抖与 NaN/0 校验。
+ */
+export function readImageNaturalSize(
+  event: { detail: { width: string | number; height: string | number } },
+  current?: ImageNaturalSize,
+): ImageNaturalSize | null {
+  const width = Number(event.detail.width)
+  const height = Number(event.detail.height)
+  if (width <= 0 || height <= 0) return null
+  if (current !== undefined && current.width === width && current.height === height) return null
+  return { width, height }
+}

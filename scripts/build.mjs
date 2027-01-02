@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cp, mkdir, readdir, rm } from 'node:fs/promises'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from '@typescript/typescript6'
@@ -80,6 +81,52 @@ const gen = spawnSync(process.execPath, [path.join(root, 'scripts/gen-kit-config
   encoding: 'utf8',
 })
 if (gen.status !== 0) fail(`gen:config --lib 失败：${gen.stderr || gen.stdout || '未知错误'}`)
+
+// 运动数学单一真源：从 src/utils/motion.ts 派生原生 CommonJS 核心 scripts/plugin/native/shared/motion-core.js，
+// 杜绝双端手写公式漂移；输入内容指纹写进文件头，由 scripts/check.mjs 复核。
+{
+  const motionSource = readFileSync(path.join(root, 'src/utils/motion.ts'), 'utf8')
+  const startMarker = '// <motion-core:start>'
+  const endMarker = '// <motion-core:end>'
+  const startIdx = motionSource.indexOf(startMarker)
+  const endIdx = motionSource.indexOf(endMarker)
+  if (startIdx < 0 || endIdx <= startIdx) {
+    fail('src/utils/motion.ts 缺少 <motion-core:start>/<motion-core:end> 哨兵注释，无法派生 motion-core.js')
+  }
+  const slice = motionSource.slice(startIdx + startMarker.length, endIdx).trim()
+  const hash = createHash('sha256').update(slice).digest('hex').slice(0, 12)
+  const transpiled = ts.transpileModule(slice, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.ESNext,
+      removeComments: false,
+    },
+  }).outputText
+  const exportedNames = []
+  const body = transpiled
+    .replace(/^export\s+(const|function)\s+([A-Za-z_$][\w$]*)/gm, (_, kind, name) => {
+      exportedNames.push(name)
+      return `${kind} ${name}`
+    })
+    .replace(/\nexport\s*\{\s*\};?\s*$/, '')
+    .trim()
+  const generatedCore = [
+    `// @mptk-motion-core-hash:${hash}`,
+    '// 本文件由 scripts/build.mjs 从 src/utils/motion.ts 自动派生，请勿手改。',
+    "// 四原语共用的纯运动数学与 WebView 降级核心（CommonJS，随插件按需 emit 到 mptk-native/shared/）。",
+    "// 不经 Terser 混淆，'worklet' 指令 100% 保留；JS 线程与原生组件同一份真源。",
+    '',
+    body,
+    '',
+    'module.exports = {',
+    ...exportedNames.map((name) => `  ${name},`),
+    '}',
+    '',
+  ].join('\n')
+  const coreTarget = path.join(root, 'scripts/plugin/native/shared/motion-core.js')
+  const existingCore = existsSync(coreTarget) ? readFileSync(coreTarget, 'utf8') : ''
+  if (existingCore !== generatedCore) write(coreTarget, generatedCore)
+}
 
 // 宿主三件套（主题覆盖层 / theme.json / 运行时补丁）不再落 demo/src：
 // demo 与真实消费方一样走 mp-taro-kit/plugin 的虚拟模块 + generateBundle，构建期生成。

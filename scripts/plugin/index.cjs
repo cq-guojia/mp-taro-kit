@@ -1523,17 +1523,16 @@ function registerMotionComponents(componentConfig) {
 /**
  * 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser（保留 'worklet' 指令），
  * 发射阶段以保守压缩去掉注释与冗余空白。
- * options.allowCustomScroll（默认 true）：宿主未启用 custom 滚动时传 false，
- * 不发射 motion-scroll-custom / motion-scroll-custom-fallback 两套外壳。
+ * 共享 WXSS（shared/motion-scroll.wxss）在发射时内联回各滚动外壳的 index.wxss，
+ * 源仓保持单真源不重复，产物无相对 @import，兼容 Skyline 自定义组件样式隔离。
  */
-function emitMotionAssets(bundle, emitFile, nativeRoot, options = {}) {
-  const allowCustomScroll = options.allowCustomScroll !== false
+function emitMotionAssets(bundle, emitFile, nativeRoot) {
   const used = usedComponents(
     Object.values(bundle)
       .filter((item) => item && item.type === 'chunk')
       .map((item) => item.code)
       .join('\n'),
-  ).filter((component) => allowCustomScroll || !component.name.startsWith('motion-scroll-custom'))
+  )
   if (used.length === 0) return []
   const emitted = new Set()
   const emitOnce = (relative, sourceFile, raw) => {
@@ -1544,18 +1543,21 @@ function emitMotionAssets(bundle, emitFile, nativeRoot, options = {}) {
   }
   const emitShared = (rel) => emitOnce(`${NATIVE_DIR}/${rel}`, path.join(nativeRoot, rel))
   emitShared(SHARED_CORE)
+  let sharedScrollWxss = ''
   if (used.some((component) => component.name.startsWith('motion-scroll'))) {
     emitShared('shared/motion-scroll-definition.js')
-    emitShared('shared/motion-scroll.wxss')
+    sharedScrollWxss = fs.readFileSync(path.join(nativeRoot, 'shared/motion-scroll.wxss'), 'utf8')
   }
   for (const component of used) {
     for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
       const sourceFile = path.join(nativeRoot, 'components', component.name, ext)
       // 源目录 components/<name>/ 到 shared/ 是 ../../；emit 后 mptk-native/<name>/ 到 shared/ 是 ../。
-      // js 的 require 与 wxss 的 @import 都要退一层；json/wxml 无 shared 引用。
+      // js 的 require 退一层；wxss 的 @import "../../shared/motion-scroll.wxss" 直接内联为自包含产物。
       let raw = fs.readFileSync(sourceFile, 'utf8')
-      if (ext === 'index.js' || ext === 'index.wxss') {
+      if (ext === 'index.js') {
         raw = raw.replace(/\.\.\/\.\.\/shared\//g, '../shared/')
+      } else if (ext === 'index.wxss' && sharedScrollWxss !== '') {
+        raw = raw.replace(/@import\s+["']\.\.\/\.\.\/shared\/motion-scroll\.wxss["'];?/g, sharedScrollWxss)
       }
       emitOnce(`${NATIVE_DIR}/${component.name}/${ext}`, sourceFile, raw)
     }
@@ -1645,6 +1647,37 @@ module.exports = function kitConfigPlugin(ctx, options) {
 
   ctx.modifyViteConfig(({ viteConfig }) => {
     viteConfig.plugins = viteConfig.plugins || []
+    // 小程序运行环境原生支持 UTF-8：必须在 Vite 插件 config 阶段（post，晚于 Taro 生成 terserOptions）
+    // 默认关闭 esbuild ascii 转义与 Taro 注入的 terser ascii_only，避免汉字被转成 6 字节 \uXXXX；
+    // 宿主在 config/index.js 显式配过则尊重宿主。
+    const hostTerser = ctx && ctx.initialConfig && ctx.initialConfig.terser && ctx.initialConfig.terser.config
+    const hostSetAscii = Boolean(hostTerser && (
+      (hostTerser.output && hostTerser.output.ascii_only !== undefined)
+      || (hostTerser.format && hostTerser.format.ascii_only !== undefined)
+    ))
+    viteConfig.plugins.push({
+      name: `${PLUGIN_NAME}:utf8`,
+      enforce: 'post',
+      config(resolvedConfig) {
+        if (resolvedConfig.esbuild !== false && (!resolvedConfig.esbuild || resolvedConfig.esbuild.charset === undefined)) {
+          resolvedConfig.esbuild = { ...(resolvedConfig.esbuild || {}), charset: 'utf8' }
+        }
+        const build = resolvedConfig.build
+        const terserOptions = build && build.terserOptions
+        if (!hostSetAscii && build && build.minify === 'terser' && terserOptions) {
+          // Terser 禁止同时存在 output 与 format（即便其中一个是空对象）。
+          const next = { ...terserOptions }
+          if (terserOptions.format) {
+            next.format = { ...terserOptions.format, ascii_only: false }
+            delete next.output
+          } else {
+            next.output = { ...(terserOptions.output || {}), ascii_only: false }
+            delete next.format
+          }
+          build.terserOptions = next
+        }
+      },
+    })
     // resolveId 必须 pre：包子路径有物理 stub（dist/config/generated.js），
     // normal 顺序会被真实解析抢先，虚拟模块失效。
     viteConfig.plugins.push({
@@ -1749,11 +1782,7 @@ module.exports = function kitConfigPlugin(ctx, options) {
         if (applyWindowTheme(json)) {
           this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
         }
-        // custom / custom-fallback 外壳只在宿主开启 custom 滚动时发射（runtime.kitPage.scroll.mode === 'custom'）；
-        // 默认 flow 宿主少发 58 KB 原生模板。用 per-page scroll={{mode:'custom'}} 的宿主需在 kit.config.mjs 声明。
-        const hostConfig = assets()
-        const allowCustomScroll = hostConfig?.runtime?.kitPage?.scroll?.mode === 'custom'
-        const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'), { allowCustomScroll })
+        const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'))
         applyMotionUsingComponents(json, used)
         appJson.source = JSON.stringify(json, null, 2)
 

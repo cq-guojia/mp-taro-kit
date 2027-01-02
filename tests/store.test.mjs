@@ -32,36 +32,20 @@ test('store 出口不含 React / Taro，Node 可直接加载', () => {
   assert.equal(typeof mod.StateCreator, 'undefined')
 })
 
-test('轻量 store 入口不带 zustand 中间件（尤其 immer），且与重型入口共享注册表', () => {
-  assert.doesNotMatch(readFileSync(join(root, 'dist/store/index.js'), 'utf8'), /zustand\/middleware/)
+test('默认 store 入口与 with-middleware 共享注册表且支持全量中间件（零迁移兼容 v7.1.24）', () => {
   resetKitForTests()
   const init = (set) => ({ n: 0, setN: (v) => set({ n: v }) })
   const a = light.default.createKitStore(init, { id: 'shared-core' })
   const b = createKitStore(init, { id: 'shared-core' })
-  assert.equal(a, b, '同 id 轻量与重型入口必须复用同一实例')
-})
-
-test('轻量 store 收到中间件选项时显式报错并指引迁移到 with-middleware', () => {
-  resetKitForTests()
-  const init = (set) => ({ n: 0, setN: (v) => set({ n: v }) })
-  assert.throws(
-    () => light.createKitStore(init, { id: 'lw-immer', immer: true }),
-    /immer.*with-middleware/,
-  )
-  assert.throws(
-    () => light.createKitStore(init, { id: 'lw-selector', subscribeWithSelector: true }),
-    /subscribeWithSelector.*with-middleware/,
-  )
-  assert.throws(
-    () => light.createKitStore(init, { id: 'lw-persist', persist: { name: 'x' } }),
-    /persist.*with-middleware/,
-  )
-  assert.throws(
-    () => light.createKitStore(init, { id: 'lw-combo', immer: true, persist: { name: 'x' } }),
-    /immer \/ persist.*with-middleware/,
-  )
-  const ok = light.createKitStore(init, { id: 'lw-false', immer: false, subscribeWithSelector: false })
-  assert.equal(ok.getState().n, 0)
+  assert.equal(a, b, '同 id 默认入口与 with-middleware 必须复用同一实例')
+  const immerStore = light.createKitStore((set) => ({ n: 0, inc: () => set((s) => { s.n += 1 }) }), { id: 'compat-immer', immer: true })
+  immerStore.getState().inc()
+  assert.equal(immerStore.getState().n, 1)
+  const selectorStore = light.createKitStore(init, { id: 'compat-selector', subscribeWithSelector: true })
+  let seen = -1
+  selectorStore.subscribe((s) => s.n, (v) => { seen = v })
+  selectorStore.getState().setN(3)
+  assert.equal(seen, 3)
 })
 
 test('同 id 返回同一实例，不同 id 互相隔离', () => {

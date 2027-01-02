@@ -1581,17 +1581,25 @@ test('Toast 底部偏移：同屏两棵 Provider 子树各取各的偏移，互�
 })
 
 test('命令宿主都按页面身份登记挂载，命令侧才不会降级到空 scope', () => {
-  const hosts = [
-    ['toast/ToastHost.tsx', 'toast'],
+  assert.match(
+    readFileSync(join(root, 'src/toast/ToastHost.tsx'), 'utf8'),
+    /markHostMounted\('toast',\s*(pageKey|scope)/,
+    'toast/ToastHost.tsx 的挂载登记没带页面身份：命令侧会误判本页没有宿主',
+  )
+  assert.match(
+    readFileSync(join(root, 'src/overlay/use-overlay-lifecycle.ts'), 'utf8'),
+    /markHostMounted\(kind,\s*scope/,
+    'useScopedHostMount 的挂载登记没带页面身份',
+  )
+  for (const [file, kind] of [
     ['dialog/DialogHost.tsx', 'dialog'],
     ['image-popup/ImagePopupHost.tsx', 'image-popup'],
-  ]
-  for (const [file, kind] of hosts) {
+  ]) {
     const source = readFileSync(join(root, 'src', file), 'utf8')
     assert.match(
       source,
-      new RegExp(`markHostMounted\\('${kind}',\\s*(pageKey|scope)`),
-      `${file} 的挂载登记没带页面身份：命令侧会误判本页没有宿主`,
+      new RegExp(`useScopedHostMount\\(\\{\\s*kind:\\s*'${kind}',\\s*scope`),
+      `${file} 没通过 useScopedHostMount 按页面身份登记挂载`,
     )
   }
 })
