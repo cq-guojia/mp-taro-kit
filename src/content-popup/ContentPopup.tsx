@@ -32,7 +32,7 @@ import {
   type ImageNaturalSize,
   type ImageSizeInput,
 } from '../utils/image-size.js'
-import type { ImagePopupAction } from '../image-popup/ImagePopup.js'
+import type { ImagePopupAction } from '../popup/action-types.js'
 
 /** 头部形态：文字头 / 图片头 / 外伸徽标头。 */
 export type ContentPopupVariant = 'title' | 'image' | 'badge'
@@ -938,13 +938,16 @@ export function ContentPopup({
   // 默认关闭位统一走中线：top / center 外下中，bottom 外上中，与底座 DEFAULT 一致。
   const resolvedClosePosition: PopupClosePosition | undefined = (() => {
     if (closePosition !== undefined) {
-      if (resolvedPosition === 'top') return 'below-center'
-      return variant === 'badge' &&
-        (closePosition.startsWith('top-') || closePosition.startsWith('edge-top-'))
-        ? 'above-center'
-        : closePosition
+      if (
+        variant === 'badge'
+        && (closePosition.startsWith('top-') || closePosition.startsWith('edge-top-') || closePosition === 'above-center')
+      ) {
+        return resolvedPosition === 'bottom' ? 'above-center' : 'below-center'
+      }
+      return closePosition
     }
     if (variant === 'badge') return resolvedPosition === 'bottom' ? 'above-center' : 'below-center'
+    if (resolvedPosition === 'top') return 'below-center'
     return undefined
   })()
 

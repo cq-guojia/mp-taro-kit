@@ -124,8 +124,10 @@ export function evaluateRule(rule: ResolvedRule, record: FrequencyRecord, now: n
   const maxCount = normalizeMaxCount(rule.maxCount)
   if (maxCount !== Infinity && record.shownCount >= maxCount) return 'max-count'
   if (rule.windowLimit !== undefined && rule.windowLimit.type === 'calendar-day') {
+    const windowMax = normalizeMaxCount(rule.windowLimit.maxCount)
+    if (windowMax === 0) return 'window-limit'
     const currentWindowKey = windowKeyAt(now, rule.windowLimit.tzOffsetMinutes)
-    if (record.windowKey === currentWindowKey && record.windowCount >= normalizeMaxCount(rule.windowLimit.maxCount)) {
+    if (record.windowKey === currentWindowKey && record.windowCount >= windowMax) {
       return 'window-limit'
     }
   }

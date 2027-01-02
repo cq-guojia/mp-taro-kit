@@ -1,5 +1,5 @@
 /**
- * 出口形态门禁：17 个运行时出口只留默认项对象（default object），运行时具名导出仅限
+ * 出口形态门禁：18 个运行时出口只留默认项对象（default object），运行时具名导出仅限
  * React hooks、组件 / Host、Taro 适配器与四个 withXxx builder。
  * 直接 import dist 产物枚举真实导出键，源码写了什么不算数。
  */
@@ -69,13 +69,13 @@ const CASES = [
     key: './js-utils/result',
     file: 'dist/js-utils/result.js',
     defaultKeys: ['createResult', 'toResult'],
-    namedKeys: [],
+    namedKeys: ['createResult', 'toResult'],
   },
   {
     key: './config',
     file: 'dist/config/index.js',
     defaultKeys: ['defineKitConfig', 'setKitConfig', 'getKitConfig', 'DEFAULT_KIT_CONFIG'],
-    namedKeys: [],
+    namedKeys: ['defineKitConfig', 'setKitConfig', 'getKitConfig', 'DEFAULT_KIT_CONFIG'],
   },
   {
     key: './http',
@@ -84,25 +84,31 @@ const CASES = [
       'createHttp', 'configureHttp', 'getHttp', 'bearerAuth',
       'HttpError', 'normalizeError', 'isCancelled', 'RETRYABLE_METHODS',
     ],
-    namedKeys: [],
+    namedKeys: ['createHttp', 'configureHttp', 'getHttp', 'bearerAuth', 'HttpError', 'normalizeError', 'isCancelled', 'RETRYABLE_METHODS'],
   },
   {
     key: './platform',
     file: 'dist/platform/index.js',
     defaultKeys: ['configure', 'getFaces', 'configureSafeArea', 'getSafeAreaSnapshot'],
-    namedKeys: [],
+    namedKeys: ['configure', 'getFaces', 'configureSafeArea', 'getSafeAreaSnapshot'],
   },
   {
     key: './native',
     file: 'dist/native.js',
     defaultKeys: ['call', 'callSync', 'callOn', 'callOnSync'],
-    namedKeys: [],
+    namedKeys: ['call', 'callSync', 'callOn', 'callOnSync'],
   },
   {
     key: './store',
     file: 'dist/store/index.js',
     defaultKeys: ['createKitStore', 'setDefaultPersistStorage'],
-    namedKeys: [],
+    namedKeys: ['createKitStore', 'setDefaultPersistStorage'],
+  },
+  {
+    key: './store/with-middleware',
+    file: 'dist/store/with-middleware.js',
+    defaultKeys: ['createKitStore', 'setDefaultPersistStorage'],
+    namedKeys: ['createKitStore', 'setDefaultPersistStorage'],
   },
   {
     key: './router',
@@ -111,19 +117,19 @@ const CASES = [
       'to', 'replace', 'reLaunch', 'switchTab', 'back', 'navigate',
       'consumeParams', 'depth', 'stack', 'beforeEach', 'afterEach', 'extend',
     ],
-    namedKeys: [],
+    namedKeys: ['router'],
   },
   {
     key: './theme',
     file: 'dist/theme/index.js',
     defaultKeys: ['setThemeMode', 'setSystemDark', 'getThemeSnapshot', 'themeState'],
-    namedKeys: ['useThemeSnapshot', 'useThemeDark'],
+    namedKeys: ['setThemeMode', 'setSystemDark', 'getThemeSnapshot', 'themeState', 'useThemeSnapshot', 'useThemeDark'],
   },
   {
     key: './storage',
     file: 'dist/storage/index.js',
     defaultKeys: STORAGE_MEMBERS,
-    namedKeys: [],
+    namedKeys: STORAGE_MEMBERS,
   },
   {
     key: './share',
@@ -144,7 +150,7 @@ const CASES = [
       'check', 'tryAcquire', 'markShown', 'markCompleted', 'markDismissed',
       'getRecord', 'reset', 'createFrequency',
     ],
-    namedKeys: [],
+    namedKeys: ['check', 'tryAcquire', 'markShown', 'markCompleted', 'markDismissed', 'getRecord', 'reset', 'createFrequency'],
   },
   {
     key: './toast',
@@ -195,10 +201,10 @@ for (const item of CASES) {
   })
 }
 
-test('17 个出口的键都在 package.json 中且互不重复；storage 默认对象平铺 27 值', () => {
+test('18 个出口的键都在 package.json 中且互不重复；storage 默认对象平铺 27 值', () => {
   const packageJson = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  assert.equal(CASES.length, 17, '表驱动门禁必须覆盖 17 个出口')
-  assert.equal(new Set(CASES.map((item) => item.key)).size, 17, '出口键重复')
+  assert.equal(CASES.length, 18, '表驱动门禁必须覆盖 18 个出口')
+  assert.equal(new Set(CASES.map((item) => item.key)).size, 18, '出口键重复')
   assert.equal(STORAGE_MEMBERS.length, 27, 'storage 默认对象必须平铺 27 个运行时值')
   for (const item of CASES) {
     const target = packageJson.exports[item.key]
@@ -209,7 +215,7 @@ test('17 个出口的键都在 package.json 中且互不重复；storage 默认�
   }
 })
 
-test('17 个出口的 CJS 产物与 ESM 默认对象成员、具名例外完全一致', () => {
+test('18 个出口的 CJS 产物与 ESM 默认对象成员、具名例外完全一致', () => {
   const script = `
 const Module = require('node:module')
 const noop = () => {}

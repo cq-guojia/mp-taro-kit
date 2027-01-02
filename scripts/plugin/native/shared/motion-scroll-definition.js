@@ -581,6 +581,7 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
       const canDrag = (this._scrollTopValue <= 0 && delta > 0 && cfg.max > 0)
         || (this._offset > 0 && delta < 0)
         || (this._offset < 0 && delta > 0)
+        || (cfg.min < 0 && delta < 0)
       if (!canDrag) return
       const previous = this._offset
       const stepped = core.stepTrack(previous, delta, cfg)
@@ -602,6 +603,8 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
       if (!this._touchPrev) return
       this._touchPrev = null
       const cfg = this._cfg
+      // 与 Skyline onDragWorklet 对齐：既无越界位移也无显式停驻目标时，点击/普通滚动不触发 setData 与 onSettle。
+      if (this._offset === 0 && cfg.activeSnap === null) return
       // activeSnap 是显式停驻目标（可超出拖动区间，如展开大面板）；未指定时按 snapPoints 就近吸附。
       const target = cfg.activeSnap !== null
         ? cfg.activeSnap

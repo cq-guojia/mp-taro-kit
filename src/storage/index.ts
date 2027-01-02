@@ -18,6 +18,15 @@ export type { KeyScope } from './namespace.js'
 export type { TtlOptions, StorageEnvelope } from './ttl.js'
 export type { StorageResult, StorageError, StorageErrorCode, BatchResult } from './result.js'
 
+export {
+  createStorage, setDefaultStorageDriver, hasDefaultStorageDriver,
+  get, set, remove, has, getSync, setSync,
+  toStateStorage, jsonCodec,
+  prefixedKey, inNamespace, unprefixedKey, storagePrefix, assertNamespace,
+  DEFAULT_STORAGE_PREFIX,
+  expiresAtOf, isExpired, wrapEnvelope, isEnvelope,
+  success, missing, expired, fail, errorOf, valueOrNull,
+}
 export default {
   createStorage, setDefaultStorageDriver, hasDefaultStorageDriver,
   get, set, remove, has, getSync, setSync,

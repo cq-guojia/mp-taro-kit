@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { Overlay } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
-import { VisibilityProvider } from '../kit-page/visibility-context.js'
+import { VisibilityProvider } from '../hooks/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 import { resolveBottomInset, resolveTopInset } from '../utils/safe-inset.js'
 
@@ -56,13 +56,14 @@ export function Drawer({
 
   const names = ['mptk-drawer', `mptk-drawer--${side}`, shown ? 'mptk-drawer--open' : '']
   const panel = ['mptk-drawer__panel', `mptk-drawer__panel--${side}`, className]
+  const motionStyle = duration === MOTION_DURATION ? undefined : { transitionDuration: `${String(duration)}ms` }
 
   return (
     <View className={names.filter(Boolean).join(' ')}>
       {overlay ? (
-        <Overlay visible={shown} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
+        <Overlay visible={open} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
       ) : null}
-      <View className={panel.filter(Boolean).join(' ')}>
+      <View className={panel.filter(Boolean).join(' ')} style={motionStyle}>
         <ScrollView
           scrollY
           enhanced

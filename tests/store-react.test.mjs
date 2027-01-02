@@ -27,19 +27,20 @@ async function loadBundle() {
     const out = join(dir, 'store', 'store-react.mjs')
     writeFileSync(stub, STUB)
     symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir')
-    // 按 dist 的目录层次镜像：store/singleton.js 里的 ../utils/singleton.js 才不会解析到别处。
+    // 按 dist 的目录层次镜像：store/*.js 里的 ../utils/singleton.js 才不会解析到别处。
     mkdirSync(join(dir, 'store'), { recursive: true })
     mkdirSync(join(dir, 'utils'), { recursive: true })
     // dist/store/react.js 是 ESM，把它的 `from 'react'` 换成本地 stub；其余相对依赖原样保留。
-    for (const file of ['index.js', 'registry.js', 'singleton.js']) {
+    for (const file of ['core.js', 'index.js', 'with-middleware.js', 'registry.js']) {
       writeFileSync(join(dir, 'store', file), readFileSync(join(root, 'dist/store', file)))
     }
-    // singleton 的真源已下沉到 utils：必须一起搬进隔离目录。
+    // 单例真源在 utils：必须一起搬进隔离目录。
     writeFileSync(join(dir, 'utils/singleton.js'), readFileSync(join(root, 'dist/utils/singleton.js')))
     const source = readFileSync(join(root, 'dist/store/react.js'), 'utf8')
     const patched = source.replace(/from\s+["']react["']/g, `from ${JSON.stringify(stub)}`)
     writeFileSync(out, patched)
-    return await import(`file://${out}?t=${Date.now()}`)
+    const heavy = await import(`file://${join(dir, 'store', 'with-middleware.js')}?t=${Date.now()}`)
+    return { ...(await import(`file://${out}?t=${Date.now()}`)), createKitStore: heavy.default.createKitStore }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -79,7 +80,7 @@ test('defineKitStore：bound hook 读值，同 id 复用注册表，store 方法
 })
 
 test('defineKitStore：persist 非枚举属性原样迁移到 bound hook', async () => {
-  const { defineKitStore } = await loadBundle()
+  const { defineKitStore, createKitStore } = await loadBundle()
   const data = new Map()
   const storage = {
     getItem: (k) => data.get(k) ?? null,
@@ -89,6 +90,7 @@ test('defineKitStore：persist 非枚举属性原样迁移到 bound hook', async
   const usePersisted = defineKitStore(
     () => ({ n: 0 }),
     { id: 'react-persist', persist: { name: 'mptk.react-persist', storage } },
+    createKitStore,
   )
   assert.equal(typeof usePersisted.persist?.hasHydrated, 'function', 'persist 挂在 bound hook 上')
   assert.equal(

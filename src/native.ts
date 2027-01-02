@@ -272,5 +272,6 @@ function callOnSync<T = unknown>(
   return successOf<T>(out as T)
 }
 
+export { call, callSync, callOn, callOnSync }
 const weapp = { call, callSync, callOn, callOnSync }
 export default weapp

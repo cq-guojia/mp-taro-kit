@@ -1,10 +1,9 @@
 @use './loading-follow-count';
 @use './page-scroll';
-@use '../../close-glyph/style/index.scss' as closeGlyph;
-@use '../../loading/style/index.scss';
-@use '../../nav-bar/style/index.scss' as navBar;
 
 // 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
+// 依赖的 overlay / loading / close-glyph / nav-bar / icon 样式由出口 index.ts 以 CSS 模块 import 带入，
+// 打包器按模块 ID 去重，不再 Sass 级联内联复制。
 
 /* Toast 跨页显示时，宿主落在当前页，卡片样式不能只跟着发起页走。
    命令宿主样式随 `mp-taro-kit/toast` / `mp-taro-kit/dialog` 出口带入，两件宿主共用的固定层定义在 toast 样式里。 */
@@ -19,7 +18,7 @@
 
 
 .mptk-safe-area {
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 

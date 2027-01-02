@@ -1,6 +1,6 @@
 /**
  * 构建期由 mp-taro-kit/plugin 注入的页面导航栏样式元数据（页面路由 → 'custom' | 'default'）。
- * 未走插件 / 纯测试 / H5 环境拿不到映射时返回 undefined，调用方按保守策略判定。
+ * 仅由 KitPage 使用，归回 src/kit-page/；未走插件 / 纯测试 / H5 环境返回 undefined。
  */
 export type PageNavigationStyle = 'custom' | 'default'
 

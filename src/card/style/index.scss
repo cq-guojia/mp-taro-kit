@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;
 /* Card：卡片族唯一的壳。形态、圆角、描边、面、分区间距全取 --mptk-*。
    宿主只经 props 枚举切档，不写样式、不必查变量名单。 */
 
@@ -21,10 +22,10 @@
   border-top-right-radius: var(--mptk-c-card-radius);
   border-bottom-left-radius: var(--mptk-c-card-radius);
   border-bottom-right-radius: var(--mptk-c-card-radius);
-  padding-top: var(--mptk-s-zero);
-  padding-right: var(--mptk-s-zero);
-  padding-bottom: var(--mptk-s-zero);
-  padding-left: var(--mptk-s-zero);
+  padding-top: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  padding-left: 0;
   overflow: hidden;
   color: var(--mptk-fg);
   font-size: var(--mptk-font-md);
@@ -33,18 +34,18 @@
   --mptk-c-card-accent: var(--mptk-c-card-border);
   /* 组合契约：块自带留白，组级外框在卡片内归零。 */
   --mptk-block-inset: var(--mptk-c-card-spacing);
-  --mptk-block-edge-w: var(--mptk-s-zero);
+  --mptk-block-edge-w: 0;
   /* 组底色归环境：卡片内透出卡面（含自定义色），不铺第二层。 */
-  --mptk-c-cell-group-bg: var(--mptk-s-transparent);
+  --mptk-c-cell-group-bg: transparent;
 }
 
 /* variant 轴：面与边的四种组合。surface 就是基线的「面 + 边」，不另写规则。
    filled 有面没边：整底卡片，靠底色与留白成块，不再画一圈线。 */
 .mptk-card--filled {
-  border-top-width: var(--mptk-s-zero);
-  border-right-width: var(--mptk-s-zero);
-  border-bottom-width: var(--mptk-s-zero);
-  border-left-width: var(--mptk-s-zero);
+  border-top-width: 0;
+  border-right-width: 0;
+  border-bottom-width: 0;
+  border-left-width: 0;
 }
 
 /* outline 有边没面：底透给页面，边框仍画；色名 / 色值染的就是这条边。 */
@@ -59,10 +60,10 @@
 /* plain 没面没边：只保留分区间距与圆角裁切的排版容器，颜色无处可落。 */
 .mptk-card--plain {
   background-color: transparent;
-  border-top-width: var(--mptk-s-zero);
-  border-right-width: var(--mptk-s-zero);
-  border-bottom-width: var(--mptk-s-zero);
-  border-left-width: var(--mptk-s-zero);
+  border-top-width: 0;
+  border-right-width: 0;
+  border-bottom-width: 0;
+  border-left-width: 0;
 }
 
 /* radius 枚举：修饰类只把语义键换到另一档，取值仍只在配置层写一次。 */
@@ -101,7 +102,7 @@
 .mptk-card--busy { opacity: var(--mptk-opacity-busy); }
 
 .mptk-card__cover {
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 标题已迁到 CardHead：.mptk-card__title / __subtitle 留在下面供宿主挂类名取档位；
@@ -137,8 +138,8 @@
 
 /* body 是满宽通道：横线与列表的组级线都通到卡片边，自身不再吃左右留白。 */
 .mptk-card__body {
-  padding-right: var(--mptk-s-zero);
-  padding-left: var(--mptk-s-zero);
+  padding-right: 0;
+  padding-left: 0;
 }
 
 /* 普通内容四向留白自己给，无边框；列表仍由 Cell 行自己给留白。 */
@@ -165,3 +166,5 @@
   border-top-style: solid;
   border-top-color: var(--mptk-border);
 }
+
+@include t.private-card;

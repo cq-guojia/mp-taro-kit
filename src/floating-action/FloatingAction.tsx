@@ -1,6 +1,7 @@
+import { useSyncExternalStore } from 'react'
 import { View } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
-import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { safeAreaState } from '../utils/safe-area.js'
 import { usePresence } from '../hooks/use-presence.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 import { resolveBottomInset } from '../utils/safe-inset.js'
@@ -76,9 +77,11 @@ export function FloatingActionGroup({
   const names = ['mptk-fab-group', `mptk-fab-group--${position}`, className].filter(Boolean).join(' ')
   // 贴底两档离底距离 = max(呼吸 16, 横条真值)，两笔同一目的取较大者，不累加。
   // 未注入时不写、交 CSS 兜底；消费方 style 可再覆盖。
+  const safeStore = safeAreaState()
+  const safeSnapshot = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   const bottomInset =
     position === 'bottom-right' || position === 'bottom-left'
-      ? resolveBottomInset(getSafeAreaSnapshot()).paddingBottom
+      ? resolveBottomInset(safeSnapshot).paddingBottom
       : 0
   const groupStyle: CSSProperties | undefined =
     bottomInset === 0 ? style : { bottom: `${bottomInset}px`, ...style }

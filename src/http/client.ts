@@ -1,6 +1,6 @@
 import { createResult } from 'js-utils-depot/result'
 import type { Result, ResultError } from 'js-utils-depot/result'
-import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
+import { nextGlobalSeq } from '../utils/singleton.js'
 import { sharedLoadingSlot } from '../loading/state.js'
 import { currentPageKey } from '../utils/page-route.js'
 import { getFaces } from '../platform/configure.js'
@@ -17,7 +17,6 @@ import {
   type AuthInspectContext,
   type ErrorKind,
   type HttpAuth,
-  type HttpDefaults,
   type HttpInstance,
   type HttpInstanceOptions,
   type Hook,
@@ -66,10 +65,6 @@ const UPLOAD_FORBIDDEN_KEYS: readonly string[] = [
   'data', 'responseType', 'retryOnExpired', 'enableCache', 'dedupe', 'cacheFor', 'force', 'invalidates',
 ]
 
-interface Slot {
-  defaults: HttpDefaults
-}
-
 /** 取最终生效的 authorization（头名大小写不敏感）：去重键用它区分会话，签名头仍不进键。 */
 function pickAuthorization(header: Record<string, string> | undefined): string | undefined {
   if (header === undefined) return undefined
@@ -89,12 +84,6 @@ function sameHeaderSet(a: Record<string, string>, b: Record<string, string>): bo
     if (left[key] !== right[key]) return false
   }
   return true
-}
-
-function slot(): Slot {
-  return createSingleton<Slot>('core/http', () => ({
-    defaults: { timeout: 10_000, header: {}, hooks: {} },
-  }))
 }
 
 type AuthFlight = { 'before-send': Promise<Record<string, string>> | null; expired: Promise<Record<string, string>> | null }
@@ -315,9 +304,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   if (options === null || typeof options !== 'object' || typeof options.baseURL !== 'string') {
     throw new TypeError('[mp-taro-kit/http] baseURL 必须是字符串（空串允许）')
   }
-  const s = slot()
   const authFlight: AuthFlight = { 'before-send': null, expired: null }
-  const defaults = s.defaults
   const auth = options.auth
   const maxCacheEntries = options.maxCacheEntries ?? 100
   if (!Number.isInteger(maxCacheEntries) || maxCacheEntries < 1) {
@@ -342,11 +329,11 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   const activeSeqs = new Set<number>()
   const minActiveSeq = (): number | undefined => activeSeqs.size === 0 ? undefined : Math.min(...activeSeqs)
   const baseHooks: Hooks = {
-    beforeRequest: [...(defaults.hooks?.beforeRequest ?? [])],
-    beforeSend: [...(defaults.hooks?.beforeSend ?? [])],
-    onResponse: [...(defaults.hooks?.onResponse ?? [])],
-    onError: [...(defaults.hooks?.onError ?? [])],
-    onComplete: [...(defaults.hooks?.onComplete ?? [])],
+    beforeRequest: [],
+    beforeSend: [],
+    onResponse: [],
+    onError: [],
+    onComplete: [],
   }
 
   /**
@@ -457,7 +444,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const kit = getKitConfig().runtime
     const timeout = run.ownTimeoutOnly
       ? (config.timeout === null ? undefined : config.timeout)
-      : (options.timeout ?? kit.request.timeout ?? defaults.timeout ?? 10_000)
+      : (options.timeout ?? kit.request.timeout ?? 10_000)
     const autoLoading = config.loading ?? options.loading ?? kit.http.loading
     // 与 loading 同一条覆盖链：单次 > 实例 > 配置。一次请求只判定一次。
     // 带 signal 的请求要能单独取消，不参与合流（合并后 A 取消会把 B 一起 abort）。
@@ -483,7 +470,7 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
     const dedupe = autoDedupe === true && !force && config.signal === undefined && isDedupeMethod(method)
     // 这条请求是否走鉴权通道：只有它成功才能证明会话恢复，其它 2xx 不能复位失效通知。
     const authActive = auth !== undefined && config.auth !== false && run.expiredOf !== undefined
-    const baseHeader = mergeHeaders(defaults.header, kit.request.headers, options.header)
+    const baseHeader = mergeHeaders(kit.request.headers, options.header)
     let ctxData: unknown = config.data
     const state: Record<string, unknown> = {}
     let attemptNo = 1
@@ -923,6 +910,3 @@ export function createHttp(options: HttpInstanceOptions): HttpInstance {
   return instance
 }
 
-export function resetHttpForTests(): void {
-  slot().defaults = { timeout: 10_000, header: {}, hooks: {} }
-}

@@ -4,25 +4,25 @@
 .mptk-close-glyph {
   box-sizing: border-box;
   display: inline-block;
-  flex-grow: var(--mptk-s-flex-none);
-  flex-shrink: var(--mptk-s-flex-none);
+  flex-grow: 0;
+  flex-shrink: 0;
   position: relative;
 }
 
 .mptk-close-glyph__bar {
-  background-color: var(--mptk-s-current-color);
+  background-color: currentColor;
   border-radius: var(--mptk-radius-pill);
   height: 15%;
-  left: var(--mptk-s-half);
+  left: 50%;
   position: absolute;
-  top: var(--mptk-s-half);
+  top: 50%;
   width: 78%;
 }
 
 .mptk-close-glyph__bar--a {
-  transform: translate(var(--mptk-s-half-neg), var(--mptk-s-half-neg)) rotate(45deg);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .mptk-close-glyph__bar--b {
-  transform: translate(var(--mptk-s-half-neg), var(--mptk-s-half-neg)) rotate(-45deg);
+  transform: translate(-50%, -50%) rotate(-45deg);
 }

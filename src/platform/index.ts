@@ -15,4 +15,5 @@ export type {
   UploadProgress,
 } from './faces.js'
 export type { SafeAreaFaces, SafeAreaSnapshot, SafeAreaStore } from '../utils/safe-area.js'
+export { configure, getFaces, configureSafeArea, getSafeAreaSnapshot }
 export default { configure, getFaces, configureSafeArea, getSafeAreaSnapshot }

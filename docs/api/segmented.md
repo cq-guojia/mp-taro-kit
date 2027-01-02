@@ -2,7 +2,7 @@
 
 ## 接口 / 导出
 
-`mp-taro-kit/segmented`：`Segmented`、`SegmentedProps`、`SegmentedItem`、`SegmentedSize`、`SegmentedFontSize`、`SegmentedWidth`、`SegmentedAlign`、`SegmentedIndicator`、`SegmentedIndicatorConfig`、`SegmentedIndicatorProp`、`SegmentedThumbIndicator`、`SegmentedLineIndicator`、`SegmentedLineWidth`、`SegmentedLineAnchor`、`SegmentedLineRadius`、`SegmentedRadius`、`ControlColor`、`BuiltinControlColor`
+`mp-taro-kit/segmented`：`Segmented`、`SegmentedProps`、`SegmentedItem`、`SegmentedSize`、`SegmentedFontSize`、`SegmentedWidth`、`SegmentedAlign`、`SegmentedIndicator`、`SegmentedIndicatorConfig`、`SegmentedIndicatorProp`、`SegmentedThumbIndicator`、`SegmentedLineIndicator`、`SegmentedLineWidth`、`SegmentedLineAnchor`、`SegmentedLineRadius`、`SegmentedRadius`、`SegmentedAutoScroll`、`SegmentedAutoScrollConfig`、`SegmentedAutoScrollProp`、`SegmentedScrollMargin`、`SegmentedScrollMarginValue`、`ControlColor`、`BuiltinControlColor`
 `mp-taro-kit/segmented`：组件出口，自动带入自己的样式
 
 从 N 个候选里选 1 个：`value` 是宿主给的真值，组件完全受控；点第 k 段选第 k 段，点已选中段不重复触发。段数不固定为 2，与二元翻转的 [Switch 开关](switch.md) 是两个不同组件。
@@ -26,6 +26,7 @@
 | `color` | `ControlColor` | 否 | 默认蓝 | 内置色名 `blue` / `green` / `orange` / `red`、库内已知色变量或具体色值；变量名单与映射见 `docs/api/button.md` 的品牌色 `color` 节，带 alpha 的 `rgba()` 按当前明暗档的页面底合成再定字色（不是局部轨道底；要严格按轨道底请传不透明色值），明 / 暗两组字色由容器选择器切换，同屏常见交替嵌套各自正确 |
 | `disabled` | boolean | 否 | 默认 `false` | 整组禁用，所有段点击短路 |
 | `showScrollbar` | boolean | 否 | 默认 `false` | 横向滚动条显隐（仅 `width !== 'fit'` 的 `ScrollView` 生效）；隐藏态附带 `::-webkit-scrollbar` 兜底，显式传 `true` 可打开 |
+| `autoScroll` | `SegmentedAutoScrollProp` | 否 | 默认 `'center'` | 横向自动滚动定位策略（仅 `width !== 'fit'` 的 `ScrollView` 生效）：支持简写 `'center' \| 'nearest' \| 'start' \| 'none'` 或对象 `{ strategy?, safeMargin?, animateInitial? }`，见下 |
 | `loading` | boolean | 否 | 默认 `false` | 外部驱动的等待态，与内部等待取或；等待时指示器底色呼吸 |
 | `lockKey` | string | 否 | 无 | 浮层整框锁里的身份；登记在 `Popup` / `ContentPopup` 的 `lockExceptions` 里即可在锁期间仍可点 |
 | `className` | string | 否 | 无 | 挂到根 `View` |
@@ -44,6 +45,14 @@
 | `radius` | `'pill' \| number` | `0` | 圆角：`'pill'` 为半圆胶囊头，或 750 稿数字 |
 
 > 内部实现通过根级 `--mptk-seg-*` 局部 CSS 变量承载默认值与主题覆写（`--mptk-seg-line-inset` / `--mptk-seg-line-h` / `--mptk-seg-line-gap` / `--mptk-seg-line-radius` / `--mptk-seg-font-size` / `--mptk-seg-line-height` / `--mptk-seg-item-pad` / `--mptk-seg-item-min`），**消费端推荐直接传上方强类型 props**，无需在页面里手写变量对象或覆盖 `.mptk-seg__*` 内部类；如需全局默认覆盖，改项目根 `kit.config.mjs`。所有进入 `calc()` 的零值内部统一输出 `0px`、无 fallback `var()`，满足 Skyline 规则。
+
+`autoScroll` 为对象形态时支持以下槽位：
+
+| 字段 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `strategy` | `'center' \| 'nearest' \| 'start' \| 'none'` | `'center'` | `'center'` = 越界时平滑居中；`'nearest'` = 最小位移刚好落入安全区（超宽段居中 / 超视口段对齐左沿）；`'start'` = 越界时滚至左侧安全区边缘（不再无条件贴左抖动）；`'none'` = 关闭自动滚动 |
+| `safeMargin` | `number \| string \| { left?, right? }` | `Math.min(viewWidth * 0.15, 48)`（px） | 舒适区边缘安全留白：`number` 按 750 稿折算 px；`string` 支持 `'Npx'` / `'Nrpx'` / `'N%'`（相对可视宽）；对象形态支持左右独立配置（适合一侧有悬浮按钮 / 遮罩等场景）。左右合计超过可视宽时自动等比收缩，避免负舒适区 |
+| `animateInitial` | boolean | `false` | 首次测量就绪定位是否带动画；默认直接落位不晃眼，后续切换 / 动态插入选中仍平滑滚动 |
 
 `SegmentedItem` 的内容位均为 `ReactNode`，由宿主注入，库内不写死业务字段：
 
@@ -94,7 +103,7 @@ track 与每段都挂独立 id（`<uid>-track`、`<uid>-i<index>`），测量时
 
 这个分流对调用方透明：`indicator="thumb"` 与 `indicator="line"` 各有自己的 `sliding` / `static` 两轨，类名分别由 `mptk-seg__<形态>` 与 `mptk-seg__self-<形态>` 派生；对外契约、等待态呼吸、色值处理在两种模式下完全一致。
 
-`ratio` / `equal` / `scroll` 超出根节点宽度时由内置 `ScrollView` 横向滚动，当前选中段靠 `scrollIntoView` 自动滚进可视区；根节点宽度是确定的 100%，滚动容器才有一把可算的尺子。`fit` 没有可滚的溢出量，用普通 View 按内容铺开，不渲染 ScrollView，也不设 `scrollIntoView`。
+`ratio` / `equal` / `scroll` 超出根节点宽度时由内置 `ScrollView` 横向滚动，默认启用**舒适区阈值 + `scrollLeft` 定位**（替代旧的无条件 `scrollIntoView` 贴左抖动）：组件通过 `onScroll` 静默用 ref 追踪当前偏移（不触发 `setState`），仅在首次就绪或选中项变化且目标段落在舒适区以外时才计算 `clamp` 后的目标偏移并触发滚动；已在舒适区内则完全不动。动态插入新项并选中时，会等待本次 `items` 几何测量就绪后再执行判断；`windowResize` 重测不会拽回用户手动滑走的位置；浮层等量不到几何的受限容器则安全跳过自动滚动。`fit` 没有可滚的溢出量，用普通 View 按内容铺开，不渲染 ScrollView，也不参与自动滚动。
 
 滑动块宽度减两份内缩、起点加一份，选中首段或末段时左右各留一份，不贴边；组件内联与样式里的 `--mptk-seg-inset` 读同一个 token（宽度写成两次相减，不在 calc 里用乘法），不再各存一份 3px / 6px。下划线的左右缩进取间距档 `--mptk-seg-line-inset`。
 
@@ -211,3 +220,4 @@ function FilterBar() {
 - 2026-12-10 16:25:32：组件出口自动带样式后，去掉显式引 style 的旧说法并登记细路径
 - 2026-12-29：`indicator` 扩展为简写字符串或判别联合对象（`type: 'line'` 专属 `width` / `inset` / `height` / `anchor` / `gap` / `radius`）；新增 `fontSize`、`itemPadding`、`itemMinWidth`、`width="scroll"` + `align`、`style` 透传；局部 `--mptk-seg-*` 统一收口并保持不传新参零差异
 - 2027-01-02：横向 `ScrollView` 默认加上 `enhanced` 与 `showScrollbar={false}`，新增 `showScrollbar?: boolean`（默认 `false`）并在隐藏态补 `::-webkit-scrollbar` 兜底
+- 2027-01-02：横向滚动由无条件 `scrollIntoView` 改为舒适区阈值 + ref 追踪 `scrollLeft` 定位（默认 `'center'`，已在舒适区内完全不动，首次落位默认无动画）；新增 `autoScroll` 槽位（简写 `'center' | 'nearest' | 'start' | 'none'` 或 `{ strategy?, safeMargin?, animateInitial? }`），并抽离纯策略模块 `src/segmented/auto-scroll.ts`

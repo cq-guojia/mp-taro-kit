@@ -113,11 +113,11 @@ test('控件圆角统一走语义变量，容器统一降一号', () => {
   const cellMain = /\.mptk-cell__main\s*\{([^}]*)\}/.exec(cell)
   assert.ok(cellMain, '缺 .mptk-cell__main 规则')
   assert.match(cellMain[1], /flex-basis:\s*auto/, '标题列基准宽必须取内容宽，否则长 value 会把它挤成竖排')
-  assert.doesNotMatch(cellMain[1], /flex-basis:\s*var\(--mptk-s-zero\)/, '标题列不许退回 basis 0')
-  assert.match(cellMain[1], /flex-grow:\s*var\(--mptk-s-flex-grow\)/, '保留 grow，有剩余空间时才把 value 推到右侧')
-  assert.match(cellMain[1], /flex-shrink:\s*var\(--mptk-s-flex-none\)/, '标题列不参与收缩，否则长 JSON 会把它挤竖')
+  assert.doesNotMatch(cellMain[1], /flex-basis:\s*0/, '标题列不许退回 basis 0')
+  assert.match(cellMain[1], /flex-grow:\s*1/, '保留 grow，有剩余空间时才把 value 推到右侧')
+  assert.match(cellMain[1], /flex-shrink:\s*0/, '标题列不参与收缩，否则长 JSON 会把它挤竖')
   assert.match(resolveCssVars(cellMain[1]), /flex-shrink:\s*0\b/, '收缩因子必须解析成 0')
-  assert.doesNotMatch(cellMain[1], /flex-shrink:\s*var\(--mptk-s-flex-shrink\)/, '不许退回 shrink:1')
+  assert.doesNotMatch(cellMain[1], /flex-shrink:\s*1/, '不许退回 shrink:1')
 })
 
 test('Button 五档总高逐档等于 token，靠 height 不靠上下内边距', () => {
@@ -277,9 +277,9 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
 
   /* 样式契约：sliding 两形态都有位移动画；static 没有位移动画，但用 opacity 过渡做交叉淡入淡出。 */
   const css = read('../dist/segmented/style/index.css')
-  /* 锚到行首，避免命中 .mptk-seg--radius-pill .mptk-seg__self-thumb 这类复合选择器。 */
+  /* 锚到规则边界，避免命中 .mptk-seg--radius-pill .mptk-seg__self-thumb 这类复合选择器。 */
   const rule = (selector) => {
-    const hit = new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm').exec(css)
+    const hit = new RegExp(`(?:^|[;{}])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(hit, `缺规则 ${selector}`)
     return hit[1]
   }
@@ -292,7 +292,7 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
     )
     assert.match(
       rule(`.mptk-seg__self-${shape}`),
-      /z-index:\s*var\(--mptk-s-zero\)/,
+      /z-index:\s*0/,
       `${shape} 兜底底色必须压在文字下层`,
     )
   }
@@ -305,8 +305,8 @@ test('Segmented 单一入口决定指示器呈现，thumb / line 两形态各走
     /\.mptk-seg--busy \.mptk-seg__item--on \.mptk-seg__self\s*\{/,
     '呼吸只作用选中段的 static 指示器，其余常驻节点不跟着闪',
   )
-  assert.match(rule('.mptk-seg__text'), /z-index:\s*var\(--mptk-s-z-raised\)/, '文字抬到兜底背景之上')
-  assert.match(rule('.mptk-seg__icon'), /z-index:\s*var\(--mptk-s-z-raised\)/, '图标抬到兜底背景之上')
+  assert.match(rule('.mptk-seg__text'), /z-index:\s*1/, '文字抬到兜底背景之上')
+  assert.match(rule('.mptk-seg__icon'), /z-index:\s*1/, '图标抬到兜底背景之上')
 
   const dist = read('../dist/segmented/Segmented.js')
   assert.match(dist, /resolveIndicatorMode/, '产物里保留统一入口')
@@ -360,7 +360,7 @@ test('方形开关每侧是正方形：四边同一个内边距，边长 = 1em +
 
   const block = /\.mptk-switch--block\s*\{([^}]*)\}/.exec(css)
   assert.ok(block, '缺方形态变量块')
-  const cell = /--mptk-switch-cell:\s*([^;]+);/.exec(block[1])
+  const cell = /--mptk-switch-cell:\s*([^;}]+)[;}]?/.exec(block[1])
   assert.ok(cell, '缺格子边长变量')
   assert.match(cell[1], /var\(--mptk-switch-cell-box\)/, '边长基准必须是内容盒 token，不是使用处的字号')
   assert.equal(
@@ -469,7 +469,7 @@ test('圆形开关的图标进滑块，字号按轨道高走', () => {
 test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色', () => {
   const css = read('../dist/switch/style/index.css')
   const rule = (selector) => {
-    const hit = new RegExp(`\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
+    const hit = new RegExp(`(?:^|[;{}])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)
     assert.ok(hit, `缺规则 ${selector}`)
     return hit[1]
   }
@@ -482,7 +482,7 @@ test('压在白滑块上的内容恒取深色，轨道侧按底色取对比色',
   assert.doesNotMatch(css, /var\(--mptk-fg-3\)/, '滑块 / 轨道上的内容不许再用 fg-3 这种低对比前景')
   assert.doesNotMatch(
     css,
-    /\n\.mptk-switch--on \.mptk-switch__side--on\s*\{/,
+    /(?:^|[;{}])\.mptk-switch--on \.mptk-switch__side--on\s*\{/,
     '开态必须用 3 类选择器：2 类会和 keepColor 同特异性，靠顺序决定谁赢（曾经把白滑块上的图标刷成白色）',
   )
 })
@@ -548,8 +548,9 @@ test('切换是内衬往回收，轨道底色自己随状态变，不靠遮罩�
   // 宽高 = 轨道满幅减去左右（上下）两道内缩；小程序不保证 calc 乘法，只能连续相减。
   const inset = tokensOf()['--mptk-c-switch-inset']
   const inner = `calc(100% - ${inset} - ${inset})`
-  assert.ok(settledVeil.includes(`width: ${inner}`), `内衬宽度必须是 ${inner}，实得 ${settledVeil}`)
-  assert.ok(settledVeil.includes(`height: ${inner}`), `内衬高度必须是 ${inner}，实得 ${settledVeil}`)
+  const innerEsc = inner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  assert.match(settledVeil, new RegExp(`width:\\s*${innerEsc}`), `内衬宽度必须是 ${inner}，实得 ${settledVeil}`)
+  assert.match(settledVeil, new RegExp(`height:\\s*${innerEsc}`), `内衬高度必须是 ${inner}`)
   assert.match(veil[1], /background-color:\s*var\(--mptk-surface-base\)/, '内衬取页面底色，不取轨道色')
   assert.match(settledVeil, /transform:\s*scale\(1\)/)
   assert.match(veil[1], /transition-property:\s*transform/, '内衬的过渡只做缩放')
@@ -660,6 +661,11 @@ test('组件契约类型在宿主真类型环境下可作为 JSX 使用', () => 
     'SegmentedLineRadius',
     'SegmentedFontSize',
     'SegmentedAlign',
+    'SegmentedAutoScroll',
+    'SegmentedAutoScrollConfig',
+    'SegmentedAutoScrollProp',
+    'SegmentedScrollMargin',
+    'SegmentedScrollMarginValue',
     'count',
     'description',
     'color',
@@ -702,17 +708,17 @@ test('Segmented 判别联合 indicator 与通用文字/间距/滚动对齐能力
   )
   assert.match(
     /\.mptk-seg--scroll \.mptk-seg__track\s*\{([^}]*)\}/.exec(css)?.[1] ?? '',
-    /min-width:\s*var\(--mptk-s-full\)/,
+    /min-width:\s*100%/,
     'scroll 档轨道至少撑满可视区，未溢出时才能按 align 对齐',
   )
   assert.match(
     css,
-    /\.mptk-seg--scroll\.mptk-seg--align-end \.mptk-seg__item--first[\s\S]{0,120}margin-left:\s*var\(--mptk-s-margin-auto\)/,
+    /\.mptk-seg--scroll\.mptk-seg--align-end \.mptk-seg__item--first[\s\S]{0,120}margin-left:\s*auto/,
     'align-end 须用首段 margin-left: auto，溢出时不裁掉左侧段',
   )
   assert.match(
     css,
-    /\.mptk-seg--scroll\.mptk-seg--align-center \.mptk-seg__item--last[\s\S]{0,120}margin-right:\s*var\(--mptk-s-margin-auto\)/,
+    /\.mptk-seg--scroll\.mptk-seg--align-center \.mptk-seg__item--last[\s\S]{0,120}margin-right:\s*auto/,
     'align-center 须用首尾段 auto 外边距，溢出时两端都可滑到',
   )
   assert.match(
@@ -736,7 +742,7 @@ test('Tag 高度吃同一套刻度：3xs / xxs / xs / sm / md 逐档等于 token
   assert.ok(root, '缺 .mptk-tag 根规则')
   assert.match(root[1], /--mptk-c-tag-h:\s*var\(--mptk-control-h-xs\)/, '标签默认档必须是 xs（24）')
   assert.match(root[1], /min-height:\s*var\(--mptk-c-tag-h\)/, '高度统一从 --mptk-c-tag-h 出，别再各处直接引刻度')
-  assert.match(root[1], /line-height:\s*var\(--mptk-s-line-flat\)/, '靠 min-height 定高，行高必须压平')
+  assert.match(root[1], /line-height:\s*1/, '靠 min-height 定高，行高必须压平')
   assert.doesNotMatch(root[1], /padding-(top|bottom)/, '标签高度不许由上下内边距叠加')
   /* 16px 档的字必须再降一档，否则 12px 的字在 16px 里顶满上下。 */
   assert.match(
@@ -1200,6 +1206,186 @@ test('自定义控件色的字色与构建期同判据：同一色值两条路�
     assert.match(css, new RegExp(`\\.mptk-light \\.mptk-dark \\.mptk-light \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-light\\)`), `${rootClass} 三层 light-dark-light 没有切回明档`)
     assert.match(css, new RegExp(`\\.mptk-dark \\.mptk-light \\.mptk-dark \\.${rootClass}\\.${rootClass}--custom\\s*\\{[^}]*--mptk-control-on:\\s*var\\(--mptk-control-on-dark\\)`), `${rootClass} 三层 dark-light-dark 没有切回暗档`)
   }
+})
+
+test('Segmented 自动滚动策略与安全区纯函数：舒适区不动、越界定位、边界钳制与防抖微扰', async () => {
+  const {
+    computeAutoScrollLeft,
+    nudgeScrollLeftTarget,
+    resolveAutoScrollProp,
+    resolveSafeMargins,
+  } = await import('../dist/segmented/auto-scroll.js')
+  const { resetCssLengthForTests, configureCssLength } = await import('../dist/utils/css-length.js')
+
+  resetCssLengthForTests()
+  try {
+    configureCssLength({ windowWidth: 375 })
+
+    assert.deepEqual(resolveAutoScrollProp(undefined), { strategy: 'center', animateInitial: false })
+    assert.deepEqual(resolveAutoScrollProp('nearest'), { strategy: 'nearest', animateInitial: false })
+    assert.deepEqual(
+      resolveAutoScrollProp({ strategy: 'start', safeMargin: 64, animateInitial: true }),
+      { strategy: 'start', safeMargin: 64, animateInitial: true },
+    )
+
+    // 默认自适应：min(viewWidth * 0.15, 48)
+    assert.deepEqual(resolveSafeMargins(undefined, 200), { left: 30, right: 30 })
+    assert.deepEqual(resolveSafeMargins(undefined, 600), { left: 48, right: 48 })
+    // 750 稿数字（375 屏宽下 64rpx = 32px）、px 字符串、百分比与左右独立对象
+    assert.deepEqual(resolveSafeMargins(64, 300), { left: 32, right: 32 })
+    assert.deepEqual(resolveSafeMargins('20px', 300), { left: 20, right: 20 })
+    assert.deepEqual(resolveSafeMargins('10%', 300), { left: 30, right: 30 })
+    assert.deepEqual(resolveSafeMargins({ left: '16px', right: 80 }, 300), { left: 16, right: 40 })
+    // 左右合计超过可视宽时等比收缩，避免负舒适区
+    assert.deepEqual(resolveSafeMargins({ left: '200px', right: '200px' }, 200), { left: 100, right: 100 })
+
+    // 已在舒适区内完全不动（viewWidth=300, 默认 margin=45, 安全区 [145, 355]）
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 150, width: 80 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'center',
+      }),
+      null,
+    )
+
+    // 越界居中：itemCenter=440, viewWidth/2=150 -> 290
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 400, width: 80 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'center',
+      }),
+      290,
+    )
+
+    // nearest 策略：右侧贴边只做最小位移刚好落入安全区（420 - (300 - 45) = 165）
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 340, width: 80 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'nearest',
+      }),
+      165,
+    )
+    // nearest 策略：左侧贴边只做最小位移（80 - 45 = 35）
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 80, width: 80 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'nearest',
+      }),
+      35,
+    )
+    // nearest 策略：超宽段（大于舒适区但小于可视宽）居中
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 200, width: 240 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'nearest',
+      }),
+      170,
+    )
+    // nearest 策略：超视口段对齐左沿
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 200, width: 360 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'nearest',
+      }),
+      200,
+    )
+
+    // start 策略：越界时滚至左侧安全区边缘
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 340, width: 80 },
+        scrollLeft: 100,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'start',
+      }),
+      295,
+    )
+
+    // none 策略：恒不动
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 700, width: 80 },
+        scrollLeft: 0,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'none',
+      }),
+      null,
+    )
+
+    // 边界钳制与未溢出保护
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 0, width: 60 },
+        scrollLeft: 0,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'center',
+      }),
+      null,
+    )
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 740, width: 60 },
+        scrollLeft: 500,
+        viewWidth: 300,
+        trackWidth: 800,
+        strategy: 'center',
+      }),
+      null,
+    )
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 100, width: 80 },
+        scrollLeft: 0,
+        viewWidth: 300,
+        trackWidth: 300,
+        strategy: 'center',
+      }),
+      null,
+    )
+    assert.equal(
+      computeAutoScrollLeft({
+        cell: { left: 100, width: 80 },
+        scrollLeft: 40,
+        viewWidth: 300,
+        trackWidth: 300,
+        strategy: 'center',
+      }),
+      0,
+    )
+
+    // 重复目标微扰
+    assert.equal(nudgeScrollLeftTarget(120, undefined, 500), 120)
+    assert.equal(nudgeScrollLeftTarget(120, 200, 500), 120)
+    assert.equal(nudgeScrollLeftTarget(120, 120, 500), 120.01)
+    assert.equal(nudgeScrollLeftTarget(500, 500, 500), 499.99)
+  } finally {
+    resetCssLengthForTests()
+  }
+
+  const segSrc = read('../src/segmented/Segmented.tsx')
+  assert.doesNotMatch(segSrc, /scrollIntoView=/, 'Segmented 不应再使用无条件 scrollIntoView')
+  assert.match(segSrc, /onScroll=\{handleScroll\}/, 'Segmented ScrollView 须通过 onScroll 静默记录当前偏移')
 })
 
 test('真机保留的两处 calc 写法不回退：Switch 图标倍率与 Toast 居中位移', () => {

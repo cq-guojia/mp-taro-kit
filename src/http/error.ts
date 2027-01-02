@@ -47,7 +47,17 @@ export function normalizeError(err: unknown, request?: { url: string; method: Ht
       reason: err.reason,
     })
   }
-  const message = err instanceof Error ? err.message : String(err)
+  let message: string
+  if (err instanceof Error) {
+    message = err.message
+  } else if (err !== null && typeof err === 'object') {
+    const obj = err as { errMsg?: unknown; message?: unknown }
+    if (typeof obj.errMsg === 'string') message = obj.errMsg
+    else if (typeof obj.message === 'string') message = obj.message
+    else message = String(err)
+  } else {
+    message = String(err)
+  }
   const options: HttpErrorOptions = { request, cause: err }
   if (/abort|cancel/i.test(message)) return new HttpError('cancelled', '请求已取消', options)
   if (/timeout|timed out/i.test(message)) return new HttpError('timeout', '请求超时', options)

@@ -20,10 +20,10 @@ const requiredExports = [
   './js-utils/delay', './js-utils/result', './js-utils/dayjs', './js-utils/dayjs/plugin/*', './js-utils/dayjs/locale/*',
   './app', './config', './http', './router', './platform', './native', './design',
   './theme', './theme/light', './theme/dark', './theme/auto',
-  './storage', './store', './store/react', './testing',
-  './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs', './text',
+  './storage', './store', './store/react', './store/with-middleware', './testing',
+  './button', './card', './cell', './divider', './badge', './tag', './icon', './icon/host-packs', './icon/registry-all', './icon/style-all', './text',
   './switch', './segmented', './toast', './dialog', './loading', './overlay', './command-host',
-  './popup', './image-popup', './content-popup', './floating-action', './drawer',
+  './popup', './image-popup', './content-popup', './floating-action', './drawer', './kit-page/with-features',
   './dropdown', './close-glyph', './nav-bar', './kit-page', './share', './countdown', './frequency', './behaviors',
   './motion-track', './motion-scroll', './motion-scale', './motion-press',
   './scroll-section', './grid-view', './list-view',
@@ -77,6 +77,18 @@ if (!Array.isArray(sideEffects) || !sideEffects.some((pattern) => pattern.includ
     for (const ext of ['js', 'cjs']) {
       const pattern = `./dist/${spec}*.${ext}`
       if (!sideEffects.includes(pattern)) errors.push(`sideEffects 缺少通配副作用 ${pattern}`)
+    }
+  }
+  for (const requiredSideEffect of [
+    './dist/kit-page/with-features.js',
+    './dist/kit-page/with-features.cjs',
+    './dist/icon/registry-all.js',
+    './dist/icon/registry-all.cjs',
+    './dist/icon/style-all.js',
+    './dist/icon/style-all.cjs',
+  ]) {
+    if (!sideEffects.includes(requiredSideEffect)) {
+      errors.push(`sideEffects 缺少副作用入口 ${requiredSideEffect}（否则会被生产摇树删掉）`)
     }
   }
 }
@@ -312,7 +324,7 @@ for (const { relative } of themeSources) {
   const target = path.join(root, 'dist', 'theme', `${mode}.css`)
   if (!existsSync(target)) continue // 产物缺失已由上一段报错
   const css = readFileSync(target, 'utf8')
-  const pageBodies = [...css.matchAll(/(?:^|\n)\s*page\s*\{([^}]*)\}/g)].map((hit) => hit[1])
+  const pageBodies = [...css.matchAll(/(?:^|[;{}])\s*page\s*\{([^}]*)\}/g)].map((hit) => hit[1])
   if (pageBodies.length === 0) {
     errors.push(`theme/${mode}.css 缺 page 规则`)
     continue

@@ -1,3 +1,9 @@
+import '../overlay/style/index.css'
+import '../button/style/index.css'
+import '../close-glyph/style/index.css'
+import '../popup/style/index.css'
+import '../icon/fonts/common-base/style/index.css'
+import '../content-popup/style/index.css'
 import './style/index.css'
 
 export { Dialog, type DialogProps } from './Dialog.js'

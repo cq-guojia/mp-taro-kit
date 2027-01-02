@@ -102,10 +102,26 @@ function freezeConfig(config: KitBehaviorConfig): KitBehaviorConfig {
   return Object.freeze(copy) as unknown as KitBehaviorConfig
 }
 
+function cloneAndFreeze(value: unknown, seen = new WeakMap<object, unknown>()): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if (seen.has(value)) return seen.get(value)
+  if (Array.isArray(value)) {
+    const copy: unknown[] = []
+    seen.set(value, copy)
+    for (const item of value) copy.push(cloneAndFreeze(item, seen))
+    return Object.freeze(copy)
+  }
+  if (isPlainObject(value)) {
+    const copy: Record<string, unknown> = {}
+    seen.set(value, copy)
+    for (const key of Object.keys(value)) copy[key] = cloneAndFreeze(value[key], seen)
+    return Object.freeze(copy)
+  }
+  return Object.freeze(value)
+}
+
 function freezeParams(params: unknown): unknown {
-  if (isPlainObject(params)) return Object.freeze({ ...params })
-  if (Array.isArray(params)) return Object.freeze([...params])
-  return params
+  return cloneAndFreeze(params)
 }
 
 function freezeSchedule(entries: NormalizedBehaviorEntry[]): readonly NormalizedBehaviorEntry[] {

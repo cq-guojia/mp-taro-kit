@@ -30,8 +30,12 @@ function mkFaces(requestImpl, uploadImpl) {
   return { faces, calls, listeners }
 }
 
-test('http 出口只有默认门面对象，没有顶层散函数 / 默认实例', () => {
-  assert.deepEqual(Object.keys(httpExports), ['default'], 'http 出口运行时只允许默认导出')
+test('http 出口保留默认门面与同名具名导出，没有顶层散函数 / 默认实例', () => {
+  assert.deepEqual(
+    Object.keys(httpExports).filter((k) => k !== 'default').sort(),
+    ['HttpError', 'RETRYABLE_METHODS', 'bearerAuth', 'configureHttp', 'createHttp', 'getHttp', 'isCancelled', 'normalizeError'],
+    'http 具名导出必须与默认门面成员一致',
+  )
   const http = httpExports.default
   assert.equal(typeof http, 'object')
   assert.deepEqual(

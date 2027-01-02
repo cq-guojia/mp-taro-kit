@@ -2,4 +2,5 @@
 import { setThemeMode, setSystemDark, getThemeSnapshot, themeState } from './theme.js'
 export type { ThemeFaces, ThemeMode, ThemeSnapshot, ThemeStore } from './theme.js'
 export { useThemeSnapshot, useThemeDark } from './use-theme.js'
+export { setThemeMode, setSystemDark, getThemeSnapshot, themeState }
 export default { setThemeMode, setSystemDark, getThemeSnapshot, themeState }

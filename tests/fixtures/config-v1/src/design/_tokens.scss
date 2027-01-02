@@ -165,39 +165,6 @@
   --mptk-c-toast-stack-dur: 600ms;
   --mptk-c-toast-ease-out: cubic-bezier(.25, 1, .5, 1);
   --mptk-c-toast-ease-in-out: cubic-bezier(.65, 0, .35, 1);
-  --mptk-s-zero: 0;
-  --mptk-s-full: 100%;
-  --mptk-s-full-neg: -100%;
-  --mptk-s-half: 50%;
-  --mptk-s-half-neg: -50%;
-  --mptk-s-quarter: 25%;
-  --mptk-s-center: 50%;
-  --mptk-s-scale-full: scale(1);
-  --mptk-s-radius-full: 100%;
-  --mptk-s-line-flat: 1;
-  --mptk-s-z-base: 0;
-  --mptk-s-z-raised: 1;
-  --mptk-s-z-top: 2;
-  --mptk-s-flex-grow: 1;
-  --mptk-s-flex-none: 0;
-  --mptk-s-mask-repeat: no-repeat;
-  --mptk-s-mask-size: 100% 100%;
-  --mptk-s-ease-in-out: ease-in-out;
-  --mptk-s-infinite: infinite;
-  --mptk-s-both: both;
-  --mptk-s-flex-shrink: 1;
-  --mptk-s-scale-zero: scale(0);
-  --mptk-s-transform-center: center;
-  --mptk-s-content-blank: ' ';
-  --mptk-s-margin-auto: auto;
-  --mptk-s-current-color: currentColor;
-  --mptk-s-white-space-nowrap: nowrap;
-  --mptk-s-transparent: transparent;
-  --mptk-s-third: 33.333%;
-  --mptk-s-rotate-45: rotate(45deg);
-  --mptk-s-rotate-135: rotate(135deg);
-  --mptk-s-rotate-neg-45: rotate(-45deg);
-  --mptk-s-rotate-neg-135: rotate(-135deg);
 // @mptk-generated:base:end
 }
 
@@ -480,3 +447,8 @@
   --mptk-c-toast-stripe: repeating-linear-gradient(45deg, rgba(255, 255, 255, .02) 0 4px, transparent 4px 8px);
 // @mptk-generated:dark:end
 }
+
+// 单组件私有 token：按组件根选择器下沉，不进全局 page。
+// @mptk-generated:private:start
+
+// @mptk-generated:private:end

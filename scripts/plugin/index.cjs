@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
-const { NATIVE_DIR, SHARED_CORE, COMPONENTS, attrsOf, usedComponents } = require('./native/manifest.cjs')
+const { NATIVE_DIR, SHARED_CORE, COMPONENTS, attrsOf, usedComponents, minifyNativeSource } = require('./native/manifest.cjs')
 
 const PLUGIN_NAME = 'mptk-kit-config'
 const VIRTUAL_ID = 'mp-taro-kit/config/generated'
@@ -1457,14 +1457,28 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
     )
   }
 
-  const seen = new Set(existing.map((item) => normalizeIgnorePath(item)))
+  const generatedSet = new Set(generated)
+  // 保留口径：mptk-native 项（只告警不删）、本次产物命中项、通配符项、盘上仍存在的宿主项；
+  // 其余是历次构建遗留的陈旧条目，一并清理，避免源码 project.config.json 只增不减无限膨胀。
+  const rootBase = typeof parsed.miniprogramRoot === 'string' && parsed.miniprogramRoot.trim() !== ''
+    ? path.resolve(projectRoot, parsed.miniprogramRoot)
+    : projectRoot
+  const kept = existing.filter((item) => {
+    const normalized = normalizeIgnorePath(item)
+    if (isNativeWorkletPath(normalized)) return true
+    if (generatedSet.has(normalized)) return true
+    if (normalized.includes('*')) return true
+    return fs.existsSync(path.join(projectRoot, normalized)) || fs.existsSync(path.join(rootBase, normalized))
+  })
+  const removed = existing.filter((item) => !kept.includes(item))
+  const seen = new Set(kept.map((item) => normalizeIgnorePath(item)))
   const added = []
   for (const entry of generated) {
     if (seen.has(entry)) continue
     seen.add(entry)
     added.push(entry)
   }
-  const entries = [...existing, ...added]
+  const entries = [...kept, ...added]
   const nextParsed = {
     ...parsed,
     setting: {
@@ -1476,8 +1490,8 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
     },
   }
   const distConfig = buildDistProjectConfig(nextParsed, env)
-  if (added.length === 0) {
-    return { updated: false, added: [], entries, distConfig }
+  if (added.length === 0 && removed.length === 0) {
+    return { updated: false, added: [], removed: [], entries, distConfig }
   }
 
   let updated = false
@@ -1485,8 +1499,8 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
     fs.writeFileSync(configFile, `${JSON.stringify(nextParsed, null, 2)}\n`)
     updated = true
     infoLog(
-      `[mp-taro-kit/plugin] 已更新 ${configFile} 的 setting.babelSetting.ignore`
-      + `（新增 ${added.length} 项，共 ${entries.length} 项，保留 ${NATIVE_DIR}/）`,
+      `[mp-taro-kit/plugin] 已同步 ${configFile} 的 setting.babelSetting.ignore`
+      + `（新增 ${added.length} 项，清理陈旧 ${removed.length} 项，共 ${entries.length} 项，保留 ${NATIVE_DIR}/）`,
     )
   } catch (error) {
     logger.warn(
@@ -1494,7 +1508,7 @@ function syncBabelSettingIgnore(projectRoot, bundle, options = {}) {
       + `请手工将非 ${NATIVE_DIR}/ 的 JS 产物加入 setting.babelSetting.ignore`,
     )
   }
-  return { updated, added, entries, distConfig }
+  return { updated, added, removed, entries, distConfig }
 }
 
 /** Taro 4.3.3 不扫库内 dist/*.js：模板生成前把四原语标签与属性/事件一次性注册进 thirdPartyComponents。 */
@@ -1506,34 +1520,44 @@ function registerMotionComponents(componentConfig) {
   return COMPONENTS.length
 }
 
-/** 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser，保留 'worklet' 指令。 */
-function emitMotionAssets(bundle, emitFile, nativeRoot) {
+/**
+ * 仅按 JS chunk 实际引用的标签 emit 原生四件套与共享核心；asset 不经 Terser（保留 'worklet' 指令），
+ * 发射阶段以保守压缩去掉注释与冗余空白。
+ * options.allowCustomScroll（默认 true）：宿主未启用 custom 滚动时传 false，
+ * 不发射 motion-scroll-custom / motion-scroll-custom-fallback 两套外壳。
+ */
+function emitMotionAssets(bundle, emitFile, nativeRoot, options = {}) {
+  const allowCustomScroll = options.allowCustomScroll !== false
   const used = usedComponents(
     Object.values(bundle)
       .filter((item) => item && item.type === 'chunk')
       .map((item) => item.code)
       .join('\n'),
-  )
+  ).filter((component) => allowCustomScroll || !component.name.startsWith('motion-scroll-custom'))
   if (used.length === 0) return []
   const emitted = new Set()
-  const emitOnce = (relative, sourceFile, source) => {
+  const emitOnce = (relative, sourceFile, raw) => {
     if (emitted.has(relative)) return
     emitted.add(relative)
-    emitFile({ type: 'asset', fileName: relative, source: source ?? fs.readFileSync(sourceFile) })
+    const text = typeof raw === 'string' ? raw : fs.readFileSync(sourceFile, 'utf8')
+    emitFile({ type: 'asset', fileName: relative, source: minifyNativeSource(text, relative) })
   }
-  emitOnce(`${NATIVE_DIR}/${SHARED_CORE}`, path.join(nativeRoot, SHARED_CORE))
+  const emitShared = (rel) => emitOnce(`${NATIVE_DIR}/${rel}`, path.join(nativeRoot, rel))
+  emitShared(SHARED_CORE)
   if (used.some((component) => component.name.startsWith('motion-scroll'))) {
-    emitOnce(`${NATIVE_DIR}/shared/motion-scroll-definition.js`, path.join(nativeRoot, 'shared/motion-scroll-definition.js'))
+    emitShared('shared/motion-scroll-definition.js')
+    emitShared('shared/motion-scroll.wxss')
   }
   for (const component of used) {
     for (const ext of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
       const sourceFile = path.join(nativeRoot, 'components', component.name, ext)
-      let source
-      if (ext === 'index.js') {
-        // 源目录 components/<name>/ 到 shared/ 是 ../../；emit 后 mptk-native/<name>/ 到 shared/ 是 ../。
-        source = fs.readFileSync(sourceFile, 'utf8').replace(/\.\.\/\.\.\/shared\//g, '../shared/')
+      // 源目录 components/<name>/ 到 shared/ 是 ../../；emit 后 mptk-native/<name>/ 到 shared/ 是 ../。
+      // js 的 require 与 wxss 的 @import 都要退一层；json/wxml 无 shared 引用。
+      let raw = fs.readFileSync(sourceFile, 'utf8')
+      if (ext === 'index.js' || ext === 'index.wxss') {
+        raw = raw.replace(/\.\.\/\.\.\/shared\//g, '../shared/')
       }
-      emitOnce(`${NATIVE_DIR}/${component.name}/${ext}`, sourceFile, source)
+      emitOnce(`${NATIVE_DIR}/${component.name}/${ext}`, sourceFile, raw)
     }
   }
   return used
@@ -1725,7 +1749,11 @@ module.exports = function kitConfigPlugin(ctx, options) {
         if (applyWindowTheme(json)) {
           this.emitFile({ type: 'asset', fileName: 'theme.json', source: themeJson })
         }
-        const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'))
+        // custom / custom-fallback 外壳只在宿主开启 custom 滚动时发射（runtime.kitPage.scroll.mode === 'custom'）；
+        // 默认 flow 宿主少发 58 KB 原生模板。用 per-page scroll={{mode:'custom'}} 的宿主需在 kit.config.mjs 声明。
+        const hostConfig = assets()
+        const allowCustomScroll = hostConfig?.runtime?.kitPage?.scroll?.mode === 'custom'
+        const used = emitMotionAssets(bundle, this.emitFile.bind(this), path.resolve(__dirname, 'native'), { allowCustomScroll })
         applyMotionUsingComponents(json, used)
         appJson.source = JSON.stringify(json, null, 2)
 

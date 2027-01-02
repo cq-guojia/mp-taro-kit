@@ -1,5 +1,4 @@
 @use 'sass:list';
-@use '../../icon/style/index.scss';
 @use '../../design/spinner';
 
 /* Button：一条高度刻度 + 四轴正交（语义色 / 底色形态 / 尺寸 / 圆角）。
@@ -46,7 +45,7 @@ $button-tones: (
   color: var(--mptk-btn-fg);
   font-size: var(--mptk-btn-font);
   line-height: var(--mptk-btn-line);
-  white-space: var(--mptk-s-white-space-nowrap);
+  white-space: nowrap;
 }
 
 /* 尺寸档：总高逐像素等于刻度 token，最小与次小档左右收一档，否则迷你钮被内距撑成横条。
@@ -185,7 +184,7 @@ $button-tones: (
    会贴着上半部分，纯图标钮看起来就是「图标靠上」。压平后盒子高 = 字号，靠 flex 居中。 */
 
 .mptk-btn__icon {
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
 }
 
 /* 自绘图标位：把按钮字色喂给子节点的 currentColor（如 CloseGlyph 的叉），
@@ -214,7 +213,7 @@ $button-tones: (
 
 .mptk-btn--block {
   display: flex;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* loading：圈色取按钮字色。
@@ -236,10 +235,10 @@ $button-tones: (
 
 .mptk-btn__spin-layer {
   position: absolute;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;

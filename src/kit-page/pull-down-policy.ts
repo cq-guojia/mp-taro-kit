@@ -79,9 +79,6 @@ export type PullDownRefreshSafeTop = 'auto' | 'status-bar' | 'none' | number
 export const PULL_REFRESH_MIN_REST_HEIGHT = 56
 /** 默认圆环外径（px）：ElasticWaveIndicator 使用。 */
 export const DEFAULT_RING_SIZE = 28
-/** 默认圆环上下呼吸距（px）：保留导出兼容，不再参与停驻槽收紧。 */
-export const DEFAULT_RING_VERTICAL_PADDING = 8
-
 /** 传给波浪内部 `content(state)` 槽位的状态。 */
 export interface PullDownRefreshWaveState {
   status: 'idle' | 'pulling' | 'ready' | 'refreshing'

@@ -8,7 +8,7 @@ import { usePageKey } from '../hooks/use-page-context.js'
 import type { RequestSignal } from '../platform/faces.js'
 import { isThenable } from '../utils/thenable.js'
 import { getPageScope, scopeKeyOf, type PageScope } from './page-scope.js'
-import { useComponentVisible } from './visibility-context.js'
+import { useComponentVisible } from '../hooks/visibility-context.js'
 
 export interface VisibleEffectContext {
   signal: RequestSignal
@@ -104,8 +104,13 @@ function createScheduler(
       const fail = (error: unknown): void => {
         clearController()
         scheduler.running = false
-        // 卸载 / 页面停止 / enabled 关闭导致的 abort 是预期收尾，不记日志也不留 pending。
-        if (!scheduler.alive || controller.signal.aborted) return
+        // 卸载 / 页面停止 / enabled 关闭导致的 abort 是预期收尾，不记日志也不重新挂 pending。
+        if (!scheduler.alive) return
+        if (controller.signal.aborted) {
+          // enabled true → false → true 在旧任务结算前发生时，新的 pending 需继续派发以免死锁。
+          scheduler.drain()
+          return
+        }
         console.error('[mp-taro-kit/kit-page] visible effect', error)
         // 失败保留 pending 供下次触发或恢复可见后重试，不在可见状态下自动循环重试。
         scheduler.pending = true
@@ -193,6 +198,7 @@ function useVisibleScheduler(
   }, [key, enabled])
 
   // 无依赖数组：每次渲染后自行比较 deps，避免动态长度依赖数组引发 React 告警。
+  // 既有契约：enabled=false 期间记录 deps 变更且不记 pending，false→true 不自动补触发。
   useEffect(() => {
     const scheduler = schedulerRef.current
     const first = lastDepsRef.current === null

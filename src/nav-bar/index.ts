@@ -1,3 +1,4 @@
+import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
 
 export { NavBar, type NavBarMenuButton, type NavBarProps } from './NavBar.js'

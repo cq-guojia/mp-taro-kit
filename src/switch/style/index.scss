@@ -1,10 +1,10 @@
+@use '../../design/tokens' as t;@use '../../design/spinner';
+@use '../../design/_busy.scss' as busy;
 /* Switch：外观照微信原生 switch（Taro UI 的 AtSwitch 本体就是它）。
    圆形形态五档只换 --mptk-switch-track-* 与根高，比例统一按官方的 52:32；
    方形形态不复用这个比例，格子边长由「1em 内容 + 四边同值内边距」推导（见 --block 段）。
    默认选中态用官方绿，滑块带投影 —— 明色关态的白滑块靠投影才有边界，否则看着是空的。
    颜色一律取控件主色轴，不蹭会被宿主定制的业务色变量。 */
-@use '../../design/spinner';
-@use '../../design/_busy.scss' as busy;
 
 .mptk-switch {
   /* 兜底写成默认档（sm）：万一漏了档位类，轨道与根高也是配对的，不会出现 lg 轨道配 sm 高度。 */
@@ -83,13 +83,13 @@
    inset:0，Skyline 不认 inset，内衬会塌成 0×0。 */
 .mptk-switch__veil {
   position: absolute;
-  z-index: var(--mptk-s-z-base);
+  z-index: 0;
   top: var(--mptk-c-switch-inset);
   left: var(--mptk-c-switch-inset);
-  width: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
-  height: calc(var(--mptk-s-full) - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
+  width: calc(100% - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
+  height: calc(100% - var(--mptk-c-switch-inset) - var(--mptk-c-switch-inset));
   background-color: var(--mptk-surface-base);
-  transform: var(--mptk-s-scale-full);
+  transform: scale(1);
   transition-property: transform;
   transition-duration: var(--mptk-dur);
   transition-timing-function: var(--mptk-ease);
@@ -104,7 +104,7 @@
 }
 
 .mptk-switch--on .mptk-switch__veil {
-  transform: var(--mptk-s-scale-zero);
+  transform: scale(0);
 }
 
 /* 轨道底色自己随状态切换（关态 track 灰、开态主色），不加过渡：切换瞬间被内衬盖着，
@@ -217,7 +217,7 @@
 
 .mptk-switch__sides {
   position: relative;
-  z-index: var(--mptk-s-z-top);
+  z-index: 2;
   display: flex;
 }
 
@@ -234,7 +234,7 @@
   min-width: var(--mptk-switch-cell);
   padding: var(--mptk-switch-cell-pad);
   font-size: var(--mptk-switch-cell-content);
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
 }
 
 /* 文字在哪一层就用哪一层的对比色，不跟页面主题的前景色走：
@@ -267,7 +267,7 @@
   align-items: center;
   display: flex;
   justify-content: center;
-  z-index: var(--mptk-s-z-raised);
+  z-index: 1;
 }
 
 /* 圆形形态放在滑块里的开 / 关图标：字号按轨道高比例走，三档不用各写一份。
@@ -275,7 +275,7 @@
 .mptk-switch__icon {
   color: var(--mptk-control-thumb-fg);
   font-size: calc(var(--mptk-switch-track-h) * var(--mptk-c-switch-icon-ratio));
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
 }
 
 /* 内置色名时转圈跟着开关主色走；自定义色值由组件内联覆盖。 */
@@ -286,7 +286,7 @@
 /* 有内容位时的等待态：不盖转圈，只有「选中那块滑块」呼吸 —— 轨道底色、两侧文字
    都不跟着闪。位置、尺寸、命中区都不动。光板开关仍用滑块里的转圈（见 Switch.tsx）。 */
 .mptk-switch--breathe .mptk-switch__thumb {
-  animation: mptk-thumb-breathe var(--mptk-dur-breathe) var(--mptk-ease) var(--mptk-s-infinite);
+  animation: mptk-thumb-breathe var(--mptk-dur-breathe) var(--mptk-ease) infinite;
 }
 
 /* 转圈几何统一由自绘 Spinner 提供（见文件顶部 @use），这里不再画第二份。
@@ -300,5 +300,7 @@
 }
 
 .mptk-switch.mptk-switch--keep-color .mptk-switch__veil {
-  transform: var(--mptk-s-scale-zero);
+  transform: scale(0);
 }
+
+@include t.private-switch;

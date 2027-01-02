@@ -1,8 +1,7 @@
-@use '../../popup/style/index';
-@use '../../loading/style/index' as feedback;
 @use '../../design/keyframes' as kf;
 
 /* 跟随计数的内置等待提示：全透明拦截层由 Overlay 负责，这里只画左下角角标。
+   依赖的 overlay / loading 样式由 kit-page 出口 index.ts 以 CSS 模块 import 带入（此处不引 popup）。
    角标让开命中测试，点击由 Overlay 承接；Skyline 不认 pointer-events 时角标自己接同一 handler，
    bumpingRef 这道同步闸门保证一次点击只演一遍。 */
 .mptk-fb-loading-follow {
@@ -35,7 +34,7 @@
 }
 
 .mptk-fb-loading-follow__badge--ring {
-  border-radius: var(--mptk-s-radius-full);
+  border-radius: 100%;
   height: 72px;
   width: 72px;
 }

@@ -46,18 +46,20 @@ function sessionMap(): Map<string, FrequencyRecord> {
   return createSingleton('frequency-session', () => new Map<string, FrequencyRecord>())
 }
 
-export function createSessionStore(): FrequencyStoreAdapter {
+export function createSessionStore(namespace = ''): FrequencyStoreAdapter {
+  const keyOf = (storageKey: string): string =>
+    namespace === '' ? storageKey : `${encodeURIComponent(namespace)}:${storageKey}`
   return {
     async get(storageKey) {
-      const record = sessionMap().get(storageKey)
+      const record = sessionMap().get(keyOf(storageKey))
       return record === undefined ? null : { ...record }
     },
     async set(storageKey, record) {
-      sessionMap().set(storageKey, { ...record })
+      sessionMap().set(keyOf(storageKey), { ...record })
       return true
     },
     async remove(storageKey) {
-      sessionMap().delete(storageKey)
+      sessionMap().delete(keyOf(storageKey))
       return true
     },
   }

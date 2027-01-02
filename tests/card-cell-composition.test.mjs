@@ -83,7 +83,7 @@ test('CSS 用通用块变量收敛缩进与组级外框', () => {
   const cardCss = readFileSync(join(root, 'dist/card/style/index.css'), 'utf8')
   const cellCss = readFileSync(join(root, 'dist/cell/style/index.css'), 'utf8')
   assert.match(cardCss, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/)
-  assert.match(cardCss, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/)
+  assert.match(cardCss, /--mptk-block-edge-w:\s*0/)
   assert.match(cellCss, /\.mptk-cell\s*\{[^}]*padding-left:\s*var\(--mptk-block-inset\)/)
   assert.match(cellCss, /\.mptk-cell-group__border\s*\{[^}]*height:\s*var\(--mptk-block-edge-w\)/)
 })

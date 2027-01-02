@@ -1,3 +1,8 @@
+import '../overlay/style/index.css'
+import '../button/style/index.css'
+import '../close-glyph/style/index.css'
+import '../popup/style/index.css'
+import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
 
 export {
@@ -23,4 +28,4 @@ export {
   type ContentPopupAction,
 } from './ContentPopup.js'
 export type { EdgeOffset } from '../utils/edge-offset.js'
-export type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction } from '../image-popup/ImagePopup.js'
+export type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction } from '../popup/action-types.js'

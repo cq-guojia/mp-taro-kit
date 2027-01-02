@@ -240,7 +240,8 @@ export function resolveShareContent(input: ResolveShareInput): KitShareResult | 
   if (typeof title === 'string') result.title = title
   if (typeof imageUrl === 'string') result.imageUrl = imageUrl
   let path = withLeadingSlash(typeof pathValue === 'string' ? pathValue : currentPagePath)
-  if (paramsValue !== undefined) path = appendParams(path, paramsValue)
+  // 无有效页面路径时不能拼出 '/?key=val' 非法路径，直接省略 path。
+  if (path !== '' && paramsValue !== undefined) path = appendParams(path, paramsValue)
   path = withLeadingSlash(path)
   if (path !== '') result.path = path
 

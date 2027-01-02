@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import { toCanonicalIR } from '../scripts/lib/kit-config-shape.mjs'
 import { loadHostIcons, renderHostIconCss, renderHostIconRegistry, validateHostPacks } from '../scripts/lib/icons-host.mjs'
-import { iconPacks } from '../dist/icon/registry.js'
+import { iconPacks } from '../dist/icon/registry-all.js'
 
 const root = path.resolve(new URL('..', import.meta.url).pathname)
 const builtinIds = new Set(Object.keys(iconPacks))

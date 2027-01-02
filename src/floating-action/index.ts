@@ -1,3 +1,5 @@
+import '../button/style/index.css'
+import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
 
 export {

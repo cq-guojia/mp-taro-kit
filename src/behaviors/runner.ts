@@ -222,6 +222,7 @@ export function createBehaviorRunner(
     halt,
     reset: () => {
       halted = false
+      resolvedHandles = null
     },
   }
 }

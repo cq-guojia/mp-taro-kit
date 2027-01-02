@@ -6,7 +6,7 @@
  * 主题选择留给 CSS 的 .mptk-dark / .mptk-light 容器，这里只产出明、暗两组候选值。
  */
 
-import { DEFAULT_KIT_CONFIG } from '../config/kit-config.generated.js'
+import { DEFAULT_BUTTON_COLOR_POLICY as GENERATED_BUTTON_COLOR_POLICY } from '../config/kit-config.generated.js'
 
 export interface ButtonColorPolicy {
   /** 派生策略标识；生成器只保证是字符串，具体值由 kit.config 校验为 tonal。 */
@@ -21,15 +21,8 @@ export interface ButtonColorPolicy {
   surfaceDark: string
 }
 
-/**
- * 默认策略直接从配置生成物派生，不手写第二份常量：
- * 生成器改了 kit.config.mjs 的 tone / 阈值 / 页面底，这里自动跟随。
- */
-export const DEFAULT_BUTTON_COLOR_POLICY: ButtonColorPolicy = {
-  ...DEFAULT_KIT_CONFIG.runtime.buttonColor,
-  surfaceLight: DEFAULT_KIT_CONFIG.window.light.bgColor,
-  surfaceDark: DEFAULT_KIT_CONFIG.window.dark.bgColor,
-}
+/** 默认策略直接从生成器的小常量派生，不手写第二份，也不拖入整份 DEFAULT_KIT_CONFIG。 */
+export const DEFAULT_BUTTON_COLOR_POLICY: ButtonColorPolicy = GENERATED_BUTTON_COLOR_POLICY
 
 /** 运行时配置里的页面底必须和 Button 同源；否则 Switch / Segmented 的 rgba 字色仍按库默认底算。 */
 export function buttonColorPolicyFromKitConfig(config: {

@@ -1,8 +1,9 @@
 // 全量图标入口与 Icon 组件出口的自检：冒号协议、样式随出口、声明文件干净。
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { iconClass, iconClassNamesByPack, iconNamesByPack, iconPacks } from '../dist/icon/registry.js'
+import { iconClass, iconClassNamesByPack, iconNamesByPack, iconPacks } from '../dist/icon/registry-all.js'
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8')
 
@@ -59,11 +60,31 @@ test('库名:图标名 → className；库名不可省，未知库返回空串',
   assert.equal(iconClass('common.base:'), '')
 })
 
-test('Icon 组件出口把全量样式带进包，声明文件不残留样式 import', () => {
-  assert.match(read('../dist/icon/index.js'), /style\/index\.css/)
+test('默认 Icon 出口只带 common.base 样式与默认注册表，全量注册表并入同一共享表', async () => {
+  assert.match(read('../dist/icon/index.js'), /fonts\/common-base\/style\/index\.css/)
+  assert.doesNotMatch(read('../dist/icon/index.js'), /import '\.\/style\/index\.css'/)
+  assert.match(read('../dist/icon/style-all.js'), /style\/index\.css/)
   assert.doesNotMatch(read('../dist/icon/index.d.ts'), /\.css/)
   assert.ok(read('../dist/icon/style/index.css').includes('@font-face'))
+  assert.ok(read('../dist/icon/fonts/common-base/style/index.css').includes('@font-face'))
   assert.match(read('../dist/icon/Icon.js'), /iconClass/)
+
+  // 独立子进程验证未引 registry-all 时，默认注册表仅含 common.base，不解析其余包。
+  const registryUrl = new URL('../dist/icon/registry.js', import.meta.url).href
+  const probe = execFileSync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { iconPacks, iconClass } from ${JSON.stringify(registryUrl)}; console.log(JSON.stringify({ packs: Object.keys(iconPacks), base: iconClass('common.base:home'), logo: iconClass('common.logo:github') }))`,
+  ], { encoding: 'utf8' })
+  const isolated = JSON.parse(probe.trim())
+  assert.deepEqual(isolated.packs, ['common.base'], '默认注册表只应包含 common.base')
+  assert.equal(isolated.base, 'koc-i-common-base koc-i-common-base-home')
+  assert.equal(isolated.logo, '', '未按需引入的图标包不解析')
+
+  // 本进程顶层已加载 registry-all：默认 registry（即 <Icon> 读取的同一表）必须已能解析全部 6 套包。
+  const shared = await import('../dist/icon/registry.js')
+  assert.equal(shared.iconClass('common.logo:github'), 'koc-i-common-logo koc-i-common-logo-github')
+  assert.ok(Object.keys(shared.iconPacks).includes('mp-taro-kit.base'))
 })
 
 test('演示站自有图标只由消费端引用，基础包不得依赖', () => {

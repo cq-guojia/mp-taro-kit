@@ -1,63 +1,68 @@
 // 本文件由 scripts/icons.mjs 生成，请勿手改。
-// 全量图标入口：`库名:图标名` → className。新增图标库自动多一项；宿主自定义库由虚拟模块并入。
+// 默认轻量图标入口：只预置库内组件用到的 common.base + 宿主自定义库；其余包由 registry-all 按需并入同一注册表。
 import { hostIconPacks, hostIconNamesByPack, hostIconClassNamesByPack } from 'mp-taro-kit/icon/host-packs'
+import { createSingleton } from '../utils/singleton.js'
 import { iconNames as names0, iconMap as maps0 } from './fonts/common-base/names.js'
-import { iconNames as names1, iconMap as maps1 } from './fonts/common-base-color/names.js'
-import { iconNames as names2, iconMap as maps2 } from './fonts/common-logo/names.js'
-import { iconNames as names3, iconMap as maps3 } from './fonts/common-logo-color/names.js'
-import { iconNames as names4, iconMap as maps4 } from './fonts/mp-taro-kit-base/names.js'
-import { iconNames as names5, iconMap as maps5 } from './fonts/mp-taro-kit-base-color/names.js'
 
-const builtinPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {
+interface IconPackMeta { baseClass: string; prefix: string }
+interface IconRegistryState {
+  packs: Record<string, IconPackMeta>
+  namesByPack: Record<string, readonly string[]>
+  classNamesByPack: Record<string, readonly string[]>
+  warned: Set<string>
+}
+
+const builtinPacks: Readonly<Record<string, IconPackMeta>> = {
   "common.base": { baseClass: 'koc-i-common-base', prefix: 'koc-i-common-base-' },
-  "common.base.color": { baseClass: 'koc-i-common-base-c', prefix: 'koc-i-common-base-c-' },
-  "common.logo": { baseClass: 'koc-i-common-logo', prefix: 'koc-i-common-logo-' },
-  "common.logo.color": { baseClass: 'koc-i-common-logo-c', prefix: 'koc-i-common-logo-c-' },
-  "mp-taro-kit.base": { baseClass: 'mptk-i-base', prefix: 'mptk-i-base-' },
-  "mp-taro-kit.base.color": { baseClass: 'mptk-i-base-c', prefix: 'mptk-i-base-c-' },
 }
 
 const builtinNamesByPack: Readonly<Record<string, readonly string[]>> = {
   "common.base": names0,
-  "common.base.color": names1,
-  "common.logo": names2,
-  "common.logo.color": names3,
-  "mp-taro-kit.base": names4,
-  "mp-taro-kit.base.color": names5,
 }
 
 const builtinClassNamesByPack: Readonly<Record<string, readonly string[]>> = {
   "common.base": Object.keys(maps0),
-  "common.base.color": Object.keys(maps1),
-  "common.logo": Object.keys(maps2),
-  "common.logo.color": Object.keys(maps3),
-  "mp-taro-kit.base": Object.keys(maps4),
-  "mp-taro-kit.base.color": Object.keys(maps5),
 }
 
-/** 已注册的图标库：内置对外库 + 宿主构建期注入的自定义库。 */
-export const iconPacks: Readonly<Record<string, { baseClass: string; prefix: string }>> = {
-  ...builtinPacks,
-  ...hostIconPacks,
-}
+const state = createSingleton<IconRegistryState>('icon-registry', () => ({
+  packs: { ...builtinPacks, ...hostIconPacks },
+  namesByPack: { ...builtinNamesByPack, ...hostIconNamesByPack },
+  classNamesByPack: { ...builtinClassNamesByPack, ...hostIconClassNamesByPack },
+  warned: new Set<string>(),
+}))
+// 宿主注入包与默认包在首次加载本模块时补齐，避免跨副本初始化先后丢失。
+Object.assign(state.packs, builtinPacks, hostIconPacks)
+Object.assign(state.namesByPack, builtinNamesByPack, hostIconNamesByPack)
+Object.assign(state.classNamesByPack, builtinClassNamesByPack, hostIconClassNamesByPack)
+
+/** 已注册的图标库：内置对外库 + 宿主构建期注入的自定义库 + 按需并入的扩展库。 */
+export const iconPacks: Readonly<Record<string, IconPackMeta>> = state.packs
 
 /** 各库当前图标名清单，供选择器与自检；-dark 变体不在其中。 */
-export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = {
-  ...builtinNamesByPack,
-  ...hostIconNamesByPack,
-}
+export const iconNamesByPack: Readonly<Record<string, readonly string[]>> = state.namesByPack
 
 /** iconClass 的已注册名：主轴名 + -dark 变体，二者都从各包 iconMap 来。 */
-export const iconClassNamesByPack: Readonly<Record<string, readonly string[]>> = {
-  ...builtinClassNamesByPack,
-  ...hostIconClassNamesByPack,
+export const iconClassNamesByPack: Readonly<Record<string, readonly string[]>> = state.classNamesByPack
+
+/** 向共享注册表并入图标包（供 registry-all 等按需入口调用），并清理对应库的旧告警缓存。 */
+export function registerIconPacks(
+  packs: Readonly<Record<string, IconPackMeta>>,
+  namesByPack: Readonly<Record<string, readonly string[]>>,
+  classNamesByPack: Readonly<Record<string, readonly string[]>>,
+): void {
+  Object.assign(state.packs, packs)
+  Object.assign(state.namesByPack, namesByPack)
+  Object.assign(state.classNamesByPack, classNamesByPack)
+  for (const id of Object.keys(packs)) {
+    for (const key of state.warned) {
+      if (key.startsWith(`${id}:`)) state.warned.delete(key)
+    }
+  }
 }
 
-const warned = new Set<string>()
-
 function warnOnce(key: string, ...parts: string[]): void {
-  if (warned.has(key)) return
-  warned.add(key)
+  if (state.warned.has(key)) return
+  state.warned.add(key)
   console.warn('[mp-taro-kit:icon]', ...parts)
 }
 
@@ -72,13 +77,13 @@ export function iconClass(packAndName: string): string {
     return ''
   }
   const id = packAndName.slice(0, cut)
-  const pack = iconPacks[id]
+  const pack = state.packs[id]
   if (pack === undefined) {
     warnOnce(packAndName, '未注册的图标库 ', id, '：', packAndName)
     return ''
   }
   const name = packAndName.slice(cut + 1)
-  if (!(iconClassNamesByPack[id] ?? []).includes(name)) {
+  if (!(state.classNamesByPack[id] ?? []).includes(name)) {
     warnOnce(packAndName, '未注册的图标名 ', name, '（库 ', id, '）：', packAndName)
     return ''
   }

@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;
 /* Cell / CellGroup 组件级样式：一套 DOM + 修饰符类切通栏 / 卡片。
    分隔线与外框都是独立 1px 元素，长写 background-color，不赌结构伪类。 */
 
@@ -21,7 +22,7 @@
 
 /* Cell / CellGroup 自己不铺底：底色由所在环境透出，卡片形态由 Card 提供。 */
 .mptk-cell-group__body {
-  background-color: var(--mptk-s-transparent);
+  background-color: transparent;
 }
 
 /* dividerTone="match" 把行间线调回与组级线同色。 */
@@ -31,8 +32,8 @@
 
 /* 行间线由 CellGroup 插在相邻行之间：默认端点随 --mptk-block-inset，flush 档通到容器边。 */
 .mptk-cell-group--divider-flush .mptk-cell__divider {
-  margin-left: var(--mptk-s-zero);
-  margin-right: var(--mptk-s-zero);
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* 外框线是普通流内元素，不绝对定位：高度计入布局，位置只由先后兄弟决定，
@@ -55,7 +56,7 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  background-color: var(--mptk-s-transparent);
+  background-color: transparent;
   color: var(--mptk-fg);
   font-size: var(--mptk-font-md);
   line-height: var(--mptk-line-md);
@@ -109,11 +110,11 @@
 .mptk-cell__main {
   display: flex;
   flex-direction: column;
-  flex-grow: var(--mptk-s-flex-grow);
+  flex-grow: 1;
   /* 标题 / 描述列只吃内容宽，不参与收缩：负自由空间全交给 value 换行。
      basis:auto 时它仍有正收缩权重（30:900 时分走约 3%），长 JSON 会把标题压到一字宽；
      Skyline 不保证 min-width:auto 兜底，所以防线必须放在 shrink:0。 */
-  flex-shrink: var(--mptk-s-flex-none);
+  flex-shrink: 0;
   flex-basis: auto;
 }
 
@@ -143,7 +144,7 @@
 .mptk-cell__value {
   align-items: center;
   display: flex;
-  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-shrink: 1;
   justify-content: flex-end;
   margin-left: var(--mptk-space-2);
   text-align: right;
@@ -163,11 +164,11 @@
   align-items: center;
   color: var(--mptk-c-cell-right-icon-color);
   display: flex;
-  flex-shrink: var(--mptk-s-flex-none);
+  flex-shrink: 0;
   font-size: var(--mptk-font-4xs);
   height: var(--mptk-font-3xs);
   justify-content: center;
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
   margin-left: var(--mptk-space-1);
   width: var(--mptk-font-3xs);
 }
@@ -184,3 +185,5 @@
   margin-right: var(--mptk-block-inset);
   margin-left: var(--mptk-block-inset);
 }
+
+@include t.private-cell;

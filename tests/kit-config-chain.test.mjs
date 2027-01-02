@@ -84,7 +84,7 @@ test('别名与合并：CSS 运行时别名原样保留，配置层别名解析�
 
 test('库模式产物与落盘一致，且绝不读宿主差异', () => {
   const { files, config } = generate(authorTree, {}, {
-    mode: 'lib', tokensTemplate: readTokensTemplate(root),
+    mode: 'lib', tokensTemplate: readTokensTemplate(root), srcRoot: path.join(root, 'src'),
   })
   for (const [relative, content] of Object.entries(files)) {
     assert.ok(exists(relative), `缺生成物 ${relative}`)

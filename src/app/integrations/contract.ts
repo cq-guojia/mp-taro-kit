@@ -114,9 +114,25 @@ function functionId(fn: AnyFunction): number {
 /*
  * 本地 symbol 的标识也必须跨副本共享分配：两个副本各自从 1 编号，会让
  * `Symbol('x')` 在不同的集成选项里算出同一个指纹，配置变化被误判为「没变」。
+ * 优先使用 ES2023 WeakMap<symbol, number> 自动回收临时 symbol，老引擎退回 Map。
  */
+interface SymbolIdStore {
+  get(key: symbol): number | undefined
+  set(key: symbol, value: number): unknown
+}
+
+function createSymbolIdStore(): SymbolIdStore {
+  try {
+    const weak = new WeakMap<object, number>() as unknown as SymbolIdStore
+    weak.set(Symbol('probe'), 0)
+    return new WeakMap<object, number>() as unknown as SymbolIdStore
+  } catch {
+    return new Map<symbol, number>()
+  }
+}
+
 const symbolIdSlot = createSingleton('kit-app-symids', () => ({
-  ids: new Map<symbol, number>(),
+  ids: createSymbolIdStore(),
 }))
 
 /*

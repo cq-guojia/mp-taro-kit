@@ -1,7 +1,7 @@
 /* ListView：长列表容器，CSS 分支与原生分支共用子项约束。 */
 .mptk-list-view {
   box-sizing: border-box;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 .mptk-list-view__item {

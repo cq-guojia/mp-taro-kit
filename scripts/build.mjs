@@ -135,7 +135,8 @@ for (const file of files.filter((entry) => entry.endsWith('.scss'))) {
   const name = path.basename(file)
   // 下划线开头的是只被 @use 的 partial，不单独出产物。
   if (name.startsWith('_')) continue
-  const result = sass.compile(file, { style: 'expanded', loadPaths: [srcDir], charset: false })
+  // compressed：Sass 级联内联已改为 JS 侧 CSS 模块 import（按模块去重），产物本身也压掉空白与注释。
+  const result = sass.compile(file, { style: 'compressed', loadPaths: [srcDir], charset: false })
   const relative = path.relative(srcDir, file).replace(/\.scss$/, '.css')
   const target = path.join(distDir, relative)
   write(target, result.css)

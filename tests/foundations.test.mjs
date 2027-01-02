@@ -115,7 +115,7 @@ test('页面默认正文字号由框架统一给：三主题 page 都带 14/20�
   for (const mode of MODES) {
     const page = /(?:^|\})\s*page\s*\{([^}]*)\}/.exec(read(`../dist/theme/${mode}.css`))?.[1]
     assert.ok(page, `${mode} 缺 page 规则`)
-    assert.match(page, /(?:^|\n)\s*color:\s*var\(--mptk-fg\)/, `${mode} 缺默认正文色`)
+    assert.match(page, /(?:^|[;{])\s*color:\s*var\(--mptk-fg\)/, `${mode} 缺默认正文色`)
     assert.match(page, /font-size:\s*var\(--mptk-font-sm\)/, `${mode} 缺默认字号 14`)
     assert.match(page, /line-height:\s*var\(--mptk-line-sm\)/, `${mode} 缺默认行高 20`)
   }
@@ -149,11 +149,12 @@ test('字号最小档 4xs 与新增 2xs 成对落进三主题与生成表，span
 
 test('全局盒模型由配置生成：三主题都在 page 规则外输出常用节点 border-box，Cell 默认 88px', () => {
   const { value, nodes } = config.boxSizing
-  const selector = nodes.join(', ')
   for (const mode of MODES) {
     const css = read(`../dist/theme/${mode}.css`)
-    assert.ok(
-      css.includes(`${selector} {\n  box-sizing: ${value};\n}`),
+    const esc = nodes.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*,\\s*')
+    assert.match(
+      css,
+      new RegExp(`${esc}\\s*\\{\\s*box-sizing:\\s*${value}\\s*[;}]`),
       `${mode} 缺全局盒模型 reset 或节点清单与配置不一致`,
     )
   }

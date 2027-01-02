@@ -3,47 +3,47 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: var(--mptk-s-full);
+  height: 100%;
 }
 
 /* 滚动与二楼推拉舞台：顶部固定区（navBar + header）与滚动区同处舞台内，overflow: hidden 天然裁齐顶边。 */
 .mptk-kit-page__stage {
   display: flex;
-  flex-basis: var(--mptk-s-zero);
+  flex-basis: 0;
   flex-direction: column;
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  height: var(--mptk-s-zero);
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
   overflow: hidden;
   position: relative;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 顶部固定区（navBar + header）：随 MotionScroll header 槽联动，不占据滚动内容高度。 */
 .mptk-kit-page__top-area {
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* panel 模式下方一楼点击遮罩：直挂 stage（层级高于 MotionScroll 内部 0..3），
  * 真机上放进 MotionScroll slot 会被槽层 pointer-events 吞掉点击，故不做槽内复用。 */
 .mptk-kit-page__floor-shield {
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  bottom: 0;
+  left: 0;
   pointer-events: auto;
   position: absolute;
-  right: var(--mptk-s-zero);
-  top: var(--mptk-s-zero);
-  width: var(--mptk-s-full);
+  right: 0;
+  top: 0;
+  width: 100%;
   z-index: 6;
 }
 
 .mptk-kit-page__scroll {
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-zero);
-  height: var(--mptk-s-zero);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  height: 0;
   position: relative;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 内容自然增高时自动溢出可滚；短内容与 Skyline 下不靠百分比高度，由 KitPage 量滚动区实高内联兜底。
@@ -51,7 +51,7 @@
 .mptk-kit-page__content {
   background-color: var(--mptk-surface-base);
   box-sizing: border-box;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 底部安全区是内容容器的 padding（box-sizing: border-box 计入 min-height），
@@ -62,7 +62,7 @@
 
 /* 恒定存在的浮层分支：不设定位 / 层级，内部 fixed 浮层开合不会重建原生 scroll-view。 */
 .mptk-kit-page__overlay {
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 下拉指示器随位移层顶部联动：bottom: 0 贴在内容顶边之上，由 scroll-view 视口自然裁切；
@@ -70,16 +70,16 @@
 .mptk-kit-pull-refresh {
   align-items: center;
   background-color: transparent;
-  bottom: var(--mptk-s-zero);
+  bottom: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  left: var(--mptk-s-zero);
+  left: 0;
   pointer-events: none;
   position: absolute;
-  right: var(--mptk-s-zero);
-  width: var(--mptk-s-full);
+  right: 0;
+  width: 100%;
   z-index: 1;
 }
 
@@ -133,13 +133,13 @@
   align-items: flex-start;
   display: flex;
   justify-content: center;
-  left: var(--mptk-s-zero);
+  left: 0;
   overflow: hidden;
   pointer-events: none;
   position: absolute;
-  right: var(--mptk-s-zero);
-  top: var(--mptk-s-zero);
-  width: var(--mptk-s-full);
+  right: 0;
+  top: 0;
+  width: 100%;
   z-index: 5;
 }
 
@@ -169,7 +169,7 @@
   overflow: hidden;
   position: relative;
   transform-origin: center top;
-  width: var(--mptk-s-full);
+  width: 100%;
   z-index: 5;
 }
 
@@ -210,12 +210,12 @@
 
 .mptk-kit-second-floor__body {
   box-sizing: border-box;
-  flex-basis: var(--mptk-s-zero);
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  height: var(--mptk-s-zero);
-  min-height: var(--mptk-s-zero);
-  width: var(--mptk-s-full);
+  flex-basis: 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  min-height: 0;
+  width: 100%;
 }
 
 /* 二楼内滚区默认隐藏滚动条兜底。 */
@@ -234,10 +234,10 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  left: var(--mptk-s-half);
+  left: 50%;
   padding-bottom: env(safe-area-inset-bottom);
   position: absolute;
-  transform: translateX(var(--mptk-s-half-neg));
+  transform: translateX(-50%);
   z-index: 6;
 }
 
@@ -248,11 +248,11 @@
 
 .mptk-kit-second-floor__panel-corners {
   background-color: var(--mptk-surface-base);
-  left: var(--mptk-s-zero);
+  left: 0;
   pointer-events: none;
   position: absolute;
-  right: var(--mptk-s-zero);
-  width: var(--mptk-s-full);
+  right: 0;
+  width: 100%;
   z-index: 4;
 }
 
@@ -295,7 +295,7 @@
   pointer-events: none;
   position: absolute;
   right: 0;
-  width: var(--mptk-s-full);
+  width: 100%;
   z-index: 3;
 }
 
@@ -307,7 +307,7 @@
   position: absolute;
   right: 0;
   transform-origin: center bottom;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 反转波浪：实色 SVG 填充（ElasticWaveIndicator 注入 backgroundImage）。
@@ -365,7 +365,7 @@
   left: 0;
   position: absolute;
   right: 0;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 .mptk-wave__indicators {

@@ -415,6 +415,8 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
   const dir = mkdtempSync(join(tmpdir(), 'mptk-babel-ignore-'))
   try {
     const configFile = join(dir, 'project.config.json')
+    mkdirSync(join(dir, 'utils'), { recursive: true })
+    writeFileSync(join(dir, 'utils/sdk.js'), '')
     writeFileSync(configFile, JSON.stringify({
       miniprogramRoot: './dist',
       appid: 'wx-origin',
@@ -425,7 +427,8 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
         babelSetting: {
           outputPath: '@babel/runtime',
           disablePlugins: [],
-          ignore: ['utils/sdk.js', './app.js'],
+          // pages/gone/index.js 是历次构建遗留、产物与磁盘都已不存在的陈旧条目，应被同步清理
+          ignore: ['utils/sdk.js', './app.js', 'pages/gone/index.js'],
         },
       },
     }, null, 2))
@@ -445,6 +448,7 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
       'taro.js',
       'vendors.js',
     ])
+    assert.deepEqual(first.removed, ['pages/gone/index.js'], '陈旧条目必须被同步清理')
     const saved = JSON.parse(readFileSync(configFile, 'utf8'))
     assert.equal(saved.miniprogramRoot, './dist')
     assert.equal(saved.appid, 'wx-origin')
@@ -460,6 +464,7 @@ test('避免 ES5 二次转译冲突：babelSetting.ignore 增量合并、保留�
       'taro.js',
       'vendors.js',
     ])
+    assert.ok(!saved.setting.babelSetting.ignore.includes('pages/gone/index.js'), '清理后的陈旧条目不得留在配置里')
     for (const item of saved.setting.babelSetting.ignore) {
       assert.doesNotMatch(item, /mptk-native/, '绝不能将 mptk-native/ 加入 babelSetting.ignore')
     }
@@ -568,16 +573,20 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
         ? join(nativeRoot, relative)
         : join(nativeRoot, 'components', relative)
       const isComponentJs = !relative.startsWith('shared/') && asset.fileName.endsWith('/index.js')
+      const sourceText = readFileSync(sourceFile, 'utf8')
       if (isComponentJs) {
-        const sourceText = readFileSync(sourceFile, 'utf8')
         const emittedText = String(asset.source)
-        assert.equal(emittedText, sourceText.replace('../../shared/motion-core.js', '../shared/motion-core.js'))
+        const expected = manifest.minifyNativeSource(
+          sourceText.replace('../../shared/motion-core.js', '../shared/motion-core.js'),
+          'index.js',
+        )
+        assert.equal(emittedText, expected)
         assert.doesNotMatch(emittedText, /\.\.\/\.\.\/shared\/motion-core\.js/, 'emit 后 require 不得多退一层')
         // 按 emit 后的目录结构解析 require，目标必须真的在本次 emit 集合里。
         const resolved = join(dirname(asset.fileName), '../shared/motion-core.js')
         assert.ok(emitted.some((item) => item.fileName === resolved), `${asset.fileName} 的 require 目标不存在：${resolved}`)
       } else {
-        assert.deepEqual(asset.source, readFileSync(sourceFile), `${asset.fileName} 必须与源文件一致`)
+        assert.equal(String(asset.source), manifest.minifyNativeSource(sourceText, relative), `${asset.fileName} 必须等于源文件的压缩结果`)
       }
       if (asset.fileName.endsWith('.js')) {
         new Script(String(asset.source), { filename: asset.fileName })
@@ -598,9 +607,23 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       'motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback',
     ])
     assert.ok(emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
+    assert.ok(emittedScroll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll.wxss'), '共享滚动样式必须只 emit 一份')
     for (const shell of ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']) {
       assert.ok(emittedScroll.some((asset) => asset.fileName === `mptk-native/${shell}/index.js`))
+      const shellWxss = String(emittedScroll.find((asset) => asset.fileName === `mptk-native/${shell}/index.wxss`)?.source)
+      assert.match(shellWxss, /@import "\.\.\/shared\/motion-scroll\.wxss";/, `${shell} 的 wxss 只留共享样式引用`)
     }
+
+    // 宿主未开 custom 滚动：custom / custom-fallback 两套外壳不发射，flow 外壳照常。
+    const emittedFlowOnly = []
+    const flowOnly = plugin.emitMotionAssets(
+      { 'app.js': { type: 'chunk', code: read('dist/motion-scroll/index.js') } },
+      (asset) => { emittedFlowOnly.push(asset) },
+      nativeRoot,
+      { allowCustomScroll: false },
+    )
+    assert.deepEqual(flowOnly.map((item) => item.name), ['motion-scroll'])
+    assert.ok(emittedFlowOnly.every((asset) => !asset.fileName.includes('motion-scroll-custom')), '未开 custom 不得发射 custom 外壳')
 
     // 全原语引用时路径与文件数齐全。
     const emittedAll = []
@@ -610,7 +633,7 @@ test('按需打包零冗余：只 emit 被引用原语的四件套与共享核�
       nativeRoot,
     )
     assert.equal(all.length, manifest.COMPONENTS.length)
-    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 2)
+    assert.equal(emittedAll.length, manifest.COMPONENTS.length * 4 + 3)
     assert.ok(emittedAll.some((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js'))
     const definition = emittedAll.find((asset) => asset.fileName === 'mptk-native/shared/motion-scroll-definition.js')
     assert.match(String(definition.source), /require\('\.\/motion-core\.js'\)/)
@@ -1015,7 +1038,7 @@ test('MotionScroll 具名插槽使用 Taro Slot 组件而非小写 view，并注
   assert.match(nativeWxml, /id="mptk-header" class="mptk-motion-scroll__header/)
   assert.match(nativeWxml, /<slot name="header" \/>/)
   assert.match(nativeWxml, /mptk-motion-scroll__content/)
-  assert.match(read('scripts/plugin/native/components/motion-scroll/index.wxss'), /\.mptk-motion-scroll__header\s*\{[^}]*z-index:\s*2/)
+  assert.match(read('scripts/plugin/native/shared/motion-scroll.wxss'), /\.mptk-motion-scroll__header\s*\{[^}]*z-index:\s*2/)
   const generated = read('demo/dist/base.wxml')
   for (const prop of [
     'soft-max', 'backdrop-interactive', 'backdrop-background', 'backdrop-background-size', 'backdrop-fallback-color',
@@ -1159,7 +1182,7 @@ test('滚动渐显通道：清单 / WXML 分层结构 / React 槽位与事件包
   assert.match(wxml, /<slot name="header-base" \/>/)
   assert.match(wxml, /<slot name="header-scrolled" \/>/)
   assert.match(wxml, /<\/view>\s*<slot name="header" \/>/, 'header 槽在 fade-box 下方正常文档流')
-  const wxss = nativeRead('components/motion-scroll/index.wxss')
+  const wxss = nativeRead('shared/motion-scroll.wxss')
   assert.match(wxss, /\.mptk-motion-scroll__header-fade-box\s*\{[^}]*position:\s*relative/)
   assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*background-color:\s*var\(--mptk-surface-1\)/)
   assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*pointer-events:\s*none/)

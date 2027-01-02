@@ -35,7 +35,7 @@ interface ShareSlot {
   pages: Map<string, PageShareEntry>
   components: Map<string, ComponentShareEntry[]>
   globalShare: KitShareOptions | undefined
-  memo: WeakMap<object, { path: string; result: KitShareResult | undefined }>
+  memo: WeakMap<object, { pageKey: string; path: string; result: KitShareResult | undefined }>
   pageListeners: Set<() => void>
 }
 
@@ -44,7 +44,7 @@ function slot(): ShareSlot {
     pages: new Map<string, PageShareEntry>(),
     components: new Map<string, ComponentShareEntry[]>(),
     globalShare: undefined,
-    memo: new WeakMap<object, { path: string; result: KitShareResult | undefined }>(),
+    memo: new WeakMap<object, { pageKey: string; path: string; result: KitShareResult | undefined }>(),
     pageListeners: new Set<() => void>(),
   }))
 }
@@ -123,7 +123,7 @@ export function setGlobalShare(config: KitShareOptions | undefined): void {
   const state = slot()
   state.globalShare = config
   // 配置更换后旧事件的缓存结果可能还带旧 transform，直接丢弃。
-  state.memo = new WeakMap<object, { path: string; result: KitShareResult | undefined }>()
+  state.memo = new WeakMap<object, { pageKey: string; path: string; result: KitShareResult | undefined }>()
 }
 
 /** 该页是否登记了页面级分享。 */
@@ -152,7 +152,7 @@ export function dispatchShare(pageKey: string, payload: unknown): KitShareResult
   const path = currentSharePagePath()
   if (memoKey !== null) {
     const cached = state.memo.get(memoKey)
-    if (cached !== undefined && cached.path === path) return cached.result
+    if (cached !== undefined && cached.path === path && cached.pageKey === pageKey) return cached.result
   }
 
   const pageEntry = state.pages.get(pageKey)
@@ -170,21 +170,24 @@ export function dispatchShare(pageKey: string, payload: unknown): KitShareResult
     currentPagePath: path,
   })
 
-  if (memoKey !== null) state.memo.set(memoKey, { path, result })
+  if (memoKey !== null) state.memo.set(memoKey, { pageKey, path, result })
   return result
 }
 
 /**
  * 自定义分享接入：把注册表求值包成平台分享回调的形状。
  * 传 `pageKey` 固定到指定页；不传按当前页身份取（每次调用时读取）。
- * 判定与 `usePageShare` 同源：本页没有页面分享登记时不产出内容。
+ * 支持页面级分享与仅组件级按钮 trigger 分享；均未登记时返回 undefined。
  */
 export function createShareHandler(
   pageKey?: string,
 ): (payload: unknown) => KitShareResult | undefined {
   return (payload) => {
     const key = pageKey !== undefined && pageKey !== '' ? pageKey : currentPageKey()
-    if (key === '' || !hasPageShare(key)) return undefined
+    if (key === '') return undefined
+    const state = slot()
+    const hasComponentShare = (state.components.get(key)?.length ?? 0) > 0
+    if (!hasPageShare(key) && !hasComponentShare) return undefined
     return dispatchShare(key, payload)
   }
 }
@@ -194,6 +197,6 @@ export function resetShareForTests(): void {
   state.pages.clear()
   state.components.clear()
   state.globalShare = undefined
-  state.memo = new WeakMap<object, { path: string; result: KitShareResult | undefined }>()
+  state.memo = new WeakMap<object, { pageKey: string; path: string; result: KitShareResult | undefined }>()
   state.pageListeners.clear()
 }

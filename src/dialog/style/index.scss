@@ -1,7 +1,7 @@
-@use '../../content-popup/style/index.scss' as contentPopup;
 @use '../../design/keyframes' as kf;
 
-/* 对话框：标题与正文；宿主定位与声明式弹窗样式随 ContentPopup 带入。 */
+/* 对话框：标题与正文；宿主定位与声明式弹窗样式随 ContentPopup 带入
+   （content-popup / popup / overlay / button / close-glyph / icon 的 CSS 由出口 index.ts 按模块 import）。 */
 
 
 .mptk-fb-dialog__title {
@@ -22,10 +22,10 @@
   --mptk-c-layer-overlay: var(--mptk-c-layer-dialog);
   --mptk-c-layer-panel: var(--mptk-c-layer-dialog);
   position: fixed;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: var(--mptk-c-layer-dialog);
   pointer-events: none;
 }

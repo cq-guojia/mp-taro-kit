@@ -6,7 +6,7 @@ export type SecondFloorMode = 'full' | 'panel'
 /** 底座语义状态：映射自微信 ScrollView RefreshStatus 与 dy。 */
 export type SecondFloorStatus = 'idle' | 'pulling' | 'ready' | 'opening' | 'open' | 'closing'
 
-/** 归一后的原生下拉状态（同时兼容 Taro 数值枚举 0..8 与微信文档字符串名）。 */
+/** 归一后的原生下拉状态（兼容 Taro 数值枚举与微信文档字符串名）。 */
 export type RefresherNativeStatus =
   | 'idle'
   | 'canRefresh'
@@ -17,44 +17,6 @@ export type RefresherNativeStatus =
   | 'twoLevelOpening'
   | 'twoLeveling'
   | 'twoLevelClosing'
-
-const NUMERIC_STATUS_MAP: readonly RefresherNativeStatus[] = [
-  'idle',
-  'canRefresh',
-  'refreshing',
-  'completed',
-  'failed',
-  'canTwoLevel',
-  'twoLevelOpening',
-  'twoLeveling',
-  'twoLevelClosing',
-]
-
-const STRING_STATUS_MAP: Record<string, RefresherNativeStatus> = {
-  idle: 'idle',
-  canrefresh: 'canRefresh',
-  refreshing: 'refreshing',
-  completed: 'completed',
-  failed: 'failed',
-  cantwolevel: 'canTwoLevel',
-  twolevelopening: 'twoLevelOpening',
-  twoleveling: 'twoLeveling',
-  twolevelclosing: 'twoLevelClosing',
-}
-
-/**
- * 归一微信 scroll-view refresherstatuschange 的 detail.status。
- * Taro 类型声明为数值枚举 0..8，部分基础库/文档使用字符串名，此处统一收口。
- */
-export function normalizeRefresherStatus(raw: unknown): RefresherNativeStatus | null {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < NUMERIC_STATUS_MAP.length) {
-    return NUMERIC_STATUS_MAP[raw] ?? null
-  }
-  if (typeof raw === 'string') {
-    return STRING_STATUS_MAP[raw.trim().toLowerCase()] ?? null
-  }
-  return null
-}
 
 /**
  * 计算二楼语义状态；优先服从原生状态机，其次按 dy 阈值推断下拉 / 就绪态。
@@ -384,7 +346,7 @@ export function resolveSecondFloorPreview(
       const hintProgress = (safeDy - previewStart) / (hintEnd - previewStart)
       return {
         progress: Number(progress.toFixed(4)),
-        opacity: Number((hintOpacity * hintProgress).toFixed(4)),
+        opacity: Number((minOpacity + (hintOpacity - minOpacity) * hintProgress).toFixed(4)),
         scale: minScale,
       }
     }

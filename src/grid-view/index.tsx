@@ -1,13 +1,13 @@
 import './style/index.css'
 import { GridView as TaroGridView, View } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
-import { cssLength, formatLengthNumber, resolveLengthPx } from '../utils/css-length.js'
-import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { cssLength, resolveLengthPx } from '../utils/css-length.js'
 import { resolveGridEngine } from '../utils/layout-engine.js'
+import { paddingCss, paddingPx, type CollectionPadding } from '../utils/collection-padding.js'
 
 export type GridViewType = 'aligned' | 'masonry'
 export type GridViewFallback = 'native' | 'css'
-export type GridViewPadding = readonly [number, number, number, number]
+export type GridViewPadding = CollectionPadding
 
 export interface GridViewProps<T> {
   /** aligned：每行等高对齐；masonry：瀑布流按列排布。默认 aligned。 */
@@ -41,38 +41,6 @@ function normalizeCount(value: number | undefined): number {
 
 function normalizeGap(value: number | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
-}
-
-function normalizePadding(padding: GridViewPadding | undefined): [number, number, number, number] {
-  const source = padding ?? DEFAULT_PADDING
-  return [source[0], source[1], source[2], source[3]].map((value) =>
-    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0,
-  ) as [number, number, number, number]
-}
-
-function paddingPx(padding: GridViewPadding, safeAreaBottom: boolean): [number, number, number, number] {
-  const [top, right, bottom, left] = normalizePadding(padding)
-  const resolved: [number, number, number, number] = [
-    resolveLengthPx(top) ?? 0,
-    resolveLengthPx(right) ?? 0,
-    resolveLengthPx(bottom) ?? 0,
-    resolveLengthPx(left) ?? 0,
-  ]
-  if (safeAreaBottom) {
-    const safeBottom = getSafeAreaSnapshot().bottom
-    if (safeBottom > 0) resolved[2] += safeBottom
-  }
-  return resolved
-}
-
-function paddingCss(padding: GridViewPadding, safeAreaBottom: boolean): string {
-  const [top, right, bottom, left] = normalizePadding(padding)
-  const sides = [cssLength(top), cssLength(right), cssLength(bottom), cssLength(left)]
-  if (safeAreaBottom) {
-    const safeBottom = getSafeAreaSnapshot().bottom
-    if (safeBottom > 0) sides[2] = `calc(${sides[2]} + ${formatLengthNumber(safeBottom)}px)`
-  }
-  return sides.join(' ')
 }
 
 interface IndexedItem<T> {
@@ -199,20 +167,33 @@ export function GridView<T>({
       className={rootClass}
       style={{
         boxSizing: 'border-box',
-        display: 'grid',
-        gridTemplateColumns: `repeat(${String(columns)}, minmax(0, 1fr))`,
-        columnGap: cssLength(crossGap),
-        rowGap: cssLength(mainGap),
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'stretch',
         padding: resolvedPadding,
         width: '100%',
         ...style,
       }}
     >
-      {items.map((item, index) => (
-        <View key={keyExtractor(item, index)} className="mptk-grid-view__item">
-          {renderItem(item, index)}
-        </View>
-      ))}
+      {items.map((item, index) => {
+        const col = index % columns
+        const row = Math.floor(index / columns)
+        const isLastCol = col === columns - 1
+        return (
+          <View
+            key={keyExtractor(item, index)}
+            className="mptk-grid-view__item"
+            style={{
+              boxSizing: 'border-box',
+              width: `calc((100% - ${cssLength(crossGap * (columns - 1))}) / ${String(columns)})`,
+              marginRight: isLastCol ? '0px' : cssLength(crossGap),
+              marginTop: row === 0 ? '0px' : cssLength(mainGap),
+            }}
+          >
+            {renderItem(item, index)}
+          </View>
+        )
+      })}
     </View>
   )
 }

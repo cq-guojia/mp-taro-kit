@@ -143,9 +143,19 @@ function encodeValue<T>(value: T, codec: Codec, expiresAt: number | null, raw: b
   }
 }
 
-/** 开发者契约违例（非法 key）本身就是 StorageError，catch 时透传，不改写为 platform。 */
+const STORAGE_ERROR_CODES = new Set<string>(['platform', 'encode', 'decode', 'quota', 'unsupported', 'invalid-key'])
+
+/** 开发者契约违例（非法 key）本身就是 StorageError，catch 时透传；DOMException 等平台异常即使带数字 code 也归一为 platform。 */
 function toStorageError(operation: string, cause: unknown): StorageError {
-  if (cause !== null && typeof cause === 'object' && 'code' in cause && 'message' in cause) {
+  if (
+    cause !== null
+    && typeof cause === 'object'
+    && 'code' in cause
+    && 'message' in cause
+    && typeof (cause as { code?: unknown }).code === 'string'
+    && typeof (cause as { message?: unknown }).message === 'string'
+    && STORAGE_ERROR_CODES.has((cause as { code: string }).code)
+  ) {
     return cause as StorageError
   }
   return platformError(operation, cause)
@@ -423,6 +433,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
       }
     }
     const result: BatchResult<T> = { ok: [], failed }
+    if (submitted.length === 0) return result
     try {
       const raws = await d.driver.batchGet(submitted)
       raws.forEach((text, index) => {
@@ -457,6 +468,7 @@ export function createStorage(options: CreateStorageOptions): KitStorage {
         failed.push({ key: entry.key, error: toStorageError('批量写入', cause) })
       }
     }
+    if (pairs.length === 0) return { ok: [], failed }
     try {
       await d.driver.batchSet(pairs)
     } catch (cause) {

@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;
 /* Badge：角标与计数点。 */
 
 /* 根收缩到被标记物宽高，角标才能贴它的右上角；块级满宽会把角标甩到行尾。 */
@@ -11,9 +12,9 @@
 .mptk-badge__dot,
 .mptk-badge__count {
   position: absolute;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  transform: translate(var(--mptk-s-half), var(--mptk-s-half-neg));
+  top: 0;
+  right: 0;
+  transform: translate(50%, -50%);
 }
 
 
@@ -40,7 +41,7 @@
   background-color: var(--mptk-danger);
   color: var(--mptk-fg-on-danger);
   font-size: var(--mptk-font-3xs);
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
   text-align: center;
 }
 
@@ -51,3 +52,5 @@
   position: static;
   transform: none;
 }
+
+@include t.private-badge;

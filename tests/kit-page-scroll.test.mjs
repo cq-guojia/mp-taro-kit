@@ -128,6 +128,8 @@ const h = React.createElement
 const { resetKitForTests } = await import('../dist/testing/index.js')
 const { configureSafeArea } = await import('../dist/utils/safe-area.js')
 const { getKitConfig, setKitConfig } = await import('../dist/config/kit-config.js')
+// KitPage 重型能力已按需注入：本文件真挂载下拉/二楼/引导/默认 loading，显式注册。
+await import('../dist/kit-page/with-features.js')
 const { KitPage, useKitPageScroll } = await import('../dist/kit-page/index.js')
 const { hasDirectScrollView } = await import('../dist/kit-page/scroll-inject.js')
 const {
@@ -137,7 +139,6 @@ const {
 } = await import('../dist/kit-page/pull-down-refresh.js')
 const { setPullDownRefreshPolicy } = await import('../dist/kit-page/pull-down-policy.js')
 const {
-  normalizeRefresherStatus,
   resolveDefaultSecondFloorThreshold,
   resolveEffectiveMaxDistance,
   resolvePullProgress,
@@ -587,8 +588,8 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.equal(css.includes('.mptk-kit-page__safe-bottom'), false, '独立安全区 spacer 已删除')
   assert.equal(css.includes('mptk-kit-page__floor-track'), false, '旧轨道舞台样式已删除')
   assert.equal(css.includes('mptk-kit-pull-refresh--expanded'), false, '旧展开态样式已删除')
-  assert.match(css, /flex-basis:\s*var\(--mptk-s-zero\)/)
-  assert.match(css, /height:\s*var\(--mptk-s-zero\)/)
+  assert.match(css, /flex-basis:\s*0/)
+  assert.match(css, /height:\s*0/)
   assert.match(css, /\.mptk-kit-page__content--safe-bottom\s*\{[^}]*padding-bottom:\s*env\(safe-area-inset-bottom\)/)
   assert.match(css, /\.mptk-kit-pull-refresh\s*\{[^}]*position:\s*absolute/)
   assert.match(css, /\.mptk-kit-page__floor-shield\s*\{[^}]*pointer-events:\s*auto/)
@@ -596,14 +597,14 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(css, /\.mptk-kit-second-floor-backdrop\s*\{[^}]*position:\s*static/, 'slot 包装层不得建立定位上下文或写死高度')
   assert.ok(css.includes('.mptk-kit-page__top-area'), '顶部固定区样式存在')
   assert.match(css, /\.mptk-kit-second-floor__preview-stage\s*\{[^}]*align-items:\s*flex-start/, '预览承载台顶对齐导航栏下方，下边交由反转波浪裁切')
-  assert.match(css, /\.mptk-kit-second-floor__preview-stage--open\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height, top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
-  assert.match(css, /\.mptk-kit-second-floor__preview-stage--closing,\s*\.mptk-kit-second-floor__preview-stage--settling\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height, top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/, '关闭同样带 height/top 对称倒带过渡')
+  assert.match(css, /\.mptk-kit-second-floor__preview-stage--open\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height,\s*top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
+  assert.match(css, /\.mptk-kit-second-floor__preview-stage--closing,\s*\.mptk-kit-second-floor__preview-stage--settling\s*\{[^}]*transition-duration:\s*320ms[^}]*transition-property:\s*height,\s*top[^}]*cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/, '关闭同样带 height/top 对称倒带过渡')
   assert.match(css, /\.mptk-kit-second-floor--preview\s*\{[^}]*transform-origin:\s*center top[^}]*transition:\s*none/)
   assert.match(css, /\.mptk-kit-second-floor--open\s*\{[^}]*background-color:\s*var\(--mptk-surface-3\)[^}]*transition-duration:\s*320ms/)
   assert.match(css, /\.mptk-kit-second-floor--closing\s*\{[^}]*background-color:\s*var\(--mptk-surface-3\)[^}]*transform-origin:\s*center top/)
   assert.match(css, /\.mptk-kit-second-floor--closing,\s*\.mptk-kit-second-floor--settling\s*\{[^}]*transition-duration:\s*320ms/)
-  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*left:\s*var\(--mptk-s-half\)/)
-  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*transform:\s*translateX\(var\(--mptk-s-half-neg\)\)/)
+  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*left:\s*50%/)
+  assert.match(css, /\.mptk-kit-second-floor__handle\s*\{[^}]*transform:\s*translateX\(-50%\)/)
   assert.match(css, /\.mptk-kit-second-floor__handle--panel\s*\{[^}]*bottom:\s*var\(--mptk-space-3\)/)
   assert.match(css, /\.mptk-kit-second-floor__close-text\s*\{[^}]*font-size:\s*var\(--mptk-font-2xs\)[^}]*line-height:\s*var\(--mptk-line-2xs\)/, '关闭提示文字用小一号 2xs 字号')
   assert.equal(existsSync(fileURLToPath(new URL('../demo/src/components/DemoShell.tsx', import.meta.url))), false, '私有 DemoShell 已删除')
@@ -616,14 +617,18 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.match(read('scripts/plugin/index.cjs'), /applyDisableScroll/, '插件缺 disableScroll 自动注入')
 
   const appJson = JSON.parse(read('demo/dist/app.json'))
-  const scrollShells = ['motion-scroll', 'motion-scroll-custom', 'motion-scroll-custom-fallback']
-  assert.deepEqual(appJson.usingComponents, Object.fromEntries(scrollShells.map((name) => [
-    `mptk-${name}`, `/mptk-native/${name}/index`,
-  ])), '只注册 MotionScroll 按需 emit 的三个首帧定型外壳')
-  for (const name of scrollShells) {
-    for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
-      assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}/${file}`), true, `演示站缺 ${name}/${file}`)
-    }
+  // demo 是 flow 宿主（runtime.kitPage.scroll: true）：只注册并 emit flow 外壳；
+  // custom / custom-fallback 两套外壳按模式发射，未开 custom 滚动的宿主不得进产物（V4）。
+  assert.deepEqual(
+    appJson.usingComponents,
+    { 'mptk-motion-scroll': '/mptk-native/motion-scroll/index' },
+    '只注册 MotionScroll 按需 emit 的首帧定型外壳',
+  )
+  for (const file of ['index.js', 'index.json', 'index.wxml', 'index.wxss']) {
+    assert.equal(existsSync(`${root}/demo/dist/mptk-native/motion-scroll/${file}`), true, `演示站缺 motion-scroll/${file}`)
+  }
+  for (const name of ['motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}`), false, `flow 宿主不得发射 ${name} 外壳`)
   }
   assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-core.js`), true, '演示站缺 shared/motion-core.js')
   assert.equal(existsSync(`${root}/demo/dist/mptk-native/shared/motion-scroll-definition.js`), true, '演示站缺 shared/motion-scroll-definition.js')
@@ -632,7 +637,7 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.doesNotMatch(emittedScrollJs, /\.\.\/\.\.\/shared\//, 'emit 后不得保留源目录的 ../../ 相对层级')
   const emittedDefinition = read('demo/dist/mptk-native/shared/motion-scroll-definition.js')
   assert.match(emittedDefinition, /require\('\.\/motion-core\.js'\)/, '共享定义 require 必须指向同目录 motion-core.js')
-  assert.match(emittedDefinition, /core\.detectWorklet\(typeof wx !== 'undefined' \? wx : undefined, this\.renderer\)/)
+  assert.match(emittedDefinition, /core\.detectWorklet\(typeof\s+wx\s*!==\s*'undefined'\s*\?\s*wx\s*:\s*undefined\s*,\s*this\.renderer\)/)
   assert.match(emittedDefinition, /shouldScrollResponseWorklet/)
   for (const name of ['motion-track', 'motion-scale', 'motion-press']) {
     assert.equal(existsSync(`${root}/demo/dist/mptk-native/${name}`), false, `未引用原语 ${name} 不得 emit`)
@@ -651,7 +656,7 @@ test('内置滚动样式、二楼过渡与演示站产物契约', () => {
   assert.ok(nativeWxml.indexOf('name="backdrop"') < nativeWxml.indexOf('<scroll-view'), 'backdrop 必须在滚动视口之前')
   assert.match(nativeWxml, /<slot name="leading" \/>/)
   assert.match(nativeWxml, /<slot name="overlay" \/>/)
-  const nativeWxss = read('scripts/plugin/native/components/motion-scroll/index.wxss')
+  const nativeWxss = read('scripts/plugin/native/shared/motion-scroll.wxss')
   const zIndexOf = (selector) => Number(/z-index:\s*(\d+)/.exec(new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`).exec(nativeWxss)?.[1] ?? '')?.[1])
   assert.ok(zIndexOf('mptk-motion-scroll__backdrop') < zIndexOf('mptk-motion-scroll__gesture'))
   assert.ok(zIndexOf('mptk-motion-scroll__gesture') < zIndexOf('mptk-motion-scroll__overlay'))
@@ -1026,14 +1031,6 @@ test('第四轮问题 4：内联 header 重渲染不重绑 resize 监听、不�
 })
 
 test('secondFloor 纯函数：状态机、进度、位移上限、高度解析与预览插值', () => {
-  assert.equal(normalizeRefresherStatus(0), 'idle')
-  assert.equal(normalizeRefresherStatus(1), 'canRefresh')
-  assert.equal(normalizeRefresherStatus(5), 'canTwoLevel')
-  assert.equal(normalizeRefresherStatus(7), 'twoLeveling')
-  assert.equal(normalizeRefresherStatus(8), 'twoLevelClosing')
-  assert.equal(normalizeRefresherStatus('TwoLeveling'), 'twoLeveling')
-  assert.equal(normalizeRefresherStatus('unknown'), null)
-  assert.equal(normalizeRefresherStatus(99), null)
 
   assert.equal(resolveSecondFloorStatus({ dy: 0, threshold: 150, nativeStatus: null, triggered: false }), 'idle')
   assert.equal(resolveSecondFloorStatus({ dy: 60, threshold: 150, nativeStatus: null, triggered: false }), 'pulling')
@@ -1568,7 +1565,7 @@ test('F-2/F-3 预览几何：波浪平肩线严丝合缝 + 默认满宽不缩放
   entry.unmount()
 
   assert.match(read('src/kit-page/ElasticWaveIndicator.tsx'), /function buildInvertedWaveBg\(color: string\)[\s\S]*?viewBox='0 0 1000 120'[\s\S]*?fill='\$\{encoded\}'[\s\S]*?L1000,112 L0,112 Z/, '反转波浪由实色 SVG 注入，不再依赖 mask-image + background-color')
-  const pageScss = read('src/kit-page/style/page-scroll.scss')
+  const pageScss = read('src/kit-page/style/_page-scroll.scss')
   assert.match(pageScss, /\.mptk-wave__svg--inverted\s*\{[^}]*background-color:\s*transparent[^}]*bottom:\s*-10px[^}]*height:\s*144px/)
   assert.doesNotMatch(pageScss, /\.mptk-wave__bleed/, '不再保留 1600px bleed 双层画布')
   assert.doesNotMatch(pageScss, /mask-image:/, '不再依赖 mask-image 波浪')
@@ -3118,7 +3115,8 @@ test('KitPage 滚动渐显 + header 槽：分层容器与 header 分离，默认
   // 原生模板：fade-box 只包导航栏高度，header 槽在其下方文档流；wxss 默认背景走主题变量。
   const wxml = read('scripts/plugin/native/components/motion-scroll/index.wxml')
   assert.match(wxml, /class="mptk-motion-scroll__header-fade-box"[\s\S]*id="mptk-header-bg"[\s\S]*id="mptk-header-base"[\s\S]*id="mptk-header-scrolled"[\s\S]*<\/view>[\s\S]*<slot name="header" \/>/)
-  const wxss = read('scripts/plugin/native/components/motion-scroll/index.wxss')
+  /* V4 后三壳共用一份 wxss：本体在 shared/motion-scroll.wxss，组件文件只剩 @import。 */
+  const wxss = read('scripts/plugin/native/shared/motion-scroll.wxss')
   assert.match(wxss, /\.mptk-motion-scroll__header-fade-box\s*\{[^}]*position:\s*relative/)
   assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*background-color:\s*var\(--mptk-surface-1\)/)
 })

@@ -4,7 +4,7 @@
 //   --host         宿主侧：默认表 ⊕ kit.config.mjs → app-theme.scss / theme.json / 运行时补丁
 //   --demo-assets  演示站侧：配置页 / 色板页的展示表，接演示页的消费方才显式生成
 //   --check        只比对不写盘；独立重算期望、结构化比对、输入指纹与变异测试一起守。
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, existsSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -103,8 +103,8 @@ async function hostAssets(config, canonicalOverrides, defaults) {
   let loaded = []
   if (packs.length > 0) {
     const registryPath = packaged
-      ? path.resolve(cliDir, '..', 'icon', 'registry.js')
-      : path.resolve(cliDir, '..', 'dist', 'icon', 'registry.js')
+      ? path.resolve(cliDir, '..', 'icon', 'registry-all.js')
+      : path.resolve(cliDir, '..', 'dist', 'icon', 'registry-all.js')
     const { iconPacks } = await import(pathToFileURL(registryPath).href)
     loaded = await loadHostIcons(packs, {
       root,
@@ -149,7 +149,34 @@ function declarationsOf(text, name) {
   )
 }
 
-function expectedTokenDeclarations(config) {
+/** 独立扫描组件样式，找出下沉到组件根选择器的私有 token（不复用生成器输出）。 */
+const PRIVATE_COMPONENT_DIRS = new Set([
+  'badge', 'card', 'cell', 'content-popup', 'divider', 'image-popup', 'loading',
+  'nav-bar', 'overlay', 'popup', 'segmented', 'switch', 'tag', 'toast',
+])
+const privateComponentKeys = (rootDir) => {
+  const uses = new Map()
+  const src = path.join(rootDir, 'src')
+  const walk = (dir) => {
+    if (!existsSync(dir)) return
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name.endsWith('.scss')) {
+        const component = path.relative(src, full).split(path.sep)[0]
+        for (const match of readFileSync(full, 'utf8').matchAll(/var\((--mptk-[a-z0-9-]+)/g)) {
+          if (!uses.has(match[1])) uses.set(match[1], new Set())
+          uses.get(match[1]).add(component)
+        }
+      }
+    }
+  }
+  walk(src)
+  return new Set([...uses].filter(([, dirs]) => dirs.size === 1 && PRIVATE_COMPONENT_DIRS.has([...dirs][0])).map(([key]) => key))
+}
+
+function expectedTokenDeclarations(config, rootDir) {
+  const privateKeys = privateComponentKeys(rootDir)
   const expand = (group, modeName, skip = () => false) => Object.fromEntries(
     Object.entries(group)
       .filter(([key]) => !skip(key))
@@ -159,7 +186,8 @@ function expectedTokenDeclarations(config) {
     boxSizing: { 'box-sizing': String(config.boxSizing.value) },
     base: {
       ...expand(config.base, 'light'),
-      ...expand(config.component, 'light'),
+      // 仅单个组件使用的私有 token 已下沉到组件自身根选择器，不进全局 page。
+      ...expand(config.component, 'light', (key) => privateKeys.has(key)),
       // 关键帧停靠点是选择器语法（百分比），只出 Sass 变量，不进 CSS 自定义属性。
       ...expand(config.structure, 'light', (key) => key.startsWith('--mptk-s-kf-')),
     },
@@ -429,7 +457,7 @@ function parseRuntimePatchLiteral(source) {
 function verifyIndependently(config, rootDir, canonicalOverrides = {}, defaultConfig = config, assets = null) {
   if (mode === 'lib') {
     const actual = readFileSync(path.join(rootDir, 'src/design/_tokens.scss'), 'utf8')
-    const expected = expectedTokenDeclarations(config)
+    const expected = expectedTokenDeclarations(config, rootDir)
     for (const [name, want] of Object.entries(expected)) {
       const got = declarationsOf(actual, name)
       assert.ok(got, `_tokens.scss 缺 ${name} 哨兵或声明体为空`)
@@ -538,6 +566,7 @@ function verifyMutation(defaults, files, overrides) {
     outDir,
     defaultConfig: resolveConfig(defaults),
     tokensTemplate: mode === 'lib' ? readTokensTemplate(root) : '',
+    srcRoot: mode === 'lib' ? path.join(root, 'src') : null,
   }
   // 对照组必须带同一份宿主差异，否则宿主自己的值也会被算成「变异生效」，门禁会假阳性。
   const control = renderKitFiles(resolved, canonicalOverrides, renderOptions)
@@ -590,6 +619,7 @@ async function main() {
     mode,
     outDir,
     tokensTemplate: mode === 'lib' ? readTokensTemplate(root) : '',
+    srcRoot: mode === 'lib' ? path.join(root, 'src') : null,
   })
   const expected = stamp(files, fingerprint)
 

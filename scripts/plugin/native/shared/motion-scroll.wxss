@@ -1,0 +1,144 @@
+.mptk-motion-scroll {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+  width: 100%;
+}
+
+/* 物理遮挡层：位于位移视口之前，透过顶部拉出的缝隙自然露出，不用业务裁切。 */
+.mptk-motion-scroll__backdrop {
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 0;
+}
+
+.mptk-motion-scroll__gesture {
+  box-sizing: border-box;
+  display: flex;
+  flex-basis: 0;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+.mptk-motion-scroll__viewport {
+  box-sizing: border-box;
+  flex-basis: 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-motion-scroll__viewport--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
+}
+
+/* custom 模式：位移层外移为 track，scroll-view 自身铺页面底色并压在 leading 之下（波浪唇边叠压其顶边）。 */
+.mptk-motion-scroll__track {
+  box-sizing: border-box;
+  display: flex;
+  flex-basis: 0;
+  flex-direction: column;
+  flex-grow: 1;
+  flex-shrink: 1;
+  height: 0;
+  position: relative;
+  width: 100%;
+  will-change: transform;
+  z-index: 1;
+}
+
+.mptk-motion-scroll__viewport--custom {
+  background-color: var(--mptk-surface-base);
+  z-index: 0;
+}
+
+/* backdropInteractive：一楼展开让位后放行点击/滚动到底层 backdrop。 */
+.mptk-motion-scroll__passive {
+  pointer-events: none;
+}
+
+.mptk-motion-scroll__surface {
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  will-change: transform;
+}
+
+/* leading 挂在位移层顶部随轨道联动；零高容器，内容绝对定位向上展开，由 scroll-view 视口自然裁切。 */
+.mptk-motion-scroll__leading {
+  height: 0;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+
+/* 顶部固定区：脱离滚动流，由 UI 线程 applyAnimatedStyle 驱动 translate3d；
+ * collapse 整条收起，未传 header 内容时零高不挡点击。 */
+.mptk-motion-scroll__header {
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  will-change: transform;
+  z-index: 2;
+}
+
+/* overlay 脱离滚动流：仅保留给最上层非遮挡浮层（浮层本身 pointer-events 由使用方控制）。
+ * 真机上 slot 层 pointer-events 不稳定，需要拦截点击的遮罩不要依赖本槽。 */
+.mptk-motion-scroll__overlay {
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 3;
+}
+
+/* 滚动渐显通道：背景与双态层均在 Shadow Tree 内，由 applyAnimatedStyle / WebView 行内样式直驱。
+ * fade-box 只包导航栏高度，header 槽在其下方正常文档流，互不叠压。 */
+.mptk-motion-scroll__header-fade-box {
+  position: relative;
+  width: 100%;
+}
+.mptk-motion-scroll__header-bg {
+  background-color: var(--mptk-surface-1);
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 0;
+}
+
+.mptk-motion-scroll__header-layer {
+  position: relative;
+  z-index: 1;
+}
+
+.mptk-motion-scroll__header-layer--overlay {
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 2;
+}

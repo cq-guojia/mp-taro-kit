@@ -25,6 +25,8 @@ export function useAsyncChange<T>(
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   const mountedRef = useRef(true)
+  const onFailedRef = useRef(onFailed)
+  onFailedRef.current = onFailed
   useEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
@@ -33,7 +35,10 @@ export function useAsyncChange<T>(
   const change = (next: T): void => {
     if (disabled || loading || inFlight.current) return
     const out = onChange?.(next)
-    if (!isThenable(out)) return
+    if (!isThenable(out)) {
+      if (!isSuccess(out)) onFailedRef.current?.()
+      return
+    }
 
     inFlight.current = true
     setBusy(true)
@@ -45,11 +50,11 @@ export function useAsyncChange<T>(
     void Promise.resolve(out).then(
       (result) => {
         done()
-        if (!isSuccess(result)) onFailed?.()
+        if (mountedRef.current && !isSuccess(result)) onFailedRef.current?.()
       },
       (error: unknown) => {
         done()
-        onFailed?.()
+        if (mountedRef.current) onFailedRef.current?.()
         console.error('[mp-taro-kit] 切换失败，位置未变动：', error)
       },
     )

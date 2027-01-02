@@ -1,7 +1,6 @@
-@use '../../overlay/style/index.scss';
-@use '../../button/style/index.scss' as actions;
-@use '../../close-glyph/style/index.scss' as closeGlyph;
-
+@use '../../design/tokens' as t;
+/* Popup 依赖的 overlay / button / close-glyph 样式由出口 index.ts 以 CSS 模块 import 带入，
+   打包器按模块 ID 去重，不再 Sass 级联内联复制。 */
 
 .mptk-popup {
   position: relative;
@@ -22,7 +21,7 @@
   overflow: hidden;
   background-color: var(--mptk-surface-elevated);
   /* 弹窗里组透出面板面，不铺第二层。 */
-  --mptk-c-cell-group-bg: var(--mptk-s-transparent);
+  --mptk-c-cell-group-bg: transparent;
   padding-top: var(--mptk-space-4);
   padding-right: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);
@@ -38,7 +37,7 @@
    与裸壳档、ImagePopup 长图档同一套模型；不在这里抢剩余空间。 */
 .mptk-popup__body {
   flex: 0 0 auto;
-  min-height: var(--mptk-s-zero);
+  min-height: 0;
 }
 
 
@@ -81,9 +80,9 @@
    不在这里写 calc(16px + env())——两笔是同一目的（内容离底多远），相加会白留一截，
    且 Skyline 下 env() 不可靠。未注入（如 node 自检）时保持呼吸，真机走 createKitApp 注入。 */
 .mptk-popup__panel--bottom {
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
+  bottom: 0;
+  left: 0;
+  right: 0;
   padding-bottom: var(--mptk-space-4);
   transform: translateY(100%);
   opacity: 0;
@@ -100,9 +99,9 @@
    面板贴边定位（top: 0），自身不写安全区 padding；让位单独加在内容区 padding-top
    （见 safe-inset.ts 与上面的 .mptk-popup--inset-* 规则）。 */
 .mptk-popup__panel--top {
-  top: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
+  top: 0;
+  left: 0;
+  right: 0;
   transform: translateY(-100%);
   opacity: 0;
 }
@@ -119,9 +118,9 @@
    居中档默认带圆角（四角全圆），这与贴边档默认平角相反。 */
 /* 居中档从目标位置偏下 48px 起、往上浮进场；退场反向。token 改一处全库跟随。 */
 .mptk-popup__panel--center {
-  top: var(--mptk-s-center);
-  left: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
+  top: 50%;
+  left: 0;
+  right: 0;
   width: var(--mptk-c-popup-center-w);
   max-width: calc(100vw - var(--mptk-space-4) - var(--mptk-space-4));
   margin-right: auto;
@@ -130,22 +129,22 @@
   border-top-right-radius: var(--mptk-c-popup-radius);
   border-bottom-left-radius: var(--mptk-c-popup-radius);
   border-bottom-right-radius: var(--mptk-c-popup-radius);
-  transform: translateY(calc(var(--mptk-s-half-neg) + var(--mptk-c-popup-center-rise)));
+  transform: translateY(calc(-50% + var(--mptk-c-popup-center-rise)));
   opacity: 0;
 }
 
 
 .mptk-popup--open .mptk-popup__panel--center {
-  transform: translateY(var(--mptk-s-half-neg));
+  transform: translateY(-50%);
   opacity: 1;
 }
 
 
 /* 侧滑：全高抽屉，横向进出；宽度取抽屉 token，左右各自写全不共用选择器。 */
 .mptk-popup__panel--left {
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: var(--mptk-c-drawer-w);
   /* 抽屉必须全高，不能吃基础类的 80vh 限高，否则底下留一截。 */
   max-height: 100%;
@@ -162,9 +161,9 @@
 
 
 .mptk-popup__panel--right {
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
+  right: 0;
   width: var(--mptk-c-drawer-w);
   max-height: 100%;
   padding-bottom: var(--mptk-space-4);
@@ -307,7 +306,7 @@
   --mptk-popup-close-base-left: var(--mptk-space-4);
   top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
   left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
-  transform: translateY(var(--mptk-s-half-neg));
+  transform: translateY(-50%);
 }
 
 
@@ -316,7 +315,7 @@
   --mptk-popup-close-base-right: var(--mptk-space-4);
   top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
   right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
-  transform: translateY(var(--mptk-s-half-neg));
+  transform: translateY(-50%);
 }
 
 
@@ -329,25 +328,25 @@
   --mptk-popup-close-base-right: var(--mptk-space-3);
   top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
   right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
-  transform: translateY(calc(var(--mptk-s-full-neg) - var(--mptk-space-3)));
+  transform: translateY(calc(-100% - var(--mptk-space-3)));
 }
 
 
 .mptk-popup__close--above-center {
   --mptk-popup-close-base-top: 0px;
-  --mptk-popup-close-base-left: var(--mptk-s-half);
+  --mptk-popup-close-base-left: 50%;
   top: calc(var(--mptk-popup-close-base-top) + var(--mptk-popup-close-shift-top) - var(--mptk-popup-close-shift-bottom));
   left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
-  transform: translate(var(--mptk-s-half-neg), calc(var(--mptk-s-full-neg) - var(--mptk-space-3)));
+  transform: translate(-50%, calc(-100% - var(--mptk-space-3)));
 }
 
 
 .mptk-popup__close--below-center {
   --mptk-popup-close-base-bottom: 0px;
-  --mptk-popup-close-base-left: var(--mptk-s-half);
+  --mptk-popup-close-base-left: 50%;
   bottom: calc(var(--mptk-popup-close-base-bottom) + var(--mptk-popup-close-shift-bottom) - var(--mptk-popup-close-shift-top));
   left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
-  transform: translate(var(--mptk-s-half-neg), calc(var(--mptk-s-full) + var(--mptk-space-3)));
+  transform: translate(-50%, calc(100% + var(--mptk-space-3)));
 }
 
 
@@ -356,7 +355,7 @@
   --mptk-popup-close-base-right: var(--mptk-space-3);
   bottom: calc(var(--mptk-popup-close-base-bottom) + var(--mptk-popup-close-shift-bottom) - var(--mptk-popup-close-shift-top));
   right: calc(var(--mptk-popup-close-base-right) + var(--mptk-popup-close-shift-right) - var(--mptk-popup-close-shift-left));
-  transform: translateY(calc(var(--mptk-s-full) + var(--mptk-space-3)));
+  transform: translateY(calc(100% + var(--mptk-space-3)));
 }
 
 
@@ -368,17 +367,17 @@
    要滚由调用方自己在 children 里包 scroll-view 并给高。 */
 .mptk-popup--surface-none .mptk-popup__panel {
   background-color: transparent;
-  min-height: var(--mptk-s-zero);
+  min-height: 0;
   max-height: none;
   overflow: visible;
-  padding-top: var(--mptk-s-zero);
-  padding-right: var(--mptk-s-zero);
-  padding-bottom: var(--mptk-s-zero);
-  padding-left: var(--mptk-s-zero);
-  border-top-left-radius: var(--mptk-s-zero);
-  border-top-right-radius: var(--mptk-s-zero);
-  border-bottom-left-radius: var(--mptk-s-zero);
-  border-bottom-right-radius: var(--mptk-s-zero);
+  padding-top: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  padding-left: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 
@@ -405,3 +404,5 @@
   --mptk-popup-close-base-left: 0px;
   left: calc(var(--mptk-popup-close-base-left) + var(--mptk-popup-close-shift-left) - var(--mptk-popup-close-shift-right));
 }
+
+@include t.private-popup;

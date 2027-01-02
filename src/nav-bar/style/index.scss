@@ -1,8 +1,9 @@
-@use '../../icon/style/index.scss';
+@use '../../design/tokens' as t;
+/* 依赖的 icon 样式（图标字体）由出口 index.ts 以 CSS 模块 import 带入。 */
 
 .mptk-navbar {
   position: sticky;
-  top: var(--mptk-s-zero);
+  top: 0;
   z-index: var(--mptk-c-layer-navbar);
   background-color: var(--mptk-surface-1);
 }
@@ -33,7 +34,7 @@
   align-items: center;
   flex: 1;
   justify-content: center;
-  min-width: var(--mptk-s-zero);
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -71,9 +72,9 @@
 
 .mptk-navbar--align-center .mptk-navbar__left {
   position: absolute;
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
+  left: 0;
   z-index: 1;
 }
 
@@ -89,8 +90,8 @@
 
 .mptk-navbar--align-center .mptk-navbar__right {
   position: absolute;
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
   z-index: 1;
 }
 
@@ -100,9 +101,9 @@
   line-height: var(--mptk-line-nav);
   font-weight: var(--mptk-c-navbar-weight);
   color: var(--mptk-fg);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  min-width: var(--mptk-s-zero);
-  max-width: var(--mptk-s-full);
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -112,16 +113,16 @@
 .mptk-navbar__icon {
   display: flex;
   align-items: center;
-  flex-shrink: var(--mptk-s-flex-none);
+  flex-shrink: 0;
   margin-right: var(--mptk-space-1);
 }
 
 
 .mptk-navbar__back {
   position: absolute;
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
+  left: 0;
   z-index: 1;
   display: flex;
   align-items: center;
@@ -143,3 +144,5 @@
   justify-content: center;
   color: var(--mptk-fg);
 }
+
+@include t.private-nav-bar;

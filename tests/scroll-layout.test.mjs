@@ -155,8 +155,10 @@ test('motion-scroll 原生结构：三外壳首帧定型、custom 直挂 slot �
     assert.match(wxml, /<\/view>\s*<view id="mptk-header"/, `${name} track 必须在 header 前闭合`)
     assert.match(wxml, /type="custom" enhanced/)
     assert.doesNotMatch(wxml, /mptk-motion-scroll__content|mptk-motion-scroll__leading--custom/, `${name} 不得包内容层或空类名`)
-    assert.match(read(`scripts/plugin/native/components/${name}/index.wxss`), /\.mptk-motion-scroll__track\s*\{[^}]*box-sizing:\s*border-box/)
-    assert.match(read(`scripts/plugin/native/components/${name}/index.wxss`), /\.mptk-motion-scroll__viewport--custom\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)
+    const wxss = read('scripts/plugin/native/shared/motion-scroll.wxss')
+    assert.match(wxss, /\.mptk-motion-scroll__track\s*\{[^}]*box-sizing:\s*border-box/)
+    assert.match(wxss, /\.mptk-motion-scroll__viewport--custom\s*\{[^}]*background-color:\s*var\(--mptk-surface-base\)/)
+    assert.match(read(`scripts/plugin/native/components/${name}/index.wxss`), /@import\s+"\.\.\/\.\.\/shared\/motion-scroll\.wxss";/, `${name} wxss 必须引用共享产物，不得内联拷贝`)
   }
 
   const customWorklet = read('scripts/plugin/native/components/motion-scroll-custom/index.wxml')
@@ -344,7 +346,7 @@ test('GridView 双通道：原生属性按设备 px 折算并叠加安全区；C
   const aligned = mount(h(GridView, { ...props, type: 'aligned', crossAxisCount: 3, fallback: 'css', safeAreaBottom: false }))
   const alignedRoot = aligned.container.querySelector('.mptk-grid-view--aligned')
   assert.ok(alignedRoot?.className.includes('mptk-grid-view--css'))
-  assert.match(alignedRoot.getAttribute('style'), /grid-template-columns:\s*repeat\(3,\s*minmax\(0(?:px)?,\s*1fr\)\)/)
+  assert.match(alignedRoot.getAttribute('style'), /display:\s*flex;\s*flex-wrap:\s*wrap/)
   aligned.unmount()
 
   const empty = mount(h(GridView, { ...props, items: [] }))

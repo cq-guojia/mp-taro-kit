@@ -14,7 +14,6 @@ import { resetHostMountsForTests } from '../utils/host-mounts.js'
 import { resetCommandHostsForTests } from '../command-host/state.js'
 import { resetForTests as resetCoreForTests } from '../platform/configure.js'
 import { resetRouterForTests } from '../router/reset.js'
-import { resetHttpForTests } from '../http/client.js'
 import { resetHttpRegistryForTests } from '../http/registry.js'
 import { clearDefaultStorageDriver } from '../storage/create-storage.js'
 import store from '../store/index.js'
@@ -45,7 +44,6 @@ export function resetKitForTests(): void {
   resetCssLengthForTests()
   resetCoreForTests()
   resetRouterForTests()
-  resetHttpForTests()
   resetHttpRegistryForTests()
   resetStartupForTests()
   resetPageScopesForTests()
@@ -72,8 +70,6 @@ export function resetKitForTests(): void {
   deleteSingleton('page-route')
   deleteSingleton('page-url')
   deleteSingleton('app-config')
-  // 语言表与当前语言也挂在共享单例上，不复位会让上一个用例的语言串到下一个。
-  deleteSingleton('i18n')
   // 页面身份表（page-keys）故意不删：KitPage 的 useState 已存下旧 id，
   // 换一张表会让同一页面两侧算出不同 id，命令侧直接误判「未挂载」。
   // 以下几类持有闭包可变状态（导航状态机 / app 指纹 / 宿主数组 / 窗口同步回调），

@@ -1,4 +1,4 @@
-// @mptk-inputs:613ab64fa245
+// @mptk-inputs:98d6baf18dc1
 // 请勿手改：由 scripts/gen-kit-config.mjs 从 kit.config.mjs 生成（runtime 层默认表）。
 // 改皮肤请改 kit.config.mjs 或消费方自己的差异文件，然后重新构建。
 
@@ -54,7 +54,7 @@ export interface KitConfigDefaults {
       safeAreaBottom: boolean
       bounces: boolean
       pullDownRefresh: {
-        style: 'base' | 'native-black' | 'native-white'
+        style: 'base'
         threshold: number
         maxDistance: number
         maxOverscroll: number | null
@@ -262,4 +262,23 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "navTxtStyle": "white",
       },
     },
+  }
+
+export const DEFAULT_BUTTON_COLOR_POLICY = {
+    "strategy": "tonal",
+    "minTextContrast": 4.5,
+    "minNonTextContrast": 3,
+    "inkOnBrightAccent": "#1f2328",
+    "light": {
+      "softContainerTone": 94,
+      "onSoftContainerTone": 10,
+      "borderTone": 55,
+    },
+    "dark": {
+      "softContainerTone": 30,
+      "onSoftContainerTone": 90,
+      "borderTone": 70,
+    },
+    "surfaceLight": "#f2f3f5",
+    "surfaceDark": "#15181c",
   }

@@ -21,13 +21,14 @@ function exists(relative) {
 
 function ruleOf(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(css)
+  const match = new RegExp(`(?:^|[;{}])${escaped}\\s*\\{([^}]*)\\}`).exec(css)
   return match ? match[1] : ''
 }
 
 function declOf(rule, property) {
-  const match = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`).exec(rule)
-  return match ? match[1].trim() : ''
+  const match = new RegExp(`(?:^|[;{\\s])${property}\\s*:\\s*([^;}]+)[;}]?`).exec(rule)
+  // lightningcss 会把 transparent 折叠成 rgba(0,0,0,0)，语义等价，归一回 transparent 再比对。
+  return match ? match[1].trim().replace(/rgba\(0,\s*0,\s*0,\s*0\)/g, 'transparent') : ''
 }
 
 function catalog() {
@@ -87,7 +88,7 @@ test('Card 组件级出口、样式出口与卡片族语义键齐全', () => {
   for (const prop of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']) {
     assert.equal(declOf(headRule, prop), 'var(--mptk-c-card-spacing)', `${prop} 四向常驻`)
   }
-  assert.equal(declOf(ruleOf(css, '.mptk-card__body'), 'padding-left'), 'var(--mptk-s-zero)', 'body 恒满宽')
+  assert.equal(declOf(ruleOf(css, '.mptk-card__body'), 'padding-left'), '0', 'body 恒满宽')
   const contentRule = ruleOf(css, '.mptk-card__content')
   for (const prop of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left']) {
     assert.equal(declOf(contentRule, prop), 'var(--mptk-c-card-spacing)', `普通内容 ${prop} 自己给`)
@@ -176,7 +177,7 @@ test('新组合契约：卡片内只靠通用 CSS 变量，不再有元素树扫
   const css = read('../dist/card/style/index.css')
   const cellCss = read('../dist/cell/style/index.css')
   assert.match(css, /--mptk-block-inset:\s*var\(--mptk-c-card-spacing\)/, '卡片内切到 card-spacing')
-  assert.match(css, /--mptk-block-edge-w:\s*var\(--mptk-s-zero\)/, '卡片内组级外框归零')
+  assert.match(css, /--mptk-block-edge-w:\s*0/, '卡片内组级外框归零')
   assert.match(css, /\.mptk-card__divider\s*\{[^}]*background-color:\s*var\(--mptk-border\)/)
   assert.doesNotMatch(css, /mptk-card-head--divider/, 'CardHead 不再自己画线')
 

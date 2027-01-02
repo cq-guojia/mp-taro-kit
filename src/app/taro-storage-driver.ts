@@ -39,7 +39,10 @@ export function createTaroStorageDriver(): StorageDriver {
     capabilities: { sync: true, async: true, batch, info },
     getSync: (key) => {
       const value = Taro.getStorageSync(key)
-      return value === '' || value === undefined ? null : (value as string)
+      // 微信 getStorageSync 缺失 key 返回空串 ''，这里统一折算为 null；非字符串与异步 get 同口径 JSON.stringify。
+      return value === '' || value === undefined || value === null
+        ? null
+        : typeof value === 'string' ? value : JSON.stringify(value)
     },
     setSync: (key, value) => { Taro.setStorageSync(key, value) },
     removeSync: (key) => { Taro.removeStorageSync(key) },

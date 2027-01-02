@@ -32,14 +32,14 @@ page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: var(--mptk-s-full);
+  height: 100%;
 }
 
 .demo-shell__body {
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-zero);
-  height: var(--mptk-s-zero);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  height: 0;
 }
 
 /* .demo-shell__overlays 故意不写样式：它要的是一个真实的空 View 节点，
@@ -52,10 +52,10 @@ page {
    裸块（bare，无底色）不长垂直留白，块间距由内容最后一项的尾距承担。 */
 .demo-page {
   padding-top: var(--mptk-space-4);
-  padding-right: var(--mptk-s-zero);
+  padding-right: 0;
   /* 底部安全区作为滚动内容的尾距：随滚动滑上去，可视区保持全高。 */
   padding-bottom: env(safe-area-inset-bottom);
-  padding-left: var(--mptk-s-zero);
+  padding-left: 0;
 }
 
 .demo-page__head {
@@ -125,13 +125,13 @@ page {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: var(--mptk-s-full);
+  height: 100%;
   justify-content: flex-start;
   padding-top: var(--mptk-space-4);
   padding-right: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);
   padding-left: var(--mptk-space-4);
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 .demo-second-floor__tag {
@@ -172,7 +172,7 @@ page {
   padding-right: var(--mptk-space-4);
   padding-bottom: var(--mptk-space-4);
   padding-left: var(--mptk-space-4);
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 .demo-second-floor__card-title {
@@ -196,9 +196,9 @@ page {
   flex-direction: column;
   margin-bottom: var(--mptk-space-4);
   padding-top: var(--mptk-space-2);
-  padding-right: var(--mptk-s-zero);
+  padding-right: 0;
   padding-bottom: var(--mptk-space-2);
-  padding-left: var(--mptk-s-zero);
+  padding-left: 0;
 }
 
 .demo-hero__logo {
@@ -238,9 +238,9 @@ page {
 
 /* 通栏展示：不套演示卡片，整行直接铺到屏幕两侧。 */
 .demo-block--bare {
-  margin-right: var(--mptk-s-zero);
-  margin-bottom: var(--mptk-s-zero);
-  margin-left: var(--mptk-s-zero);
+  margin-right: 0;
+  margin-bottom: 0;
+  margin-left: 0;
 }
 
 /* 通栏块没有卡壳留白，块自己留一档底距，下一块标题才另起一段。 */
@@ -326,7 +326,7 @@ page {
 }
 
 .demo-item:last-child {
-  margin-right: var(--mptk-s-zero);
+  margin-right: 0;
 }
 
 /* 等宽按钮格：一排四颗、两排对齐。只用 min-width，不写死 width —— 写死宽度会把按钮挤到比文字还窄、
@@ -362,7 +362,7 @@ page {
   background-color: var(--mptk-surface-2);
   border-color: transparent;
   flex: none;
-  margin: var(--mptk-s-zero);
+  margin: 0;
 }
 
 /* 横排间距挂在 Badge 根外层，不能放在被标记物上（会进入定位根内部，角标跟着偏移）。 */
@@ -378,7 +378,7 @@ page {
   border-radius: var(--mptk-radius-xs);
   height: var(--mptk-c-demo-swatch-sm-size);
   margin-right: var(--mptk-space-1);
-  margin-bottom: var(--mptk-s-zero);
+  margin-bottom: 0;
   width: var(--mptk-c-demo-swatch-sm-size);
 }
 
@@ -390,10 +390,10 @@ page {
 }
 
 .demo-swatch--bar {
-  flex-shrink: var(--mptk-s-zero);
+  flex-shrink: 0;
   justify-content: center;
   margin-right: var(--mptk-space-1);
-  margin-bottom: var(--mptk-s-zero);
+  margin-bottom: 0;
   min-width: var(--mptk-c-demo-swatch-bar-w);
 }
 
@@ -406,7 +406,7 @@ page {
 .demo-swatch__ink {
   font-size: var(--mptk-font-xs);
   line-height: var(--mptk-line-xs);
-  white-space: var(--mptk-s-white-space-nowrap);
+  white-space: nowrap;
 }
 
 /* 条上的字按底色亮度取黑或白，只解决可读性，不参与主题。 */
@@ -483,7 +483,7 @@ page {
   display: flex;
   flex-direction: column;
   margin-bottom: var(--mptk-space-3);
-  width: var(--mptk-s-quarter);
+  width: 25%;
 }
 
 .demo-icon-cell__glyph {
@@ -512,7 +512,7 @@ page {
   display: flex;
   flex-direction: column;
   margin-bottom: var(--mptk-space-3);
-  width: var(--mptk-s-third);
+  width: 33.333%;
 }
 
 .demo-icon-size__glyph {
@@ -760,12 +760,12 @@ page {
 /* Card 页 cover 槽位的示例内容：真实图片撑满卡片宽，高度随图片比例走（widthFix），卡片不写死媒体尺寸。 */
 .demo-card-media {
   display: block;
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 /* 内联文本示例：根 Text 块级 display，嵌套 Text 与 Span 内保持内联；Span 仅 WebView 分支吃 display: inline。 */
 .demo-text__line {
-  width: var(--mptk-s-full);
+  width: 100%;
 }
 
 .demo-text__title {

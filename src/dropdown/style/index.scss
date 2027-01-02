@@ -1,6 +1,5 @@
 
-// 遮罩不自绘：Dropdown 引用 overlay 的 .mptk-overlay，样式随组件出口一起带齐。
-@use '../../overlay/style/index.scss';
+// 遮罩不自绘：Dropdown 引用 overlay 的 .mptk-overlay，overlay 样式由出口 index.ts 以 CSS 模块 import 带入。
 
 /* 下拉面板挂在自己外壳上：外壳给 position: relative，面板才有确定的定位基准。 */
 .mptk-dropdown {
@@ -11,8 +10,8 @@
 
 .mptk-dropdown__panel {
   position: absolute;
-  left: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
+  left: 0;
+  right: 0;
   z-index: var(--mptk-c-layer-popover);
   background-color: var(--mptk-surface-1);
   border-bottom-left-radius: var(--mptk-radius-sm);

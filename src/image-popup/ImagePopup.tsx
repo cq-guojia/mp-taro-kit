@@ -5,10 +5,11 @@ import { Image, ScrollView, Swiper, SwiperItem, View } from '@tarojs/components'
 // @use 了 popup 样式的入口会被整段丢弃），组件模块内的导入才会真正进产物。
 // 同一文件被两处 import，打包按模块去重，不会产出第二份 CSS。
 import './style/index.css'
-import { Button, type ButtonProps } from '../button/Button.js'
+import { Button } from '../button/Button.js'
 import { cssLength } from '../utils/css-length.js'
 import { type EdgeOffset } from '../utils/edge-offset.js'
 import { Popup, type PopupClosePosition, type PopupSurface } from '../popup/Popup.js'
+import type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction } from '../popup/action-types.js'
 import {
   resolveImageSize,
   type ImageNaturalSize,
@@ -16,26 +17,7 @@ import {
   type ResolvedImageSize,
 } from '../utils/image-size.js'
 
-/**
- * 一组按钮中的「文字按钮」：文字 + 现成 Button 的样式轴（size / type / variant / color 等全透传）+ 点击回调。
- * 判别式：有 text 即文字按钮。
- */
-export interface ImagePopupTextAction extends Omit<ButtonProps, 'children'> {
-  text: string
-}
-
-/**
- * 一组按钮中的「图片按钮」：传图片链接代替文字按钮。有 src 即图片按钮。
- * 尺寸复用同一套模型（宽 / 高 / 比例 / 原宽高 / 上界），另一边按原图比例自适应，不引入第二套刻度；
- * `fit` 不适用（按钮图没有长图滚动视口）。
- */
-export interface ImagePopupImageAction extends Omit<ImageSizeInput, 'fit'> {
-  src: string
-  alt?: string
-  onClick?: () => void
-}
-
-export type ImagePopupAction = ImagePopupTextAction | ImagePopupImageAction
+export type { ImagePopupAction, ImagePopupImageAction, ImagePopupTextAction }
 
 function isTextAction(action: ImagePopupAction): action is ImagePopupTextAction {
   return 'text' in action
@@ -257,6 +239,10 @@ export function ImagePopup({
   }, [slides.length])
   const slide = slides[index]
   const surface: PopupSurface = 'none'
+  // 退场期间若 slides 被清空提前 return null，仍补发 onExited 防止命令宿主泄漏条目。
+  useEffect(() => {
+    if (slide === undefined && !open) onExited?.()
+  }, [slide, open, onExited])
 
   if (slide === undefined) return null
 

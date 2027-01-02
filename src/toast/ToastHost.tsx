@@ -57,7 +57,15 @@ export function ToastHost({ className }: ToastHostProps) {
   const getExpanded = useCallback(() => scope !== null && isToastExpanded(scope), [scope])
   const isExpanded = useSyncExternalStore(subscribeToastExpansion, getExpanded, getExpanded)
   const config = useSyncExternalStore(subscribeToastExpansion, getToastConfig, getToastConfig)
-  const [screenWidth, setScreenWidth] = useState(() => Taro.getWindowInfo().windowWidth)
+  const readWindowWidth = (): number => {
+    try {
+      const width = Taro.getWindowInfo?.()?.windowWidth
+      return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : 375
+    } catch {
+      return 375
+    }
+  }
+  const [screenWidth, setScreenWidth] = useState(readWindowWidth)
   const touches = useRef<Record<number, TouchPoint>>({})
 
   useEffect(() => {
@@ -77,13 +85,14 @@ export function ToastHost({ className }: ToastHostProps) {
 
   // 折叠收窄量按屏宽算；旋转 / 分屏后必须用新宽度，否则比例会偏。
   useEffect(() => {
+    if (typeof Taro.onWindowResize !== 'function') return undefined
     const onResize = (): void => {
-      const width = Taro.getWindowInfo().windowWidth
+      const width = readWindowWidth()
       if (width > 0) setScreenWidth(width)
     }
     Taro.onWindowResize(onResize)
     return () => {
-      Taro.offWindowResize(onResize)
+      if (typeof Taro.offWindowResize === 'function') Taro.offWindowResize(onResize)
     }
   }, [])
 
@@ -133,10 +142,15 @@ export function ToastHost({ className }: ToastHostProps) {
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
   const measureKey = rendered.map((entry) => entry.id).join(',')
   useEffect(() => {
-    if (rendered.length === 0) return
+    if (rendered.length === 0) {
+      setHeights((prev) => (Object.keys(prev).length === 0 ? prev : {}))
+      return undefined
+    }
+    let cancelled = false
     const query = Taro.createSelectorQuery()
     for (const entry of rendered) query.select(`#mptk-toast-${String(entry.id)}`).boundingClientRect()
     query.exec((res) => {
+      if (cancelled || !mounted.current) return
       const next: Record<number, number> = {}
       rendered.forEach((entry, index) => {
         const rect = res[index] as { height?: number } | null
@@ -145,6 +159,7 @@ export function ToastHost({ className }: ToastHostProps) {
       if (Object.keys(next).length === 0) return
       setHeights(next)
     })
+    return () => { cancelled = true }
     // measureKey 随可见条目变化触发重测；可见条目 payload 不变时高度不会变。
   }, [measureKey])
 
@@ -175,7 +190,8 @@ export function ToastHost({ className }: ToastHostProps) {
     if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold) closeToast(id)
   }
 
-  const safe = safeAreaState().getSnapshot()
+  const safeStore = safeAreaState()
+  const safe = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   // 页面 prop 优先：undefined 才算没传、回落全局 runtime.toast.bottomOffset，显式 0 压过全局。
   const requestedBottomOffset = pageBottomOffset === undefined
     ? getKitConfig().runtime.toast.bottomOffset

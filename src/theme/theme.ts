@@ -51,7 +51,7 @@ function createThemeStore(): ThemeStoreInternal {
   let systemDark = false
   const store = kitStore.createKitStore<ThemeSnapshot>(
     () => ({ mode, systemDark, dark: mode === 'auto' ? systemDark : mode === 'dark' }),
-    { id: 'theme' },
+    { id: 'mptk:theme' },
   )
 
   function recompute(): void {

@@ -75,7 +75,11 @@ test('configure() 只注入 faces；重复调用整体覆盖，默认值只来�
 
 test('http 出口不再公开平台直通层与 joinUrl', async () => {
   const mod = await import('../dist/http/index.js')
-  assert.deepEqual(Object.keys(mod), ['default'], 'http 出口运行时只允许默认导出')
+  assert.deepEqual(
+    Object.keys(mod).filter((k) => k !== 'default').sort(),
+    ['HttpError', 'RETRYABLE_METHODS', 'bearerAuth', 'configureHttp', 'createHttp', 'getHttp', 'isCancelled', 'normalizeError'],
+    'http 具名导出只允许与默认门面同名的成员',
+  )
   const http = mod.default
   for (const name of [
     'platformRequest', 'platformGet', 'platformPost', 'platformPut',

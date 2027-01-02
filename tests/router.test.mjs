@@ -62,9 +62,9 @@ function setup(routes = ['pages/a/index']) {
   return { pages, calls, faces }
 }
 
-test('router 默认对象包含全部高层成员，出口不具名导出运行时值', async () => {
+test('router 默认对象包含全部高层成员，具名只导出 router 门面', async () => {
   const mod = await import('../dist/router/index.js')
-  assert.deepEqual(Object.keys(mod), ['default'], 'router 出口只允许默认导出')
+  assert.deepEqual(Object.keys(mod), ['default', 'router'], 'router 出口具名只留 router 门面')
   for (const name of [
     'to', 'replace', 'reLaunch', 'switchTab', 'back', 'navigate',
     'consumeParams', 'depth', 'stack', 'beforeEach', 'afterEach', 'extend',

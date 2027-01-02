@@ -5,6 +5,7 @@ import { HttpError, normalizeError, isCancelled } from './error.js'
 import { RETRYABLE_METHODS } from './types.js'
 export type { BearerAuthOptions } from './client.js'
 export type { HttpErrorOptions } from './error.js'
+export { createHttp, configureHttp, getHttp, bearerAuth, HttpError, normalizeError, isCancelled, RETRYABLE_METHODS }
 export default {
   createHttp,
   configureHttp,

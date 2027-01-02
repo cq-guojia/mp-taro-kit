@@ -29,9 +29,9 @@ import { Icon } from 'mp-taro-kit/icon'
 {rows.map((row) => <Icon key={row.id} name={row.icon} />)}
 ```
 
-找不到库或名字时返回 `null` 并告警一次，不跨库回落 —— 显示错图标比空白更难查。内置库字体样式随 `mp-taro-kit/icon` 出口一起进包（六个对外库一份聚合样式），消费端不用再写样式 import；库不提供单包样式出口，要只引其中几个库，需自备 `@font-face` 与类名。宿主自己的 iconfont 项目走下节 `icons.packs` 注入，同样由 `<Icon>` / `iconClass` 解析，不需要另写组件或手写旧 class。
+找不到库或名字时返回 `null` 并告警一次，不跨库回落 —— 显示错图标比空白更难查。默认 `mp-taro-kit/icon` 出口只带库内组件用到的 `common.base` 字体样式与轻量注册表；需要其余内置库时按需引 `mp-taro-kit/icon/style-all`（六个对外库聚合样式）与 `mp-taro-kit/icon/registry-all`（全量 6 包注册表）。宿主自己的 iconfont 项目走下节 `icons.packs` 注入，同样由 `<Icon>` / `iconClass` 解析，不需要另写组件或手写旧 class。
 
-组件出口带的是全部对外库（6 个），当前全量 CSS 约 9 KB 原始 / 1.6 KB gzip；按每图标约 70 B 推，1000 个图标约 66 KB 原始 / 8 KB gzip。`@font-face` 只声明不下载，元素真正用上某个库的类名时引擎才下载该库字体，所以全量引不会把 8 个字体都下下来。
+`icon/style-all` 带的是全部对外库（6 个），当前全量 CSS 约 9 KB 原始 / 1.6 KB gzip；按每图标约 70 B 推，1000 个图标约 66 KB 原始 / 8 KB gzip。`@font-face` 只声明不下载，元素真正用上某个库的类名时引擎才下载该库字体，所以全量引不会把 8 个字体都下下来。
 
 ## 命名空间与对外边界
 
@@ -43,7 +43,7 @@ import { Icon } from 'mp-taro-kit/icon'
 
 一条注册表记录 = 一个 iconfont 项目 = 一种字体 = 一套类名。内置库的唯一真源是 `scripts/icons.sources.mjs` 的 `SOURCES`：`id` 用「命名空间.库名[.color]」，id 的点号换连字符即字体目录（`common.base.color` → `src/icon/fonts/common-base-color` → `dist/icon/fonts/common-base-color`）；`visibility` 取 `public` 或 `demo`，决定落 `src/icon/fonts/` 还是 `demo/src/icons/`、是否进发布内容。每个包只生成 `names.ts` 与 `style/index.scss`，不生成包出口。业务自有库不进 `SOURCES`，走下面的宿主注入。
 
-`package.json` 只有一条 `./icon` 出口；新增一个图标库只加一条记录并重跑 `pnpm run icons`，聚合样式与注册表自动刷新，不改生成器、单测与包清单。
+单个字体包不单独开子路径（公开出口固定为 `./icon`、`./icon/registry-all`、`./icon/style-all` 与 `./icon/host-packs`）；新增一个图标库只加一条记录并重跑 `pnpm run icons`，聚合样式与注册表自动刷新，不改生成器、单测与包清单。
 
 当前八个平台项目：
 
@@ -120,7 +120,7 @@ import { Icon } from 'mp-taro-kit/icon'
 
 ### 迁移与待定
 
-- 包级与域级旧出口（`mp-taro-kit/ui/icon/...`、`mp-taro-kit/ui/display/icon`）已删除，改用唯一出口 `mp-taro-kit/icon`。
+- 包级与域级旧出口（`mp-taro-kit/ui/icon/...`、`mp-taro-kit/ui/display/icon`）已删除，改用 `mp-taro-kit/icon`（默认轻量）与按需的 `mp-taro-kit/icon/registry-all`、`mp-taro-kit/icon/style-all`。
 - 类名随平台设置整体变化：旧 `mptk-icons-base mptk-i-*` → 新 `koc-i-common-base koc-i-common-base-*`。已接入宿主若手写过类名，按 `iconClass()` 输出替换；回滚路径是把注册表对应 `source` 换回旧链接并重跑 `pnpm run icons`。
 - 消费端旧写法 `iconClass('home')`（包级、无库名）不再可用，改用 `<Icon name="common.base:home" />` 或 `iconClass('common.base:home')`。
 - 待定：`mp-taro-kit.demo` 的平台 font-family 仍是 `dshpc-i-demo`，与命名空间不一致，是否统一由维护方决定；`common.*` 是否抽成跨仓库独立包也未定，当前先以独立注册表文件作为本仓库内的真源。
@@ -129,10 +129,12 @@ import { Icon } from 'mp-taro-kit/icon'
 
 | 子路径 | 提供什么 |
 |---|---|
-| `mp-taro-kit/icon` | `Icon` 组件、`iconClass` / `iconNamesByPack` / `iconClassNamesByPack` / `iconPacks` 注册表，以及六个对外库的全量 `@font-face` 与类名；宿主自定义库由插件合并进同一注册表，引这一条就够 |
+| `mp-taro-kit/icon` | `Icon` 组件、`iconClass` / `iconNamesByPack` / `iconClassNamesByPack` / `iconPacks` 轻量注册表（`common.base` + 宿主自定义库），以及 `common.base` 字体样式 |
+| `mp-taro-kit/icon/registry-all` | 其余对外内置图标库注册表副作用注入（并入 `<Icon>` 与 `iconClass` 共用的跨副本单例表），同时导出全量只读映射 |
+| `mp-taro-kit/icon/style-all` | 六个对外内置图标库的聚合 `@font-face` 与类名样式副作用入口 |
 | `mp-taro-kit/icon/host-packs` | 宿主自定义库注册表的物理空 stub 与类型；由 `mp-taro-kit/plugin` 在宿主构建期替换为虚拟模块，供 `mp-taro-kit/icon` 内部引用 |
 
-只有这一条图标出口。库不再提供包级清单与单包样式出口：每包只生成 `names.ts` 与 `style/index.scss`，由 `mp-taro-kit/icon` 的聚合样式统一转发；引哪个包由 `Icon name` 的库名决定，不影响打包。
+默认入口只带 `common.base`。每包只生成 `names.ts` 与 `style/index.scss`，全量样式由 `mp-taro-kit/icon/style-all` 转发、全量表由 `mp-taro-kit/icon/registry-all` 导出；宿主自定义库仍由插件合并进默认注册表。
 
 组件不静态依赖任何扩展包：组件需要扩展图标时由调用方用 `ReactNode` 注入，并在演示站该组件的 `imports` 里把「组件 + 对应图标包」列全。引了组件没引图标包只会图标位置空白，不会把没用的字体样式打进包。
 
@@ -313,3 +315,4 @@ const dark = useThemeDark()
 - 2026-12-27：`Icon` 数字 `size` 改为 750 稿口径（`rpx` / 多端 `Taro.pxTransform`）
 - 2026-12-27：新增宿主注入 `icons.packs`：插件构建期校验并生成自定义库注册表（虚拟模块 `mp-taro-kit/icon/host-packs`）与 `app-origin` 字体样式，`Icon` / `iconClass` 统一解析
 - 2026-12-27：解析兼容单引号 `font-family` / `content`，`source` 允许 `//` 协议相对链接；插件按内容指纹去重构建期生成
+- 2027-01-02 17:02:42：同步默认轻量 common.base 与按需 icon/registry-all、icon/style-all 全量入口契约（7.1.25）

@@ -1,9 +1,7 @@
-@use '../../design/keyframes' as kf;
+@use '../../design/tokens' as t;@use '../../design/keyframes' as kf;
 /* Toast 是跨页常驻面：卡片依赖的按钮与基础图标样式必须随它一起走，
-   否则换页后节点在、按钮/图标裸。样式随 `mp-taro-kit/toast` 出口整体带入。 */
-@use '../../button/style/index' as actions;
-@use '../../close-glyph/style/index';
-@use '../../icon/fonts/common-base/style/index.scss' as icons;
+   否则换页后节点在、按钮/图标裸。依赖样式由出口 index.ts 以 CSS 模块 import 带入
+   （icon / button / close-glyph），打包器按模块 ID 去重，不再 Sass 级联内联复制。 */
 
 /* Toast 卡片：像素复刻 sonner-native 默认态；源码 pt 值按 750 设计宽翻倍写入。
    源码依据（gunnartorfis/sonner-native-toasts）：use-default-styles.ts（padding 32 / radius 32 /
@@ -177,10 +175,10 @@
    容器本身不吃点击，只有真正弹出的子树恢复命中。 */
 .mptk-toast-host {
   position: fixed;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: var(--mptk-c-layer-toast);
   pointer-events: none;
 }
@@ -196,10 +194,10 @@
    位置按条目分组：每摞一个 layer，各锚各的边，同屏混排不会互相顶到屏幕外。 */
 .mptk-toast-layer {
   position: absolute;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -224,10 +222,10 @@
 
 .mptk-toast-outside {
   position: fixed;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 
@@ -244,3 +242,5 @@
 .mptk-toast-track > .mptk-toast {
   transition: transform var(--mptk-c-toast-stack-dur) var(--mptk-c-toast-ease-out);
 }
+
+@include t.private-toast;

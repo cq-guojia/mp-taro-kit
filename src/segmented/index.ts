@@ -17,5 +17,10 @@ export type {
   SegmentedWidth,
   SegmentedAlign,
   SegmentedRadius,
+  SegmentedAutoScroll,
+  SegmentedAutoScrollConfig,
+  SegmentedAutoScrollProp,
+  SegmentedScrollMargin,
+  SegmentedScrollMarginValue,
 } from './Segmented.js'
 export type { ControlColor, BuiltinControlColor } from '../utils/control-color.js'

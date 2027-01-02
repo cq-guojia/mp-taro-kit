@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;
 // 只用长写属性：Skyline 的简写属性里 var() 不生效，inset 也需展开。
 // 浮层层级读 --mptk-c-layer-*，组件不自己造 z 值。
 
@@ -7,10 +8,10 @@
   --mptk-overlay-alpha: var(--mptk-c-overlay-opacity);
   position: fixed;
   /* Skyline 下 fixed 的 0 落在页面内容区起点，状态栏那一条露白：向上让出一个顶部安全区。 */
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: var(--mptk-c-layer-overlay);
   background-color: var(--mptk-c-overlay-color);
   opacity: 0;
@@ -42,3 +43,5 @@
   opacity: var(--mptk-overlay-alpha);
   pointer-events: auto;
 }
+
+@include t.private-overlay;

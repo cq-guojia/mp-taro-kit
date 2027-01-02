@@ -328,39 +328,8 @@ export default {
       "--mptk-c-border-w": "2px",                      // 通用描边宽度
     },
     "internals": {
-      "--mptk-s-zero": "0",                                   // 零值：清零 / 无偏移
-      "--mptk-s-full": "100%",                                // 满幅：宽高铺满容器
-      "--mptk-s-full-neg": "-100%",                           // 负满幅：向回位移自身全幅（外置关闭按钮移出面板用）
-      "--mptk-s-half": "50%",                                 // 半幅：50% 尺寸或位移
-      "--mptk-s-half-neg": "-50%",                            // 负半幅：向回位移自身一半（外挂关闭按钮跨边用）
-      "--mptk-s-quarter": "25%",                              // 四分之一：25% 尺寸或位移
-      "--mptk-s-center": "50%",                               // 居中定位：top / left 各 50%
-      "--mptk-s-scale-full": "scale(1)",                      // 缩放原尺寸：transform 终态
-      "--mptk-s-radius-full": "100%",                         // 正圆圆角：圆形头像 / 圆点
-      "--mptk-s-line-flat": "1",                              // 无单位行高 1：单行文本不额外占位
-      "--mptk-s-z-base": "0",                                 // 层级 0：普通内容
-      "--mptk-s-z-raised": "1",                               // 层级 1：抬升元素
-      "--mptk-s-z-top": "2",                                  // 层级 2：栈顶元素
-      "--mptk-s-flex-grow": "1",                              // 弹性放大系数：占满剩余空间
-      "--mptk-s-flex-none": "0",                              // 弹性不放大：保持内容宽度
-      "--mptk-s-mask-repeat": "no-repeat",                    // 遮罩不平铺
-      "--mptk-s-mask-size": "100% 100%",                      // 遮罩尺寸铺满
-      "--mptk-s-ease-in-out": "ease-in-out",                  // 缓动关键字：两端减速
-      "--mptk-s-infinite": "infinite",                        // 动画循环次数：无限循环
-      "--mptk-s-both": "both",                                // 动画填充模式：首尾帧都保留
-      "--mptk-s-flex-shrink": "1",                            // 弹性收缩系数：允许被压缩
-      "--mptk-s-scale-zero": "scale(0)",                      // 缩放隐藏：transform 起始态
-      "--mptk-s-transform-center": "center",                  // 变换原点：元素中心
-      "--mptk-s-content-blank": "' '",                        // 伪元素占位内容：一个空格
-      "--mptk-s-margin-auto": "auto",                         // 外边距自动：水平居中
-      "--mptk-s-current-color": "currentColor",               // 继承当前文字颜色
-      "--mptk-s-white-space-nowrap": "nowrap",                // 不换行：单行文本
-      "--mptk-s-transparent": "transparent",                  // 全透明：无底色
-      "--mptk-s-third": "33.333%",                            // 三分之一：三列均分
-      "--mptk-s-rotate-45": "rotate(45deg)",                  // 顺时针 45°：Cell 箭头
-      "--mptk-s-rotate-135": "rotate(135deg)",                // 顺时针 135°：箭头变体
-      "--mptk-s-rotate-neg-45": "rotate(-45deg)",             // 逆时针 45°：箭头变体
-      "--mptk-s-rotate-neg-135": "rotate(-135deg)",           // 逆时针 135°：箭头变体
+      // V7：纯 CSS 字面量常量（0 / 100% / transparent / nowrap 等）不再发 --mptk-s-* 变量，
+      // 组件样式直写标准值；--mptk-s-kf-* 仍是关键帧 Sass 内部量，保留。
       "--mptk-s-kf-0": "0%",                                  // 关键帧起点百分比
       "--mptk-s-kf-40": "40%",                                // 关键帧 40% 停靠点
       "--mptk-s-kf-50": "50%",                                // 关键帧中点百分比
@@ -722,7 +691,7 @@ export default {
       "safeAreaBottom": true,   // 底部安全区是否作为滚动内容尾距，不截短可视区
       "bounces": false,         // 到顶/到底弹性回弹；默认 false（未配置刷新/二楼时不拉出底色），显式 true 恢复
       "pullDownRefresh": {      // 下拉刷新默认样式、阈值与外观；实际开启由页面传 pullDownRefresh={{ onRefresh }}
-        "style": "base",        // base = 底座统一指示器；native-black / native-white = 兼容键，统一走底座指示器
+        "style": "base",        // base = 底座统一指示器（native-black / native-white 兼容键已删）
         "threshold": 76,        // 触发刷新的下拉距离（px，28px 圆环上下各 24px 留白）
         "maxDistance": 152,     // 自定义指示器最大下拉位移（px，保持 2 × threshold），只约束自定义指示器绘制
         "maxOverscroll": null,  // 整页越界物理上限（px）；null = 自动推导（手势触发点 + max(45% 视口高, 320)）

@@ -48,9 +48,16 @@ export const useShareAppMessage = register('useShareAppMessage')
 export default {
   getCurrentInstance: () => ({ page: globalThis.__mptkDomPage }),
   getCurrentPages: () => globalThis.__mptkDomStack ?? [],
-  createSelectorQuery: () => ({ select: () => ({ node: () => ({}) }), exec: (cb) => cb([{ node: {} }]) }),
+  createSelectorQuery: () => globalThis.__mptkDomSelectorQuery ? globalThis.__mptkDomSelectorQuery() : ({ select: () => ({ node: () => ({}) }), exec: (cb) => cb([{ node: {} }]) }),
+  onWindowResize: (cb) => { (globalThis.__mptkDomResizeListeners ??= []).push(cb) },
+  offWindowResize: (cb) => {
+    const list = globalThis.__mptkDomResizeListeners
+    if (!list) return
+    const idx = list.indexOf(cb)
+    if (idx >= 0) list.splice(idx, 1)
+  },
   getApp: () => globalThis.__mptkTestApp,
-${TARO_COMMON_API}}
+${TARO_COMMON_API.replace(/^\s*(onWindowResize|offWindowResize):.*\n/gm, '')}}
 `
 
 registerHooks({
@@ -89,6 +96,8 @@ const {
   VisibilityProvider,
   useComponentVisible,
 } = await import('../dist/kit-page/index.js')
+// 内置 loading UI 已按需注入，本文件真挂载KitPage默认角标，显式注册。
+await import('../dist/kit-page/with-features.js')
 const { useOnPageShow } = await import('../dist/kit-page/use-after-page-phase.js')
 const { Popup } = await import('../dist/popup/index.js')
 const { startStartup } = await import('../dist/app/startup.js')
@@ -2485,5 +2494,151 @@ test('AbortController 缺失兜底：最小 RequestSignal 仍可监听，hide �
   } finally {
     if (saved === undefined) delete globalThis.AbortController
     else Object.defineProperty(globalThis, 'AbortController', saved)
+  }
+})
+
+test('Segmented autoScroll：首次无动画落位、舒适区不动、动态插入等重测就绪、resize 不拽回与受限容器跳过', async () => {
+  const { Segmented } = await import('../dist/segmented/index.js')
+  const { act } = React
+  let layout = {
+    trackLeft: 0,
+    trackWidth: 800,
+    viewWidth: 300,
+    cells: [
+      { left: 0, width: 100 },
+      { left: 100, width: 100 },
+      { left: 200, width: 100 },
+      { left: 300, width: 100 },
+      { left: 400, width: 100 },
+      { left: 500, width: 100 },
+      { left: 600, width: 100 },
+      { left: 700, width: 100 },
+    ],
+    fail: false,
+  }
+  let queryCalls = 0
+  globalThis.__mptkDomSelectorQuery = () => {
+    const selectors = []
+    const q = {
+      select: (sel) => {
+        selectors.push(sel)
+        return { boundingClientRect: () => q }
+      },
+      exec: (cb) => {
+        queryCalls += 1
+        if (layout.fail) {
+          cb(selectors.map(() => null))
+          return
+        }
+        const results = selectors.map((sel) => {
+          if (sel.endsWith('-track')) return { left: layout.trackLeft, top: 0, width: layout.trackWidth }
+          if (sel.endsWith('-scroll')) return { width: layout.viewWidth }
+          const m = /-i(\d+)$/.exec(sel)
+          if (m) {
+            const c = layout.cells[Number(m[1])]
+            return c ? { left: layout.trackLeft + c.left, width: c.width } : null
+          }
+          return null
+        })
+        cb(results)
+      },
+    }
+    return q
+  }
+  const waitTimer = () => act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 15))
+  })
+
+  try {
+    const baseItems = Array.from({ length: 8 }, (_, i) => ({ value: `t${i}`, label: `项${i}` }))
+    // 1. 首次挂载选中靠后项：默认无动画落位居中（t6: left=600, center=650 -> 500）
+    const view = mount(h(Segmented, { items: baseItems, value: 't6', width: 'scroll' }))
+    await waitTimer()
+    const scrollEl = view.container.querySelector('mptk-scroll-view')
+    assert.ok(scrollEl, 'scroll 档应渲染 ScrollView')
+    assert.equal(scrollEl.getAttribute('scroll-left'), '500', '首次越界应居中落位到 500')
+    assert.equal(scrollEl.getAttribute('scroll-with-animation'), 'false', '首次定位默认不带动画')
+    assert.equal(scrollEl.getAttribute('scroll-into-view'), null, '不再输出 scrollIntoView')
+
+    // 2. 切到已在舒适区内的项（t6 居中到 500 后，scrollLeft 仍在初始 ref=0 下，先切 t0；先测 t5 仍在舒适区?）
+    //    由于测试桩未真实触发 onScroll，scrollLeftRef 仍为 0；此时切到 t1（left=100, right=200，在默认安全区 [45, 255] 内）
+    await act(async () => {
+      view.rerender(h(Segmented, { items: baseItems, value: 't1', width: 'scroll' }))
+    })
+    assert.equal(scrollEl.getAttribute('scroll-left'), '500', '舒适区内项不应触发滚动更新')
+
+    // 3. 切到越界项 t4（left=400, center=450 -> 300），带动画滚动
+    await act(async () => {
+      view.rerender(h(Segmented, { items: baseItems, value: 't4', width: 'scroll' }))
+    })
+    assert.equal(scrollEl.getAttribute('scroll-left'), '300', '越界项应居中滚到 300')
+    assert.equal(scrollEl.getAttribute('scroll-with-animation'), 'true', '切换时应带动画')
+
+    // 4. 动态插入新项并同时选中：在重测完成前不得用旧几何滚
+    const insertedItems = [
+      baseItems[0],
+      { value: 'new', label: '新插入项' },
+      ...baseItems.slice(1),
+    ]
+    layout = {
+      ...layout,
+      trackWidth: 960,
+      cells: [
+        { left: 0, width: 100 },
+        { left: 100, width: 160 },
+        { left: 260, width: 100 },
+        { left: 360, width: 100 },
+        { left: 460, width: 100 },
+        { left: 560, width: 100 },
+        { left: 660, width: 100 },
+        { left: 760, width: 100 },
+        { left: 860, width: 100 },
+      ],
+    }
+    await act(async () => {
+      view.rerender(h(Segmented, { items: insertedItems, value: 'new', width: 'scroll' }))
+    })
+    // 重测尚未完成，应保持上一次 scroll-left
+    assert.equal(scrollEl.getAttribute('scroll-left'), '300', '重测完成前不得使用旧几何提前滚动')
+    await waitTimer()
+    // new: left=100, width=160, center=180 -> clamp(180 - 150, 0, 660) = 30
+    assert.equal(scrollEl.getAttribute('scroll-left'), '30', '动态插入重测就绪后应按新几何居中到 30')
+    assert.equal(scrollEl.getAttribute('scroll-with-animation'), 'true', '动态插入选中应带动画')
+
+    // 5. windowResize 重测不得把位置拽走
+    const beforeResizeCalls = queryCalls
+    await act(async () => {
+      for (const listener of globalThis.__mptkDomResizeListeners ?? []) listener()
+    })
+    assert.ok(queryCalls > beforeResizeCalls, 'windowResize 应触发重测')
+    assert.equal(scrollEl.getAttribute('scroll-left'), '30', 'windowResize 不应强行改写 scroll-left')
+
+    // 6. autoScroll="none" 释放 scrollLeft 控制
+    await act(async () => {
+      view.rerender(h(Segmented, { items: insertedItems, value: 't7', width: 'scroll', autoScroll: 'none' }))
+    })
+    assert.equal(scrollEl.getAttribute('scroll-left'), null, 'autoScroll="none" 时不应再设 scrollLeft')
+    view.unmount()
+
+    // 7. 浮层等受限容器（boundingClientRect 全 null）安全跳过自动滚动
+    layout = { ...layout, fail: true }
+    const fallbackView = mount(h(Segmented, { items: baseItems, value: 't6', width: 'scroll' }))
+    await waitTimer()
+    const fallbackScroll = fallbackView.container.querySelector('mptk-scroll-view')
+    assert.equal(fallbackScroll.getAttribute('scroll-left'), null, '量不到几何时应安全跳过滚动')
+    fallbackView.unmount()
+
+    // 8. equal 档零测量下仍能按等分几何处理溢出滚动
+    layout = { ...layout, fail: false, trackWidth: 800, viewWidth: 300 }
+    const equalView = mount(h(Segmented, { items: baseItems, value: 't6', width: 'equal' }))
+    await waitTimer()
+    const equalScroll = equalView.container.querySelector('mptk-scroll-view')
+    // 8 等分每项 100px，t6 center=650 -> 500
+    assert.equal(equalScroll.getAttribute('scroll-left'), '500', 'equal 溢出时应按等分几何居中落位')
+    assert.equal(equalScroll.getAttribute('scroll-with-animation'), 'false', 'equal 首次定位默认无动画')
+    equalView.unmount()
+  } finally {
+    delete globalThis.__mptkDomSelectorQuery
+    globalThis.__mptkDomResizeListeners = []
   }
 })

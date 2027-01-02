@@ -2,7 +2,7 @@ import { View } from '@tarojs/components'
 import type { ReactNode } from 'react'
 import { Overlay } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
-import { VisibilityProvider } from '../kit-page/visibility-context.js'
+import { VisibilityProvider } from '../hooks/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 
 export interface DropdownProps {
@@ -37,13 +37,14 @@ export function Dropdown({
 
   const names = ['mptk-dropdown', shown ? 'mptk-dropdown--open' : '']
   const panel = ['mptk-dropdown__panel', className]
+  const motionStyle = duration === MOTION_DURATION ? undefined : { transitionDuration: `${String(duration)}ms` }
 
   return (
     <View className={names.filter(Boolean).join(' ')}>
       {overlay ? (
-        <Overlay visible={shown} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
+        <Overlay visible={open} closable={closable} lockScroll={lockScroll} duration={duration} onClose={onClose} />
       ) : null}
-      <View className={panel.filter(Boolean).join(' ')}>
+      <View className={panel.filter(Boolean).join(' ')} style={motionStyle}>
         <VisibilityProvider visible={open && shown}>{children}</VisibilityProvider>
       </View>
     </View>

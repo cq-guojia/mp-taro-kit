@@ -50,22 +50,26 @@ export function DialogHost({ className }: DialogHostProps) {
     // 本页没有宿主，把弹窗降级到空 scope，结果没有任何宿主认领、Promise 永久悬挂。
     // 拿不到身份（scope 为 null）时不登记：这一页本来就不认领，登记反而误导命令侧。
     if (scope === null) return undefined
+    let active = true
     markHostMounted('dialog', scope || undefined)
     return () => {
+      active = false
       markHostUnmounted('dialog', scope || undefined)
-      // 宿主卸载时它认领的弹窗就地收尾，不能把 Promise 留在半空。
-      // 退场中的条目已在 close 结算过，只解仍 open 的，避免二次结算覆盖用户选择。
-      const snapshot = state.lifecycle.getSnapshot()
-      const owned = state.lifecycle.release(token)
-      for (const id of owned) {
-        const payload = state.lifecycle.dismiss(id)
-        if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
-          payload.resolve(false)
+      // 延迟一微任务结算，避免 React StrictMode 同拍卸载-重挂误关正在打开的弹窗（也不另起退场定时器）。
+      queueMicrotask(() => {
+        if (active) return
+        const snapshot = state.lifecycle.getSnapshot()
+        const owned = state.lifecycle.release(token)
+        for (const id of owned) {
+          const payload = state.lifecycle.dismiss(id)
+          if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
+            payload.resolve(false)
+          }
         }
-      }
-      if (!isHostMounted('dialog')) {
-        state.lifecycle.clear((payload) => payload.resolve(false))
-      }
+        if (!isHostMounted('dialog')) {
+          state.lifecycle.clear((payload) => payload.resolve(false))
+        }
+      })
     }
   }, [token, scope])
 

@@ -3,9 +3,13 @@ import app, { createTaroStorageDriver } from 'mp-taro-kit/app'
 import storage from 'mp-taro-kit/storage'
 import { ToastHost } from 'mp-taro-kit/toast'
 import { DialogHost } from 'mp-taro-kit/dialog'
+// 演示站全页启用内置下拉/二楼与默认 loading UI，按需注入 KitPage 重型能力。
+import 'mp-taro-kit/kit-page/with-features'
 import { initialThemeMode } from './settings'
 
-// 对外图标样式由 Icon 组件出口带入，这里只引演示站自有的图标样式。
+// 演示站图标页要展示全部 6 套对外包，显式按需引入全量注册表与全量样式；业务默认只带 common.base。
+import 'mp-taro-kit/icon/registry-all'
+import 'mp-taro-kit/icon/style-all'
 import './icons/mp-taro-kit/demo/color/style/index.scss'
 import './app.scss'
 

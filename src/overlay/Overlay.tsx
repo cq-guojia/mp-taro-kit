@@ -25,6 +25,7 @@ export interface OverlayProps {
   /** 退场动画完成后触发一次，见 Popup */
   onExited?: () => void
   className?: string
+  style?: CSSProperties
 }
 
 /** 遮罩：全库唯一实现。底色取 --mptk-c-overlay-color，不取 --mptk-fg（那是字色，暗色下会变成浅灰蒙版）。 */
@@ -40,6 +41,7 @@ export function Overlay({
   duration = MOTION_DURATION,
   onExited,
   className,
+  style: styleProp,
 }: OverlayProps) {
   const { mounted, open } = usePresence(visible, duration, { onExited })
   if (!mounted) return null
@@ -55,6 +57,8 @@ export function Overlay({
   const style: CSSProperties = {
     ...(numeric ? { '--mptk-overlay-alpha': String(opacity) } : {}),
     ...(color === undefined ? {} : { backgroundColor: color }),
+    ...(duration === MOTION_DURATION ? {} : { transitionDuration: `${String(duration)}ms` }),
+    ...styleProp,
   } as CSSProperties
 
   return (

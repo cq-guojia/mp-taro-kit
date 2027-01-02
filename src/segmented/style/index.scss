@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;@use '../../design/_busy.scss' as busy;
 /* Segmented：容器高度吃控件高度轴，段宽由 width 轴四选一。
    fit    = 段宽 = 内容 + 左右内边距，底片宽 = 各段之和，整块按内容宽（普通 View，不需要滚动）；
    ratio  = 撑满确定宽的父级，段先按内容占宽、剩余均摊（两字窄、四字宽），超出横滚；
@@ -11,7 +12,6 @@
    圆角引用 --mptk-control-radius，半圆由组件加 --radius-pill 类切到 pill token。
    等待态不盖转圈：段里全是文字 / 图标，转圈会把段挤宽或压住字，
    改成滑块（下划线形态是线本身）的底色呼吸，见文件顶部 @use。 */
-@use '../../design/_busy.scss' as busy;
 
 .mptk-seg {
   /* 指示器与文字/间距局部槽位：组件强类型 props 统一写入这里，全局默认值来自 kit.config.mjs。
@@ -27,7 +27,7 @@
   --mptk-seg-item-min: var(--mptk-control-h-sm);
   position: relative;
   display: flex;
-  width: var(--mptk-s-full);
+  width: 100%;
   height: var(--mptk-control-h-sm);
   border-radius: var(--mptk-control-radius);
   overflow: hidden;
@@ -93,7 +93,7 @@
 
 .mptk-seg--line .mptk-seg__track {
   border-radius: var(--mptk-radius-none);
-  background-color: var(--mptk-s-transparent);
+  background-color: transparent;
   overflow: visible;
 }
 
@@ -104,12 +104,20 @@
 /* 容器：ratio / equal 是 ScrollView，轨道 100%，由根节点（width:100% 且父级确定宽）
    给出确定宽，flex:1 1 0 撑满；fit 是普通 View，按内容宽，flex:0 1 auto 由内容给出宽度。 */
 .mptk-seg__scroll {
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-zero);
-  min-width: var(--mptk-s-zero);
-  height: var(--mptk-s-full);
-  white-space: var(--mptk-s-white-space-nowrap);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-width: 0;
+  height: 100%;
+  white-space: nowrap;
+}
+
+/* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
+.mptk-seg__scroll--hide-bar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+  color: transparent;
 }
 
 /* 默认隐藏态滚动条兜底：仅 showScrollbar=false 时挂该类，显式传 true 不受影响。 */
@@ -133,8 +141,8 @@
 .mptk-seg--fit .mptk-seg__scroll {
   display: flex;
   flex-direction: row;
-  flex-grow: var(--mptk-s-flex-none);
-  flex-shrink: var(--mptk-s-flex-shrink);
+  flex-grow: 0;
+  flex-shrink: 1;
   /* 字面量 auto：不为一个值往全局刻度层加 token（schemaVersion 3 结构未变），
      也不用 margin-auto 那个 token——语义是外边距，挪用会给宿主留坑。 */
   flex-basis: auto;
@@ -147,7 +155,7 @@
   position: relative;
   display: inline-flex;
   align-items: stretch;
-  height: var(--mptk-s-full);
+  height: 100%;
   border-radius: var(--mptk-control-radius);
   background-color: var(--mptk-control-track);
   overflow: hidden;
@@ -156,8 +164,8 @@
 .mptk-seg--ratio .mptk-seg__track,
 .mptk-seg--equal .mptk-seg__track {
   display: flex;
-  width: var(--mptk-s-full);
-  min-width: var(--mptk-s-full);
+  width: 100%;
+  min-width: 100%;
 }
 
 /* scroll 档：段不伸展，轨道至少撑满可视区以便未溢出时按 align 对齐，
@@ -165,16 +173,16 @@
 .mptk-seg--scroll .mptk-seg__track {
   display: flex;
   width: auto;
-  min-width: var(--mptk-s-full);
+  min-width: 100%;
 }
 
 .mptk-seg--scroll.mptk-seg--align-end .mptk-seg__item--first,
 .mptk-seg--scroll.mptk-seg--align-center .mptk-seg__item--first {
-  margin-left: var(--mptk-s-margin-auto);
+  margin-left: auto;
 }
 
 .mptk-seg--scroll.mptk-seg--align-center .mptk-seg__item--last {
-  margin-right: var(--mptk-s-margin-auto);
+  margin-right: auto;
 }
 
 .mptk-seg__thumb {
@@ -207,7 +215,7 @@
    文字/图标抬到 raised，保证 Skyline 下白字不被蓝底整块盖住。 */
 .mptk-seg__self-thumb {
   position: absolute;
-  z-index: var(--mptk-s-zero);
+  z-index: 0;
   top: var(--mptk-seg-inset);
   right: var(--mptk-seg-inset);
   bottom: var(--mptk-seg-inset);
@@ -219,12 +227,12 @@
 /* 段：fit 下按内容撑开（min-width 兜住触控热区），ratio 让剩余均摊，equal 严格等分。 */
 .mptk-seg__item {
   position: relative;
-  z-index: var(--mptk-s-z-raised);
+  z-index: 1;
   box-sizing: border-box;
   display: flex;
-  flex-grow: var(--mptk-s-flex-none);
-  flex-shrink: var(--mptk-s-flex-none);
-  flex-basis: var(--mptk-s-margin-auto);
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: auto;
   align-items: center;
   justify-content: center;
   min-width: var(--mptk-seg-item-min);
@@ -236,16 +244,16 @@
 }
 
 .mptk-seg--ratio .mptk-seg__item {
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-margin-auto);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: auto;
 }
 
 .mptk-seg--equal .mptk-seg__item {
-  flex-grow: var(--mptk-s-flex-grow);
-  flex-shrink: var(--mptk-s-flex-shrink);
-  flex-basis: var(--mptk-s-zero);
-  min-width: var(--mptk-s-zero);
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  min-width: 0;
 }
 
 .mptk-seg--thumb .mptk-seg__item--on {
@@ -269,7 +277,7 @@
    与 __self-thumb / __self-line 的 0 形成确定的前后关系，不依赖渲染引擎差异。 */
 .mptk-seg__icon {
   position: relative;
-  z-index: var(--mptk-s-z-raised);
+  z-index: 1;
   display: flex;
   align-items: center;
   margin-right: var(--mptk-space-1);
@@ -277,7 +285,7 @@
 
 .mptk-seg__text {
   position: relative;
-  z-index: var(--mptk-s-z-raised);
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -315,7 +323,7 @@
 /* 下划线形态量不到时的兜底：默认画在选中段自己底部，左右各缩一个间距档。 */
 .mptk-seg__self-line {
   position: absolute;
-  z-index: var(--mptk-s-zero);
+  z-index: 0;
   bottom: var(--mptk-seg-line-gap);
   right: var(--mptk-seg-line-inset);
   left: var(--mptk-seg-line-inset);
@@ -326,21 +334,21 @@
 
 .mptk-seg--line-item .mptk-seg__self-line,
 .mptk-seg--line-text .mptk-seg__self-line {
-  right: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  right: 0;
+  left: 0;
 }
 
 /* static 轨下 width='text' 且 anchor='track'：让文字盒竖向撑满段高并居中，
    从而同时贴合文字宽度与轨道底部。 */
 .mptk-seg--line-text.mptk-seg--line-anchor-track .mptk-seg__text {
-  height: var(--mptk-s-full);
+  height: 100%;
   justify-content: center;
 }
 
 /* static 轨下锚在文字下沿：兜底线挂在 .mptk-seg__text 内，紧贴其下沿并让出 line-gap。 */
 .mptk-seg--line-text.mptk-seg--line-anchor-text .mptk-seg__self-line,
 .mptk-seg--line-fixed.mptk-seg--line-anchor-text .mptk-seg__self-line {
-  top: var(--mptk-s-full);
+  top: 100%;
   bottom: auto;
   margin-top: var(--mptk-seg-line-gap);
 }
@@ -352,5 +360,7 @@
 .mptk-seg--busy .mptk-seg__thumb,
 .mptk-seg--busy .mptk-seg__line,
 .mptk-seg--busy .mptk-seg__item--on .mptk-seg__self {
-  animation: mptk-control-breathe var(--mptk-dur-breathe) var(--mptk-ease) var(--mptk-s-infinite);
+  animation: mptk-control-breathe var(--mptk-dur-breathe) var(--mptk-ease) infinite;
 }
+
+@include t.private-segmented;

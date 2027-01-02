@@ -8,12 +8,14 @@ export function makeComponentsStub(reactUrl, prefix = '') {
   return `
 import { forwardRef, createElement } from ${JSON.stringify(reactUrl)}
 const make = (tag) => forwardRef((props, ref) => {
-  const { className, style, id, children, scrollY, scrollX, enhanced, showScrollbar, overflow, maxLines, indicatorDots, mode, slot } = props
+  const { className, style, id, children, scrollY, scrollX, scrollLeft, scrollWithAnimation, enhanced, showScrollbar, overflow, maxLines, indicatorDots, mode, slot } = props
   return createElement(tag, {
     className, id, style, ref,
     ...(slot === undefined ? {} : { slot }),
     ...(scrollY === true ? { 'scroll-y': '' } : {}),
     ...(scrollX === true ? { 'scroll-x': '' } : {}),
+    ...(typeof scrollLeft === 'number' ? { 'scroll-left': String(scrollLeft) } : {}),
+    ...(typeof scrollWithAnimation === 'boolean' ? { 'scroll-with-animation': String(scrollWithAnimation) } : {}),
     ...(enhanced === true ? { enhanced: '' } : {}),
     ...(typeof showScrollbar === 'boolean' ? { 'show-scrollbar': String(showScrollbar) } : {}),
     ...(overflow === undefined ? {} : { overflow }),

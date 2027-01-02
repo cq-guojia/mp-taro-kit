@@ -1,6 +1,7 @@
+import { useSyncExternalStore } from 'react'
 import { View } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
-import { getSafeAreaSnapshot } from '../utils/safe-area.js'
+import { safeAreaState } from '../utils/safe-area.js'
 import { Button } from '../button/Button.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
 import { type EdgeOffset } from '../utils/edge-offset.js'
@@ -19,7 +20,7 @@ import { decideGate, mergeNestedLock } from '../utils/gate-decide.js'
 import type { PopupLockState } from '../utils/gate-decide.js'
 import { Overlay, type OverlayOpacity, type OverlayTone } from '../overlay/Overlay.js'
 import { usePresence } from '../hooks/use-presence.js'
-import { VisibilityProvider } from '../kit-page/visibility-context.js'
+import { VisibilityProvider } from '../hooks/visibility-context.js'
 import { MOTION_DURATION } from '../utils/motion.js'
 import { isTopAnchored, resolveBottomInset, resolveTopInset, TOP_BREATH_PX, type TopInsetLevel } from '../utils/safe-inset.js'
 
@@ -142,6 +143,8 @@ export function Popup({
     onExited,
   })
   const outerLock = useLayerLock()
+  const safeStore = safeAreaState()
+  const safeSnapshot = useSyncExternalStore(safeStore.subscribe, safeStore.getSnapshot, safeStore.getSnapshot)
   if (!mounted) return null
 
   // 嵌套浮层继承外层锁；例外必须两层都放行才算放行，避免内层绕过外层锁。
@@ -156,7 +159,7 @@ export function Popup({
   const resolvedInset: PopupInsetTop = isTopAnchored(position) ? insetTop ?? 'nav-bar' : 'none'
   // 面板贴边定位不动，让位只加在内容上：WebView / Skyline 同一套几何。
   // 未注入真值时为 0，由 CSS 的 env() 兜底。
-  const inset = resolveTopInset(resolvedInset, getSafeAreaSnapshot())
+  const inset = resolveTopInset(resolvedInset, safeSnapshot)
 
   // 面板四边 padding：默认走 CSS 的 --mptk-space-4，显式传入的边按 750 设计稿口径覆盖。
   const pad: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>> =
@@ -167,19 +170,24 @@ export function Popup({
   // 比较前把设计稿值折算到逻辑 px，避免 rpx 与 px 直接比大小；安全区胜出输出 px，设计稿胜出输出 cssLength。
   const topPadCss = (() => {
     if (inset.paddingTop > 0) {
+      // resolveTopInset 保证 paddingTop ≥ TOP_BREATH_PX：pad.top 未传时 targetPx 就是呼吸值，
+      // 必然走上面的安全区胜出分支，这里只剩显式设计稿值可比。
       const targetPx = pad.top === undefined ? TOP_BREATH_PX : designToPx(pad.top)
       if (inset.paddingTop >= targetPx) return pxString(inset.paddingTop)
-      return pad.top === undefined ? pxString(TOP_BREATH_PX) : cssLength(pad.top)
+      // pad.top 未传时不可能走到这里（paddingTop ≥ 呼吸值已在上面返回），undefined 臂仅作类型收窄。
+      return pad.top === undefined ? undefined : cssLength(pad.top)
     }
     return pad.top === undefined ? undefined : cssLength(pad.top)
   })()
   const anchoredBottom = position === 'bottom' || position === 'left' || position === 'right'
-  const bottomInset = anchoredBottom ? resolveBottomInset(getSafeAreaSnapshot()).paddingBottom : 0
+  const bottomInset = anchoredBottom ? resolveBottomInset(safeSnapshot).paddingBottom : 0
   const bottomPadCss = (() => {
     if (bottomInset > 0) {
-      const targetPx = pad.bottom === undefined ? 0 : designToPx(pad.bottom)
+      // 未显式传 pad.bottom 时与 CSS 默认底部呼吸值 --mptk-space-4（16px）取较大者，避免小安全区反而压小留白。
+      const targetPx = pad.bottom === undefined ? TOP_BREATH_PX : designToPx(pad.bottom)
       if (bottomInset >= targetPx) return pxString(bottomInset)
-      return pad.bottom === undefined ? pxString(bottomInset) : cssLength(pad.bottom)
+      // pad.bottom 未传时不可能走到这里（targetPx 为呼吸值，需保留 undefined 收窄）。
+      return pad.bottom === undefined ? undefined : cssLength(pad.bottom)
     }
     return pad.bottom === undefined ? undefined : cssLength(pad.bottom)
   })()
@@ -214,12 +222,19 @@ export function Popup({
   ]
   const panel = ['mptk-popup__panel', `mptk-popup__panel--${position}`, className]
 
+  const motionStyle: CSSProperties | undefined =
+    duration === MOTION_DURATION ? undefined : { transitionDuration: `${String(duration)}ms` }
+  const mergedPanelStyle: CSSProperties | undefined =
+    padStyle === undefined && motionStyle === undefined && panelStyle === undefined
+      ? undefined
+      : { ...padStyle, ...motionStyle, ...panelStyle }
+
   return (
     <LayerLockContext.Provider value={lockState}>
     <View className={names.filter(Boolean).join(' ')}>
       {overlay ? (
         <Overlay
-          visible={shown}
+          visible={open}
           tone={overlayTone}
           opacity={overlayOpacity}
           closable={closable && (!blocked || overlayExempt)}
@@ -230,7 +245,7 @@ export function Popup({
       ) : null}
       <View
         className={panel.filter(Boolean).join(' ')}
-        style={padStyle === undefined ? panelStyle : { ...padStyle, ...panelStyle }}
+        style={mergedPanelStyle}
         catchMove={blocked}
       >
         {/* 两档 body 都用 View 直出：面板高度由 children 撑开，不写死 35vh。

@@ -100,13 +100,14 @@ test('Toast 跨页保留：卸载宿主不清条目，全局样式含卡片依�
   assert.match(read('src/toast/commands.ts'), /expandedScope/, '展开态缺 owner scope')
   assert.match(read('src/toast/commands.ts'), /syncToastTimers/, '计时缺统一同步器')
 
-  const css = read('dist/toast/style/index.css')
+  /* V1 后 Button 规则不再 Sass 内联进 Toast 聚合，随兄弟 CSS import（button 出口）带入。 */
+  const css = read('dist/toast/style/index.css') + read('dist/button/style/index.css')
   assert.match(css, /\.mptk-toast__body\s*\{/, '全局命令样式缺 Toast 卡片规则')
   assert.match(css, /\.mptk-btn\s*\{/, '全局命令样式缺 Toast action 的 Button 规则')
   assert.match(
-    read('src/toast/style/index.scss'),
-    /@use ['"][^'"]*button\/style\/index['"]/,
-    'Toast 样式没带 Button 依赖',
+    read('src/toast/index.ts'),
+    /import ['"]\.\.\/button\/style\/index\.css['"]/,
+    'Toast 出口没带 Button 依赖样式',
   )
   assert.doesNotMatch(
     read('demo/src/pages/toast/index.tsx'),

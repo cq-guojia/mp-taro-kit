@@ -1,5 +1,4 @@
-@use '../../icon/style/index.scss';
-
+@use '../../design/tokens' as t;
 /* Tag：尺寸、语义、底色形态与圆角四轴。 */
 
 /* 高度由档位定死：min-height 吃同一套刻度 token，上下不再靠内边距凑 ——
@@ -17,7 +16,7 @@
   background-color: var(--mptk-c-tag-bg);
   color: var(--mptk-c-tag-fg);
   font-size: var(--mptk-c-tag-font);
-  line-height: var(--mptk-s-line-flat);
+  line-height: 1;
 }
 
 
@@ -230,3 +229,5 @@
 .mptk-tag--mark:not(.mptk-tag--icon-only) {
   padding-right: calc(var(--mptk-c-tag-h) / 2);
 }
+
+@include t.private-tag;

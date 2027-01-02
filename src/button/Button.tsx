@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View, Text } from '@tarojs/components'
 import type { CSSProperties, ReactNode } from 'react'
 import { isThenable, isSuccess } from '../utils/thenable.js'
@@ -130,29 +130,46 @@ export function Button({
   const gate = useGate(lockKey)
   const loading = loadingProp || busy
 
+  const mountedRef = useRef(true)
+  const onBusyChangeRef = useRef(onBusyChange)
+  onBusyChangeRef.current = onBusyChange
+  const onFailedRef = useRef(onFailed)
+  onFailedRef.current = onFailed
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   const settleBusy = (value: boolean): void => {
     inFlight.current = value
-    setBusy(value)
-    onBusyChange?.(value)
+    if (mountedRef.current) setBusy(value)
+    onBusyChangeRef.current?.(value)
   }
 
   const handleClick = (): void => {
     if (disabled || loading || inFlight.current || gate.locked) return
-    const result = onClick?.()
+    let result: unknown
+    try {
+      result = onClick?.()
+    } catch (error: unknown) {
+      onFailedRef.current?.()
+      console.error('[mp-taro-kit/button] 点击失败：', error)
+      return
+    }
     // 同步返回 false 也是「操作没成」：不转圈，但要兑现 onFailed 契约。
     if (!isThenable(result)) {
-      if (!isSuccess(result)) onFailed?.()
+      if (!isSuccess(result)) onFailedRef.current?.()
       return
     }
     settleBusy(true)
     void Promise.resolve(result).then(
       (value) => {
         settleBusy(false)
-        if (!isSuccess(value)) onFailed?.()
+        if (mountedRef.current && !isSuccess(value)) onFailedRef.current?.()
       },
       (error: unknown) => {
         settleBusy(false)
-        onFailed?.()
+        if (mountedRef.current) onFailedRef.current?.()
         console.error('[mp-taro-kit/button] 点击失败：', error)
       },
     )

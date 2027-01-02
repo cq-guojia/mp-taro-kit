@@ -1,3 +1,6 @@
+import '../overlay/style/index.css'
+import '../button/style/index.css'
+import '../close-glyph/style/index.css'
 import './style/index.css'
 
 export {

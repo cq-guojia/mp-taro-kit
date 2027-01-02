@@ -15,7 +15,7 @@ const NAV_CSS = 'dist/drawer/style/index.css'
 const INFRA_CSS = 'dist/toast/style/index.css'
 
 function declOf(rule, prop) {
-  const hit = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;]+);`).exec(rule)
+  const hit = new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;}]+)[;}]?`).exec(rule)
   return hit === null ? null : hit[1].trim()
 }
 
@@ -52,7 +52,7 @@ test('浮层层级是一条链：导航栏 < 遮罩 < 面板 < 浮窗 < 挂载�
 test('每个浮层只读层级 token：样式里不许出现写死的 z-index 数字', () => {
   for (const file of [LAYOUT_CSS, NAV_CSS, INFRA_CSS, 'dist/dialog/style/index.css', 'dist/command-host/style/index.css']) {
     const css = read(file)
-    const hits = [...css.matchAll(/z-index:\s*([^;]+);/g)]
+    const hits = [...css.matchAll(/z-index:\s*([^;}]+)[;}]/g)]
     assert.ok(hits.length > 0, `${file} 里没有 z-index，说明浮层没接层级链`)
     for (const hit of hits) {
       assert.match(hit[1].trim(), /^var\(--mptk-c-layer-[a-z]+\)$/, `${file} 写死了层级：${hit[1]}`)
@@ -117,7 +117,7 @@ test('遮罩两轴可配：底色深/浅各一个 token，浓度三档按主题�
     'dark': ['\\.35', '\\.55', '\\.75'],
   }
   for (const [mode, [thin, base, thick]] of Object.entries(opacity)) {
-    const css = resolveCssVars(read(`dist/theme/${mode}.css`))
+    const css = resolveCssVars(read(`dist/theme/${mode}.css`) + read(OVERLAY_CSS))
     assert.match(css, /--mptk-c-overlay-color:\s*#000/, `${mode} 缺深色遮罩底色`)
     assert.match(css, /--mptk-c-overlay-color-light:\s*#fff/, `${mode} 缺浅色遮罩底色`)
     assert.match(css, new RegExp(`--mptk-c-overlay-opacity-thin:\\s*${thin}`), `${mode} 薄档浓度不对`)
@@ -269,8 +269,8 @@ test('五档位置齐全：上/中/下/左/右各有起点与展开态', () => {
   for (const side of ['left', 'right']) {
     const sideRule = new RegExp(`\\.mptk-popup__panel--${side}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
     assert.equal(declOf(sideRule, 'width'), 'var(--mptk-c-drawer-w)', `${side} 档没宽度，translateX 没有百分比参照`)
-    assert.equal(declOf(sideRule, 'top'), 'var(--mptk-s-zero)', `${side} 档不是贴边全高抽屉`)
-    assert.match(sideRule, /bottom:\s*var\(--mptk-s-zero\)/, `${side} 档不是全高抽屉，底部没到屏幕边`)
+    assert.equal(declOf(sideRule, 'top'), '0', `${side} 档不是贴边全高抽屉`)
+    assert.match(sideRule, /bottom:\s*0/, `${side} 档不是全高抽屉，底部没到屏幕边`)
     assert.equal(declOf(sideRule, 'max-height'), '100%', `${side} 档被 80vh 限高，底下会留一截`)
   }
   const centerRule = /\.mptk-popup__panel--center\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
@@ -359,7 +359,7 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
     /isTopAnchored\(position\) \? insetTop \?\? 'nav-bar' : 'none'/,
     '先按位置判定：top/left/right 才让位，bottom/center 即使传了 insetTop 也强制 none',
   )
-  assert.match(src, /getSafeAreaSnapshot\(\)/, 'Popup 必须读 runtime 注入的真值')
+  assert.match(src, /(?:getSafeAreaSnapshot\(\)|safeAreaState\(\))/, 'Popup 必须读 runtime 注入的真值')
   assert.doesNotMatch(src, /top: `\$\{/, '面板不许写内联 top 探出：Skyline 下会整块顶出可视区')
   assert.match(
     src,
@@ -483,13 +483,13 @@ test('顶部让位：三档保留，真值靠 runtime 注入（Skyline 下 env()
   )
   assert.doesNotMatch(
     css,
-    /\.mptk-popup--inset-(?:status-bar|nav-bar) \.mptk-popup__panel\s*\{[^}]*padding-top:\s*var\(--mptk-s-zero\)/,
+    /\.mptk-popup--inset-(?:status-bar|nav-bar) \.mptk-popup__panel\s*\{[^}]*padding-top:\s*0/,
     '旧「让位档面板 padding-top 归零」规则已撤：预留内边距要与让位取较大者',
   )
   // contentPadding：数字四边统一 / 对象按边给，与让位取较大者后写行内覆盖面板预留 16px。
   assert.match(src, /export type PopupContentPadding = number \| Partial<Record<.*number>>/, '内容内边距类型支持数字与四边对象')
   assert.match(src, /contentPadding\?: PopupContentPadding/, 'Popup 暴露 contentPadding')
-  assert.match(src, /style=\{padStyle === undefined \? panelStyle : \{ \.\.\.padStyle, \.\.\.panelStyle \}\}/, '面板内边距与传入 panelStyle 合并挂行内')
+  assert.match(src, /\{\s*\.\.\.padStyle,\s*\.\.\.motionStyle,\s*\.\.\.panelStyle\s*\}/, '面板内边距与传入 panelStyle 合并挂行内')
   assert.match(src, /panelStyle\?: CSSProperties/, 'Popup 暴露 panelStyle 供 ImagePopup 贴合图片宽')
   assert.match(src, /paddingTop: topPadCss/, 'top 边距按单位比较取 max 后写行内（安全区 px / 设计稿 rpx）')
   assert.doesNotMatch(src, /bodyStyle/, '让位不再走 body，避免与面板 padding 相加')
@@ -515,7 +515,7 @@ test('抽屉顶部让位：与 Popup 左右档同一口径', () => {
   assert.doesNotMatch(css, /top:\s*calc\(0px - env\(safe-area-inset-top\)\)/, '抽屉面板不许负 top 探出')
   assert.equal(
     declOf(/\.mptk-drawer__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? '', 'padding-top'),
-    'var(--mptk-s-zero)',
+    '0',
     '抽屉面板顶部内边距归零，避免与让位叠加',
   )
 })
@@ -566,8 +566,12 @@ test('四向偏移模型与图片头几何：纯函数、产物样式、类型�
     assert.match(commonClose, new RegExp(`--mptk-popup-close-shift-${edge}:\\s*0px`),
       `${edge} 偏移的零默认值必须由 CSS 给出，不能靠 var fallback`)
   }
-  const closeRules = layoutCss.match(/^\.mptk-popup__close--[a-z-]+\s*\{[^}]*\}/gm) ?? []
-  assert.equal(closeRules.length, 8, '八个关闭档位规则齐全')
+  const positionNames = ['top-left', 'top-right', 'edge-top-left', 'edge-top-right', 'above-right', 'above-center', 'below-center', 'below-right']
+  const closeRules = positionNames.map((name) => {
+    const rule = new RegExp(`\\.mptk-popup__close--${name}\\s*\\{([^}]*)\\}`).exec(layoutCss)?.[1]
+    assert.ok(rule, `关闭档位 ${name} 规则齐全`)
+    return rule
+  })
   for (const rule of closeRules) {
     assert.doesNotMatch(rule, /var\([^)]*,/, '关闭档位内不许出现带 fallback 的 var()（WXSS 会整条丢弃）')
     const positioned = [...rule.matchAll(/(?:^|;)\s*(top|right|bottom|left):\s*([^;}]+)/g)]
@@ -631,7 +635,8 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   ]) {
     assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `缺自绘叉产物 ${file}`)
   }
-  const closeCss = resolveCssVars(read('dist/popup/style/index.css'))
+  /* V1 后自绘叉样式随 close-glyph 出口的兄弟 CSS import 带入，不再内联进 popup 聚合。 */
+  const closeCss = resolveCssVars(read('dist/popup/style/index.css') + read('dist/close-glyph/style/index.css'))
   assert.match(closeCss, /background-color:\s*currentColor/, '叉色取 currentColor，由按钮字色注入')
   const glyphRule = /\.mptk-close-glyph\s*\{([^}]*)\}/.exec(closeCss)?.[1] ?? ''
   assert.notEqual(glyphRule, '', '缺 .mptk-close-glyph 规则')
@@ -717,7 +722,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--on-overlay\.mptk-btn--default\s*\{[^}]*--mptk-btn-fg:\s*var\(--mptk-c-popup-close-fg-on-overlay\)/,
     '遮罩上的关闭按钮四类名取独立亮灰 token，压过面板内档',
   )
-  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`), mode))?.[1]?.trim()
+  const overlayFg = (mode) => /--mptk-c-popup-close-fg-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(LAYOUT_CSS), mode))?.[1]?.trim()
   assert.match(overlayFg('light') ?? '', /^rgba\(255, 255, 255, 0?\.82\)$/, '遮罩上的叉是白 82%，不是纯白')
   assert.equal(overlayFg('dark'), overlayFg('light'), '遮罩在明暗下同为黑色，叉色不分主题')
   // 「有背景」档的底色同样按落点走：外置档在黑遮罩上必须换深底，
@@ -727,9 +732,8 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
     /\.mptk-btn\.mptk-popup__close\.mptk-popup__close--solid-bg\.mptk-popup__close--on-overlay\s*\{[^}]*--mptk-btn-bg:\s*var\(--mptk-c-popup-close-bg-solid-on-overlay\)/,
     '实底档落在外置档时取独立深底 token，四类名压过 Button 与 translucent 规则',
   )
-  const overlayBg = (mode) => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(resolveCssVars(read(`dist/theme/${mode}.css`), mode))?.[1]?.trim()
-  assert.equal(overlayBg('light'), '#262b32', '明色主题下外置实底也取深色，不跟页面主题的近白灰')
-  assert.equal(overlayBg('dark'), overlayBg('light'), '外置实底明暗同值：容器同为黑遮罩')
+  const overlayBg = () => /--mptk-c-popup-close-bg-solid-on-overlay:\s*([^;]+);/.exec(read(LAYOUT_CSS))?.[1]?.trim()
+  assert.equal(overlayBg(), '#262b32', '外置实底取深色且明暗同值：容器同为黑遮罩')
   const rgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
   const relLum = (channels) => channels.reduce((sum, v, i) => {
     const x = v / 255
@@ -832,7 +836,7 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   for (const pos of ['edge-top-left', 'edge-top-right']) {
     assert.ok(readsBase(pos, 'top'), `${pos} 顶边定位由基线加偏移算出`)
     assert.match(rule(pos), /--mptk-popup-close-base-top:\s*0px/, `${pos} 顶边贴面板上沿，零基线带单位`)
-    assert.match(rule(pos), /transform:\s*translateY\(var\(--mptk-s-half-neg\)\)/, `${pos} 只垂直跨半`)
+    assert.match(rule(pos), /transform:\s*translateY\(-50%\)/, `${pos} 只垂直跨半`)
   }
   assert.match(rule('edge-top-left'), /--mptk-popup-close-base-left:\s*var\(--mptk-space-4\)/, '跨半左上左侧留距 16px，避开圆角')
   assert.match(rule('edge-top-right'), /--mptk-popup-close-base-right:\s*var\(--mptk-space-4\)/, '跨半右上右侧留距 16px，避开圆角')
@@ -847,19 +851,18 @@ test('关闭按钮：自绘几何居中的叉 + 三种底形 + 按形态分档�
   // translateY 百分比参照按钮自身（确定量），不参照面板高度；前提是上面的 absolute 真生效。
   assert.ok(readsBase('above-right', 'top'), '上方靠右定位由基线加偏移算出')
   assert.match(rule('above-right'), /--mptk-popup-close-base-top:\s*0px/, '上方靠右锚在面板顶边内侧，零基线带单位')
-  assert.match(rule('above-right'), /transform:\s*translateY\(calc\(var\(--mptk-s-full-neg\) - var\(--mptk-space-3\)\)\)/, '上方靠右按自身高度上移一个间距档')
+  assert.match(rule('above-right'), /transform:\s*translateY\(calc\(-100% - var\(--mptk-space-3\)\)\)/, '上方靠右按自身高度上移一个间距档')
   assert.ok(readsBase('above-center', 'top'), '上方居中定位由基线加偏移算出')
-  assert.match(rule('above-center'), /transform:\s*translate\(var\(--mptk-s-half-neg\), calc\(var\(--mptk-s-full-neg\) - var\(--mptk-space-3\)\)\)/, '上方居中按自身高度上移并水平居中')
+  assert.match(rule('above-center'), /transform:\s*translate\(-50%, calc\(-100% - var\(--mptk-space-3\)\)\)/, '上方居中按自身高度上移并水平居中')
   assert.ok(readsBase('below-center', 'bottom'), '下方居中定位由基线加偏移算出')
   assert.match(rule('below-center'), /--mptk-popup-close-base-bottom:\s*0px/, '下方居中锚在面板底边内侧，零基线带单位')
-  assert.match(rule('below-center'), /transform:\s*translate\(var\(--mptk-s-half-neg\), calc\(var\(--mptk-s-full\) \+ var\(--mptk-space-3\)\)\)/, '下方居中按自身高度下移并水平居中')
+  assert.match(rule('below-center'), /transform:\s*translate\(-50%, calc\(100% \+ var\(--mptk-space-3\)\)\)/, '下方居中按自身高度下移并水平居中')
   assert.ok(readsBase('below-right', 'bottom'), '下方靠右定位由基线加偏移算出')
-  assert.match(rule('below-right'), /transform:\s*translateY\(calc\(var\(--mptk-s-full\) \+ var\(--mptk-space-3\)\)\)/, '下方靠右按自身高度下移一个间距档')
+  assert.match(rule('below-right'), /transform:\s*translateY\(calc\(100% \+ var\(--mptk-space-3\)\)\)/, '下方靠右按自身高度下移一个间距档')
   assert.match(rule('above-right'), /--mptk-popup-close-base-right:\s*var\(--mptk-space-3\)/, '上方靠右档右边距 12px')
   assert.match(rule('below-right'), /--mptk-popup-close-base-right:\s*var\(--mptk-space-3\)/, '下方靠右档右边距 12px')
-  assert.match(rule('above-center'), /--mptk-popup-close-base-left:\s*var\(--mptk-s-half\)/, '上方居中档水平居中')
-  assert.match(rule('below-center'), /--mptk-popup-close-base-left:\s*var\(--mptk-s-half\)/, '下方居中档水平居中')
-  assert.equal(tokensOf()['--mptk-s-full-neg'], '-100%', '负满幅 token 丢了，外置关闭按钮上移会失效')
+  assert.match(rule('above-center'), /--mptk-popup-close-base-left:\s*50%/, '上方居中档水平居中')
+  assert.match(rule('below-center'), /--mptk-popup-close-base-left:\s*50%/, '下方居中档水平居中')
 
   // 图片弹窗专用覆盖：裸壳面板已内联贴合图片，左右档关闭按钮不再留内侧间距、与图片左右缘齐平。
   // 基础 Popup 各档间距（上面已断言）不动——覆盖只在 mptk-image-popup__panel 作用域内。
@@ -965,7 +968,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   // 高度模型：面板高度由 children 撑开，贴顶/贴底不写死 35vh；sheet-h token 删除。
   // surface 只差底色 / 内边距 / 圆角，两档 body 都是 View 直出、内容撑高（不抢剩余空间）。
   assert.equal(
-    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read('dist/theme/light.css'))?.[1],
+    /--mptk-c-popup-min-h:\s*([^;]+);/.exec(read(LAYOUT_CSS))?.[1],
     '0',
     '面板最小高度必须是 0，否则内容少时仍留空一截',
   )
@@ -980,7 +983,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   const body = /\.mptk-popup__body\s*\{([^}]*)\}/.exec(css)
   assert.ok(body, '缺弹层内容区规则')
   assert.equal(declOf(body[1], 'flex'), '0 0 auto', 'body 要按内容撑高，不抢剩余空间')
-  assert.equal(declOf(body[1], 'min-height'), 'var(--mptk-s-zero)', 'body 最小高归零')
+  assert.equal(declOf(body[1], 'min-height'), '0', 'body 最小高归零')
   const barePanel = /\.mptk-popup--surface-none \.mptk-popup__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.equal(declOf(barePanel, 'max-height'), 'none', '裸壳面板不该限高，内容自己决定')
   assert.equal(declOf(barePanel, 'overflow'), 'visible', '裸壳面板不该裁切内容')
@@ -1005,7 +1008,7 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
   const drawerCss = read(NAV_CSS)
   assert.equal(
     declOf(/\.mptk-drawer__panel\s*\{([^}]*)\}/.exec(drawerCss)?.[1] ?? '', 'padding-bottom'),
-    'var(--mptk-s-zero)',
+    '0',
     '抽屉面板不给底部 padding，否则全高抽屉的滚动可视区被截短',
   )
   assert.match(
@@ -1036,13 +1039,13 @@ test('面板不限高、内容撑开，贴底贴顶避让安全区', () => {
     /<View className="demo-page">\{body\}<\/View>/,
     '.demo-page 必须是滚动区里的内容节点，尾距才随滚动滑上去',
   )
-  assert.match(popupSrc, /resolveBottomInset\(getSafeAreaSnapshot\(\)\)/, 'Popup 没读注入的底部真值')
+  assert.match(popupSrc, /resolveBottomInset\((?:getSafeAreaSnapshot\(\)|safeSnapshot)\)/, 'Popup 没读注入的底部真值')
   assert.match(read('src/drawer/Drawer.tsx'), /resolveBottomInset\(snapshot\)/, 'Drawer 没读注入的底部真值')
 
   // 贴边定位：负 top 会把浮层整块顶出 Skyline 的可视区，三处都必须贴边。
-  assert.match(read(OVERLAY_CSS), /\.mptk-overlay\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '遮罩没贴边')
-  assert.match(read(LAYOUT_CSS), /\.mptk-popup__panel--top\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '贴顶面板没贴边')
-  assert.match(read(NAV_CSS), /\.mptk-drawer__panel\s*\{[^}]*top:\s*var\(--mptk-s-zero\)/, '抽屉没贴边')
+  assert.match(read(OVERLAY_CSS), /\.mptk-overlay\s*\{[^}]*top:\s*0/, '遮罩没贴边')
+  assert.match(read(LAYOUT_CSS), /\.mptk-popup__panel--top\s*\{[^}]*top:\s*0/, '贴顶面板没贴边')
+  assert.match(read(NAV_CSS), /\.mptk-drawer__panel\s*\{[^}]*top:\s*0/, '抽屉没贴边')
 })
 
 test('图片弹窗多图：每屏容器垂直居中，swiper 高度由 JS 注入确定值', () => {
@@ -1102,17 +1105,16 @@ test('居中档补上位移补偿，抽屉给出宽度（不然滑入滑出算�
   const css = read(LAYOUT_CSS)
   assert.match(
     css,
-    /\.mptk-popup__panel--center\s*\{[^}]*transform:\s*translateY\(calc\(var\(--mptk-s-half-neg\) \+ var\(--mptk-c-popup-center-rise\)\)\)/,
+    /\.mptk-popup__panel--center\s*\{[^}]*transform:\s*translateY\(calc\(-50% \+ var\(--mptk-c-popup-center-rise\)\)\)/,
     '居中档进场起点必须是 -50% 再往下 96px（750 稿），往上浮入',
   )
   assert.match(
     css,
-    /\.mptk-popup--open \.mptk-popup__panel--center\s*\{[^}]*transform:\s*translateY\(var\(--mptk-s-half-neg\)\)/,
+    /\.mptk-popup--open \.mptk-popup__panel--center\s*\{[^}]*transform:\s*translateY\(-50%\)/,
     '居中档展开态必须回到 -50%，否则上浮后不停在正中',
   )
   const tokens = tokensOf()
   assert.equal(tokens['--mptk-c-popup-center-rise'], '96px', '上浮距离 token 丢了（750 稿）')
-  assert.equal(tokens['--mptk-s-half-neg'], '-50%', '负半幅 token 丢了')
   const nav = read(NAV_CSS)
   const panel = /\.mptk-drawer__panel\s*\{([^}]*)\}/.exec(nav)[1]
   assert.equal(declOf(panel, 'width'), 'var(--mptk-c-drawer-w)', '抽屉没宽度，translateX 百分比没有参照')
@@ -1345,7 +1347,7 @@ test('ContentPopup 源码与出口契约', () => {
 test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', () => {
   const own = read('dist/content-popup/style/index.css')
   assert.match(own, /\.mptk-popup__panel\.mptk-content-popup__panel/, '外伸徽标需要双类放开面板 overflow')
-  assert.match(own, /\.mptk-popup__panel\.mptk-content-popup__panel--transparent-header\s*\{[^}]*background-color:\s*transparent/,
+  assert.match(own, /\.mptk-popup__panel\.mptk-content-popup__panel--transparent-header\s*\{[^}]*background-color:\s*(?:transparent|rgba\(0,\s*0,\s*0,\s*0\))/,
     '透明头档面板底色必须去掉')
   assert.match(own, /mptk-content-popup__panel--transparent-header \.mptk-content-popup__content[\s\S]{0,200}background-color:\s*var\(--mptk-surface-elevated\)/,
     '透明头档身体与底栏必须自带面板底色')
@@ -1396,15 +1398,15 @@ test('ContentPopup 样式不踩 Skyline 禁用写法，token 由真源生成', (
   assert.match(own, /\.mptk-content-popup__foot--divided\s*\{[^}]*border-top-width:\s*var\(--mptk-c-border-w\)[^}]*border-top-color:\s*var\(--mptk-border\)/, 'footer 上边线走 token')
   assert.match(own, /\.mptk-content-popup__content--divider-gap\s*\{[^}]*padding-bottom:\s*var\(--mptk-space-4\)/, '上边线外侧留呼吸位')
   assert.match(own, /\.mptk-content-popup__actions--stack,\s*\.mptk-content-popup__actions--column/, 'stack 与旧 column 别名同规则')
-  assert.match(own, /\.mptk-content-popup__foot--joined\s*\{[^}]*padding-top:\s*var\(--mptk-s-zero\)[^}]*padding-bottom:\s*var\(--mptk-s-zero\)/, "joined 底栏四边无留白")
+  assert.match(own, /\.mptk-content-popup__foot--joined\s*\{[^}]*padding-top:\s*0[^}]*padding-bottom:\s*0/, "joined 底栏四边无留白")
   assert.match(own, /\.mptk-popup__panel--center \.mptk-content-popup__foot--joined,/, "joined 底栏居中档自裁底两角")
   const joinedCell = /\.mptk-content-popup__actions--joined \.mptk-content-popup__action-cell\s*\{([^}]*)\}/.exec(own)
   assert.ok(joinedCell, 'joined 格子规则缺失')
-  assert.match(joinedCell[1], /--mptk-btn-px:\s*var\(--mptk-s-zero\)/, 'joined 格子内距归零，文字居中')
+  assert.match(joinedCell[1], /--mptk-btn-px:\s*0/, 'joined 格子内距归零，文字居中')
   assert.match(joinedCell[1], /border-radius:\s*var\(--mptk-radius-none\)/, 'joined 格子圆角归零，分隔线贯通整格')
   assert.match(joinedCell[1], /height:\s*var\(--mptk-control-h-lg\)/, '分隔线走格子 48（lg 档），与按钮自身 40（md 档）解耦')
   assert.doesNotMatch(read('kit.config.mjs'), /--mptk-c-content-popup-footer-h/, '底栏高度不再有专属 token')
-  assert.match(own, /\.mptk-content-popup__actions--joined\s*\{[^}]*column-gap:\s*var\(--mptk-s-zero\)/, 'joined 档取消列间距')
+  assert.match(own, /\.mptk-content-popup__actions--joined\s*\{[^}]*column-gap:\s*0/, 'joined 档取消列间距')
   assert.match(own, /\.mptk-content-popup__actions--row\.mptk-content-popup__actions--joined\s+\.mptk-content-popup__action--divided\s*\{[^}]*border-left-width:\s*var\(--mptk-c-border-w\)/, '横排 joined 用左边框分隔')
   assert.match(own, /\.mptk-content-popup__actions--stack\.mptk-content-popup__actions--joined\s+\.mptk-content-popup__action--divided\s*\{[^}]*border-top-width:\s*var\(--mptk-c-border-w\)/, '竖排 joined 用上边框分隔')
   assert.doesNotMatch(own, /mptk-content-popup__action--divided[^{]*:(?:first|last)-child/, '分隔线由渲染期类名给，不用伪类')

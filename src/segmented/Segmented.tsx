@@ -11,6 +11,24 @@ import { useAsyncChange } from '../hooks/use-async-change.js'
 import { useGate } from '../hooks/use-layer-lock.js'
 import { nextGlobalSeq } from '../utils/singleton.js'
 import type { TextSize } from '../text/Text.js'
+import {
+  computeAutoScrollLeft,
+  nudgeScrollLeftTarget,
+  resolveAutoScrollProp,
+  type SegmentedAutoScroll,
+  type SegmentedAutoScrollConfig,
+  type SegmentedAutoScrollProp,
+  type SegmentedScrollMargin,
+  type SegmentedScrollMarginValue,
+} from './auto-scroll.js'
+
+export type {
+  SegmentedAutoScroll,
+  SegmentedAutoScrollConfig,
+  SegmentedAutoScrollProp,
+  SegmentedScrollMargin,
+  SegmentedScrollMarginValue,
+}
 
 /* 量不到段宽时的重试预算：动态容器首拍布局未稳，按帧重试到稳；上限防死循环。 */
 const MAX_MEASURE_ATTEMPTS = 30
@@ -123,6 +141,15 @@ export interface SegmentedProps<T extends string = string> {
   disabled?: boolean
   /** 横向滚动条显隐（仅 `width !== 'fit'` 的 ScrollView 生效）；默认隐藏。 */
   showScrollbar?: boolean
+  /**
+   * 横向滚动自动定位策略（仅 `width !== 'fit'` 的 ScrollView 生效）：
+   * - `'center'`（默认）：目标段超出舒适区时平滑居中；
+   * - `'nearest'`：目标段超出舒适区时仅做最小位移刚好落入安全区；
+   * - `'start'`：目标段超出舒适区时滚至左侧安全区边缘；
+   * - `'none'`：禁用自动滚动；
+   * - 对象形态可同时配置 `strategy`、`safeMargin`（对称或 `{ left?, right? }`）与 `animateInitial`。
+   */
+  autoScroll?: SegmentedAutoScrollProp
   /** 外部驱动的等待态；等待时指示器底色呼吸，位置、尺寸与文字都不变。 */
   loading?: boolean
   /** 浮层锁里的身份；配在 Popup 的 lockExceptions 里即可在整框屏蔽时仍可操作。 */
@@ -225,6 +252,7 @@ export function Segmented<T extends string = string>({
   color,
   disabled = false,
   showScrollbar = false,
+  autoScroll = 'center',
   loading = false,
   lockKey,
   className,
@@ -237,6 +265,11 @@ export function Segmented<T extends string = string>({
   const lineUsesTextWidth = lineIsLine && lineWidthMode === 'text'
   const lineUsesTextAnchor = lineIsLine && lineConfig.anchor === 'text'
   const needsTextMeasure = lineUsesTextWidth || lineUsesTextAnchor
+
+  const autoScrollConfig = resolveAutoScrollProp(autoScroll)
+  const autoScrollStrategy = autoScrollConfig.strategy
+  const autoScrollConfigRef = useRef(autoScrollConfig)
+  autoScrollConfigRef.current = autoScrollConfig
 
   const gate = useGate(lockKey)
   const { display, busy, change } = useAsyncChange(value, onChange, disabled || gate.locked, loading, onFailed)
@@ -294,46 +327,159 @@ export function Segmented<T extends string = string>({
   const [uid] = useState(() => `mptk-seg-${String(nextGlobalSeq('segmented'))}`)
 
   /* 段宽不等（fit / ratio / scroll）或下划线需要贴合/锚定文字时量真实尺寸；
-     默认 equal 零测量。 */
+     默认 equal 零测量。滚动容器（width !== 'fit'）在启用 autoScroll 时额外量可视宽与轨道宽。 */
   const needsMeasure = width !== 'equal' || needsTextMeasure
+  const needsScrollMeasure = width !== 'fit' && autoScrollStrategy !== 'none'
+  const needsQuery = needsMeasure || needsScrollMeasure
+  const itemsKey = items.map((item) => item.value).join('\0')
+  const itemsContentKey = items.map((item) => {
+    const label = typeof item.label === 'string' || typeof item.label === 'number' ? String(item.label) : ''
+    const count = typeof item.count === 'string' || typeof item.count === 'number' ? String(item.count) : ''
+    const desc = typeof item.description === 'string' || typeof item.description === 'number' ? String(item.description) : ''
+    const icon = typeof item.icon === 'string' ? item.icon : ''
+    return `${item.value}\u0001${label}\u0001${count}\u0001${desc}\u0001${icon}`
+  }).join('\0')
   const [cells, setCells] = useState<CellBox[] | null>(null)
+  const [scrollTarget, setScrollTarget] = useState<{ left: number; animated: boolean } | null>(null)
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const measureSeqRef = useRef(0)
+  const scrollLeftRef = useRef(0)
+  const scrollTargetRef = useRef<{ left: number; animated: boolean } | null>(null)
+  const scrollMetricsRef = useRef<{ viewWidth: number; trackWidth: number } | null>(null)
+  const measuredItemsKeyRef = useRef<string | null>(null)
+  const cellsRef = useRef<CellBox[] | null>(null)
+  const cellsKeyRef = useRef<string | null>(null)
+  const activeIndexRef = useRef(activeIndex)
+  activeIndexRef.current = activeIndex
+  const itemCountRef = useRef(items.length)
+  itemCountRef.current = items.length
+  const itemsKeyRef = useRef(itemsKey)
+  itemsKeyRef.current = itemsKey
+  const needsMeasureRef = useRef(needsMeasure)
+  needsMeasureRef.current = needsMeasure
+  const needsScrollMeasureRef = useRef(needsScrollMeasure)
+  needsScrollMeasureRef.current = needsScrollMeasure
+  const hasInitializedScrollRef = useRef(false)
+  const lastObservedActiveRef = useRef<{ display: T; index: number } | null>(null)
+  const queuedScrollRef = useRef<{ animated: boolean } | null>(null)
 
-  const measure = useCallback((attempt = 0) => {
-    if (!needsMeasure || items.length === 0) {
-      setCells(null)
+  const flushQueuedScroll = useCallback(() => {
+    const queued = queuedScrollRef.current
+    if (queued === null || !needsScrollMeasureRef.current) return
+    const metrics = scrollMetricsRef.current
+    const currentKey = itemsKeyRef.current
+    const count = itemCountRef.current
+    const idx = activeIndexRef.current
+    if (metrics === null || measuredItemsKeyRef.current !== currentKey || count <= 0 || idx < 0 || idx >= count) {
       return
     }
-    /* 段位几何按 index 一一对应，所以 track 与每段（以及按需文字盒）各挂独立 id、逐个按 `#id` 查：
+    let cell: { left: number; width: number } | undefined
+    if (needsMeasureRef.current) {
+      const latestCells = cellsRef.current
+      if (latestCells === null || cellsKeyRef.current !== currentKey || latestCells.length !== count) return
+      cell = latestCells[idx]
+    } else {
+      const equalWidth = metrics.trackWidth / count
+      cell = { left: idx * equalWidth, width: equalWidth }
+    }
+    if (cell === undefined) return
+
+    const cfg = autoScrollConfigRef.current
+    const target = computeAutoScrollLeft({
+      cell,
+      scrollLeft: scrollLeftRef.current,
+      viewWidth: metrics.viewWidth,
+      trackWidth: metrics.trackWidth,
+      strategy: cfg.strategy,
+      safeMargin: cfg.safeMargin,
+    })
+    queuedScrollRef.current = null
+    hasInitializedScrollRef.current = true
+    if (target === null) return
+
+    const maxScroll = Math.max(0, metrics.trackWidth - metrics.viewWidth)
+    const nextLeft = nudgeScrollLeftTarget(target, scrollTargetRef.current?.left, maxScroll)
+    const nextTarget = { left: nextLeft, animated: queued.animated }
+    scrollTargetRef.current = nextTarget
+    setScrollTarget(nextTarget)
+  }, [])
+
+  const handleScroll = useCallback((event: { detail?: { scrollLeft?: number } }) => {
+    const next = event?.detail?.scrollLeft
+    if (typeof next === 'number' && Number.isFinite(next)) {
+      scrollLeftRef.current = next
+    }
+  }, [])
+
+  const measure = useCallback((attempt = 0) => {
+    if (!needsQuery || items.length === 0) {
+      if (!needsMeasure) {
+        cellsRef.current = null
+        cellsKeyRef.current = null
+        setCells(null)
+      }
+      if (!needsScrollMeasure) {
+        scrollMetricsRef.current = null
+        measuredItemsKeyRef.current = null
+      }
+      return
+    }
+    if (retryTimer.current !== null) {
+      clearTimeout(retryTimer.current)
+      retryTimer.current = null
+    }
+    const currentSeq = ++measureSeqRef.current
+    const currentItemsKey = itemsKey
+    /* 段位几何按 index 一一对应，所以 track 与每段（以及按需文字盒、滚动视口）各挂独立 id、逐个按 `#id` 查：
        组合选择器只能按渲染树顺序批量拿，缺项时无从知道缺的是第几段；
        按 id 查能把「哪一段没量到」暴露出来，任一段为 null 就整体不采用实测几何。 */
+    let cursor = 0
     const query = Taro.createSelectorQuery()
+    const trackIdx = cursor++
     query.select(`#${uid}-track`).boundingClientRect()
-    items.forEach((_, index) => {
-      query.select(`#${uid}-i${String(index)}`).boundingClientRect()
-    })
-    if (needsTextMeasure) {
+    const scrollIdx = needsScrollMeasure ? cursor++ : -1
+    if (needsScrollMeasure) {
+      query.select(`#${uid}-scroll`).boundingClientRect()
+    }
+    const itemsStart = needsMeasure ? cursor : -1
+    if (needsMeasure) {
+      items.forEach((_, index) => {
+        query.select(`#${uid}-i${String(index)}`).boundingClientRect()
+      })
+      cursor += items.length
+    }
+    const textStart = needsMeasure && needsTextMeasure ? cursor : -1
+    if (needsMeasure && needsTextMeasure) {
       items.forEach((_, index) => {
         query.select(`#${uid}-t${String(index)}`).boundingClientRect()
       })
+      cursor += items.length
     }
     query.exec((res) => {
-      const track = (res[0] ?? null) as { left: number; top: number } | null
-      const list = res.slice(1, 1 + items.length) as ({ left: number; width: number } | null)[]
-      const textList = needsTextMeasure
-        ? (res.slice(1 + items.length) as ({ left: number; width: number; bottom: number } | null)[])
+      if (currentSeq !== measureSeqRef.current) return
+      const track = (res[trackIdx] ?? null) as { left: number; top: number; width?: number } | null
+      const scrollRect = scrollIdx >= 0 ? ((res[scrollIdx] ?? null) as { width: number } | null) : null
+      const list = needsMeasure
+        ? (res.slice(itemsStart, itemsStart + items.length) as ({ left: number; width: number } | null)[])
         : null
+      const textList = textStart >= 0
+        ? (res.slice(textStart, textStart + items.length) as ({ left: number; width: number; bottom: number } | null)[])
+        : null
+      const missingItems =
+        list !== null && (list.length !== items.length || list.some((item) => item === null))
       const missingText =
         textList !== null && (textList.length !== items.length || textList.some((item) => item === null))
-      if (track === null || list.length !== items.length || list.some((item) => item === null) || missingText) {
-        if (attempt < MAX_MEASURE_ATTEMPTS) {
-          retryTimer.current = setTimeout(() => measure(attempt + 1), MEASURE_RETRY_MS)
-        }
-        /* 重试耗尽仍量不到：cells 保持 null，由唯一入口切到 static 轨，选中态仍可见。 */
-        return
+      const missingScroll =
+        needsScrollMeasure &&
+        (track === null || scrollRect === null || !Number.isFinite(track.width) || !Number.isFinite(scrollRect.width))
+
+      if (needsScrollMeasure && !missingScroll && track !== null && scrollRect !== null) {
+        scrollMetricsRef.current = { viewWidth: scrollRect.width, trackWidth: track.width! }
+        measuredItemsKeyRef.current = currentItemsKey
       }
-      setCells(
-        list.map((item, index) => {
+
+      if (needsMeasure && track !== null && list !== null && !missingItems && !missingText) {
+        const nextCells = list.map((item, index) => {
           const base: CellBox = { left: item!.left - track.left, width: item!.width }
           if (textList !== null) {
             const textRect = textList[index]!
@@ -342,21 +488,39 @@ export function Segmented<T extends string = string>({
             base.textBottom = textRect.bottom - track.top
           }
           return base
-        }),
-      )
-    })
-  }, [items.length, needsMeasure, needsTextMeasure, uid])
+        })
+        cellsRef.current = nextCells
+        cellsKeyRef.current = currentItemsKey
+        setCells(nextCells)
+      }
 
-  /* 首帧布局没完成时量不到，放到下一拍；items 数量、尺寸、排版或间距变化都会改变几何，需要重量。
+      if (track === null || missingItems || missingText || missingScroll) {
+        if (attempt < MAX_MEASURE_ATTEMPTS) {
+          retryTimer.current = setTimeout(() => measure(attempt + 1), MEASURE_RETRY_MS)
+        }
+        /* 重试耗尽仍量不到：cells 保持 null，由唯一入口切到 static 轨，选中态仍可见；
+           滚动几何缺席时安全跳过自动滚动。 */
+      }
+
+      flushQueuedScroll()
+    })
+  }, [flushQueuedScroll, items.length, itemsKey, needsMeasure, needsQuery, needsScrollMeasure, needsTextMeasure, uid])
+
+  /* 首帧布局没完成时量不到，放到下一拍；items 变化、尺寸、排版或间距变化都会改变几何，需要重量。
      等待态只让指示器底色呼吸，不加节点、不改段宽，所以不必重量。 */
   useEffect(() => {
-    if (!needsMeasure) {
+    if (!needsQuery) {
+      cellsRef.current = null
+      cellsKeyRef.current = null
+      scrollMetricsRef.current = null
+      measuredItemsKeyRef.current = null
       setCells(null)
       return undefined
     }
     const timer = setTimeout(measure, 0)
     return () => {
       clearTimeout(timer)
+      measureSeqRef.current += 1
       if (retryTimer.current !== null) {
         clearTimeout(retryTimer.current)
         retryTimer.current = null
@@ -364,7 +528,8 @@ export function Segmented<T extends string = string>({
     }
   }, [
     measure,
-    needsMeasure,
+    needsQuery,
+    itemsContentKey,
     size,
     fontSize,
     radius,
@@ -376,8 +541,33 @@ export function Segmented<T extends string = string>({
     lineConfig.anchor,
   ])
 
+  /* 自动滚动仅在首次就绪、选中值/下标变化或开关恢复时排队；
+     windowResize / 无关样式重测不会把用户手动滑走的位置拽回去。 */
   useEffect(() => {
-    if (!needsMeasure) return undefined
+    if (!needsScrollMeasure) {
+      queuedScrollRef.current = null
+      if (scrollTargetRef.current !== null) {
+        scrollTargetRef.current = null
+        setScrollTarget(null)
+      }
+      return
+    }
+    const prev = lastObservedActiveRef.current
+    if (!hasInitializedScrollRef.current) {
+      lastObservedActiveRef.current = { display, index: activeIndex }
+      queuedScrollRef.current = { animated: autoScrollConfigRef.current.animateInitial }
+      flushQueuedScroll()
+      return
+    }
+    if (prev === null || prev.display !== display || prev.index !== activeIndex) {
+      lastObservedActiveRef.current = { display, index: activeIndex }
+      queuedScrollRef.current = { animated: true }
+      flushQueuedScroll()
+    }
+  }, [activeIndex, display, flushQueuedScroll, needsScrollMeasure])
+
+  useEffect(() => {
+    if (!needsQuery) return undefined
     const onResize = (): void => {
       measure()
     }
@@ -385,11 +575,11 @@ export function Segmented<T extends string = string>({
     return () => {
       Taro.offWindowResize(onResize)
     }
-  }, [measure, needsMeasure])
+  }, [measure, needsQuery])
 
   // 若动态从 thumb/inset 切到 text 测量，旧 cells 尚无 text 字段时先走 static，等测量完成后切 sliding。
   const readyCells =
-    needsTextMeasure && cells !== null && cells.some((cell) => cell.textWidth === undefined || cell.textBottom === undefined)
+    needsTextMeasure && cells?.some((cell) => cell.textWidth === undefined || cell.textBottom === undefined)
       ? null
       : cells
   const mode = resolveIndicatorMode(needsMeasure, readyCells)
@@ -536,11 +726,13 @@ export function Segmented<T extends string = string>({
       ) : (
         <ScrollView
           className={showScrollbar ? 'mptk-seg__scroll' : 'mptk-seg__scroll mptk-seg__scroll--hide-bar'}
+          id={`${uid}-scroll`}
           scrollX
           enhanced
           showScrollbar={showScrollbar}
-          scrollWithAnimation
-          scrollIntoView={`${uid}-i${String(activeIndex)}`}
+          scrollWithAnimation={scrollTarget?.animated ?? false}
+          scrollLeft={scrollTarget?.left}
+          onScroll={handleScroll}
         >
           {track}
         </ScrollView>

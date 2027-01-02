@@ -7,10 +7,10 @@
   --mptk-c-layer-overlay: var(--mptk-c-layer-host);
   --mptk-c-layer-panel: var(--mptk-c-layer-host);
   position: fixed;
-  top: var(--mptk-s-zero);
-  right: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
-  left: var(--mptk-s-zero);
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: var(--mptk-c-layer-host);
   pointer-events: none;
 }

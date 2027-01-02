@@ -1,3 +1,8 @@
+import '../overlay/style/index.css'
+import '../loading/style/index.css'
+import '../close-glyph/style/index.css'
+import '../nav-bar/style/index.css'
+import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Taro, { useDidHide, useDidShow, useLoad, useReady, useUnload } from '@tarojs/taro'
@@ -14,7 +19,6 @@ import {
   type FloatingActionPosition,
 } from '../floating-action/index.js'
 import { PageKeyContext, ToastBottomOffsetContext, usePageKey } from '../hooks/use-page-context.js'
-import { LoadingFollowCount } from './LoadingFollowCount.js'
 import { createSingleton, nextGlobalSeq } from '../utils/singleton.js'
 import { kitHosts } from '../app/kit-hosts.js'
 import { syncWindowBackground } from '../app/kit-window-background.js'
@@ -47,10 +51,8 @@ import {
   type PullDownRefreshWaveState,
   type ThemedColor,
 } from './pull-down-policy.js'
-import {
-  ElasticWaveIndicator,
-  type ElasticWaveIndicatorProps,
-} from './ElasticWaveIndicator.js'
+import type { ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
+import { getKitPageCapabilities, noopUseSecondFloorGuide, warnMissingCapabilityOnce } from './capability-slot.js'
 import {
   resolveDefaultSecondFloorThreshold,
   resolveEffectiveMaxDistance,
@@ -85,7 +87,6 @@ import {
   type SecondFloorTransitionOptions,
 } from './second-floor-policy.js'
 import type { KitPageSecondFloorGuideOptions } from './second-floor-guide-types.js'
-import { useSecondFloorGuide } from './use-second-floor-guide.js'
 import {
   MotionScroll,
   type MotionScrollMoveDetail,
@@ -97,7 +98,7 @@ import { NavBar, isNavBarVisibleAtTop, triggerNavBarDoubleTap, type NavBarProps 
 import { getNavBarPresets, resolveNavBarExtraHeight, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
-import { getPageNavigationStyle } from '../utils/navigation-style.js'
+import { getPageNavigationStyle } from './navigation-style.js'
 
 export type {
   KitPageSecondFloorGuideInterruptReason,
@@ -771,6 +772,7 @@ function PullRefreshSlot({
     }
   }, [status, state.dy, threshold])
   const custom = typeof indicator === 'function' ? indicator(state) : indicator
+  const ElasticWaveIndicator = getKitPageCapabilities().ElasticWaveIndicator
   const active = triggered || postRefreshRetract || rawDy > 0 || guidePeekActive
   const slotClasses = [
     'mptk-kit-pull-refresh',
@@ -780,7 +782,7 @@ function PullRefreshSlot({
 
   return (
     <View className={slotClasses} style={{ height: `${String(restHeight)}px` }}>
-      {custom ?? (
+      {custom ?? (ElasticWaveIndicator ? (
         <ElasticWaveIndicator
           state={state}
           dark={dark}
@@ -807,7 +809,7 @@ function PullRefreshSlot({
           switchRange={switchRange}
           waveFlattenMs={waveFlattenMs}
         />
-      )}
+      ) : null)}
     </View>
   )
 }
@@ -1128,12 +1130,14 @@ export function KitPage({
   const globalSecondFloorPolicy = getSecondFloorPolicy()
   const pullEnabled = pullDownRefresh !== undefined && pullDownRefresh !== false
   const pagePullOptions = typeof pullDownRefresh === 'object' ? pullDownRefresh : undefined
-  if (!builtInScroll && (pullEnabled || secondFloor !== undefined || onReachBottom !== undefined)) {
+  const invalidScrollOptionWarn = !builtInScroll && (pullEnabled || secondFloor !== undefined || onReachBottom !== undefined)
+  useEffect(() => {
+    if (!invalidScrollOptionWarn) return
     console.warn(
       '[mp-taro-kit/kit-page] scroll={false} 时 pullDownRefresh / secondFloor / onReachBottom 不会生效；'
       + '请配置 runtime.kitPage.scroll: true 或传 scroll={true}',
     )
-  }
+  }, [invalidScrollOptionWarn])
   const mergedPull = mergePullDownRefreshPolicy(pagePullOptions, globalPullPolicy, kitPageDefaults.pullDownRefresh)
   const mergedSecondFloor = mergeSecondFloorPolicy(secondFloor, globalSecondFloorPolicy, kitPageDefaults.secondFloor)
   const lifecycleRefreshRef = useRef<(() => Promise<void>) | null>(null)
@@ -1365,12 +1369,14 @@ export function KitPage({
   const secondFloorIndicatorThreshold = pullGeometry.secondFloorIndicatorThreshold
     ?? Math.max(effectiveSecondFloorThreshold - pullGeometry.leadingInset, 0)
   const maxDistanceFloor = Math.max(refreshThreshold, pullGeometry.triggerThreshold)
-  if (hasRefresh && configuredMaxDistance < maxDistanceFloor) {
+  const maxDistanceClampedWarn = hasRefresh && configuredMaxDistance < maxDistanceFloor
+  useEffect(() => {
+    if (!maxDistanceClampedWarn) return
     console.warn(
       `[mp-taro-kit/kit-page] pullDownRefresh.maxDistance (${String(configuredMaxDistance)}) 小于 threshold `
       + `(${String(refreshThreshold)}) 或实际触发阈值 (${String(maxDistanceFloor)})，已按 ${String(maxDistanceFloor)} 纠正`,
     )
-  }
+  }, [maxDistanceClampedWarn, configuredMaxDistance, refreshThreshold, maxDistanceFloor])
   const gradientHeight = resolvePositiveNumber(
     mergedPull.backgroundHeight,
     Math.max(pullGeometry.triggerSnap, pullGeometry.refreshSnap),
@@ -1476,10 +1482,10 @@ export function KitPage({
   }, [builtInScroll])
   // resize 监听只跟 builtInScroll 走，不让内联 header 的每次渲染反复 off/on。
   useEffect(() => {
-    if (!builtInScroll) return
+    if (!builtInScroll || typeof Taro.onWindowResize !== 'function') return undefined
     Taro.onWindowResize(measureLayout)
     return () => {
-      Taro.offWindowResize(measureLayout)
+      if (typeof Taro.offWindowResize === 'function') Taro.offWindowResize(measureLayout)
     }
   }, [measureLayout, builtInScroll])
   // 同一 header 节点内部高度动态变化无 ResizeObserver 监听：由 window resize / useDidShow / 顶部区显隐变化重算。
@@ -1487,6 +1493,33 @@ export function KitPage({
     measureLayout()
   }, [measureLayout, navBarProps === null, header != null])
 
+  const capabilities = getKitPageCapabilities()
+  const LoadingFollowCount = capabilities.LoadingFollowCount
+  const useSecondFloorGuide = capabilities.useSecondFloorGuide ?? noopUseSecondFloorGuide
+  const defaultLoadingUiEnabled = getKitConfig().runtime.loading.defaultUi
+  const missingPullIndicator = hasRefresh && customIndicator === undefined && !capabilities.ElasticWaveIndicator
+  const missingSecondFloorGuide = hasSecondFloor && guideOption !== undefined && !capabilities.useSecondFloorGuide
+  const missingLoadingUi = defaultLoadingUiEnabled && !LoadingFollowCount
+  useEffect(() => {
+    if (missingPullIndicator) {
+      warnMissingCapabilityOnce(
+        'ElasticWaveIndicator',
+        'pullDownRefresh 已开启但 ElasticWaveIndicator 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
+      )
+    }
+    if (missingSecondFloorGuide) {
+      warnMissingCapabilityOnce(
+        'useSecondFloorGuide',
+        'secondFloor.guide 已开启但 useSecondFloorGuide 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
+      )
+    }
+    if (missingLoadingUi) {
+      warnMissingCapabilityOnce(
+        'LoadingFollowCount',
+        'runtime.loading.defaultUi 已开启但 LoadingFollowCount 未注册；请显式 import \'mp-taro-kit/kit-page/with-features\'',
+      )
+    }
+  }, [missingPullIndicator, missingSecondFloorGuide, missingLoadingUi])
   const guide = useSecondFloorGuide({
     guide: guideOption,
     enabled: hasSecondFloor,
@@ -1571,7 +1604,7 @@ export function KitPage({
   const hidden = new Set<string>(hideActions)
   const items: ReactNode[] = []
 
-  if (backToTop) {
+  if (backToTop && !hidden.has('backToTop')) {
     items.push(<BackToTop key="backToTop" visible={visible} onClick={handleBack} />)
   }
   for (const action of actions) {
@@ -1941,6 +1974,9 @@ export function KitPage({
       : (refreshTriggered || preRefreshSettling)
         ? pullGeometry.refreshSnap
         : (hasRefresh && refreshRetracting ? 0 : guide.snap)
+  const snapDurationMs = twoLevelPhase !== 'idle' || guide.snap !== null
+    ? secondFloorTransition.durationMs
+    : (hasRefresh && refreshRetracting ? pullTransition.retractMs : pullTransition.settleMs)
   const motionDisabled = twoLevelPhase !== 'idle' || refreshTriggered || preRefreshSettling || (hasRefresh && refreshRetracting)
   const bounces = twoLevelPhase !== 'idle' ? false : scrollBounces
   // navBar 与 header 统一包成顶部固定区，作为 MotionScroll header 槽与一楼/二楼同拍联动。
@@ -1984,7 +2020,7 @@ export function KitPage({
           <ToastBottomOffsetContext.Provider value={toastBottomOffset}>
             {hosts.map((Host, index) => <Host key={`mptk-command-host-${String(index)}`} />)}
           </ToastBottomOffsetContext.Provider>
-          {getKitConfig().runtime.loading.defaultUi
+          {defaultLoadingUiEnabled && LoadingFollowCount
             ? <LoadingFollowCount bottomOffset={loadingBottomOffset} />
             : null}
           {builtInScroll ? (
@@ -2002,7 +2038,7 @@ export function KitPage({
                   damping={refreshDamping}
                   snapPoints={[0]}
                   activeSnap={activeSnap}
-                  snapDuration={secondFloorTransition.durationMs}
+                  snapDuration={snapDurationMs}
                   snapEasing={secondFloorTransition.easing}
                   thresholds={motionThresholds}
                   scrollToTopToken={scrollTopToken}

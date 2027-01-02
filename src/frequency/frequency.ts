@@ -58,15 +58,25 @@ interface LockEntry {
   record?: FrequencyRecord
 }
 
-const customStoreIds = new WeakMap<FrequencyStore, number>()
-let nextCustomStoreId = 1
+interface CustomStoreIdSlot {
+  ids: WeakMap<FrequencyStore, number>
+  next: number
+}
+
+function customStoreIdSlot(): CustomStoreIdSlot {
+  return createSingleton<CustomStoreIdSlot>('frequency-custom-store-ids', () => ({
+    ids: new WeakMap<FrequencyStore, number>(),
+    next: 1,
+  }))
+}
 
 function storeLockId(store: FrequencyStore): number {
-  let id = customStoreIds.get(store)
+  const slot = customStoreIdSlot()
+  let id = slot.ids.get(store)
   if (id === undefined) {
-    id = nextCustomStoreId
-    nextCustomStoreId += 1
-    customStoreIds.set(store, id)
+    id = slot.next
+    slot.next += 1
+    slot.ids.set(store, id)
   }
   return id
 }
@@ -218,7 +228,12 @@ function resolveStorage(
   if (custom !== undefined) {
     return { store: wrapStore(custom), lockKey: `custom:${storeLockId(custom)}:${storageKey}` }
   }
-  if (scope === 'session') return { store: createSessionStore(), lockKey: `session:${storageKey}` }
+  if (scope === 'session') {
+    return {
+      store: createSessionStore(namespace),
+      lockKey: `session:${encodeURIComponent(namespace)}:${storageKey}`,
+    }
+  }
   const prefix = resolvePrefix(config)
   return {
     store: createLocalStore({ namespace, resolvePrefix: () => prefix }),

@@ -504,9 +504,7 @@ export function createPageLifecycle(
         try {
           // 启动门通过后先给 scope 一份原始参数快照；后续行为直接改 paramsView，每次变更立即刷新快照。
           refreshParamsSnapshot()
-          await runHostPhase(runner, 'load', () => {
-            readOnLoad()?.(createPageContext())
-          }, PAGE_LOG, isActive)
+          await runHostPhase(runner, 'load', () => readOnLoad()?.(createPageContext()), PAGE_LOG, isActive)
         } finally {
           loadGate.resolve()
         }

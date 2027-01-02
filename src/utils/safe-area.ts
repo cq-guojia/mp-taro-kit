@@ -49,6 +49,7 @@ export interface SafeAreaSnapshot {
 export interface SafeAreaStore {
   readonly getSnapshot: () => SafeAreaSnapshot
   readonly configure: (faces: SafeAreaFaces) => void
+  readonly subscribe: (listener: () => void) => () => void
 }
 
 /** 内部类型：测试复位口不对外暴露，只由 resetKitForTests 使用。 */
@@ -69,8 +70,17 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
     configured: false,
   }
 
+  const listeners = new Set<() => void>()
+  const notify = (): void => {
+    for (const listener of listeners) listener()
+  }
+
   return {
     getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     configure: (faces) => {
       const statusBar = faces.statusBarHeight ?? 0
       const menu = faces.menuButton
@@ -89,6 +99,7 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
       // 底部横条取注入真值，负数（异常机型）夹到 0。不在这里加呼吸间距——那是样式职责。
       const bottom = Math.max(faces.bottomInset ?? 0, 0)
       snapshot = { statusBar, navbar, top: statusBar + navbar, bottom, menuButton, configured: true }
+      notify()
     },
     resetForTests: () => {
       snapshot = {
@@ -99,6 +110,7 @@ function createSafeAreaStore(): SafeAreaStoreInternal {
         menuButton: { top: 0, height: 0 },
         configured: false,
       }
+      notify()
     },
   }
 }

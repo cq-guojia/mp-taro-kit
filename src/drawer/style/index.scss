@@ -1,6 +1,5 @@
 // 只用长写属性：Skyline 的简写属性里 var() 不生效。
-// 遮罩不自绘：Drawer 引用 overlay 的 .mptk-overlay，样式随组件出口一起带齐。
-@use '../../overlay/style/index.scss';
+// 遮罩不自绘：Drawer 引用 overlay 的 .mptk-overlay，overlay 样式由出口 index.ts 以 CSS 模块 import 带入。
 
 .mptk-drawer {
   position: relative;
@@ -10,16 +9,16 @@
 
 .mptk-drawer__panel {
   position: fixed;
-  top: var(--mptk-s-zero);
-  bottom: var(--mptk-s-zero);
+  top: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   width: var(--mptk-c-drawer-w);
   background-color: var(--mptk-surface-1);
   /* 抽屉固定让到导航栏下（内容区 padding 已含状态栏 + 导航栏），这里不再叠顶部内边距。 */
-  padding-top: var(--mptk-s-zero);
+  padding-top: 0;
   padding-right: var(--mptk-space-4);
-  padding-bottom: var(--mptk-s-zero);
+  padding-bottom: 0;
   padding-left: var(--mptk-space-4);
   transition-property: transform;
   transition-duration: var(--mptk-c-motion-duration);
@@ -52,7 +51,7 @@
 
 
 .mptk-drawer__panel--left {
-  left: var(--mptk-s-zero);
+  left: 0;
   transform: translateX(-100%);
 }
 
@@ -63,7 +62,7 @@
 
 
 .mptk-drawer__panel--right {
-  right: var(--mptk-s-zero);
+  right: 0;
   transform: translateX(100%);
 }
 

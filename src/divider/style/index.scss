@@ -1,3 +1,4 @@
+@use '../../design/tokens' as t;
 /* Divider：分隔线与带文字档。 */
 .mptk-divider {
   /* 可调外观的局部变量：prop 内联覆盖，默认值全部落回主题 token。 */
@@ -6,7 +7,7 @@
   --mptk-c-divider-font: var(--mptk-font-xs);
   --mptk-c-divider-inset: 0;
   box-sizing: border-box;
-  width: var(--mptk-s-full);
+  width: 100%;
   height: var(--mptk-c-border-w);
   background-color: var(--mptk-c-divider-line);
   padding-right: var(--mptk-c-divider-inset);
@@ -22,7 +23,7 @@
   flex-direction: row;
   align-items: center;
   height: auto;
-  background-color: var(--mptk-s-transparent);
+  background-color: transparent;
 }
 
 
@@ -64,3 +65,5 @@
   flex: none;
   width: var(--mptk-c-divider-stub);
 }
+
+@include t.private-divider;

@@ -2,7 +2,7 @@ import type { Result, ResultError } from 'js-utils-depot/result'
 import { getFaces } from '../platform/configure.js'
 import { getKitConfig } from '../config/kit-config.js'
 import type { PageStackEntry } from '../platform/faces.js'
-import { clearParams, clearPendingParams, setParams, setPendingParams, takeParams } from './channel.js'
+import { clearParams, clearPendingParams, setParams, setPendingParams, takeParams, takePendingParams } from './channel.js'
 import {
   beginGuardedNavigation,
   CANCELLED,
@@ -178,7 +178,7 @@ async function dispatchBack(delta: number, params?: RouteParams): Promise<Dispat
 }
 
 async function dispatchRedirect(mode: RedirectMode | undefined, path: string, params?: RouteParams): Promise<boolean> {
-  if (mode === 'push') return callFaces('navigateTo', path, params)
+  if (mode === 'push') return dispatchPush(path, params, false)
   if (mode === 'reLaunch') return callFaces('reLaunch', path, params)
   return callFaces('redirectTo', path, params)
 }
@@ -230,6 +230,9 @@ async function run(
   }
   const ticket = begun.ticket
   let error: ResultError | undefined
+  if (action !== 'back' && /[?#]/.test(path)) {
+    warn(`path 带查询串或 hash，将被归一化剥离：${path}；参数请放 params`)
+  }
   let finalPath = normalizePath(path)
   let from = ''
   const meta = options.meta ?? {}
@@ -267,6 +270,9 @@ async function run(
       return routeFailure(routeError('cancelled', '跳转已被新的导航取代'))
     }
     if (redirect !== null) {
+      if (/[?#]/.test(redirect.to)) {
+        warn(`重定向 path 带查询串或 hash，将被归一化剥离：${redirect.to}；参数请放 params`)
+      }
       finalPath = normalizePath(redirect.to)
       await dispatchRedirect(redirect.mode, finalPath, redirect.params)
     } else {
@@ -382,9 +388,6 @@ function planOf(input: RouteTarget): NavPlan {
   if (/[?#]/.test(path)) {
     throw new TypeError(`[mp-taro-kit/router] path 不能带查询串或 hash（会被归一化剥掉）：${path}；参数请放 params`)
   }
-  if (action === 'switchTab') {
-    return { action, path, params, meta: raw.meta, force: raw.force === true }
-  }
   return { action, path, params, meta: raw.meta, force: raw.force === true }
 }
 
@@ -407,7 +410,8 @@ async function navigate(target: RouteTarget): Promise<Result<RouteOutcome>> {
 function consumeParams(): RouteParams | null {
   const stack = currentStack()
   const current = stack[stack.length - 1]
-  return current === undefined ? null : takeParams(current)
+  if (current === undefined) return null
+  return takeParams(current) ?? takePendingParams(pagePath(current))
 }
 
 function beforeEach(fn: BeforeHook): RouteGuardDisposer {
@@ -503,5 +507,6 @@ const router = new Proxy(routerBase, {
   },
 })
 
+export { router }
 export default router
 export type { NavigateOptions } from '../platform/faces.js'

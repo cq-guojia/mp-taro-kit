@@ -157,10 +157,12 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
   assert.match(js, /stateRef\.current\.visible \|\| bumpingRef\.current/, '点击闸门必须读权威 visible，且动画期间不重放')
   assert.equal((js.match(/onClick: onBlockedClick/g) ?? []).length, 2, '遮罩与角标各挂一份点击（Skyline 不保证认 pointer-events）')
 
-  const style = read('dist/kit-page/style/loading-follow-count.css')
-  assert.match(style, /\.mptk-spinner/, '细出口样式必须带 Spinner 绘制')
-  assert.match(style, /mptk-spinner-rotate/, '细出口样式必须带 Spinner 旋转')
-  assert.match(style, /pointer-events: none/)
+  const style = read('dist/kit-page/style/index.css')
+  /* V1 后 spinner 绘制不再 Sass 内联进 kit-page 聚合，随兄弟 CSS import（loading 出口）带入。 */
+  const styleWithDeps = style + read('dist/loading/style/index.css')
+  assert.match(styleWithDeps, /\.mptk-spinner/, 'KitPage 出口（含依赖样式）必须带 Spinner 绘制')
+  assert.match(styleWithDeps, /mptk-spinner-rotate/, 'KitPage 出口（含依赖样式）必须带 Spinner 旋转')
+  assert.match(styleWithDeps, /pointer-events:\s*none/)
   const bumpRule = ruleBody(style, '.mptk-fb-loading-follow__bump-a')
   assert.match(bumpRule, /animation-timing-function:\s*linear/, 'ease-in-out 会让落地前悬停，重力感靠关键帧密度表达')
   assert.match(bumpRule, /transform-origin:\s*50% 100%/, '压扁必须以底边为原点，否则底部离地')
@@ -235,7 +237,7 @@ test('发布产物里：全透明拦截、角标样式、弹珠三下与零时�
 
 test('动画时长单一真源：JS 节流窗口与 CSS animation-duration 同值', () => {
   const js = read('dist/kit-page/LoadingFollowCount.js')
-  const style = read('dist/kit-page/style/loading-follow-count.css')
+  const style = read('dist/kit-page/style/index.css')
   const jsMs = Number(/BUMP_DURATION_MS = (\d+)/.exec(js)?.[1])
   const cssMs = Number(/animation-duration:\s*(\d+)ms/.exec(style)?.[1])
   assert.ok(Number.isFinite(jsMs) && Number.isFinite(cssMs), '两侧时长都必须能解析出来')
@@ -266,14 +268,14 @@ test('角标外观走配置：形态从 runtime.loading 读，底衬半透明主
 
 test('角标底衬：ring 圆形、blocks 横向圆角条，弹跳挂在底衬节点上', () => {
   const js = read('dist/kit-page/LoadingFollowCount.js')
-  const style = read('dist/kit-page/style/loading-follow-count.css')
+  const style = read('dist/kit-page/style/index.css')
 
   /* 底衬节点自身带形态类与 bump 类；图标是它的子节点，起跳时整块一起动。 */
   assert.match(js, /mptk-fb-loading-follow__badge mptk-fb-loading-follow__badge--\$\{variant\}/, '角标缺底衬节点')
   assert.match(js, /bump === 0 \? '' : bump % 2 === 1 \? 'mptk-fb-loading-follow__bump-a'/, '弹跳类必须挂在底衬节点上')
 
   const ring = ruleBody(style, '.mptk-fb-loading-follow__badge--ring')
-  assert.match(ring, /border-radius:\s*var\(--mptk-s-radius-full\)/, 'ring 形态底衬是正圆')
+  assert.match(ring, /border-radius:\s*100%/, 'ring 形态底衬是正圆')
   assert.match(ring, /width:\s*72px/)
 
   const blocks = ruleBody(style, '.mptk-fb-loading-follow__badge--blocks')
@@ -326,7 +328,7 @@ test('角标底部偏移：页面级 > 全局，rpx 叠加在安全区/默认基
   assert.match(kitDts, /loadingBottomOffset\?: number/)
 
   // 样式表仍保留默认基线 bottom: var(--mptk-space-4)，偏移只由 inline calc 叠加，不写死在类里。
-  const scss = read('src/kit-page/style/loading-follow-count.scss')
+  const scss = read('src/kit-page/style/_loading-follow-count.scss')
   assert.match(scss, /\.mptk-fb-loading-follow\s*\{[^}]*bottom:\s*var\(--mptk-space-4\)/)
 })
 

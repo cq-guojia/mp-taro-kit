@@ -12,9 +12,17 @@ export interface Codec {
 const DATE_MARK = '__mptk_date__'
 
 function markDates(value: unknown): unknown {
-  if (value instanceof Date) return { [DATE_MARK]: value.toISOString() }
+  if (value instanceof Date) {
+    // Invalid Date 调 toISOString 会抛 RangeError：对齐原生 JSON.stringify 返回 null。
+    return Number.isNaN(value.getTime()) ? null : { [DATE_MARK]: value.toISOString() }
+  }
   if (Array.isArray(value)) return value.map(markDates)
   if (value !== null && typeof value === 'object') {
+    const withToJSON = value as { toJSON?: unknown }
+    if (typeof withToJSON.toJSON === 'function') {
+      const converted = (withToJSON.toJSON as () => unknown)()
+      return converted === value ? converted : markDates(converted)
+    }
     // 无原型对象：JSON 数据里合法的自有键 "__proto__" 不能赋值到普通对象的原型上，
     // 否则会被 JSON.stringify 整只丢掉（静默丢字段）。
     const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>

@@ -1,8 +1,6 @@
-@use '../../popup/style/index.scss' as popup;
-@use '../../command-host/style/index.scss';
-
-
+@use '../../design/tokens' as t;
 /* 图片弹窗：图片 + 按钮纵向排列；多图交给 Swiper，红点用原生 indicator。
+   依赖的 popup / command-host 样式由出口 index.ts 以 CSS 模块 import 带入。
    对齐走内联 justifyContent（center / flex-start / flex-end），这里只管排布与间距。 */
 .mptk-image-popup__single,
 .mptk-image-popup__slider {
@@ -94,3 +92,5 @@
   display: block;
   flex: 0 0 auto;
 }
+
+@include t.private-image-popup;

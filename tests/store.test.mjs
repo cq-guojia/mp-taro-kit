@@ -5,11 +5,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
-const mod = await import(pathToFileURL(join(root, 'dist/store/index.js')).href)
+const light = await import(pathToFileURL(join(root, 'dist/store/index.js')).href)
+const mod = await import(pathToFileURL(join(root, 'dist/store/with-middleware.js')).href)
 const { createKitStore, setDefaultPersistStorage } = mod.default
 const { resetKitForTests } = await import(pathToFileURL(join(root, 'dist/testing/index.js')).href)
 
@@ -28,6 +30,38 @@ test('store 出口不含 React / Taro，Node 可直接加载', () => {
   assert.equal(typeof resetKitForTests, 'function')
   assert.equal(typeof mod.StoreApi, 'undefined')
   assert.equal(typeof mod.StateCreator, 'undefined')
+})
+
+test('轻量 store 入口不带 zustand 中间件（尤其 immer），且与重型入口共享注册表', () => {
+  assert.doesNotMatch(readFileSync(join(root, 'dist/store/index.js'), 'utf8'), /zustand\/middleware/)
+  resetKitForTests()
+  const init = (set) => ({ n: 0, setN: (v) => set({ n: v }) })
+  const a = light.default.createKitStore(init, { id: 'shared-core' })
+  const b = createKitStore(init, { id: 'shared-core' })
+  assert.equal(a, b, '同 id 轻量与重型入口必须复用同一实例')
+})
+
+test('轻量 store 收到中间件选项时显式报错并指引迁移到 with-middleware', () => {
+  resetKitForTests()
+  const init = (set) => ({ n: 0, setN: (v) => set({ n: v }) })
+  assert.throws(
+    () => light.createKitStore(init, { id: 'lw-immer', immer: true }),
+    /immer.*with-middleware/,
+  )
+  assert.throws(
+    () => light.createKitStore(init, { id: 'lw-selector', subscribeWithSelector: true }),
+    /subscribeWithSelector.*with-middleware/,
+  )
+  assert.throws(
+    () => light.createKitStore(init, { id: 'lw-persist', persist: { name: 'x' } }),
+    /persist.*with-middleware/,
+  )
+  assert.throws(
+    () => light.createKitStore(init, { id: 'lw-combo', immer: true, persist: { name: 'x' } }),
+    /immer \/ persist.*with-middleware/,
+  )
+  const ok = light.createKitStore(init, { id: 'lw-false', immer: false, subscribeWithSelector: false })
+  assert.equal(ok.getState().n, 0)
 })
 
 test('同 id 返回同一实例，不同 id 互相隔离', () => {

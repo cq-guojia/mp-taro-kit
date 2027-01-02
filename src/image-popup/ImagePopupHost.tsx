@@ -26,26 +26,31 @@ export function ImagePopupHost({ className }: ImagePopupHostProps) {
   const scope = hostMountScope(pageKey)
   const state = imagePopupState()
   const [token] = useState(() => `mptk-image-popup-host-${String(nextGlobalSeq('image-popup-host'))}`)
-  const { entries } = useOverlayLifecycle(state.lifecycle, { token, scope })
+  const { entries } = useOverlayLifecycle(state.lifecycle, { token, scope: pageKey })
   const visible = entries.filter((entry) => state.lifecycle.owns(entry.id, token))
 
   useEffect(() => {
     // 身份未就绪时不登记：别让命令侧以为本页有宿主、实际没人认领。
     if (scope === null) return undefined
+    let active = true
     markHostMounted('image-popup', scope || undefined)
     return () => {
+      active = false
       markHostUnmounted('image-popup', scope || undefined)
-      // 宿主卸载时仍打开的条目就地收尾，不能把 Promise 留在半空。
-      const snapshot = state.lifecycle.getSnapshot()
-      for (const id of state.lifecycle.release(token)) {
-        const payload = state.lifecycle.dismiss(id)
-        if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
-          payload.resolve()
+      // 延迟一微任务结算，避免 React StrictMode 同拍卸载-重挂误关弹窗。
+      queueMicrotask(() => {
+        if (active) return
+        const snapshot = state.lifecycle.getSnapshot()
+        for (const id of state.lifecycle.release(token)) {
+          const payload = state.lifecycle.dismiss(id)
+          if (payload !== undefined && snapshot.find((entry) => entry.id === id)?.phase === 'open') {
+            payload.resolve()
+          }
         }
-      }
-      if (!isHostMounted('image-popup')) {
-        state.lifecycle.clear((payload) => payload.resolve())
-      }
+        if (!isHostMounted('image-popup')) {
+          state.lifecycle.clear((payload) => payload.resolve())
+        }
+      })
     }
   }, [token, scope])
 

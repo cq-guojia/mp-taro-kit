@@ -62,9 +62,11 @@ test('auto 主题出口支持运行时切换：明色基线 + 明暗 class 只�
 
 test('跟随主题的颜色 token 必须在明暗两档各自声明，不能在 page 上按明档解析后固定', () => {
   const css = read('../dist/theme/auto.css')
-  const page = css.match(/page\s*\{([^}]*)\}/)?.[1]
+  // V7：page 与 .mptk-light 用选择器组共用浅色基线（一份声明）；页面壳规则单独一条。
+  const pageLight = css.match(/page\s*,\s*\.mptk-light\s*\{([^}]*)\}/)?.[1]
+  const page = css.match(/(?:^|[;}])page\s*\{([^}]*)\}/)?.[1]
   const dark = css.match(/\.mptk-dark\s*\{([^}]*)\}/)?.[1]
-  assert.ok(page && dark, '运行时出口缺 page 或 .mptk-dark 规则')
+  assert.ok(pageLight && page && dark, '运行时出口缺 page / page,.mptk-light 或 .mptk-dark 规则')
 
   // 这两条引用 --mptk-fg / --mptk-fg-3 的 token：var() 在声明元素上解析，
   // 只在 page 声明一次会固定在明档值，.mptk-dark 改 --mptk-fg 也带不动后代。
@@ -72,11 +74,11 @@ test('跟随主题的颜色 token 必须在明暗两档各自声明，不能在 
     ['c-content-popup-head-ink', 'fg'],
     ['c-content-popup-head-ink-2', 'fg-3'],
   ]) {
-    assert.equal(cssValue(page, token), `var(--mptk-${source})`, `page 上 ${token} 必须引用 --mptk-${source}`)
+    assert.equal(cssValue(pageLight, token), `var(--mptk-${source})`, `page/.mptk-light 上 ${token} 必须引用 --mptk-${source}`)
     assert.equal(cssValue(dark, token), `var(--mptk-${source})`, `.mptk-dark 上 ${token} 必须重新声明并引用 --mptk-${source}`)
   }
-  assert.equal(cssValue(page, 'fg'), '#323233', 'page 默认明档字色取 Vant 4 的 #323233，非纯黑')
-  assert.ok(/(?:^|\n)\s*color:\s*var\(--mptk-fg\);/.test(page), 'page 必须把语义字色真正应用，不能只定义变量让宿主落系统纯黑')
+  assert.equal(cssValue(pageLight, 'fg'), '#323233', 'page/.mptk-light 明档字色取 Vant 4 的 #323233，非纯黑')
+  assert.ok(/(?:^|[;{])\s*color:\s*var\(--mptk-fg\);/.test(page), 'page 必须把语义字色真正应用，不能只定义变量让宿主落系统纯黑')
   assert.equal(cssValue(dark, 'fg'), '#e6e8eb', '.mptk-dark 字色必须翻亮，head-ink 随之解析到亮值')
 })
 

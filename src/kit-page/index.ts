@@ -1,3 +1,8 @@
+import '../overlay/style/index.css'
+import '../loading/style/index.css'
+import '../close-glyph/style/index.css'
+import '../nav-bar/style/index.css'
+import '../icon/fonts/common-base/style/index.css'
 import './style/index.css'
 
 export {
@@ -39,7 +44,6 @@ export type {
   KitPageSecondFloorGuideOptions,
   KitPageSecondFloorGuideInterruptReason,
 } from './second-floor-guide-types.js'
-export { ElasticWaveIndicator, type ElasticWaveIndicatorProps } from './ElasticWaveIndicator.js'
 export { SafeArea, type SafeAreaProps } from './SafeArea.js'
 // 不用 <KitPage> 壳的函数页面，用它补上分享回调（与壳内置桥接同一份实现）。
 export { usePageShare } from './use-page-share.js'
@@ -62,7 +66,7 @@ export {
   VisibilityProvider,
   useComponentVisible,
   type VisibilityProviderProps,
-} from './visibility-context.js'
+} from '../hooks/visibility-context.js'
 // 本页路由快照。
 export { usePageRoute } from './use-page-route.js'
 // 本页路由参数快照（页面级行为 / 页面钩子直接修改后的结果）。

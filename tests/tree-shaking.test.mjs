@@ -205,7 +205,7 @@ test('store 底座可单独打包：不带 React / Taro（zustand vanilla 为 ex
   try {
     const output = await bundleDefault(['createKitStore'], dir, join(root, 'dist/store/index.js'))
     assert.match(output, /\bsignatureOf\b/, 'store 产物缺 createKitStore 的实现')
-    for (const gone of ['react', 'useSyncExternalStore', '@tarojs']) {
+    for (const gone of ['react', 'useSyncExternalStore', '@tarojs', 'zustand/middleware']) {
       assert.doesNotMatch(output, forbiddenPattern(gone), `store 产物混进了 ${gone}`)
     }
     assert.doesNotMatch(output, /window\.localStorage|require\(['"]window['"]\)/, 'store 产物不应真调用 window')
@@ -253,7 +253,7 @@ test('品牌色角色派生可单独打包：零平台依赖，不带 React / Ta
     for (const kept of ['function deriveButtonRoles(', 'function contrastRatio(']) {
       assert.match(output, new RegExp(kept.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `品牌色产物缺 ${kept}`)
     }
-    for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--', 'resolveButtonColor']) {
+    for (const gone of ['react', 'useState', '@tarojs', 'mptk-btn--', 'resolveButtonColor', 'DEFAULT_KIT_CONFIG', 'secondFloor']) {
       assert.doesNotMatch(output, forbiddenPattern(gone), `纯派生产物混进了 ${gone}`)
     }
   } finally {
@@ -469,22 +469,25 @@ test('Loading 子入口只带计数命令，不连带 Dialog / Toast / 任何界
   }
 })
 
-test('router 公开出口只留高层默认对象，不导出低层五函数与 buildUrl', async () => {
+test('router 公开出口具名导出 router 门面，不导出低层五函数与 buildUrl', async () => {
   const mod = await import(pathToFileURL(join(root, 'dist/router/index.js')).href)
   assert.equal(typeof mod.default?.to, 'function')
-  for (const gone of ['router', 'navigateTo', 'redirectTo', 'switchTab', 'reLaunch', 'navigateBack', 'buildUrl']) {
+  assert.equal(mod.router, mod.default, '具名 router 与默认门面同实例')
+  for (const gone of ['navigateTo', 'redirectTo', 'switchTab', 'reLaunch', 'navigateBack', 'buildUrl']) {
     assert.equal(gone in mod, false, `router 出口不该再具名导出 ${gone}`)
   }
 })
 
-test('http 公开出口只留默认门面，8 个运行时值都在默认对象上', async () => {
+test('http 公开出口同时提供默认门面与可摇树具名导出', async () => {
   const mod = await import(pathToFileURL(join(root, 'dist/http/index.js')).href)
   for (const name of [
     'createHttp', 'configureHttp', 'getHttp', 'bearerAuth',
     'HttpError', 'normalizeError', 'isCancelled', 'RETRYABLE_METHODS',
   ]) {
-    assert.equal(typeof mod.default?.[name], name === 'RETRYABLE_METHODS' ? 'object' : 'function', `http 默认对象缺 ${name}`)
-    assert.equal(name in mod, false, `http 出口不该再具名导出 ${name}`)
+    const expected = name === 'RETRYABLE_METHODS' ? 'object' : 'function'
+    assert.equal(typeof mod.default?.[name], expected, `http 默认对象缺 ${name}`)
+    assert.equal(typeof mod[name], expected, `http 出口缺具名 ${name}`)
+    assert.equal(mod[name], mod.default[name], `http 具名 ${name} 与默认门面不同源`)
   }
 })
 
@@ -597,6 +600,24 @@ test('跨引擎布局原语三出口互相独立：grid-view / list-view / scrol
     for (const gone of ['mptk-grid-view', 'mptk-list-view', 'GridView', 'ListView']) {
       assert.doesNotMatch(section, forbiddenPattern(gone), `只引 ScrollSection 却带进了 ${gone}`)
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('极简 KitPage 入口不串入按需重型能力、immer 与整份默认配置', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mptk-shake-'))
+  try {
+    const output = await bundle(['KitPage'], dir, join(root, 'dist/kit-page/index.js'))
+    assert.match(output, /function KitPage\(/, '极简 KitPage 缺核心壳')
+    for (const gone of [
+      'function ElasticWaveIndicator(', 'function useSecondFloorGuide(', 'function LoadingFollowCount(',
+      'function createFrequency(', 'zustand/middleware',
+    ]) {
+      assert.doesNotMatch(output, forbiddenPattern(gone), `极简 KitPage 混进了 ${gone}`)
+    }
+    const withFeatures = await bundle(['ElasticWaveIndicator'], dir, join(root, 'dist/kit-page/with-features.js'))
+    assert.match(withFeatures, /function ElasticWaveIndicator\(/, '按需入口缺指示器实现')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

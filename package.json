@@ -1,6 +1,6 @@
 {
   "name": "mp-taro-kit",
-  "version": "7.1.24",
+  "version": "7.1.25",
   "description": "基于 Taro + React 的小程序基础库（kit）：统一配置、运行时底座、store 底座与可细粒度引用的 UI 容器能力",
   "license": "MIT",
   "type": "module",
@@ -17,7 +17,13 @@
     "./dist/js-utils/dayjs/plugin/*.js",
     "./dist/js-utils/dayjs/plugin/*.cjs",
     "./dist/js-utils/dayjs/locale/*.js",
-    "./dist/js-utils/dayjs/locale/*.cjs"
+    "./dist/js-utils/dayjs/locale/*.cjs",
+    "./dist/kit-page/with-features.js",
+    "./dist/kit-page/with-features.cjs",
+    "./dist/icon/registry-all.js",
+    "./dist/icon/registry-all.cjs",
+    "./dist/icon/style-all.js",
+    "./dist/icon/style-all.cjs"
   ],
   "exports": {
     "./js-utils/delay": {
@@ -112,6 +118,11 @@
       "import": "./dist/store/react.js",
       "require": "./dist/store/react.cjs"
     },
+    "./store/with-middleware": {
+      "types": "./dist/store/with-middleware.d.ts",
+      "import": "./dist/store/with-middleware.js",
+      "require": "./dist/store/with-middleware.cjs"
+    },
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js",
@@ -156,6 +167,16 @@
       "types": "./dist/icon/host-packs.d.ts",
       "import": "./dist/icon/host-packs.js",
       "require": "./dist/icon/host-packs.cjs"
+    },
+    "./icon/registry-all": {
+      "types": "./dist/icon/registry-all.d.ts",
+      "import": "./dist/icon/registry-all.js",
+      "require": "./dist/icon/registry-all.cjs"
+    },
+    "./icon/style-all": {
+      "types": "./dist/icon/style-all.d.ts",
+      "import": "./dist/icon/style-all.js",
+      "require": "./dist/icon/style-all.cjs"
     },
     "./text": {
       "types": "./dist/text/index.d.ts",
@@ -246,6 +267,11 @@
       "types": "./dist/kit-page/index.d.ts",
       "import": "./dist/kit-page/index.js",
       "require": "./dist/kit-page/index.cjs"
+    },
+    "./kit-page/with-features": {
+      "types": "./dist/kit-page/with-features.d.ts",
+      "import": "./dist/kit-page/with-features.js",
+      "require": "./dist/kit-page/with-features.cjs"
     },
     "./share": {
       "types": "./dist/share/index.d.ts",
