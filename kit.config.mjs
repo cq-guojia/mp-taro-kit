@@ -723,8 +723,8 @@ export default {
       "bounces": false,         // 到顶/到底弹性回弹；默认 false（未配置刷新/二楼时不拉出底色），显式 true 恢复
       "pullDownRefresh": {      // 下拉刷新默认样式、阈值与外观；实际开启由页面传 pullDownRefresh={{ onRefresh }}
         "style": "base",        // base = 底座统一指示器；native-black / native-white = 兼容键，统一走底座指示器
-        "threshold": 45,        // 触发刷新的下拉距离（px，微信默认 45）
-        "maxDistance": 90,      // 自定义指示器最大下拉位移（px），只约束自定义指示器绘制
+        "threshold": 76,        // 触发刷新的下拉距离（px，28px 圆环上下各 24px 留白）
+        "maxDistance": 152,     // 自定义指示器最大下拉位移（px，保持 2 × threshold），只约束自定义指示器绘制
         "maxOverscroll": null,  // 整页越界物理上限（px）；null = 自动推导（手势触发点 + max(45% 视口高, 320)）
         "backgroundHeight": null, // 纵向渐变可见高度 / 露出画布高度（px）；null = 对齐触发点与停驻点的较大值
         "safeTop": "auto",      // 无导航栏自定义页顶部避让：auto（只避状态栏，停驻高度不变）/ status-bar（同 auto）/ none / 显式 px

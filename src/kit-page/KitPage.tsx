@@ -1357,6 +1357,7 @@ export function KitPage({
       || mergedPull.content !== undefined
       || mergedPull.pulling !== undefined
       || mergedPull.loading !== undefined,
+    hasRefresh,
     hasSecondFloor,
     secondFloorThreshold,
   })

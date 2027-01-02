@@ -255,8 +255,8 @@ test('runtime.kitPage 默认值、校验、形状白名单与生成表同源', (
   assert.equal(cfg.bounces, false, '默认禁止未配置刷新/二楼时下拉露底')
   assert.deepEqual(cfg.pullDownRefresh, {
     style: 'base',
-    threshold: 45,
-    maxDistance: 90,
+    threshold: 76,
+    maxDistance: 152,
     maxOverscroll: null,
     backgroundHeight: null,
     safeTop: 'auto',
@@ -992,7 +992,7 @@ test('问题 10：阈值 / 上限 NaN、0、负数告警并回落合法默认值
     }
     const motion = motionOf(entry.container)
     assert.equal(motion.lowerThreshold, 50)
-    assert.deepEqual(motion.thresholds, [45, 203])
+    assert.deepEqual(motion.thresholds, [76, 203])
     assert.equal(motion.overscrollTopMax, 750, 'full 二楼允许一直拉满整屏视口高度 750')
     moveTo(entry, 80)
     assert.equal(entry.container.querySelector('#ind')?.textContent, 'ready:80')
@@ -3400,12 +3400,26 @@ test('下拉几何 safeTop：auto 只避让状态栏不改停驻高度、status-
       assert.equal(fallback.safeTopInset, 59, `非法 safeTop ${String(bad)} 告警回落 auto`)
       assert.equal(fallback.refreshRestHeight, 80, '非法值回落不改停驻高度')
     }
-    // threshold 小于兜底时停驻取 56，触发阈值保持 threshold
+    // threshold 小于 56 时默认圆环取 max(threshold, ringSize) 避免探出状态栏；自定义指示器保持兜底 56；有/无栏公式一致。
+    const compact45 = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 45 })
+    assert.deepEqual(
+      { rest: compact45.refreshRestHeight, trigger: compact45.triggerThreshold, snap: compact45.refreshSnap },
+      { rest: 45, trigger: 45, snap: 104 },
+      'threshold 45 + 默认圆环：停驻与触发均为 45，不向上探出状态栏',
+    )
+    const compact45NavBar = resolvePullLeadingGeometry({ ...baseInput, isCustomNavigation: false, refreshThreshold: 45 })
+    assert.equal(compact45NavBar.refreshRestHeight, compact45.refreshRestHeight, '有/无导航栏 restHeight 严格一致')
+    const compact45Custom = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 45, hasCustomIndicator: true })
+    assert.deepEqual(
+      { rest: compact45Custom.refreshRestHeight, trigger: compact45Custom.triggerThreshold, snap: compact45Custom.refreshSnap },
+      { rest: 56, trigger: 45, snap: 104 },
+      'threshold 45 + 自定义指示器：槽高保留 56px 兜底，触发与停驻保持 45（不抬升自定义阈值）',
+    )
     const tinyThreshold = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 20 })
     assert.deepEqual(
-      { rest: tinyThreshold.refreshRestHeight, trigger: tinyThreshold.triggerThreshold },
-      { rest: 56, trigger: 20 },
-      'threshold 20：停驻高度取兜底 56，触发阈值仍为 20',
+      { rest: tinyThreshold.refreshRestHeight, trigger: tinyThreshold.triggerThreshold, snap: tinyThreshold.refreshSnap },
+      { rest: 28, trigger: 28, snap: 87 },
+      'threshold 20 + 默认圆环 28：抬升至 ringSize 28，不压扁圆环且不探出状态栏',
     )
     // 二楼保底换算到 max(triggerSnap, refreshSnap) + 48
     const withSf = resolvePullLeadingGeometry({ ...baseInput, refreshThreshold: 45, hasSecondFloor: true, secondFloorThreshold: 60 })
@@ -3459,16 +3473,16 @@ test('下拉几何 safeTop：auto 只避让状态栏不改停驻高度、status-
         onStateChange: (s) => { tinyStatuses.push(s.status) },
       },
     }, '内容'))
-    assert.deepEqual(motionOf(entry.container).thresholds, [79], 'threshold 20：触发点 = 59 + 20')
-    moveTo(entry, 72)
-    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, 'localDy=13 未超过居中距不显环')
-    assert.ok(!tinyStatuses.includes('ready'), '未达 threshold 20 不切 ready')
-    moveTo(entry, 79)
-    assert.equal(tinyStatuses.at(-1), 'ready', 'localDy=20 达触发阈值 ready')
+    assert.deepEqual(motionOf(entry.container).thresholds, [87], 'threshold 20 + ring 28：触发点抬升至 59 + 28')
+    moveTo(entry, 59)
+    assert.equal(entry.container.querySelector('.mptk-wave__ring'), null, '状态栏内不显环')
+    assert.ok(!tinyStatuses.includes('ready'), '未达 28 不切 ready')
+    moveTo(entry, 87)
+    assert.equal(tinyStatuses.at(-1), 'ready', 'localDy=28 达触发阈值 ready')
     assert.ok(entry.container.querySelector('.mptk-wave__ring') !== null, '达触发阈值圆环显现')
     settle(entry)
     await flush()
-    assert.equal(motionOf(entry.container).activeSnap, 79, '停驻点 = 59 + threshold 20（与有导航栏一致）')
+    assert.equal(motionOf(entry.container).activeSnap, 87, '停驻点 = 59 + ringSize 28（与触发一致、不压扁圆环）')
     entry.unmount()
   } finally {
     globalThis.__MPTK_PAGE_NAVIGATION_STYLES__ = prevMeta

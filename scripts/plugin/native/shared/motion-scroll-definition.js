@@ -276,7 +276,7 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
         return {
           _headerBgStyle: 'opacity: 0;',
           _headerBaseStyle: 'opacity: 1;',
-          _headerScrolledStyle: 'opacity: 0; pointer-events: none;',
+          _headerScrolledStyle: 'opacity: 0;',
           _headerBaseHit: true,
           _headerScrolledHit: false,
         }
@@ -287,10 +287,12 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
         bg += ` border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: ${cfg.headerBorderColor};`
       }
       const crossfade = cfg.headerFadeMode === 'crossfade'
+      // pointer-events 统一以 _headerBaseHit / _headerScrolledHit 切换的 .mptk-motion-scroll__passive 为唯一真源；
+      // 严禁再写行内 pointer-events，否则 Skyline 下行内样式会压过 class 兜底导致 scrolled 层永久不可点。
       return {
         _headerBgStyle: bg,
-        _headerBaseStyle: `opacity: ${crossfade ? 1 - value : 1}; pointer-events: ${crossfade && value >= 0.5 ? 'none' : 'auto'};`,
-        _headerScrolledStyle: `opacity: ${value}; pointer-events: ${value <= 0.5 ? 'none' : 'auto'};`,
+        _headerBaseStyle: `opacity: ${crossfade ? 1 - value : 1};`,
+        _headerScrolledStyle: `opacity: ${value};`,
         _headerBaseHit: !(crossfade && value >= 0.5),
         _headerScrolledHit: value > 0.5,
       }

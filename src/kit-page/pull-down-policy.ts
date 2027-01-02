@@ -547,7 +547,9 @@ export interface PullLeadingGeometryInput {
   safeTop?: PullDownRefreshSafeTop
   /** 保留字段（默认圆环外径）：不影响停驻高度。 */
   ringSize?: number
-  /** 保留字段（是否自定义指示器）：不影响停驻高度。 */
+  /** 是否开启下拉刷新：关闭（纯二楼）时二楼阈值保底只基于 `leadingInset + minGap`，不被未启用的默认 refreshThreshold 抬高。 */
+  hasRefresh?: boolean
+  /** 是否自定义指示器：自定义时停驻槽高保留 `PULL_REFRESH_MIN_REST_HEIGHT`（56px）兜底，触发与停驻仍为 `refreshThreshold`。 */
   hasCustomIndicator?: boolean
   /** 是否开启二楼。 */
   hasSecondFloor?: boolean
@@ -581,8 +583,11 @@ export interface PullLeadingGeometry {
 
 /**
  * 顶部避让与停驻几何的唯一真源：四类页面（native / 非沉浸 NavBar / 首屏可见遮挡层 / 无可见顶栏 custom）正交隔离。
- * 无可见顶栏 custom 页（无 NavBar，或 navBar/scrollFade 首屏透明层无可见内容）只改顶部避让起点（safeTop），
- * 停驻槽高与触发/停驻几何保持 `max(threshold, PULL_REFRESH_MIN_REST_HEIGHT)`，不因避让规则改高度或相对位置。
+ * - 默认圆环：`restHeight = max(refreshThreshold, ringSize)`、`triggerThreshold = max(refreshThreshold, restHeight)`，
+ *   保证 `threshold < 56` 时槽子不向上探出 `leadingInset`（状态栏/导航栏下沿）、`threshold < ringSize` 时圆环不被压扁且 `refreshSnap <= triggerSnap`。
+ * - 自定义指示器：`restHeight = max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT)`（不猜自定义节点高度，防裁切），触发与停驻仍为 `refreshThreshold`。
+ * - 无可见顶栏 custom 页（无 NavBar，或 navBar/scrollFade 首屏透明层无可见内容）只改顶部避让起点（safeTop），
+ *   与有导航栏页面共用同一 `restHeight` / `triggerThreshold` 公式，不因避让规则改高度或相对位置。
  */
 export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): PullLeadingGeometry {
   const {
@@ -591,10 +596,20 @@ export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): Pul
     topAreaHeight,
     statusBarHeight,
     refreshThreshold,
+    hasCustomIndicator = false,
+    hasRefresh = true,
     hasSecondFloor = false,
     secondFloorThreshold,
     secondFloorMinGap = 48,
   } = input
+  const ringSize = typeof input.ringSize === 'number' && Number.isFinite(input.ringSize) && input.ringSize > 0
+    ? input.ringSize
+    : DEFAULT_RING_SIZE
+  const restHeight = hasCustomIndicator
+    ? Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT)
+    : Math.max(refreshThreshold, ringSize)
+  const triggerThreshold = hasCustomIndicator ? refreshThreshold : Math.max(refreshThreshold, restHeight)
+  const refreshExtra = hasCustomIndicator ? refreshThreshold : restHeight
   let safeTopMode: PullDownRefreshSafeTop = 'auto'
   if (input.safeTop === 'auto' || input.safeTop === 'status-bar' || input.safeTop === 'none') {
     safeTopMode = input.safeTop
@@ -610,22 +625,23 @@ export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): Pul
   const finalize = (
     leadingInset: number,
     refreshRestHeight: number,
-    triggerThreshold: number,
+    resolvedTriggerThreshold: number,
     refreshExtra: number,
     occludedTop: number,
     safeTopInset: number,
   ): PullLeadingGeometry => {
-    const triggerSnap = leadingInset + triggerThreshold
+    const triggerSnap = leadingInset + resolvedTriggerThreshold
     const refreshSnap = leadingInset + refreshExtra
     const maxSnap = Math.max(triggerSnap, refreshSnap)
+    const secondFloorFloor = hasRefresh ? maxSnap : leadingInset
     const effectiveSecondFloorThreshold = hasSecondFloor && secondFloorThreshold !== undefined
-      ? Math.max(secondFloorThreshold, maxSnap + secondFloorMinGap)
+      ? Math.max(secondFloorThreshold, secondFloorFloor + secondFloorMinGap)
       : undefined
     return {
       occludedTop,
       safeTopInset,
       leadingInset,
-      triggerThreshold,
+      triggerThreshold: resolvedTriggerThreshold,
       refreshRestHeight,
       refreshSnap,
       triggerSnap,
@@ -636,17 +652,16 @@ export function resolvePullLeadingGeometry(input: PullLeadingGeometryInput): Pul
     }
   }
 
-  // 沉浸式遮罩 / native / 非沉浸 NavBar：让出量只按遮挡高度计，停驻点 = 让出 + threshold（旧行为）。
+  // 沉浸式遮罩 / native / 非沉浸 NavBar / 无可见顶栏 custom 页统一使用同一 restHeight / triggerThreshold 公式。
   if (headerOverlay) {
-    return finalize(topAreaHeight, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, topAreaHeight, 0)
+    return finalize(topAreaHeight, restHeight, triggerThreshold, refreshExtra, topAreaHeight, 0)
   }
   const statusBarGap = Math.max(0, statusBarHeight - topAreaHeight)
   if (!isCustomNavigation || statusBarGap <= 0) {
-    return finalize(0, Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT), refreshThreshold, refreshThreshold, 0, 0)
+    return finalize(0, restHeight, triggerThreshold, refreshExtra, 0, 0)
   }
 
-  // 无遮挡 custom 页：只改顶部避让起点，停驻槽高与触发/停驻相对位置保持不变。
+  // 无遮挡 custom 页：只改顶部避让起点，停驻槽高与触发/停驻相对位置和有导航栏时完全一致。
   const inset = safeTopMode === 'none' ? 0 : typeof safeTopMode === 'number' ? safeTopMode : statusBarGap
-  const restHeight = Math.max(refreshThreshold, PULL_REFRESH_MIN_REST_HEIGHT)
-  return finalize(inset, restHeight, refreshThreshold, refreshThreshold, 0, inset)
+  return finalize(inset, restHeight, triggerThreshold, refreshExtra, 0, inset)
 }

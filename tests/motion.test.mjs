@@ -1196,21 +1196,28 @@ test('MotionScroll WebView 降级：headerOverlay 去掉内容顶距、渐显量
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 0/)
   assert.match(fallback.instance.data._headerBgStyle, /border-bottom-color: rgba\(0, 0, 0, 0\.10\)/)
   assert.match(fallback.instance.data._headerBaseStyle, /opacity: 1/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0; pointer-events: none/)
+  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0/)
+  assert.doesNotMatch(fallback.instance.data._headerBaseStyle, /pointer-events/, 'pointer-events 唯一真源为 class')
+  assert.doesNotMatch(fallback.instance.data._headerScrolledStyle, /pointer-events/, 'pointer-events 唯一真源为 class')
+  assert.equal(fallback.instance.data._headerBaseHit, true)
+  assert.equal(fallback.instance.data._headerScrolledHit, false)
 
   fallback.events.length = 0
   fallback.setDataCalls.length = 0
   fallback.instance.onScroll({ detail: { scrollTop: 150 } })
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 0\.5/)
-  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 1; pointer-events: auto/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.5; pointer-events: none/)
+  assert.equal(fallback.instance.data._headerBaseStyle, 'opacity: 1;')
+  assert.equal(fallback.instance.data._headerScrolledStyle, 'opacity: 0.5;')
+  assert.equal(fallback.instance.data._headerBaseHit, true)
+  assert.equal(fallback.instance.data._headerScrolledHit, false)
   assert.equal(fallback.events.filter((item) => item.name === 'headerstatechange').length, 0, '未到终点不触发边沿')
   fallback.setDataCalls.length = 0
   fallback.instance.onScroll({ detail: { scrollTop: 151 } })
   assert.equal(fallback.setDataCalls.filter((call) => '_headerBgStyle' in call).length, 0, '变化不足 0.02 不重复 setData')
   fallback.instance.onScroll({ detail: { scrollTop: 200 } })
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 1/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 1; pointer-events: auto/)
+  assert.equal(fallback.instance.data._headerScrolledStyle, 'opacity: 1;')
+  assert.equal(fallback.instance.data._headerScrolledHit, true)
   let edges = fallback.events.filter((item) => item.name === 'headerstatechange')
   assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: true }])
   fallback.instance.onScroll({ detail: { scrollTop: 240 } })
@@ -1220,15 +1227,19 @@ test('MotionScroll WebView 降级：headerOverlay 去掉内容顶距、渐显量
   edges = fallback.events.filter((item) => item.name === 'headerstatechange')
   assert.deepEqual(edges.map((item) => item.detail), [{ scrolled: true }, { scrolled: false }])
 
-  // crossfade：base 淡出并在过半后关 pointer-events；scrolled 淡入过半后才放开点击。
+  // crossfade：pointer-events 由 _headerBaseHit / _headerScrolledHit class 唯一控制，行内 style 只写 opacity。
   fallback.instance.data.headerFadeMode = 'crossfade'
   fallback.instance._syncConfig()
   fallback.instance.onScroll({ detail: { scrollTop: 125 } })
-  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 0\.75; pointer-events: auto/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.25; pointer-events: none/)
+  assert.equal(fallback.instance.data._headerBaseStyle, 'opacity: 0.75;')
+  assert.equal(fallback.instance.data._headerScrolledStyle, 'opacity: 0.25;')
+  assert.equal(fallback.instance.data._headerBaseHit, true)
+  assert.equal(fallback.instance.data._headerScrolledHit, false)
   fallback.instance.onScroll({ detail: { scrollTop: 175 } })
-  assert.match(fallback.instance.data._headerBaseStyle, /opacity: 0\.25; pointer-events: none/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0\.75; pointer-events: auto/)
+  assert.equal(fallback.instance.data._headerBaseStyle, 'opacity: 0.25;')
+  assert.equal(fallback.instance.data._headerScrolledStyle, 'opacity: 0.75;')
+  assert.equal(fallback.instance.data._headerBaseHit, false)
+  assert.equal(fallback.instance.data._headerScrolledHit, true)
 })
 
 test('MotionScroll Skyline Worklet：SharedValue 驱动三层渐显、边沿 runOnJS 预绑定与 overlay / crossfade 样式', () => {
@@ -1326,7 +1337,8 @@ test('MotionScroll 渐显刷新：_scrollToTop 归零与 _syncConfig 改阈值�
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 1/, '动画回顶途中不抢先归零头部，交给滚动事件驱动')
   fallback.instance.onScroll({ detail: { scrollTop: 0 } })
   assert.match(fallback.instance.data._headerBgStyle, /opacity: 0/)
-  assert.match(fallback.instance.data._headerScrolledStyle, /opacity: 0; pointer-events: none/)
+  assert.equal(fallback.instance.data._headerScrolledStyle, 'opacity: 0;')
+  assert.doesNotMatch(fallback.instance.data._headerScrolledStyle, /pointer-events/, '回顶后 scrolled 行内不写 pointer-events')
   assert.equal(fallback.instance.data._headerScrolledHit, false, '回顶后 scrolled 层 class 兜底关点击')
   assert.equal(fallback.instance.data._headerBaseHit, true)
   edges = fallback.events.filter((item) => item.name === 'headerstatechange')

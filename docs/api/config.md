@@ -145,11 +145,11 @@ export default {
 | `safeAreaBottom` | `true` | 底部安全区是否作为滚动内容尾距（页面自己已加尾距时可关） |
 | `bounces` | `false` | 到顶/到底弹性回弹；默认 `false`（未配置刷新/二楼时不拉出底色），显式 `true` 恢复弹性 |
 | `pullDownRefresh.style` | `'base'` | 下拉刷新默认样式；`base` / `native-black` / `native-white` 保留三档类型兼容，统一走内置底座指示器 |
-| `pullDownRefresh.threshold` | `45` | 触发刷新的下拉距离（px） |
-| `pullDownRefresh.maxDistance` | `90` | 自定义指示器位移上限（px），只约束自定义指示器绘制（按 `leadingSafeTop + maxDistance` 生效） |
+| `pullDownRefresh.threshold` | `76` | 触发刷新的下拉距离（px，28px 圆环上下各 24px 留白） |
+| `pullDownRefresh.maxDistance` | `152` | 自定义指示器位移上限（px，保持 `2 × threshold`），只约束自定义指示器绘制（按 `leadingInset + maxDistance` 生效） |
 | `pullDownRefresh.maxOverscroll` | `null` | 整页物理越界上限（px）；`null` 由运行时自动推导：纯刷新 `triggerSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 彻底解耦），二楼满足阈值蓄力与面板高度；显式 > 0 数值优先 |
 | `pullDownRefresh.backgroundHeight` | `null` | 纵向渐变 / 露出画布的显式高度（px）；`null` 对齐 `max(triggerSnap, refreshSnap)`；显式 > 0 数值覆盖 |
-| `pullDownRefresh.safeTop` | `'auto'` | 无导航栏（含首屏顶部未展示导航栏）自定义页顶部避让：只改顶部避让起点，停驻槽高与触发/停驻相对位置和有导航栏时一致（`max(threshold, 56)` / `leadingInset + threshold`）；`'auto'` 只避让状态栏、`'status-bar'` 同 `'auto'`（兼容旧配置）、`'none'` 不避让（触发 = 停驻 = threshold）、显式 >= 0 数值按 px 避让。仅「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效（含传了 navBar/scrollFade 但首屏透明层无可见内容） |
+| `pullDownRefresh.safeTop` | `'auto'` | 无导航栏（含首屏顶部未展示导航栏）自定义页顶部避让：只改顶部避让起点，停驻槽高与触发/停驻相对位置和有导航栏时一致（默认圆环 `max(threshold, ringSize)`，自定义指示器 `max(threshold, 56)`）；`'auto'` 只避让状态栏、`'status-bar'` 同 `'auto'`（兼容旧配置）、`'none'` 不避让、显式 >= 0 数值按 px 避让。仅「`navigationStyle: custom` 且首屏顶部无可见导航栏/顶部区」分支生效（含传了 navBar/scrollFade 但首屏透明层无可见内容） |
 | `pullDownRefresh.damping` | `1` | 下拉跟手阻尼（> 0） |
 | `pullDownRefresh.offsetY` | `0` | 指示器垂直偏移（750 稿 rpx） |
 | `pullDownRefresh.haptic` | `true` | 刷新满圆轻震一次 |
@@ -305,4 +305,5 @@ Taro 4 的 `Kernel` 只读配置里列出的 `plugins` 名单并逐项 `resolve.
 - 2026-12-31：二期治本——`pullDownRefresh.maxOverscroll` 默认推导改为 `effectiveRefreshSnap + max(round(视口高 × 0.45), 320)`（与 `maxDistance` 解耦）；新增 `pullDownRefresh.waveColor`（默认 `null`），`background` 只管露出区底板、`waveColor` 只管波浪唇边与 `panel` 二楼下两角，砍掉 `background ?? backdropBackground` 与渐变末色覆盖唇边的隐式耦合（任务 20261231-0937-2bfc）
 - 2027-01-01：`runtime.kitPage.pullDownRefresh` 新增 `safeTop`（默认 `'auto'`）：无导航栏自定义页触发点与刷新停驻点解耦——`'auto'` 避让状态栏且默认圆环停驻区收紧到 `ring.size + 16`，大 `threshold` 不再放大停驻白区；`'status-bar'` 保留旧口径、`'none'` 贴顶、数值显式避让；非法值校验报错（任务 20270101-1251-6fe9）
 - 2027-01-02：`safeTop` 生效范围扩到「首屏顶部实际未展示导航栏」的 `custom` 页（如只传 `scrolled*` 槽位的 `scrollFade` 预设）：默认 `'auto'` 只避让状态栏，不再按 `topAreaHeight` 让位
-- 2027-01-02：`safeTop` 语义收敛为只改顶部避让起点：`'auto'` / `'status-bar'` / 数值均不再收紧停驻区（停驻槽高统一 `max(threshold, 56)`），`'status-bar'` 与 `'auto'` 同义；`kit.config.mjs` 默认值不变
+- 2027-01-02：`safeTop` 语义收敛为只改顶部避让起点：`'auto'` / `'status-bar'` / 数值均不再收紧停驻区，`'status-bar'` 与 `'auto'` 同义
+- 2027-01-02：`runtime.kitPage.pullDownRefresh.threshold` 默认改为 `76`、`maxDistance` 改为 `152`（保持 `2 × threshold`）；默认圆环停驻槽高统一为 `max(threshold, ringSize)`（不再强制 `56` 避免小阈值探出状态栏），自定义指示器保留 `max(threshold, 56)` 兜底（任务 20270102-0345-7ad8）

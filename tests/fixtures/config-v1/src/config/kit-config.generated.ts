@@ -172,8 +172,8 @@ export const DEFAULT_KIT_CONFIG: KitConfigDefaults = {
         "bounces": false,
         "pullDownRefresh": {
           "style": "base",
-          "threshold": 45,
-          "maxDistance": 90,
+          "threshold": 76,
+          "maxDistance": 152,
           "maxOverscroll": null,
           "backgroundHeight": null,
           "safeTop": "auto",
