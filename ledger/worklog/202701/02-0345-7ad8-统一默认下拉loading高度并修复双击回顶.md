@@ -1,7 +1,7 @@
 # 20270102-0345-7ad8-统一默认下拉loading高度并修复双击回顶: 统一默认下拉loading高度并修复双击回顶
 
 - **Tags**: 下拉刷新, kit-page, nav-bar, 双击回顶, scrollFade
-- **Status**: doing · 2027-01-02 04:07:57 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
+- **Status**: doing · 2027-01-02 04:14:01 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 - **Created**: 2027-01-02 03:45:40 · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6
 
 <!-- Header lines are maintained by the script, fixed order: Tags → Status → Created → Sealed.
@@ -27,17 +27,17 @@
 
 - ~~**需求一：下拉 loading 统一 `76` + demo 去覆盖 + 小阈值不变量**~~ 已实现并通过本地全量构建/测试/codelint（见 Process §4）。
 - ~~**需求二 Step A：`scrollFade` 顶栏 `pointer-events` 唯一真源修复**~~ 已实现并通过单测与 `demo/dist/` 产物核对（见 Process §4）。
-- [ ] **待用户验收（真机 / 模拟器）**：
+- [ ] **待用户 / 消费方真机验收（已升版 `7.1.22` / tag `v7.1.22` 发版）**：
   - [ ] demo 首页（有 NavBar）与消费端首页（首屏无可见 NavBar、`scrollFade`）均吃库默认 `76px`：两者 loading 高度与圆环上下留白（各 `24px`）一致，消费端只多让一个状态栏高度。
   - [ ] 消费端三个 tab 页二分核验双击回顶（品牌页 `flow` 无 `scrollFade` / 我的页 `flow` + `scrollFade` / 首页 `custom` + `scrollFade`）；若首页仍无效，按 §2.2 Step B 三处最小观测点定位。
   - [ ] 消费端可选跟进（不在本库范围）：`src/components/nav-bar-actions.tsx` 中按钮点击如不希望双击按钮误触回顶，可接 `ctx.suppressBackToTopTap`。
-- [ ] **提交 / 发版 / 结案**：未获用户明确指令前保持 `doing`，未 commit / push / close。
+- [ ] **结案**：待消费方真机测试通过并由用户确认后再 `close`（当前保持 `doing`）。
 
 ## Next
 
-待用户在 Skyline 真机/模拟器验收：
-1. 编译/更新消费端依赖到本轮构建产物后，核对 demo 首页与消费端首页下拉 loading 高度（均 `76px`，圆环上下各 `24px`）；
-2. 按 §2.2 Step B 分别在消费端品牌页、我的页、首页双击导航栏空白区确认是否回顶；若仍有页面不回顶，把现象（哪页不行 / 点击是否触发 `handleNavBarTap` / `node.scrollTo` 是否响应）带回继续治本。
+消费方升级到 `mp-taro-kit@7.1.22` 后在 Skyline 真机/模拟器验收：
+1. 核对 demo 首页与消费端首页下拉 loading 高度（均 `76px`，圆环上下各 `24px`）；
+2. 按 §2.2 Step B 分别在消费端品牌页、我的页、首页双击导航栏空白区确认是否回顶；若仍有页面不回顶，把现象带回继续治本。
 
 ## Process
 
@@ -182,10 +182,11 @@
   - `node_modules/.bin/tsc -p demo/tsconfig.json --noEmit` ✓
   - `codelint.py --repo`：`18` 个文件 L0–L5 全过（`biome`、`markdownlint-cli2` 环境未装 `[SKIP]`）
 - **真机状态**：待用户在 Skyline 真机/模拟器复测（未将 Node 单测冒充真机通过）。
+- **提交与发版**：按用户指令升版 `7.1.22`（`package.json`），随本轮改动一并提交并打 tag `v7.1.22` 推送触发发版流水线，供消费方升级真机测试。
 
 ## Conclusion
 
-已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复）和需求二 Step A（`motion-scroll-definition.js` `_headerFadeStyles` 移除行内 `pointer-events`，统一以 class 为唯一真源），全部构建、产物核对、测试、demo `tsc` 与 `codelint` 均已通过；待用户按 §2.2 Step B 在 Skyline 真机/模拟器验收，任务保持 `doing`，未 commit / push。
+已完成需求一（默认 `threshold: 76` / `maxDistance: 152`、demo 去覆盖、三分支统一 `restHeight` 与纯二楼 `hasRefresh` 保底修复）和需求二 Step A（`motion-scroll-definition.js` `_headerFadeStyles` 移除行内 `pointer-events`，统一以 class 为唯一真源），本地构建、产物核对、测试、demo `tsc` 与 `codelint` 均已通过；已升版 `7.1.22`（tag `v7.1.22`）提交推送触发发版，任务保持 `doing` 待消费方真机验收后结案。
 
 ## Execution Log
 
@@ -195,3 +196,4 @@
 - 2027-01-02 03:49:17 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已查清两端根因并写入完整修复方案（未改源码）：1) 库默认 threshold 45→76 / maxDistance 90→152、demo/src/app.tsx 去覆盖、补 threshold<56 不变量；2) 消费端已升 7.1.21 且未阻断冒泡，定位 motion-scroll-definition.js:272-313 行内 pointer-events:none 压过 class 兜底，并附三 tab 页二分真机核验清单
 - 2027-01-02 03:56:34 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 复核方案健壮性并补全交接规范：1) 需求一敲定唯一 restHeight 公式（默认圆环 max(threshold, ringSize)、自定义指示器保 56px），消除二选一歧义；2) 需求二诚实标注 overlay 穿透与 7.1.21 新 node.scrollTo 未经真机实证，固化 Step A 必改 + Step B 三页二分观测协议；3) 补齐协作、构建顺序、测试/文档/codelint 门禁与脱敏/台账纪律
 - 2027-01-02 04:07:57 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 已交付待验收（未 commit/push）：默认 threshold 45→76 / maxDistance 90→152、demo 去覆盖、三分支统一 restHeight 公式、纯二楼 hasRefresh 保底修复、motion-scroll-definition.js 移除行内 pointer-events；build 958 / demo dist 核实 / fast 808/808 / kit-page-scroll 68/68 / demo tsc / codelint L0-L5 全过，待 Skyline 真机验收
+- 2027-01-02 04:14:01 · log · @GuoJia-Agent · 8d557c6d-7c93-43ac-8c73-5d623e82e1c6 · 按用户指令升版 7.1.22（tag v7.1.22）准备提交发版供消费方真机验收；dist 958 / check / demo dist（7.1.22）/ codelint 全过，任务保持 doing
