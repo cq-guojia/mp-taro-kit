@@ -1166,8 +1166,37 @@ test('滚动渐显通道：清单 / WXML 分层结构 / React 槽位与事件包
   assert.match(wxss, /\.mptk-motion-scroll__header-bg\s*\{[^}]*z-index:\s*0/)
   assert.match(wxss, /\.mptk-motion-scroll__header-layer\s*\{[^}]*position:\s*relative/)
   assert.match(wxss, /\.mptk-motion-scroll__header-layer--overlay\s*\{[^}]*position:\s*absolute/)
+  assert.match(wxml, /id="mptk-header-base"[^>]*bindtap="onHeaderLayerTap"/)
+  assert.match(wxml, /id="mptk-header-scrolled"[^>]*bindtap="onHeaderLayerTap"/)
+  for (const name of ['motion-scroll-custom', 'motion-scroll-custom-fallback']) {
+    const customWxml = nativeRead(`components/${name}/index.wxml`)
+    assert.match(customWxml, /id="mptk-header-base"[^>]*bindtap="onHeaderLayerTap"/, `${name} 缺 base tap 绑定`)
+    assert.match(customWxml, /id="mptk-header-scrolled"[^>]*bindtap="onHeaderLayerTap"/, `${name} 缺 scrolled tap 绑定`)
+  }
   const generated = read('demo/dist/base.wxml')
   assert.match(generated, /bindheaderstatechange="eh"/, 'base.wxml 触发事件绑定缺失')
+  assert.match(generated, /bindheadertap="eh"/, 'base.wxml headertap 事件绑定缺失')
+
+  // onHeaderLayerTap：仅 scrollFade 开启且点击确实落在原生壳自身（target.id === currentTarget.id）时派发，
+  // 点到 slot 内子节点（如按钮 / 返回键 / 标题）绝不触发、不与 NavBar 双计。
+  const tapProbe = loadNative('motion-scroll', false)
+  tapProbe.instance.data.headerFadeEnabled = false
+  tapProbe.instance._syncConfig()
+  tapProbe.instance.onHeaderLayerTap({ target: { id: 'mptk-header-scrolled' }, currentTarget: { id: 'mptk-header-scrolled' } })
+  assert.equal(tapProbe.events.filter((item) => item.name === 'headertap').length, 0, '非 scrollFade 不派发 headertap')
+  tapProbe.instance.data.headerFadeEnabled = true
+  tapProbe.instance._syncConfig()
+  tapProbe.instance.onHeaderLayerTap({ target: { id: '_n_child' }, currentTarget: { id: 'mptk-header-scrolled' } })
+  assert.equal(tapProbe.events.filter((item) => item.name === 'headertap').length, 0, '槽内子节点点击不派发 headertap')
+  tapProbe.instance.onHeaderLayerTap({ target: { id: 'mptk-header-scrolled' }, currentTarget: { id: 'mptk-header-base' } })
+  assert.equal(tapProbe.events.filter((item) => item.name === 'headertap').length, 0, '冒泡不重复派发 headertap')
+  tapProbe.instance.onHeaderLayerTap({ target: { id: 'mptk-header-scrolled' }, currentTarget: { id: 'mptk-header-scrolled' } })
+  tapProbe.instance.onHeaderLayerTap({ target: { id: 'mptk-header-base' }, currentTarget: { id: 'mptk-header-base' } })
+  assert.deepEqual(
+    tapProbe.events.filter((item) => item.name === 'headertap').map((item) => item.detail),
+    [{ layer: 'scrolled' }, { layer: 'base' }],
+    '透明穿透原生壳时精确派发一次 headertap',
+  )
 })
 
 test('MotionScroll WebView 降级：headerOverlay 去掉内容顶距、渐显量化与边沿事件、pointer-events 切换', () => {

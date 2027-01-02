@@ -16,7 +16,7 @@ const SCROLL_PROPS = [
   'header-overlay', 'header-fade-enabled', 'header-fade-start', 'header-fade-end',
   'header-fade-mode', 'header-bg-color', 'header-border-color', 'scroll-mode',
 ]
-const SCROLL_EVENTS = ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange']
+const SCROLL_EVENTS = ['onMove', 'onThreshold', 'onSettle', 'onScroll', 'onReachbottom', 'onViewport', 'onHeaderstatechange', 'onHeadertap']
 const SCROLL_SLOTS = ['backdrop', 'leading', 'overlay', 'header', 'header-base', 'header-scrolled']
 
 function scrollComponent(name, tag) {

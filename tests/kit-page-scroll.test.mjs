@@ -2950,6 +2950,29 @@ test('KitPage 滚动渐显：immersed 不写内容顶距、分层槽位与阈值
   fireMotion(entry, 'onHeaderstatechange', { scrolled: true })
   fireMotion(entry, 'onHeaderstatechange', { scrolled: false })
   assert.deepEqual(states, [true, false], 'onHeaderstatechange 边沿触发 onScrollStateChange')
+
+  // scrollFade 透明穿透原生壳的 onHeadertap 与 NavBar 共享双击计时 ref：
+  // 连续两次 headertap 或 headertap + NavBar onClick 在 <300ms 内均可触发回顶。
+  const prevNow = Date.now
+  let clock = 9000
+  Date.now = () => clock
+  try {
+    assert.equal(motionOf(entry.container).scrollToTopToken, null)
+    fireMotion(entry, 'onHeadertap', { layer: 'scrolled' })
+    clock = 9120
+    fireMotion(entry, 'onHeadertap', { layer: 'scrolled' })
+    assert.equal(motionOf(entry.container).scrollToTopToken, 1, '两次原生 headertap 触发回顶')
+
+    const navNode = scrolledSlot?.querySelector('.mptk-navbar')
+    assert.ok(navNode !== null, 'scrolled 层挂有 NavBar')
+    clock = 9600
+    fireMotion(entry, 'onHeadertap', { layer: 'scrolled' })
+    clock = 9700
+    React.act(() => { reactPropsOf(navNode).onClick?.() })
+    assert.equal(motionOf(entry.container).scrollToTopToken, 2, 'headertap 与 NavBar 点击共享同一计时 ref')
+  } finally {
+    Date.now = prevNow
+  }
 })
 
 test('KitPage 滚动渐显：单位折算 / 百分比随视口、倒置与非法值保护、暗色背景与 scroll=false 告警', () => {

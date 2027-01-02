@@ -39,6 +39,10 @@ export interface MotionScrollHeaderStateDetail {
   scrolled: boolean
 }
 
+export interface MotionScrollHeaderTapDetail {
+  layer: 'base' | 'scrolled'
+}
+
 export interface MotionScrollProps {
   /** 滚动模式：flow（默认，普通流视口）/ custom（scroll-view type="custom" 直接子节点）。挂载期不可变。 */
   scrollMode?: 'flow' | 'custom'
@@ -112,6 +116,7 @@ export interface MotionScrollProps {
   onReachbottom?: (detail: { direction: string }) => void
   onViewport?: (detail: MotionScrollViewportDetail) => void
   onHeaderstatechange?: (detail: MotionScrollHeaderStateDetail) => void
+  onHeadertap?: (detail: MotionScrollHeaderTapDetail) => void
 }
 
 /**
@@ -126,6 +131,7 @@ export function MotionScroll({
   onReachbottom,
   onViewport,
   onHeaderstatechange,
+  onHeadertap,
   backdrop,
   leading,
   header,
@@ -151,6 +157,9 @@ export function MotionScroll({
       onViewport: onViewport ? (event: unknown) => onViewport(motionEventDetail<MotionScrollViewportDetail>(event)) : undefined,
       onHeaderstatechange: onHeaderstatechange
         ? (event: unknown) => onHeaderstatechange(motionEventDetail<MotionScrollHeaderStateDetail>(event))
+        : undefined,
+      onHeadertap: onHeadertap
+        ? (event: unknown) => onHeadertap(motionEventDetail<MotionScrollHeaderTapDetail>(event))
         : undefined,
     },
     backdrop === undefined ? null : createElement(Slot, { name: 'backdrop' }, backdrop),

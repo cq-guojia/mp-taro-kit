@@ -93,7 +93,7 @@ import {
   type MotionScrollThresholdDetail,
 } from '../motion-scroll/index.js'
 import { CloseGlyph } from '../close-glyph/CloseGlyph.js'
-import { NavBar, isNavBarVisibleAtTop, type NavBarProps } from '../nav-bar/NavBar.js'
+import { NavBar, isNavBarVisibleAtTop, triggerNavBarDoubleTap, type NavBarProps } from '../nav-bar/NavBar.js'
 import { getNavBarPresets, resolveNavBarExtraHeight, resolveNavBarProps as resolveNavBarPresetProps } from '../nav-bar/preset.js'
 import { getSafeAreaSnapshot } from '../utils/safe-area.js'
 import { resolveLengthPx } from '../utils/css-length.js'
@@ -2121,6 +2121,14 @@ export function KitPage({
                         } catch (error) {
                           console.warn('[mp-taro-kit/kit-page] navBar.onScrollStateChange 回调抛错：', error)
                         }
+                      }
+                    : undefined}
+                  onHeadertap={scrollFadeEnabled && runtimeNavBarProps !== null
+                    ? () => {
+                        triggerNavBarDoubleTap(navBarTapAtRef, {
+                          enableBackToTop: runtimeNavBarProps.enableBackToTop,
+                          onBackToTop: runtimeNavBarProps.onBackToTop,
+                        })
                       }
                     : undefined}
                   onScroll={(detail) => {

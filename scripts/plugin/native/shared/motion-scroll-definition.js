@@ -24,6 +24,7 @@ const SCROLL_EVENTS = {
   onReachbottom: 'reachbottom',
   onViewport: 'viewport',
   onHeaderstatechange: 'headerstatechange',
+  onHeadertap: 'headertap',
 }
 
 module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', worklet = null } = {}) {
@@ -539,6 +540,16 @@ module.exports = function createMotionScrollDefinition({ scrollMode = 'flow', wo
     },
     _emitHeaderStateChange(scrolled) {
       this._emit('onHeaderstatechange', { scrolled: Boolean(scrolled) })
+    },
+    // Skyline 下透明背景的 <NavBar managedBg> 空白区域会把点击穿透到原生槽容器本身，
+    // 仅当 target.id === currentTarget.id（确实落在原生壳而非槽内子节点）时转发给 KitPage 与 NavBar 共享双击计时。
+    onHeaderLayerTap(evt) {
+      if (!this._cfg?.headerFadeEnabled) return
+      const targetId = evt?.target?.id
+      const currentId = evt?.currentTarget?.id
+      if (targetId !== 'mptk-header-base' && targetId !== 'mptk-header-scrolled') return
+      if (currentId && targetId !== currentId) return
+      this._emit('onHeadertap', { layer: targetId === 'mptk-header-scrolled' ? 'scrolled' : 'base' })
     },
     onScroll(evt) {
       const detail = evt.detail || {}

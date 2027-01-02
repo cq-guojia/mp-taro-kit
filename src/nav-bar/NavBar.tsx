@@ -147,6 +147,25 @@ export function isNavBarVisibleAtTop(
   return leftVisible || centerVisible || rightVisible
 }
 
+/**
+ * 导航栏双击回顶判定（单一真源）：`NavBar` 自身点击与 `KitPage` 接收 `MotionScroll` 原生透明穿透
+ * 的 `onHeadertap` 共用同一份 `tapAtRef` 与 `< 300ms` 窗口。
+ */
+export function triggerNavBarDoubleTap(
+  tapAtRef: { current: number | null },
+  options: { enableBackToTop?: boolean; onBackToTop?: () => void },
+): void {
+  if (options.enableBackToTop === false || options.onBackToTop === undefined) return
+  const now = Date.now()
+  const last = tapAtRef.current
+  if (last !== null && now - last < NAV_BAR_DOUBLE_TAP_MS) {
+    tapAtRef.current = null
+    invokeCallback('onBackToTop', options.onBackToTop)
+    return
+  }
+  tapAtRef.current = now
+}
+
 /** 消费方回调抛错只告警：导航栏不该因为一次回调失败白屏。 */
 function invokeCallback(label: string, fn: () => void | Promise<void>): void {
   const report = (error: unknown): void => {
@@ -361,15 +380,7 @@ export function NavBar(inputProps: NavBarProps) {
   const centerIsBuiltin = effectiveCenter === undefined || effectiveCenter === null
 
   const handleNavBarTap = (): void => {
-    if (enableBackToTop === false || onBackToTop === undefined) return
-    const now = Date.now()
-    const last = lastNavTapAtRef.current
-    if (last !== null && now - last < NAV_BAR_DOUBLE_TAP_MS) {
-      lastNavTapAtRef.current = null
-      invokeCallback('onBackToTop', onBackToTop)
-      return
-    }
-    lastNavTapAtRef.current = now
+    triggerNavBarDoubleTap(lastNavTapAtRef, { enableBackToTop, onBackToTop })
   }
 
   const handleLeft = (event?: { stopPropagation?: () => void }): void => {
